@@ -705,7 +705,6 @@ pub async fn lancar_laudos_no_erp(
     ids: Option<Vec<String>>,
     confirmar: bool,
 ) -> Result<serde_json::Value, crate::core::acao::ErroApi> {
-    use crate::core::acao::ErroApi;
     use sqlx::Row;
 
     let rows = if let Some(ids) = ids.filter(|ids| !ids.is_empty()) {
@@ -730,6 +729,7 @@ pub async fn lancar_laudos_no_erp(
 
     let lotes: Vec<String> = rows.iter().map(|r| r.get::<String, _>(2)).collect();
     if rows.is_empty() || !confirmar {
+        let ponte_ativa = crate::modules::ponte_dgi::escrita_fisco_habilitada(pool).await;
         return Ok(serde_json::json!({
             "success": true,
             "previa": !confirmar,
@@ -737,83 +737,29 @@ pub async fn lancar_laudos_no_erp(
             "qtd": rows.len(),
             "lotes": lotes,
             "updated_count": 0,
+            "ponteDgiAtiva": ponte_ativa,
             "message": if rows.is_empty() { "Nenhum laudo pendente para lançar no ERP." } else { "Prévia: nada foi gravado no ERP." },
             "confirmar": if rows.is_empty() { serde_json::Value::Null } else { serde_json::json!("repita com confirmar=true para gravar") },
         }));
     }
 
-    let mut client = crate::core::legacy_db::connect_sql_server(pool)
-        .await
-        .map_err(|e| ErroApi::interno(format!("Falha ao conectar no SQL Server do ERP: {e}")))?;
+    let laudos: Vec<crate::modules::ponte_dgi::LaudoLoteDgi> = rows
+        .into_iter()
+        .map(|row| crate::modules::ponte_dgi::LaudoLoteDgi {
+            analysis_id: row.get(0),
+            batch: row.get(2),
+            ph: row.get(3),
+            viscosidade: row.get(4),
+            densidade: row.get(5),
+            fabricado_por: row.get::<Option<String>, _>(6).unwrap_or_default(),
+            autorizado_por: row.get::<Option<String>, _>(7).unwrap_or_default(),
+            responsavel: row.get::<Option<String>, _>(8).unwrap_or_default(),
+        })
+        .collect();
 
-    let mut updated_count = 0;
-    let mut error_messages = Vec::new();
-
-    for row in rows {
-        let analysis_id: String = row.get(0);
-        let _prod_code: String = row.get(1);
-        let batch: String = row.get(2);
-        let ph: f64 = row.get(3);
-        let visc: f64 = row.get(4);
-        let dens: f64 = row.get(5);
-        let fab: Option<String> = row.get(6);
-        let aut: Option<String> = row.get(7);
-        let tech: Option<String> = row.get(8);
-
-        let fab_val = fab.unwrap_or_default();
-        let aut_val = aut.unwrap_or_default();
-        let tech_val = tech.unwrap_or_default();
-
-        let sql_update = format!(
-            "UPDATE Lotes SET \
-             nPH = {ph:.2}, \
-             nviscosidade = {visc:.2}, \
-             ndensidade = {dens:.4}, \
-             cFabricadopor = CASE WHEN '{fab_esc}' <> '' THEN '{fab_esc}' ELSE cFabricadopor END, \
-             cAutorizadopor = CASE WHEN '{aut_esc}' <> '' THEN '{aut_esc}' ELSE cAutorizadopor END, \
-             cResponsavel1 = CASE WHEN '{tech_esc}' <> '' THEN '{tech_esc}' ELSE cResponsavel1 END, \
-             cResultado1 = 'AP', \
-             dinspecao1 = GETDATE(), \
-             cStatus = CASE WHEN cStatus = 'EA' THEN 'EA' ELSE 'EN' END \
-             WHERE nLote = TRY_CAST('{batch_esc}' AS INT) OR CAST(nLote AS VARCHAR(50)) = '{batch_esc}'",
-            ph = ph,
-            visc = visc,
-            dens = dens,
-            fab_esc = fab_val.replace('\'', "''"),
-            aut_esc = aut_val.replace('\'', "''"),
-            tech_esc = tech_val.replace('\'', "''"),
-            batch_esc = batch.replace('\'', "''")
-        );
-
-        match client.simple_query(&sql_update).await {
-            Ok(_) => {
-                let _ = sqlx::query(
-                    "UPDATE fisco_quimica_analyses SET synced_to_erp = TRUE, erp_synced_at = NOW() WHERE id = $1"
-                )
-                .bind(&analysis_id)
-                .execute(pool)
-                .await;
-
-                let _ = sqlx::query(
-                    "UPDATE erp_lotes_laudos SET ph = $1, viscosidade = $2, densidade = $3, fabricado_por = COALESCE(NULLIF($4, ''), fabricado_por), autorizado_por = COALESCE(NULLIF($5, ''), autorizado_por), responsavel = COALESCE(NULLIF($6, ''), responsavel), resultado = 'AP', updated_at = NOW() WHERE lote = $7"
-                )
-                .bind(ph)
-                .bind(visc)
-                .bind(dens)
-                .bind(&fab_val)
-                .bind(&aut_val)
-                .bind(&tech_val)
-                .bind(&batch)
-                .execute(pool)
-                .await;
-
-                updated_count += 1;
-            }
-            Err(e) => {
-                error_messages.push(format!("Lote {}: {}", batch, e));
-            }
-        }
-    }
+    let res = crate::modules::ponte_dgi::lancar_laudos_lotes(pool, &laudos).await?;
+    let updated_count = res.updated_count;
+    let error_messages = res.errors;
 
     crate::modules::geral::audit::record_domain(
         pool,

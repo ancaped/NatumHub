@@ -21,6 +21,7 @@ interface LinhaErp {
 interface Previa {
   lancamento: { observacao: string; linhas: LinhaErp[] };
   ordem: { numero: string; kit?: string; kits?: number; de?: string; para?: string; jaLancadaNoErp: boolean };
+  ponteDgiAtiva?: boolean;
 }
 
 interface Props {
@@ -118,7 +119,7 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
           {!feito && (
             <button
               onClick={gravar}
-              disabled={gravando || !previa || !!erro}
+              disabled={gravando || !previa || !!erro || previa.ponteDgiAtiva === false}
               className="min-h-11 px-4 rounded-xl bg-zinc-900 text-white text-xs font-bold disabled:opacity-40"
             >
               {gravando ? 'Gravando…' : `Gravar ${ROTULOS[tipo].toLowerCase()} no ERP`}
@@ -142,6 +143,12 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
             </button>
           ))}
         </div>
+
+        {previa?.ponteDgiAtiva === false && !feito && (
+          <p className="text-xs rounded-xl bg-amber-50 border border-amber-200 text-amber-800 p-3 font-semibold">
+            Ponte DGI desligada para este módulo nas Configurações Gerais. Ative a chave correspondente para lançar no ERP.
+          </p>
+        )}
 
         {jaLancada && !feito && (
           <p className="text-xs rounded-xl bg-amber-50 border border-amber-200 text-amber-800 p-3 font-semibold">

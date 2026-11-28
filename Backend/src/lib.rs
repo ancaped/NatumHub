@@ -64,6 +64,7 @@ pub mod modules {
     pub mod qualidade;
     pub mod administrativo;
     pub mod ferramentas;
+    pub mod ponte_dgi;
 }
 
 pub mod handlers;

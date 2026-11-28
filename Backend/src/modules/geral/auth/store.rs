@@ -1454,6 +1454,7 @@ pub fn requires_supervisor(path: &str, method: &str) -> bool {
     path.starts_with("/api/import/sync")
         || path.starts_with("/api/import/dump")
         || path.starts_with("/api/import/erp-sync-schedule")
+        || path.starts_with("/api/import/ponte-dgi")
         || path.starts_with("/api/admin/db-reset")
         || path.contains("/hub/client-config")
 }

@@ -23,7 +23,10 @@ use crate::core::catalogo::{param, Acao};
 use crate::handlers::{AppState, ViraPackagingDeductions};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
-use crate::modules::producao::kits_erp::{codigo_seguro, gravar_no_erp, Lancamento, LinhaErp};
+use crate::modules::producao::kits_erp::{codigo_seguro, Lancamento, LinhaErp};
+use crate::modules::ponte_dgi::{
+    escrita_conversao_habilitada, gravar_lancamento_entdev, AlvoEscritaEntdev, ErroGravacaoDgi,
+};
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
@@ -181,7 +184,8 @@ async fn previa(State(state): State<Arc<AppState>>, Path(id): Path<i64>, Query(q
         Err(e) => return e.into_response(),
     };
     let lanc = montar_lancamento(q.tipo.unwrap_or(Tipo::Conversao), &o.de, &o.para, o.qtd_de, o.qtd_para, &o.embalagens, &o.numero);
-    Json(json!({ "ordem": resumo(id, &o), "lancamento": lanc, "gravaNoErp": false })).into_response()
+    let ponte_ativa = escrita_conversao_habilitada(state.db.pool()).await;
+    Json(json!({ "ordem": resumo(id, &o), "lancamento": lanc, "gravaNoErp": false, "ponteDgiAtiva": ponte_ativa })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -210,10 +214,12 @@ async fn lancar(
         return ErroApi::invalido("Há código de item fora do padrão; o lançamento foi recusado.").into_response();
     }
     if !q.confirmar.unwrap_or(false) {
+        let ponte_ativa = escrita_conversao_habilitada(pool).await;
         return Json(json!({
             "previa": true,
             "ordem": resumo(id, &o),
             "lancamento": lanc,
+            "ponteDgiAtiva": ponte_ativa,
             "confirmar": "repita com confirmar=true para gravar no ERP",
         }))
         .into_response();
@@ -230,7 +236,19 @@ async fn lancar(
         return ErroApi::conflito(format!("A ordem {} já foi lançada no ERP como {}.", o.numero, texto_tipo(tipo))).into_response();
     }
     let produto = format!("{}>{}", o.de, o.para);
-    match gravar_no_erp(pool, &lanc, texto_tipo(tipo), id, &o.numero, &produto, "vira_ordens", &ctx.display_name).await {
+    match gravar_lancamento_entdev(
+        pool,
+        AlvoEscritaEntdev::Conversao,
+        &lanc,
+        texto_tipo(tipo),
+        id,
+        &o.numero,
+        &produto,
+        "vira_ordens",
+        &ctx.display_name,
+    )
+    .await
+    {
         Ok(res) => {
             audit::record_domain(
                 pool,
@@ -246,7 +264,8 @@ async fn lancar(
             .await;
             Json(json!({ "gravado": true, "lancamentoId": res.lancamento_id, "dataRegistro": res.data_registro, "nRegistro": res.n_registro, "lancamento": lanc })).into_response()
         }
-        Err(msg) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response(),
+        Err(ErroGravacaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
+        Err(ErroGravacaoDgi::Falha(msg)) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response(),
     }
 }
 
