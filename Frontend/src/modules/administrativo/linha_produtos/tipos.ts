@@ -92,3 +92,50 @@ export interface AtendimentosInfo {
   linhas: Record<string, { atendimento: string; ativa: boolean }>;
   produtos: Record<string, { situacao: string; atendimento: string | null; atendimentoEfetivo: string }>;
 }
+
+export type TipoProduto = 'acabado' | 'base' | 'kit' | 'apoio';
+
+export const TIPOS_PRODUTO_UI: { value: TipoProduto; label: string; badge: string }[] = [
+  { value: 'acabado', label: 'Produto acabado', badge: 'Acabado' },
+  { value: 'base', label: 'Base de produção', badge: 'Base' },
+  { value: 'kit', label: 'Kit comercial', badge: 'Kit' },
+  { value: 'apoio', label: 'Material de apoio', badge: 'Apoio' },
+];
+
+export const UNIDADES_CONTEUDO_UI: { value: string; label: string }[] = [
+  { value: 'ml', label: 'mL' },
+  { value: 'l', label: 'L' },
+  { value: 'g', label: 'g' },
+  { value: 'kg', label: 'kg' },
+  { value: 'un', label: 'un' },
+];
+
+export const FAMILIAS_PRODUTO_UI: { value: string; label: string }[] = [
+  { value: 'shampoo', label: 'Shampoo' },
+  { value: 'condicionador', label: 'Condicionador' },
+  { value: 'mascara', label: 'Máscara' },
+  { value: 'coloracao', label: 'Coloração' },
+  { value: 'tonalizante', label: 'Tonalizante' },
+  { value: 'oxidante', label: 'Oxidante' },
+  { value: 'po_descolorante', label: 'Pó Descolorante' },
+  { value: 'oleo_reparador', label: 'Óleo / Reparador' },
+  { value: 'sache', label: 'Sachê / Ampola' },
+  { value: 'bottox_alisante', label: 'Bottox / Alisante' },
+  { value: 'finalizador', label: 'Finalizador / Leave-in' },
+  { value: 'corporal', label: 'Corporal' },
+];
+
+export interface AtributosProduto {
+  tipo: TipoProduto;
+  familia: string | null;
+  conteudo_valor: number | null;
+  conteudo_unidade: string | null;
+  peso_bruto_kg: number | null;
+  validade_meses: number | null;
+  origem: 'erp' | 'nexus';
+}
+
+export interface AtributosInfo {
+  produtos: Record<string, AtributosProduto>;
+  familiasPadrao: { value: string; label: string }[];
+}
