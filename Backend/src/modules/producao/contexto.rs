@@ -280,7 +280,7 @@ mod tests {
         sqlx::raw_sql(include_str!("../../../supabase/078_producao_regras.sql")).execute(&pool).await.unwrap();
         let marca = format!("TCTX-{}", uuid::Uuid::new_v4().simple());
         let cod = format!("{marca}.001");
-        sqlx::query("INSERT INTO produtos (codigo, descricao, linha_prefix, base, base_codigo, media_levantamento) VALUES ($1, 'SHAMPOO TESTE 500 ML', 'DEFAULT', 'BASE T', $2, 100)")
+        sqlx::query("INSERT INTO produtos (codigo, descricao, linha_prefix, base, base_codigo, media_levantamento, conteudo_valor, conteudo_unidade) VALUES ($1, 'SHAMPOO TESTE 500 ML', 'DEFAULT', 'BASE T', $2, 100, 500, 'ml')")
             .bind(&cod)
             .bind(format!("{marca}.B"))
             .execute(&pool)
