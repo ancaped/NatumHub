@@ -87,7 +87,7 @@ export function OrdemDrawer({ batch, gruposNaCelula, weekDays, reatores, planned
       <div className="flex flex-col">
         <div className="px-4 py-3 border-b border-zinc-200 text-xs flex flex-col gap-1.5">
           {batch.items.map(it => {
-            const un = unidadesDeKg(it.quantidade_planejada, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao }));
+            const un = unidadesDeKg(it.quantidade_planejada, it, ehBaseProduto(it));
             const dias = diasAteEnvasePorCodigo.get(it.codigo_produto);
             return (
               <div key={it.id} className="flex items-start justify-between gap-3">

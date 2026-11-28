@@ -244,7 +244,7 @@ export function AgendarDrawer({
                 const currentItemKg = scheduleItemMasses[p.codigo] !== undefined 
                   ? scheduleItemMasses[p.codigo] 
                   : Number((scheduleQty / scheduleSelectedProducts.length).toFixed(1));
-                const itemYield = unidadesDeKg(currentItemKg, p.descricao, ehBaseProduto(p));
+                const itemYield = unidadesDeKg(currentItemKg, p, ehBaseProduto(p));
                 const pct = scheduleQty > 0 ? Math.round((currentItemKg / scheduleQty) * 100) : 0;
                 const procP = getProductProcessType(p);
 

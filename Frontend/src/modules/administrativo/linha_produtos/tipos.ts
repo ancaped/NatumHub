@@ -64,6 +64,10 @@ export interface ProductResult {
   status_produto: string | null;
   categoria_produto: string | null;
   base_codigo?: string | null;
+  tipo?: string | null;
+  familia?: string | null;
+  conteudo_valor?: number | null;
+  conteudo_unidade?: string | null;
   terceirizado_modo?: string | null;
   produzir_apenas_kit?: number | null;
   is_kit?: boolean;

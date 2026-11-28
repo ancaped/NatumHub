@@ -229,8 +229,11 @@ fn entrada_do_produto<'a>(
         codigo,
         descricao,
         base,
+        tipo: p.and_then(|p| p.tipo.as_deref()),
         categoria_produto: p.and_then(|p| p.categoria_produto.as_deref()).unwrap_or(""),
         status_produto: p.and_then(|p| p.status_produto.as_deref()).unwrap_or(""),
+        conteudo_valor: p.and_then(|p| p.conteudo_valor),
+        conteudo_unidade: p.and_then(|p| p.conteudo_unidade.as_deref()),
         producao_recomendada: recomendada,
         estoque_ideal_manual: p.and_then(|p| p.estoque_ideal_manual).unwrap_or(0) as f64,
         lote_minimo: 0.0,
@@ -286,7 +289,7 @@ pub(crate) fn item_automatico(p: &ProductCalculationResult, regras: Option<&Regr
     let base = p.base.as_deref().unwrap_or("");
     let processo = tipo_de_processo(&entrada_do_produto(&p.codigo, &p.descricao, base, p.producao_recomendada as f64, Some(p), regras));
     let minimo_kg = p.producao_minima_kg.unwrap_or(0.0).max(0.0);
-    let eh_base = crate::core::regras_produto::e_base(&p.codigo, p.categoria_produto.as_deref().unwrap_or(""), p.status_produto.as_deref().unwrap_or(""));
+    let eh_base = crate::core::regras_produto::e_base(p.tipo.as_deref(), p.categoria_produto.as_deref().unwrap_or(""), p.status_produto.as_deref().unwrap_or(""));
     ItemCalculado {
         automatico: true,
         fila_id: None,
@@ -334,11 +337,13 @@ pub(crate) async fn produtos_necessarios(db: &Db) -> Result<Vec<ProductCalculati
 
 pub(crate) async fn itens_manuais(pool: &sqlx::PgPool) -> Result<Vec<FilaDemandaRow>, ErroApi> {
     let sql = r#"
-        SELECT id, codigo_produto, descricao, quantidade::float8, unidade,
-               quantidade_kg::float8, origem_demanda, linha_envase, base_codigo,
-               base_nome, observacoes, prioridade, created_at::text, updated_at::text
-        FROM producao_fila_demandas
-        ORDER BY COALESCE(prioridade, 1) ASC, created_at ASC
+        SELECT f.id, f.codigo_produto, f.descricao, f.quantidade::float8, f.unidade,
+               f.quantidade_kg::float8, f.origem_demanda, f.linha_envase, f.base_codigo,
+               f.base_nome, f.observacoes, f.prioridade, f.created_at::text, f.updated_at::text,
+               p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade
+        FROM producao_fila_demandas f
+        LEFT JOIN produtos p ON p.codigo = f.codigo_produto
+        ORDER BY COALESCE(f.prioridade, 1) ASC, f.created_at ASC
     "#;
     Ok(sqlx::query_as::<_, FilaDemandaRow>(sql).fetch_all(pool).await?)
 }

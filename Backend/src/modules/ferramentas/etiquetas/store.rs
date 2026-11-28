@@ -347,7 +347,8 @@ pub async fn list_catalog_products(pool: &PgPool) -> Result<Vec<CatalogProductIn
             {},
             p.codigo_barras,
             o.categoria_produto,
-            NULLIF(p.qtde_cx, 0)
+            NULLIF(p.qtde_cx, 0),
+            p.validade_meses
         FROM produtos p
         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo
         ORDER BY p.descricao ASC
@@ -355,13 +356,13 @@ pub async fn list_catalog_products(pool: &PgPool) -> Result<Vec<CatalogProductIn
         "#,
         crate::core::regras_produto::LINHA_EFETIVA_SQL
     );
-    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<String>, Option<i32>)>(&sql)
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<String>, Option<i32>, Option<i32>)>(&sql)
     .fetch_all(pool)
     .await?;
 
     let list = rows
         .into_iter()
-        .map(|(codigo, descricao, linha, codigo_barras, categoria, qtde_cx)| {
+        .map(|(codigo, descricao, linha, codigo_barras, categoria, qtde_cx, validade_meses)| {
             // Gerar DUN-14 derivado se EAN existir (prefixo 1 + 12 digitos + checksum)
             let box_barcode = codigo_barras.as_deref().and_then(dun14);
 
@@ -373,6 +374,7 @@ pub async fn list_catalog_products(pool: &PgPool) -> Result<Vec<CatalogProductIn
                 quantidade_caixa: qtde_cx.filter(|n| *n > 0),
                 linha,
                 categoria,
+                validade_meses,
             }
         })
         .collect();
@@ -429,9 +431,10 @@ pub async fn list_lotes_etiqueta(
     limit: i64,
 ) -> Result<Vec<super::models::LoteEtiquetaItem>, sqlx::Error> {
     let termo = q.map(str::trim).filter(|t| !t.is_empty()).map(|t| format!("%{}%", t));
+    let pais = crate::core::regras_produto::carregar_pais_categorias(pool).await?;
     // Uma linha por item de cada ordem do ERP (entradas de produto): ordem com 2 ou mais itens mostra todos,
     // cada um com a própria quantidade. As etiquetas impressas contam por lote + produto.
-    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<i32>, Option<String>, i64, Option<String>, f64, Option<String>)>(
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<i32>, Option<String>, i64, Option<String>, f64, Option<String>, Option<String>, Option<f64>, Option<String>, Option<String>, Option<String>)>(
         r#"
         WITH ent AS (
             SELECT m.document_number AS lote, m.item_code AS codigo,
@@ -453,9 +456,15 @@ pub async fn list_lotes_etiqueta(
             COALESCE(e.copias, 0)::bigint,
             e.ultima,
             ent.kg,
-            ent.det
+            ent.det,
+            p.tipo,
+            p.conteudo_valor::float8,
+            p.conteudo_unidade,
+            o.categoria_produto,
+            o.status_produto
         FROM ent
         LEFT JOIN produtos p ON p.codigo = ent.codigo
+        LEFT JOIN overrides_produtos o ON o.codigo = ent.codigo
         LEFT JOIN (
             SELECT lot_number, product_code, SUM(copies) AS copias,
                    to_char(MAX(printed_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS ultima
@@ -478,10 +487,13 @@ pub async fn list_lotes_etiqueta(
 
     Ok(rows
         .into_iter()
-        .map(|(lote, codigo, descricao, data_producao, qtde_cx, ean, impressas, ultima, kg, det)| {
+        .map(|(lote, codigo, descricao, data_producao, qtde_cx, ean, impressas, ultima, kg, det, tipo, cv, cu, cat, st)| {
             // O lote do ERP entra em kg. Unidades: as conferidas no envase ("Unidades: N" nos detalhes)
-            // ou, sem conferência, kg / peso da unidade pela descrição (mesma regra da conferência da Produção).
-            let (unidades, estimada) = unidades_do_lote(kg, det.as_deref(), descricao.as_deref());
+            // ou, sem conferência, kg / peso da unidade cadastrado em `produtos`.
+            let root_cat = crate::core::regras_produto::categoria_raiz(cat.as_deref().unwrap_or(""), &pais);
+            let eh_base = crate::core::regras_produto::e_base(tipo.as_deref(), &root_cat, st.as_deref().unwrap_or(""));
+            let peso_unit = crate::core::regras_produto::peso_unitario_kg(eh_base, cv, cu.as_deref());
+            let (unidades, estimada) = unidades_do_lote(kg, det.as_deref(), peso_unit);
             let mut item = item_etiqueta(lote, codigo, descricao, unidades, data_producao, qtde_cx, ean, impressas, ultima, None);
             item.quantidade_estimada = estimada;
             item
@@ -504,16 +516,18 @@ pub(crate) fn dun14(ean: &str) -> Option<String> {
     Some(format!("{}{}", base, (10 - soma % 10) % 10))
 }
 
-/// Unidades do item de um lote e se foram estimadas (kg / peso da unidade) em vez de conferidas no envase.
-fn unidades_do_lote(kg: f64, detalhes: Option<&str>, descricao: Option<&str>) -> (i32, bool) {
+/// Unidades do item de um lote e se foram estimadas (kg / peso cadastrado) em vez de conferidas no envase.
+fn unidades_do_lote(kg: f64, detalhes: Option<&str>, peso_unit: Option<f64>) -> (i32, bool) {
     let conferidas = detalhes
         .unwrap_or("")
         .split('|')
         .filter_map(|p| p.trim().strip_prefix("Unidades:").and_then(|v| v.trim().parse::<f64>().ok()))
         .find(|u| *u > 0.0);
-    let peso = crate::modules::producao::lotes::parse_unit_weight_from_desc(descricao.unwrap_or(""));
     // O ERP grava "Unidades: 1" como padrão em lote de muitos kg: 1 unidade só vale quando o lote é de ~1 unidade.
-    let estimativa = if peso > 0.0 { kg / peso } else { kg };
+    let estimativa = match peso_unit {
+        Some(w) if w > 0.0 => kg / w,
+        _ => kg,
+    };
     match conferidas {
         Some(u) if u > 1.0 || estimativa < 1.5 => (u.round() as i32, false),
         _ => (estimativa.round().max(1.0) as i32, true),
@@ -622,7 +636,14 @@ pub async fn list_coloracoes_etiqueta(
         SELECT
             p.codigo,
             p.descricao,
-            CASE WHEN p.descricao ILIKE '%tonaliz%' OR cc.name ILIKE '%tonaliz%' THEN 'tonalizante' ELSE 'coloracao' END,
+            COALESCE(
+                CASE
+                    WHEN LOWER(TRIM(COALESCE(p.familia, ''))) = 'tonalizante' THEN 'tonalizante'
+                    WHEN LOWER(TRIM(COALESCE(p.familia, ''))) = 'coloracao' THEN 'coloracao'
+                    ELSE NULL
+                END,
+                CASE WHEN p.descricao ILIKE '%tonaliz%' OR cc.name ILIKE '%tonaliz%' THEN 'tonalizante' ELSE 'coloracao' END
+            ),
             NULLIF(p.qtde_cx, 0),
             NULLIF(TRIM(p.codigo_barras), ''),
             COALESCE(e.copias, 0)::bigint,
@@ -636,7 +657,10 @@ pub async fn list_coloracoes_etiqueta(
             WHERE template_name = 'Etiqueta de Coloração (ERP)'
             GROUP BY product_code
         ) e ON e.product_code = p.codigo
-        WHERE COALESCE(NULLIF(o.categoria_produto, ''), CASE WHEN p.codigo LIKE '1.34.%' THEN 'cat_coloracao' END) IN (SELECT id FROM arvore)
+        WHERE (
+            LOWER(TRIM(COALESCE(p.familia, ''))) IN ('coloracao', 'tonalizante')
+            OR COALESCE(NULLIF(o.categoria_produto, ''), CASE WHEN p.codigo LIKE '1.34.%' THEN 'cat_coloracao' END) IN (SELECT id FROM arvore)
+        )
           AND ($1::text IS NULL OR p.codigo ILIKE $1 OR p.descricao ILIKE $1)
         ORDER BY p.descricao ASC
         LIMIT $2
@@ -675,21 +699,21 @@ mod testes_lotes {
 
     #[test]
     fn unidades_conferidas_tem_prioridade_sobre_o_peso() {
-        assert_eq!(unidades_do_lote(150.0, Some("Lote X|Unidades: 480"), Some("SH 300 ML")), (480, false));
+        assert_eq!(unidades_do_lote(150.0, Some("Lote X|Unidades: 480"), Some(0.3)), (480, false));
     }
 
     #[test]
     fn unidades_1_do_erp_em_lote_grande_e_padrao_e_estima_pelo_peso() {
-        let (u, estimada) = unidades_do_lote(300.0, Some("Status: EN | Unidades: 1"), Some("SH HOMEM 300 ML"));
+        let (u, estimada) = unidades_do_lote(300.0, Some("Status: EN | Unidades: 1"), Some(0.3));
         assert!(estimada);
         assert!(u > 100);
         // lote de 1 unidade de verdade continua 1
-        assert_eq!(unidades_do_lote(0.3, Some("Unidades: 1"), Some("SH HOMEM 300 ML")), (1, false));
+        assert_eq!(unidades_do_lote(0.3, Some("Unidades: 1"), Some(0.3)), (1, false));
     }
 
     #[test]
-    fn sem_conferencia_estima_pelo_peso_da_descricao() {
-        let (u, estimada) = unidades_do_lote(30.0, None, Some("SH HOMEM 300 ML"));
+    fn sem_conferencia_estima_pelo_peso_cadastrado() {
+        let (u, estimada) = unidades_do_lote(30.0, None, Some(0.3));
         assert!(estimada);
         assert!(u > 0);
     }

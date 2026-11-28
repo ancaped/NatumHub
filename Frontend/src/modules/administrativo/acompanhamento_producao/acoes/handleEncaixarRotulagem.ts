@@ -37,7 +37,7 @@ export async function handleEncaixarRotulagemAcao({ currentUser, fetchProgramaca
     const numKg = Number(lote.quantityKg) || 0;
     let numQty = Number(lote.quantity) || 0;
     if (numQty <= 0 && numKg > 0) {
-      const uWeight = parseProductUnitWeightKg(lote.productDescription, ehBaseProduto({ codigo: lote.productCode, descricao: lote.productDescription }));
+      const uWeight = parseProductUnitWeightKg({ tipo: lote.tipo, conteudo_valor: lote.conteudoValor, conteudo_unidade: lote.conteudoUnidade }, ehBaseProduto({ tipo: lote.tipo }));
       if (uWeight) numQty = Math.round(numKg / uWeight); // sem medida na descrição: unidades desconhecidas (0)
     }
     const payload = {

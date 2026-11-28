@@ -571,6 +571,12 @@ pub struct FilaDemandaRow {
     pub prioridade: Option<i32>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
+    #[sqlx(default)]
+    #[serde(default)]
+    pub conteudo_valor: Option<f64>,
+    #[sqlx(default)]
+    #[serde(default)]
+    pub conteudo_unidade: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, Clone)]
@@ -976,28 +982,16 @@ pub enum ResultadoConsumo {
     NaoEncontrado,
 }
 
-/// Peso (kg) de uma unidade, lido da descrição ("500ML" -> 0.5). Porta fiel de `parseProductUnitWeightKg`
-/// do front. `None` (desconhecido) quando a descrição não traz uma medida válida: quem usa decide, nunca se presume 1 kg.
-pub fn medida_kg(descricao: &str) -> Option<f64> {
-    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| regex::Regex::new(r"(\d+(?:[.,]\d+)?)\s*(ML|L|GR|G|KG)\b").unwrap());
-    let desc = descricao.to_uppercase();
-    let m = re.captures(&desc)?;
-    let val: f64 = m[1].replace(',', ".").parse().ok()?;
-    if val <= 0.0 {
-        return None;
-    }
-    match &m[2] {
-        "KG" | "L" => Some(val),
-        "G" | "GR" | "ML" => Some(val / 1000.0),
-        _ => None,
-    }
-}
-
-/// Massa (kg) de uma quantidade de produto: o kg informado manda; senão a quantidade em kg; senão unidades × peso da
-/// descrição (`medida_kg`). `None` quando não dá para saber (peso desconhecido): quem usa avisa, nunca presume 1 kg.
+/// Massa (kg) de uma quantidade de produto: o kg informado manda; senão a quantidade em kg; senão unidades × conteúdo
+/// cadastrado em `produtos` (`peso_kg_de_conteudo`). `None` quando não dá para saber (peso desconhecido): quem usa avisa.
 /// É a única conversão unidade -> kg da produção prevista (fila, horizonte do Compras).
-pub fn kg_de_quantidade(quantidade_kg: Option<f64>, quantidade: f64, unidade: &str, descricao: &str) -> Option<f64> {
+pub fn kg_de_quantidade(
+    quantidade_kg: Option<f64>,
+    quantidade: f64,
+    unidade: &str,
+    conteudo_valor: Option<f64>,
+    conteudo_unidade: Option<&str>,
+) -> Option<f64> {
     if let Some(kg) = quantidade_kg.filter(|k| *k > 0.0) {
         return Some(kg);
     }
@@ -1007,7 +1001,8 @@ pub fn kg_de_quantidade(quantidade_kg: Option<f64>, quantidade: f64, unidade: &s
     if unidade.trim().eq_ignore_ascii_case("kg") {
         return Some(quantidade);
     }
-    medida_kg(descricao).map(|peso| quantidade * peso)
+    crate::core::regras_produto::peso_kg_de_conteudo(conteudo_valor, conteudo_unidade)
+        .map(|peso| quantidade * peso)
 }
 
 /// Remove um item da Fila de Demandas na transação de quem chama (mesmo quando agendado em quantidade menor;
@@ -1069,21 +1064,11 @@ mod tests {
 
     #[test]
     fn kg_de_quantidade_converte_ou_devolve_none() {
-        assert_eq!(kg_de_quantidade(Some(40.0), 100.0, "un", "SH 300ML"), Some(40.0), "o kg gravado manda");
-        assert_eq!(kg_de_quantidade(None, 25.0, "KG", "BASE X"), Some(25.0));
-        assert_eq!(kg_de_quantidade(Some(0.0), 100.0, "un", "SH 300ML"), Some(30.0));
-        assert_eq!(kg_de_quantidade(None, 100.0, "un", "SH SEM MEDIDA"), None, "peso desconhecido: avisa, não presume 1 kg");
-        assert_eq!(kg_de_quantidade(None, 0.0, "un", "SH 300ML"), None);
-    }
-
-    #[test]
-    fn peso_unitario_le_a_medida_da_descricao() {
-        assert_eq!(medida_kg("CREME 1,5KG"), Some(1.5));
-        assert_eq!(medida_kg("GEL 250 G"), Some(0.25));
-        assert_eq!(medida_kg("OLEO 1L"), Some(1.0));
-        assert_eq!(medida_kg("SHAMPOO 500ML"), Some(0.5));
-        assert_eq!(medida_kg("SEM MEDIDA"), None);
-        assert_eq!(medida_kg("X 0ML"), None);
+        assert_eq!(kg_de_quantidade(Some(40.0), 100.0, "un", Some(300.0), Some("ml")), Some(40.0), "o kg gravado manda");
+        assert_eq!(kg_de_quantidade(None, 25.0, "KG", None, None), Some(25.0));
+        assert_eq!(kg_de_quantidade(Some(0.0), 100.0, "un", Some(300.0), Some("ml")), Some(30.0));
+        assert_eq!(kg_de_quantidade(None, 100.0, "un", None, None), None, "peso desconhecido: avisa, não presume 1 kg");
+        assert_eq!(kg_de_quantidade(None, 0.0, "un", Some(300.0), Some("ml")), None);
     }
 
     #[test]

@@ -615,16 +615,19 @@ pub async fn get_product_detalhes(
                 .await
                 .unwrap_or(None);
 
-                let eh_base = crate::core::regras_produto::codigos_de_base(pool, std::slice::from_ref(&new_lote.product_code))
-                    .await
-                    .map(|b| b.contains(&new_lote.product_code))
-                    .unwrap_or(false);
+                let info_unidade = crate::core::regras_produto::info_unidade_por_codigo(
+                    pool,
+                    std::slice::from_ref(&new_lote.product_code),
+                )
+                .await
+                .unwrap_or_default();
+                let peso_unit = info_unidade.get(&new_lote.product_code).and_then(|(_, w)| *w);
                 new_lote.yield_error = crate::modules::producao::lotes::rendimento_com_desvio(
                     ing_exit_sum,
                     &[crate::modules::producao::lotes::ProdutoDoLote {
                         kg: new_lote.quantity,
                         unidades_detalhes: crate::modules::producao::lotes::unidades_dos_detalhes(&details),
-                        peso_unit: crate::core::regras_produto::peso_unitario_kg(&new_lote.product_description, eh_base),
+                        peso_unit,
                         soma_formula: form_sum,
                     }],
                 );

@@ -15,7 +15,6 @@ use std::sync::Arc;
 
 use crate::handlers::imports::clean_product_code;
 use crate::core::catalogo::{param, Acao};
-use crate::modules::producao::lotes::parse_unit_weight_from_desc;
 use crate::handlers::AppState;
 use crate::modules::producao::calculo::{fetch_calculation_data, post_process_kit_only_production};
 use crate::modules::producao::gerenciamento::calculations::calculate_products;
@@ -465,7 +464,7 @@ pub async fn get_bases_resumo(
 
     for p in computed {
         let is_base = e_base(
-            &p.codigo,
+            p.tipo.as_deref(),
             p.categoria_produto.as_deref().unwrap_or(""),
             p.status_produto.as_deref().unwrap_or(""),
         );
@@ -510,7 +509,11 @@ pub async fn get_bases_resumo(
         }
 
         if let Some(b_idx) = matched_idx {
-            let unit_w = parse_unit_weight_from_desc(&fp.descricao);
+            let unit_w = crate::core::regras_produto::peso_kg_de_conteudo(
+                fp.conteudo_valor,
+                fp.conteudo_unidade.as_deref(),
+            )
+            .unwrap_or(1.0);
             let rec_units = fp.producao_recomendada.max(0) as f64;
             let rec_kg = (rec_units * unit_w * 10.0).round() / 10.0;
 

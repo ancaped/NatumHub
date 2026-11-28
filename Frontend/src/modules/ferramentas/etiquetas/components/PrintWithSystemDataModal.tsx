@@ -79,6 +79,11 @@ export default function PrintWithSystemDataModal({
             const first = items[0];
             setSelectedProduct(first);
             if (first.quantidade_caixa) setBoxQuantity(first.quantidade_caixa);
+            if (first.validade_meses && first.validade_meses > 0) {
+              const v = new Date();
+              v.setMonth(v.getMonth() + first.validade_meses);
+              setExpiryDate(v.toLocaleDateString('pt-BR'));
+            }
           }
         })
         .catch((err) => console.error('Erro ao buscar produtos para etiquetas:', err))
@@ -107,6 +112,11 @@ export default function PrintWithSystemDataModal({
     setSelectedProduct(prod);
     if (prod.quantidade_caixa) {
       setBoxQuantity(prod.quantidade_caixa);
+    }
+    if (prod.validade_meses && prod.validade_meses > 0) {
+      const val = new Date();
+      val.setMonth(val.getMonth() + prod.validade_meses);
+      setExpiryDate(val.toLocaleDateString('pt-BR'));
     }
   };
 

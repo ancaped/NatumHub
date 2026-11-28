@@ -28,6 +28,14 @@ pub struct Product {
     pub base: Option<String>,
     pub base_codigo: Option<String>,
     pub media_levantamento: f64,
+    #[serde(default)]
+    pub tipo: Option<String>,
+    #[serde(default)]
+    pub familia: Option<String>,
+    #[serde(default)]
+    pub conteudo_valor: Option<f64>,
+    #[serde(default)]
+    pub conteudo_unidade: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -105,6 +113,14 @@ pub struct ProductCalculationResult {
     pub base: Option<String>,
     pub base_codigo: Option<String>,
     pub fase: Option<String>,
+    #[serde(default)]
+    pub tipo: Option<String>,
+    #[serde(default)]
+    pub familia: Option<String>,
+    #[serde(default)]
+    pub conteudo_valor: Option<f64>,
+    #[serde(default)]
+    pub conteudo_unidade: Option<String>,
 
     // Stock fields
     pub estoque: i64,

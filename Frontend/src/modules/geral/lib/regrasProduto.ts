@@ -8,9 +8,9 @@ export const STATUS_IGNORADOS_PADRAO: string[] = ['descontinuado', 'terceirizado
 export const DIAS_COMERCIAIS_PADRAO = 30;
 export const LIMITE_POR_PAGINA_PADRAO = 30;
 
-/** Base de produção: categoria `cat_base`, status `bases` ou código com segmento ".36.". */
-export function eBase(codigo?: string | null, categoriaProduto?: string | null, statusProduto?: string | null): boolean {
-  return categoriaProduto === 'cat_base' || statusProduto === 'bases' || String(codigo ?? '').includes('.36.');
+/** Base de produção: `produtos.tipo === 'base'`, categoria `cat_base` ou status `bases`. */
+export function eBase(tipo?: string | null, categoriaProduto?: string | null, statusProduto?: string | null): boolean {
+  return String(tipo ?? '').trim().toLowerCase() === 'base' || categoriaProduto === 'cat_base' || statusProduto === 'bases';
 }
 
 /** Produto ativo = status efetivo fora dos status ignorados e produto visível. */

@@ -230,7 +230,7 @@ export function KitsTab({
                 <span className="text-xs font-bold text-zinc-500">un</span>
               </div>
               <div className="text-[10px] text-zinc-400 font-mono mb-2">
-                Equiv.: ~{formatUnitsToKg(editingQueueQty, desc)}
+                Equiv.: ~{formatUnitsToKg(editingQueueQty, compObj)}
               </div>
               <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-zinc-100">
                 <button

@@ -149,7 +149,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
     );
   const tipoEfetivoDe = (p: ProductResult): TipoProduto =>
     atrib.produtos[p.codigo]?.tipo ??
-    (ehKit(p) ? 'kit' : eBase(p.codigo, p.categoria_produto, p.status_produto) ? 'base' : 'acabado');
+    (ehKit(p) ? 'kit' : eBase(p.tipo, p.categoria_produto, p.status_produto) ? 'base' : 'acabado');
   const rotuloFamilia = (fam: string | null | undefined) => {
     if (!fam) return '';
     return (
@@ -163,7 +163,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
       case 'todos': return true;
       case 'ativos': return situacaoDe(p.codigo, p.status_produto) !== 'descontinuado' && p.visivel !== 0;
       case 'kits': return tipoEfetivoDe(p) === 'kit';
-      case 'bases': return tipoEfetivoDe(p) === 'base' || eBase(p.codigo, p.categoria_produto, p.status_produto);
+      case 'bases': return tipoEfetivoDe(p) === 'base' || eBase(p.tipo, p.categoria_produto, p.status_produto);
       case 'terceirizados': return atendimentoEfetivoDe(p.codigo, p.status_produto) !== 'estoque';
       case 'semlinha': return (p.linha_prefix_manual || p.linha_prefix || 'DEFAULT') === 'DEFAULT';
       case 'ajuste': return codigosComAjuste.has(p.codigo);
@@ -1374,7 +1374,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                   className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium font-mono"
                 />
                 <datalist id="base-produtos-list">
-                  {products.filter((p) => eBase(p.codigo, p.categoria_produto, p.status_produto)).map((p) => (
+                  {products.filter((p) => eBase(p.tipo, p.categoria_produto, p.status_produto)).map((p) => (
                     <option key={p.codigo} value={p.codigo}>{p.descricao}</option>
                   ))}
                 </datalist>

@@ -125,7 +125,8 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
     let pool = state.pool();
 
     let product_rows = sqlx::query(
-        "SELECT codigo, descricao, linha_prefix, base, media_levantamento, base_codigo FROM produtos",
+        "SELECT codigo, descricao, linha_prefix, base, media_levantamento, base_codigo, \
+                tipo, familia, conteudo_valor::float8, conteudo_unidade FROM produtos",
     )
     .fetch_all(pool)
     .await?;
@@ -142,6 +143,10 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
             base: row.get(3),
             base_codigo: row.get(5),
             media_levantamento: row.get(4),
+            tipo: row.get(6),
+            familia: row.get(7),
+            conteudo_valor: row.get(8),
+            conteudo_unidade: row.get(9),
         });
     }
 
@@ -174,6 +179,10 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
                     base: None,
                     base_codigo: None,
                     media_levantamento: 0.0,
+                    tipo: None,
+                    familia: None,
+                    conteudo_valor: None,
+                    conteudo_unidade: None,
                 });
             }
         }
@@ -654,7 +663,7 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
         };
         let is_coloracao = root_cat == "cat_coloracao";
         let is_apoio = root_cat == "cat_apoio";
-        let is_base = e_base(&p.codigo, &root_cat, p.status_produto.as_deref().unwrap_or(""));
+        let is_base = e_base(p.tipo.as_deref(), &root_cat, p.status_produto.as_deref().unwrap_or(""));
 
         if params.programadas_only == Some(true) || params.status.as_deref() == Some("programadas") {
             return p.is_producao_programada == Some(1);
@@ -742,7 +751,7 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
             } else {
                 "".to_string()
             };
-            let is_base = e_base(&p.codigo, &root_cat, p.status_produto.as_deref().unwrap_or(""));
+            let is_base = e_base(p.tipo.as_deref(), &root_cat, p.status_produto.as_deref().unwrap_or(""));
 
             if is_base && (params.include_bases == Some(true) || params.categoria.as_deref() == Some("cat_base") || params.status.as_deref() == Some("bases") || params.status.as_deref() == Some("base")) {
                 return p.visivel.unwrap_or(1) != 0;
@@ -771,7 +780,7 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
             } else {
                 "".to_string()
             };
-            let is_base = e_base(&p.codigo, &root_cat, p.status_produto.as_deref().unwrap_or(""));
+            let is_base = e_base(p.tipo.as_deref(), &root_cat, p.status_produto.as_deref().unwrap_or(""));
 
             if is_base && (params.include_bases == Some(true) || params.categoria.as_deref() == Some("cat_base") || params.status.as_deref() == Some("bases") || params.status.as_deref() == Some("base")) {
                 return p.visivel.unwrap_or(1) != 0;
@@ -856,7 +865,7 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
                         } else {
                             "".to_string()
                         };
-                        e_base(&p.codigo, &root_cat, p.status_produto.as_deref().unwrap_or(""))
+                        e_base(p.tipo.as_deref(), &root_cat, p.status_produto.as_deref().unwrap_or(""))
                     });
                 }
                 _ => {
@@ -877,7 +886,7 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
                 };
                 root_cat == *cat
                     || (cat == "cat_base"
-                        && e_base(&p.codigo, "", p.status_produto.as_deref().unwrap_or("")))
+                        && e_base(p.tipo.as_deref(), "", p.status_produto.as_deref().unwrap_or("")))
             });
         }
     }

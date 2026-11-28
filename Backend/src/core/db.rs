@@ -1150,18 +1150,21 @@ pub struct ResultadoLancamento {
     pub aviso: Option<String>,
 }
 
-/// Quantidade de produto acabado (unidades) em kg de base: peso unitário lido da descrição ("500ML" = 0,5 kg).
-/// `None` quando a descrição não traz uma medida válida; nesse caso a base não deve ser mexida.
-pub fn unidades_para_kg(descricao: &str, unidades: i64) -> Option<f64> {
-    crate::modules::producao::fila::medida_kg(descricao).map(|peso| unidades as f64 * peso)
+/// Quantidade de produto acabado (unidades) em kg de base a partir de `produtos.conteudo_valor`/`conteudo_unidade`.
+/// `None` quando o conteúdo não está cadastrado ou é inválido; nesse caso a base não deve ser mexida.
+pub fn unidades_para_kg(conteudo_valor: Option<f64>, conteudo_unidade: Option<&str>, unidades: i64) -> Option<f64> {
+    crate::core::regras_produto::peso_kg_de_conteudo(conteudo_valor, conteudo_unidade)
+        .map(|peso| unidades as f64 * peso)
 }
 
 async fn kg_da_base(conn: &mut sqlx::PgConnection, codigo: &str, unidades: i64) -> Result<Option<f64>, sqlx::Error> {
-    let descricao: Option<String> = sqlx::query_scalar("SELECT descricao FROM produtos WHERE codigo = $1")
-        .bind(codigo)
-        .fetch_optional(&mut *conn)
-        .await?;
-    Ok(descricao.and_then(|d| unidades_para_kg(&d, unidades)))
+    let row: Option<(Option<f64>, Option<String>)> = sqlx::query_as(
+        "SELECT conteudo_valor::float8, conteudo_unidade FROM produtos WHERE codigo = $1",
+    )
+    .bind(codigo)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.and_then(|(cv, cu)| unidades_para_kg(cv, cu.as_deref(), unidades)))
 }
 
 /// Grava o lançamento de produção em `historico_producao` e soma em `estoque_atual.producao`. Com `consume_base`,
@@ -1334,11 +1337,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unidades_viram_kg_pelo_peso_da_descricao() {
-        assert_eq!(unidades_para_kg("SHAMPOO 500ML", 200), Some(100.0));
-        assert_eq!(unidades_para_kg("CREME 1,5KG", 10), Some(15.0));
-        assert_eq!(unidades_para_kg("GEL 250 G", 4), Some(1.0));
-        assert_eq!(unidades_para_kg("SEM MEDIDA", 10), None, "sem medida, a base não é mexida");
+    fn unidades_viram_kg_pelo_conteudo_cadastrado() {
+        assert_eq!(unidades_para_kg(Some(500.0), Some("ml"), 200), Some(100.0));
+        assert_eq!(unidades_para_kg(Some(1.5), Some("kg"), 10), Some(15.0));
+        assert_eq!(unidades_para_kg(Some(250.0), Some("g"), 4), Some(1.0));
+        assert_eq!(unidades_para_kg(None, None, 10), None, "sem conteúdo cadastrado, a base não é mexida");
     }
 
     /// Roda contra um Postgres de teste: `NEXUS_TEST_DATABASE_URL=... cargo test -- --ignored`.
@@ -1348,9 +1351,13 @@ mod tests {
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = PgPool::connect(&url).await.unwrap();
         sqlx::query("INSERT INTO config_linhas (linha_prefix, nome_linha) VALUES ('ZZHIST', 'teste') ON CONFLICT DO NOTHING").execute(&pool).await.unwrap();
-        for (cod, desc) in [("TESTE.HIST.P", "TESTE SHAMPOO 500ML"), ("TESTE.HIST.S", "TESTE SEM MEDIDA"), ("TESTE.HIST.B", "TESTE BASE")] {
-            sqlx::query("INSERT INTO produtos (codigo, descricao, linha_prefix) VALUES ($1, $2, 'ZZHIST') ON CONFLICT (codigo) DO UPDATE SET descricao = EXCLUDED.descricao")
-                .bind(cod).bind(desc).execute(&pool).await.unwrap();
+        for (cod, desc, tipo, cv, cu) in [
+            ("TESTE.HIST.P", "TESTE SHAMPOO 500ML", "acabado", Some(500.0_f64), Some("ml")),
+            ("TESTE.HIST.S", "TESTE SEM MEDIDA", "acabado", None, None),
+            ("TESTE.HIST.B", "TESTE BASE", "base", None, None),
+        ] {
+            sqlx::query("INSERT INTO produtos (codigo, descricao, linha_prefix, tipo, conteudo_valor, conteudo_unidade) VALUES ($1, $2, 'ZZHIST', $3, $4, $5) ON CONFLICT (codigo) DO UPDATE SET descricao = EXCLUDED.descricao, tipo = EXCLUDED.tipo, conteudo_valor = EXCLUDED.conteudo_valor, conteudo_unidade = EXCLUDED.conteudo_unidade")
+                .bind(cod).bind(desc).bind(tipo).bind(cv).bind(cu).execute(&pool).await.unwrap();
         }
         sqlx::query("INSERT INTO estoque_atual (codigo, estoque, producao, pedidos_aberto, fase) VALUES ('TESTE.HIST.B', 100, 0, 0, NULL) ON CONFLICT (codigo) DO UPDATE SET estoque = 100")
             .execute(&pool).await.unwrap();

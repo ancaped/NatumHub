@@ -403,6 +403,9 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
                 sm.document_number AS lote_number, \
                 TRIM(sm.item_code) AS item_code, \
                 COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(sm.item_code)) AS prod_desc, \
+                p.tipo AS prod_tipo, \
+                COALESCE(o.categoria_produto, '') AS prod_cat, \
+                COALESCE(o.status_produto, '') AS prod_status, \
                 COALESCE(sm.quantity, 0)::double precision AS quantidade_kg, \
                 COALESCE(sm.details, '') AS details, \
                 NULLIF(SUBSTRING(COALESCE(sm.date, '') FROM 1 FOR 10), '') AS data_lote, \
@@ -412,19 +415,19 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
                 NULLIF(TRIM(lcs.motivo_espera), '') AS motivo_espera \
          FROM stock_movements sm \
          LEFT JOIN produtos p ON p.codigo = TRIM(sm.item_code) \
-         LEFT JOIN lote_custom_status lcs ON lcs.lote_number = sm.document_number \
+         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo \
          LEFT JOIN ( \
              SELECT lote_number, product_code, MAX(quantity) AS pe_qty \
              FROM programacao_envase \
              WHERE status_envase <> 'CONCLUIDO' \
              GROUP BY lote_number, product_code \
          ) pe ON pe.lote_number = sm.document_number AND pe.product_code = TRIM(sm.item_code) \
+         LEFT JOIN lote_custom_status lcs ON lcs.lote_number = sm.document_number \
          WHERE sm.item_type = 'produto' \
            AND sm.movement_type = 'entrada' \
            AND COALESCE(sm.document_number, '') <> '' \
            AND sm.details IS NOT NULL \
            AND sm.quantity > 0 \
-           AND TRIM(sm.item_code) NOT LIKE '%.36.%' \
            AND ( \
                sm.details LIKE '%Status: EN%' \
                OR sm.details LIKE '%Status: PR%' \
@@ -442,6 +445,7 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
     .fetch_all(pool)
     .await?;
 
+    let pais = carregar_pais_categorias(pool).await.unwrap_or_default();
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
         let details: String = r.get("details");
@@ -453,7 +457,10 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
         }
         let item_code: String = r.get("item_code");
         let prod_desc: String = r.get("prod_desc");
-        if e_base(&item_code, &prod_desc, "") {
+        let prod_tipo: Option<String> = r.get("prod_tipo");
+        let prod_cat: String = r.get("prod_cat");
+        let prod_status: String = r.get("prod_status");
+        if e_base(prod_tipo.as_deref(), &categoria_raiz(&prod_cat, &pais), &prod_status) {
             continue;
         }
         let (etapa_rotulo, etapa_ordem) = rotulo_e_ordem_status_erp(&status_erp);
@@ -584,7 +591,8 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let kit_rows = sqlx::query(
         "SELECT kc.kit_codigo, TRIM(kc.componente_codigo) AS ing_code, \
                 COALESCE(kc.quantidade, 1.0)::double precision AS comp_qtd, \
-                p_comp.descricao AS comp_desc, \
+                p_comp.conteudo_valor::float8 AS comp_cv, \
+                p_comp.conteudo_unidade AS comp_cu, \
                 COALESCE(NULLIF(TRIM(i.description), ''), NULLIF(TRIM(f_desc.description), ''), TRIM(kc.componente_codigo)) AS ing_desc \
          FROM kit_composicao kc \
          LEFT JOIN produtos p_comp ON p_comp.codigo = kc.componente_codigo \
@@ -601,11 +609,10 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let ing_code: String = r.get("ing_code");
         let ing_desc: String = r.get("ing_desc");
         let comp_qtd: f64 = r.get::<Option<f64>, _>("comp_qtd").unwrap_or(1.0).max(0.0);
-        let comp_desc: Option<String> = r.get("comp_desc");
-        if let Some(ref desc) = comp_desc {
-            if let Some(p_comp) = peso_unitario_kg(desc, false) {
-                *peso_kit_map.entry(k_code.clone()).or_insert(0.0) += p_comp * comp_qtd;
-            }
+        let comp_cv: Option<f64> = r.get("comp_cv");
+        let comp_cu: Option<String> = r.get("comp_cu");
+        if let Some(p_comp) = peso_unitario_kg(false, comp_cv, comp_cu.as_deref()) {
+            *peso_kit_map.entry(k_code.clone()).or_insert(0.0) += p_comp * comp_qtd;
         }
         let ing_up = ing_code.to_ascii_uppercase();
         let desc_up = ing_desc.to_ascii_uppercase();
@@ -670,6 +677,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let pais_cat = carregar_pais_categorias(pool).await?;
     let prod_rows = sqlx::query(
         "SELECT p.codigo, p.descricao, p.codigo_barras, \
+                p.tipo, p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade, \
                 COALESCE(NULLIF(o.linha_prefix_manual, ''), p.linha_prefix) AS linha_efetiva, \
                 COALESCE(cl.nome_linha, 'Outros') AS nome_linha, \
                 cl.linha_principal, \
@@ -716,6 +724,9 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let codigo: String = r.get("codigo");
         let descricao: String = r.get("descricao");
         let codigo_barras: Option<String> = r.get("codigo_barras");
+        let prod_tipo: Option<String> = r.get("tipo");
+        let conteudo_valor: Option<f64> = r.get("conteudo_valor");
+        let conteudo_unidade: Option<String> = r.get("conteudo_unidade");
         let linha_prefix: String = r.get("linha_efetiva");
         let nome_linha: String = r.get("nome_linha");
         let linha_principal: Option<String> = r.get("linha_principal");
@@ -735,7 +746,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let incluir_abc_override: Option<bool> = r.get("incluir_abc");
 
         let cat_raiz = categoria_raiz(categoria_produto.as_deref().unwrap_or(""), &pais_cat);
-        let eh_base = e_base(&codigo, &cat_raiz, status_produto.as_deref().unwrap_or(""));
+        let eh_base = e_base(prod_tipo.as_deref(), &cat_raiz, status_produto.as_deref().unwrap_or(""));
 
         let situacao = situacao_raw
             .as_deref()
@@ -780,7 +791,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
 
         let cx_ref = caixa_id_eff.as_ref().and_then(|id| caixa_por_id.get(id)).copied();
         let eh_kit = kits_set.contains(&codigo);
-        let peso_unitario = peso_unitario_kg(&descricao, false).or_else(|| {
+        let peso_unitario = peso_unitario_kg(false, conteudo_valor, conteudo_unidade.as_deref()).or_else(|| {
             if eh_kit {
                 peso_kit_map
                     .get(&codigo)
@@ -1841,9 +1852,7 @@ pub async fn listar_ops_chegando(
 
     for op in ops_brutas {
         let prod = prod_map.get(op.produto_codigo.as_str()).copied();
-        let peso_unit = prod
-            .and_then(|p| p.peso_unitario_kg)
-            .or_else(|| peso_unitario_kg(&op.produto_descricao, false));
+        let peso_unit = prod.and_then(|p| p.peso_unitario_kg);
         let un = calcular_unidades_op(
             op.quantidade_kg,
             op.prog_envase_un,

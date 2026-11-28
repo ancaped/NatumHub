@@ -16,16 +16,23 @@ const limiteVisc = (v: string) => parseInt(String(v).replace(/[.,\s]/g, ''), 10)
 const campoCls = 'w-full min-h-11 border border-zinc-300 rounded-xl px-3 text-sm text-zinc-900 bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900';
 const rotuloCls = 'text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1';
 
-/** Padrão do produto a partir do nome ("... 250 ML" → 250 mL). */
-function embalagemDoNome(nome: string): { vol: string; un: FiscoQuimicaPattern['packageUnit'] } {
-  const m = nome.match(/(\d+(?:[.,]\d+)?)\s*(ML|L|G|KG)\b/i);
-  if (!m) return { vol: '1000', un: 'mL' };
-  const u = m[2].toUpperCase();
-  return { vol: m[1].replace(',', '.'), un: u === 'ML' ? 'mL' : u === 'L' ? 'L' : u === 'G' ? 'g' : 'kg' };
+/** Converte a unidade de `produtos.conteudo_unidade` para o formato exibido no padrão. */
+function embalagemDoCadastro(
+  valor?: number | null,
+  unidade?: string | null,
+): { vol: string; un: FiscoQuimicaPattern['packageUnit'] } {
+  const v = Number(valor);
+  const u = String(unidade ?? '').trim().toLowerCase();
+  const mapped: FiscoQuimicaPattern['packageUnit'] =
+    u === 'l' ? 'L' : u === 'g' || u === 'gr' ? 'g' : u === 'kg' ? 'kg' : 'mL';
+  return {
+    vol: Number.isFinite(v) && v > 0 ? String(v) : '1000',
+    un: mapped,
+  };
 }
 
 interface PatternEditorProps {
-  produto: { code: string; name: string };
+  produto: { code: string; name: string; conteudoValor?: number | null; conteudoUnidade?: string | null };
   padrao: FiscoQuimicaPattern | null;
   agents: FiscoQuimicaAgent[];
   onClose: () => void;
@@ -36,15 +43,15 @@ interface PatternEditorProps {
 
 /** Faixas de pH, viscosidade e densidade, aspecto/cor/odor, foto e corretivos permitidos de um produto — um editor só para toda a tela. */
 export function PatternEditor({ produto, padrao, agents, onClose, onSaved, onExcluir }: PatternEditorProps) {
-  const emb = embalagemDoNome(produto.name);
+  const emb = embalagemDoCadastro(produto.conteudoValor, produto.conteudoUnidade);
   const [phMin, setPhMin] = useState(padrao ? String(padrao.phMin) : '5.50');
   const [phMax, setPhMax] = useState(padrao ? String(padrao.phMax) : '7.00');
   const [viscMin, setViscMin] = useState(padrao ? String(padrao.viscosityMin) : '8000');
   const [viscMax, setViscMax] = useState(padrao ? String(padrao.viscosityMax) : '12000');
   const [densAlvo, setDensAlvo] = useState(padrao ? String(padrao.densityTarget) : '1.000');
   const [densTol, setDensTol] = useState(padrao ? String(padrao.densityTolerance) : '0.020');
-  const [vol, setVol] = useState(padrao ? String(padrao.packageVolume) : emb.vol);
-  const [unidade, setUnidade] = useState<FiscoQuimicaPattern['packageUnit']>(padrao ? padrao.packageUnit : emb.un);
+  const [vol, setVol] = useState(padrao && padrao.packageVolume > 0 ? String(padrao.packageVolume) : emb.vol);
+  const [unidade, setUnidade] = useState<FiscoQuimicaPattern['packageUnit']>(padrao && padrao.packageVolume > 0 ? padrao.packageUnit : emb.un);
   const [permitidos, setPermitidos] = useState<string[]>(padrao?.allowedAgents || []);
   const [aspecto, setAspecto] = useState(padrao?.aspect || 'Creme Homogêneo');
   const [cor, setCor] = useState(padrao?.color || 'Branco');

@@ -40,10 +40,16 @@ pub async fn calcular(pool: &PgPool) -> Result<Horizonte, String> {
     let mut fila_ids = HashSet::new();
     let mut avisos = Vec::new();
     for (i, f) in fila.iter().enumerate() {
-        // Sem kg gravado, converte pela quantidade (kg) ou pelo peso da unidade na descrição; sem peso, avisa.
-        let Some(kg) = crate::modules::producao::fila::kg_de_quantidade(f.kg, f.quantidade, &f.unidade, &f.descricao) else {
+        // Sem kg gravado, converte pela quantidade (kg) ou pelo conteúdo cadastrado no produto; sem conteúdo, avisa.
+        let Some(kg) = crate::modules::producao::fila::kg_de_quantidade(
+            f.kg,
+            f.quantidade,
+            &f.unidade,
+            f.conteudo_valor,
+            f.conteudo_unidade.as_deref(),
+        ) else {
             avisos.push(format!(
-                "{} — {}: item da fila sem kg e sem peso da unidade na descrição; fora da previsão de consumo.",
+                "{} — {}: item da fila sem kg e sem conteúdo cadastrado no produto; fora da previsão de consumo.",
                 f.codigo, f.descricao
             ));
             continue;

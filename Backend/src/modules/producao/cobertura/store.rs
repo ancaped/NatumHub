@@ -877,13 +877,18 @@ pub struct ItemFila {
     pub kg: Option<f64>,
     pub quantidade: f64,
     pub unidade: String,
+    pub conteudo_valor: Option<f64>,
+    pub conteudo_unidade: Option<String>,
 }
 
 pub async fn carregar_fila(pool: &PgPool) -> Result<Vec<ItemFila>, String> {
     let rows = sqlx::query(
-        "SELECT id, codigo_produto, COALESCE(descricao, '') AS descricao, quantidade_kg::float8 AS kg, \
-                COALESCE(quantidade, 0)::float8 AS quantidade, COALESCE(unidade, '') AS unidade \
-         FROM producao_fila_demandas ORDER BY prioridade NULLS LAST, created_at",
+        "SELECT f.id, f.codigo_produto, COALESCE(f.descricao, '') AS descricao, f.quantidade_kg::float8 AS kg, \
+                COALESCE(f.quantidade, 0)::float8 AS quantidade, COALESCE(f.unidade, '') AS unidade, \
+                p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade \
+         FROM producao_fila_demandas f \
+         LEFT JOIN produtos p ON p.codigo = f.codigo_produto \
+         ORDER BY f.prioridade NULLS LAST, f.created_at",
     )
     .fetch_all(pool)
     .await
@@ -897,6 +902,8 @@ pub async fn carregar_fila(pool: &PgPool) -> Result<Vec<ItemFila>, String> {
             kg: r.get::<Option<f64>, _>("kg").filter(|k| *k > 0.0),
             quantidade: r.get::<f64, _>("quantidade"),
             unidade: r.get::<String, _>("unidade"),
+            conteudo_valor: r.get::<Option<f64>, _>("conteudo_valor"),
+            conteudo_unidade: r.get::<Option<String>, _>("conteudo_unidade"),
         })
         .collect())
 }

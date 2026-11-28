@@ -414,6 +414,11 @@ export interface Product {
   packaging: string;
   validity: string;
   isEa?: boolean;
+  tipo?: string | null;
+  familia?: string | null;
+  conteudoValor?: number | null;
+  conteudoUnidade?: string | null;
+  validadeMeses?: number | null;
 }
 
 export interface Report {

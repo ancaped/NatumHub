@@ -31,7 +31,7 @@ export async function carregarMesmaFormula(codigo: string): Promise<ProdutoMesma
 export async function enviarProdutoMesmaFormulaParaFila(item: ProdutoMesmaFormula): Promise<void> {
   const isBase = ehBaseProduto(item);
   const qtd = (item.producao_recomendada ?? 0) > 0 ? Number(item.producao_recomendada) : 100;
-  const kg = isBase ? qtd : unidadesParaKg(qtd, item.descricao, false);
+  const kg = isBase ? qtd : unidadesParaKg(qtd, item, false);
   await apiJson('/producao/fila-demandas?confirmar=true', {
     method: 'POST',
     body: JSON.stringify({

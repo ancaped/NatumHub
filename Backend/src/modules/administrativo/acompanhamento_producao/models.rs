@@ -132,6 +132,12 @@ pub struct AcompanhamentoLoteItem {
     /// `true` quando a descrição do produto não traz medida: `quantity` (unidades) não foi calculada.
     #[serde(default)]
     pub peso_desconhecido: bool,
+    #[serde(default)]
+    pub tipo: Option<String>,
+    #[serde(default)]
+    pub conteudo_valor: Option<f64>,
+    #[serde(default)]
+    pub conteudo_unidade: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

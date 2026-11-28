@@ -129,7 +129,10 @@ pub async fn list_acompanhamento(
                 WHERE ts.status != 'CANCELADO' 
                 AND ts.lote_number = m.document_number
             ) AS is_terceirizado,
-            (lap.lote IS NOT NULL) AS liberado_envase_laudo
+            (lap.lote IS NOT NULL) AS liberado_envase_laudo,
+            p.tipo,
+            p.conteudo_valor::float8 AS conteudo_valor,
+            p.conteudo_unidade
         FROM (
             SELECT 
                 COALESCE(NULLIF(TRIM(pp.lote_erp), ''), pp.id) AS document_number,
@@ -149,11 +152,20 @@ pub async fn list_acompanhamento(
                     CASE 
                         WHEN pp.observacoes ~* '~[0-9.,]+\s*un' THEN 
                             'Unidades: ' || REPLACE(REPLACE(substring(pp.observacoes from '~([0-9.,]+)\s*un'), '.', ''), ',', '.') || ' | '
-                        ELSE 
-                            -- sem medida na descrição o peso é desconhecido: não escreve "Unidades:" (o Rust marca pesoDesconhecido)
+                        ELSE
+                            -- sem conteúdo cadastrado (ou base): não estima unidades sem medida cadastrada
                             COALESCE('Unidades: ' || ROUND(COALESCE(sm.quantity, pp.quantidade_planejada::float8) / NULLIF(
-                                CASE WHEN pw.mt IS NULL THEN NULL
-                                     ELSE REPLACE((pw.mt)[1], ',', '.')::float8 * (CASE WHEN (pw.mt)[2] IN ('KG', 'L') THEN 1.0 ELSE 0.001 END)
+                                CASE
+                                    WHEN LOWER(TRIM(COALESCE(p_calc.tipo, ''))) = 'base' THEN 1.0
+                                    WHEN p_calc.conteudo_valor IS NOT NULL AND p_calc.conteudo_valor > 0 THEN
+                                        p_calc.conteudo_valor::float8 * (
+                                            CASE
+                                                WHEN UPPER(TRIM(COALESCE(p_calc.conteudo_unidade, ''))) IN ('KG', 'L') THEN 1.0
+                                                WHEN UPPER(TRIM(COALESCE(p_calc.conteudo_unidade, ''))) IN ('G', 'GR', 'ML') THEN 0.001
+                                                ELSE NULL
+                                            END
+                                        )
+                                    ELSE NULL
                                 END, 0
                             ))::text || ' | ', '')
                     END ||
@@ -168,10 +180,6 @@ pub async fn list_acompanhamento(
                 NULLIF(TRIM(pp.reator_id), '') AS reator_id
             FROM producao_planejamento_semanal pp
             LEFT JOIN produtos p_calc ON pp.codigo_produto = p_calc.codigo
-            -- peso unitário: primeira medida da descrição como token (350ML não casa 50ML; 2,5L não casa 5L), igual ao front
-            LEFT JOIN LATERAL (
-                SELECT regexp_match(UPPER(COALESCE(p_calc.descricao, pp.descricao, '')), '(\d+(?:[.,]\d+)?)\s*(ML|L|GR|G|KG)\y') AS mt
-            ) pw ON TRUE
             LEFT JOIN erp_lotes_laudos ell ON (pp.lote_erp IS NOT NULL AND TRIM(pp.lote_erp) != '' AND ell.lote = TRIM(pp.lote_erp) AND (ell.product_code = pp.codigo_produto OR ell.product_code IS NULL))
             LEFT JOIN (
                 SELECT sm2.document_number, sm2.item_code, sm2.quantity, sm2.date, sm2.details, p2.descricao AS item_descricao
@@ -314,15 +322,15 @@ pub async fn list_acompanhamento(
     let rows = qb.build().fetch_all(pool).await
         .map_err(|e| format!("Erro ao consultar acompanhamento de produção: {e}"))?;
 
-    // Base de produção é medida em kg (1 un = 1 kg): não tem medida na descrição e nem por isso o peso é desconhecido.
+    // Base de produção é medida em kg (1 un = 1 kg): não tem medida unitária e nem por isso o peso é desconhecido.
     let codigos: Vec<String> = rows
         .iter()
         .filter_map(|r| r.try_get::<Option<String>, _>("item_code").ok().flatten())
         .filter(|c| !c.is_empty())
         .collect();
-    let bases = crate::core::regras_produto::codigos_de_base(pool, &codigos)
+    let unidades_info = crate::core::regras_produto::info_unidade_por_codigo(pool, &codigos)
         .await
-        .map_err(|e| format!("Erro ao identificar as bases: {e}"))?;
+        .map_err(|e| format!("Erro ao identificar unidades dos produtos: {e}"))?;
 
     let mut items = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -372,6 +380,9 @@ pub async fn list_acompanhamento(
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         let planning_id: Option<String> = row.try_get::<Option<String>, _>("planning_id").ok().flatten();
+        let tipo: Option<String> = row.try_get::<Option<String>, _>("tipo").ok().flatten();
+        let conteudo_valor: Option<f64> = row.try_get::<Option<f64>, _>("conteudo_valor").ok().flatten();
+        let conteudo_unidade: Option<String> = row.try_get::<Option<String>, _>("conteudo_unidade").ok().flatten();
 
         // Extrai Unidades de details (se presente)
         let mut unidades: Option<f64> = None;
@@ -410,8 +421,8 @@ pub async fn list_acompanhamento(
         };
 
         // "Unidades:" dos detalhes do ERP vale quando passa de 1; o ERP manda 1 em lotes de vários kg (ex.: 170 kg de
-        // produto de 5 L), e aí as unidades saem de kg / peso unitário. Sem medida na descrição o peso é desconhecido.
-        let peso_unit = crate::core::regras_produto::peso_unitario_kg(&product_description, bases.contains(&product_code));
+        // produto de 5 L), e aí as unidades saem de kg / peso unitário cadastrado em `produtos`.
+        let peso_unit = unidades_info.get(&product_code).and_then(|(_, w)| *w);
         let (final_unidades, peso_desconhecido) = unidades_do_lote(unidades, kg, peso_unit);
 
         items.push(AcompanhamentoLoteItem {
@@ -453,6 +464,9 @@ pub async fn list_acompanhamento(
             planning_id,
             etapas_efetivas: Default::default(),
             peso_desconhecido,
+            tipo,
+            conteudo_valor,
+            conteudo_unidade,
         });
     }
 
@@ -1669,7 +1683,7 @@ pub async fn lookup_produto_terceirizado(
 
     let row = sqlx::query(
         r#"
-        SELECT p.codigo, p.descricao,
+        SELECT p.codigo, p.descricao, p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade,
                (
                    SELECT ROUND((AVG(quantidade_kg / NULLIF(unidades, 0)))::numeric, 4)::float8
                    FROM erp_lotes_laudos
@@ -1691,59 +1705,18 @@ pub async fn lookup_produto_terceirizado(
 
     let codigo: String = row.get("codigo");
     let descricao: String = row.get("descricao");
+    let cv: Option<f64> = row.try_get::<Option<f64>, _>("conteudo_valor").ok().flatten();
+    let cu: Option<String> = row.try_get::<Option<String>, _>("conteudo_unidade").ok().flatten();
     let peso_historico: Option<f64> = row.try_get::<Option<f64>, _>("peso_historico").ok().flatten();
 
-    let peso_desc = parse_weight_from_desc(&descricao);
-    let peso_unitario_kg = peso_desc.or(peso_historico);
+    let peso_cadastro = crate::core::regras_produto::peso_kg_de_conteudo(cv, cu.as_deref());
+    let peso_unitario_kg = peso_cadastro.or(peso_historico);
 
     Ok(Some(super::models::ProdutoTerceirizadoLookup {
         codigo,
         descricao,
         peso_unitario_kg,
     }))
-}
-
-fn parse_weight_from_desc(desc: &str) -> Option<f64> {
-    let tokens: Vec<&str> = desc.split_whitespace().collect();
-    for i in 0..tokens.len() {
-        let t = tokens[i].trim().to_uppercase();
-        if let Some(num_str) = t.strip_suffix("ML") {
-            if let Ok(v) = num_str.replace(',', ".").parse::<f64>() {
-                if v > 0.0 { return Some(v / 1000.0); }
-            }
-        }
-        if let Some(num_str) = t.strip_suffix("KG") {
-            if let Ok(v) = num_str.replace(',', ".").parse::<f64>() {
-                if v > 0.0 { return Some(v); }
-            }
-        }
-        if let Some(num_str) = t.strip_suffix("GR").or_else(|| t.strip_suffix("G")) {
-            if let Ok(v) = num_str.replace(',', ".").parse::<f64>() {
-                if v > 0.0 { return Some(v / 1000.0); }
-            }
-        }
-        if let Some(num_str) = t.strip_suffix("L") {
-            if let Ok(v) = num_str.replace(',', ".").parse::<f64>() {
-                if v > 0.0 { return Some(v); }
-            }
-        }
-        if i + 1 < tokens.len() {
-            let next = tokens[i + 1].trim().to_uppercase();
-            let next_clean = next.trim_matches(|c: char| !c.is_alphabetic());
-            if let Ok(v) = t.replace(',', ".").parse::<f64>() {
-                if next_clean == "ML" {
-                    return Some(v / 1000.0);
-                } else if next_clean == "L" || next_clean == "LT" || next_clean == "LITRO" || next_clean == "LITROS" {
-                    return Some(v);
-                } else if next_clean == "KG" || next_clean == "QUILO" || next_clean == "QUILOS" || next_clean == "K" {
-                    return Some(v);
-                } else if next_clean == "G" || next_clean == "GR" || next_clean == "GRAMA" || next_clean == "GRAMAS" {
-                    return Some(v / 1000.0);
-                }
-            }
-        }
-    }
-    None
 }
 
 pub async fn vincular_terceirizado_lote(
@@ -2882,10 +2855,9 @@ pub async fn reorder_programacao_rotulagem(
     Ok(())
 }
 
-/// Peso unitário (kg) pela primeira medida da descrição, lida como token (`350ML` não casa `50ML`, `2,5L` não casa
-/// `5L`). Mesma regra de `Frontend/src/modules/producao/lib/unitConversion.ts`. Sem medida válida: `None` (desconhecido).
-pub fn parse_product_unit_weight_kg(descricao: &str) -> Option<f64> {
-    crate::modules::producao::fila::medida_kg(descricao)
+/// Peso unitário (kg) pelo conteúdo cadastrado em `produtos` (regra única `peso_kg_de_conteudo`).
+pub fn peso_unitario_conteudo_kg(conteudo_valor: Option<f64>, conteudo_unidade: Option<&str>) -> Option<f64> {
+    crate::core::regras_produto::peso_kg_de_conteudo(conteudo_valor, conteudo_unidade)
 }
 
 /// Auditoria somente leitura dos lotes: aponta onde a mesma ordem pode estar aparecendo duas vezes
@@ -3022,25 +2994,23 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn peso_unitario_le_a_medida_como_token() {
-        let casos: [(&str, Option<f64>); 10] = [
-            ("SHAMPOO 350ML", Some(0.35)),
-            ("CONDICIONADOR 2,5L", Some(2.5)),
-            ("OLEO 15 L", Some(15.0)),
-            ("CREME 500 G", Some(0.5)),
-            ("SABONETE 1KG", Some(1.0)),
-            ("MASCARA 50ML", Some(0.05)),
-            ("GEL 120 GR", Some(0.12)),
-            ("PRODUTO 5L", Some(5.0)),
-            ("PRODUTO SEM MEDIDA", None),
-            ("", None),
+    fn peso_unitario_le_conteudo_cadastrado() {
+        let casos: [(Option<f64>, Option<&str>, Option<f64>); 8] = [
+            (Some(350.0), Some("ml"), Some(0.35)),
+            (Some(2.5), Some("l"), Some(2.5)),
+            (Some(15.0), Some("l"), Some(15.0)),
+            (Some(500.0), Some("g"), Some(0.5)),
+            (Some(1.0), Some("kg"), Some(1.0)),
+            (Some(905.0), Some("g"), Some(0.905)),
+            (None, None, None),
+            (Some(0.0), Some("ml"), None),
         ];
-        for (desc, esperado) in casos {
-            let v = parse_product_unit_weight_kg(desc);
+        for (cv, cu, esperado) in casos {
+            let v = peso_unitario_conteudo_kg(cv, cu);
             match (v, esperado) {
-                (Some(v), Some(e)) => assert!((v - e).abs() < 1e-9, "{desc}: {v} != {e}"),
+                (Some(v), Some(e)) => assert!((v - e).abs() < 1e-9, "{cv:?} {cu:?}: {v} != {e}"),
                 (None, None) => {}
-                _ => panic!("{desc}: {v:?} != {esperado:?}"),
+                _ => panic!("{cv:?} {cu:?}: {v:?} != {esperado:?}"),
             }
         }
     }
@@ -3144,21 +3114,38 @@ mod tests {
     async fn peso_unitario_do_sql_igual_ao_do_rust() {
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = PgPool::connect(&url).await.unwrap();
-        for desc in ["SHAMPOO 350ML", "COND 2,5L", "OLEO 15 L", "CREME 500 G", "SAB 1KG", "MASC 50ML", "X 120 GR", "SEM MEDIDA", "KIT 500 GRAMAS"] {
+        for (cv, cu) in [
+            (Some(350.0), Some("ml")),
+            (Some(2.5), Some("l")),
+            (Some(500.0), Some("g")),
+            (Some(1.0), Some("kg")),
+            (Some(905.0), Some("g")),
+            (None, None),
+            (Some(500.0), Some("un")),
+        ] {
             let sql: Option<f64> = sqlx::query_scalar(
-                r#"SELECT NULLIF(CASE WHEN pw.mt IS NULL THEN NULL
-                          ELSE REPLACE((pw.mt)[1], ',', '.')::float8 * (CASE WHEN (pw.mt)[2] IN ('KG', 'L') THEN 1.0 ELSE 0.001 END) END, 0)::float8
-                   FROM (SELECT regexp_match(UPPER(COALESCE($1::text, '')), '(\d+(?:[.,]\d+)?)\s*(ML|L|GR|G|KG)\y') AS mt) pw"#,
+                r#"SELECT CASE
+                       WHEN $1::float8 IS NOT NULL AND $1::float8 > 0 THEN
+                           $1::float8 * (
+                               CASE
+                                   WHEN UPPER(TRIM(COALESCE($2::text, ''))) IN ('KG', 'L') THEN 1.0
+                                   WHEN UPPER(TRIM(COALESCE($2::text, ''))) IN ('G', 'GR', 'ML') THEN 0.001
+                                   ELSE NULL
+                               END
+                           )
+                       ELSE NULL
+                   END::float8"#,
             )
-            .bind(desc)
+            .bind(cv)
+            .bind(cu)
             .fetch_one(&pool)
             .await
             .unwrap();
-            let rust = parse_product_unit_weight_kg(desc);
+            let rust = peso_unitario_conteudo_kg(cv, cu);
             match (sql, rust) {
-                (Some(a), Some(b)) => assert!((a - b).abs() < 1e-9, "{desc}: sql {a} != rust {b}"),
+                (Some(a), Some(b)) => assert!((a - b).abs() < 1e-9, "{cv:?} {cu:?}: sql {a} != rust {b}"),
                 (None, None) => {}
-                _ => panic!("{desc}: sql {sql:?} != rust {rust:?}"),
+                _ => panic!("{cv:?} {cu:?}: sql {sql:?} != rust {rust:?}"),
             }
         }
     }

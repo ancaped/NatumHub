@@ -70,6 +70,9 @@ export interface AcompanhamentoLote {
   /** Id da ordem em producao_planejamento_semanal (nulo para lotes que só existem no ERP/status). */
   planningId?: string | null;
   reator_id?: string | null;
+  tipo?: string | null;
+  conteudoValor?: number | null;
+  conteudoUnidade?: string | null;
 }
 
 export interface LoteAdiadoRegistro {

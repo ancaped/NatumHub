@@ -271,7 +271,7 @@ export function PlanejamentoSemanalTab({
         // Filtro estrito client-side para garantir que itens inativos/descontinuados/terceirizados sejam expurgados
         // MAS preserva bases ativas de produção
         const activeItems = (data.items || []).filter((p: any) => {
-          const isBase = eBase(p.codigo, p.categoria_produto, p.status_produto);
+          const isBase = eBase(p.tipo, p.categoria_produto, p.status_produto);
 
           if (isBase) {
             return p.visivel !== 0;
@@ -405,7 +405,7 @@ export function PlanejamentoSemanalTab({
     for (const p of products) {
       if (selectedLineFilter !== 'ALL' && p.linha_prefix !== selectedLineFilter) continue;
       all++;
-      const isBase = eBase(p.codigo, p.categoria_produto, p.status_produto);
+      const isBase = eBase(p.tipo, p.categoria_produto, p.status_produto);
       if (isBase) bases++;
       const efp = p.estoque_futuro_com_producao ?? p.estoque_futuro ?? 0;
       if (efp < 0 || p.status === 'critico' || p.status === 'ordem') criticos++;
@@ -497,7 +497,7 @@ export function PlanejamentoSemanalTab({
     const payload = itens
       .filter(it => it.ordem_status !== 'concluido')
       .map(it => {
-        const estUnOuNull = unidadesDeKg(Number(it.quantidade_planejada) || 0, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao }));
+        const estUnOuNull = unidadesDeKg(Number(it.quantidade_planejada) || 0, it, ehBaseProduto(it));
         // sem medida na descrição não dá para converter: vai a quantidade em kg mesmo
         const estUn = estUnOuNull == null ? (Number(it.quantidade_planejada) || 0) : Math.max(1, estUnOuNull);
         return {
@@ -862,7 +862,7 @@ export function PlanejamentoSemanalTab({
       let savedAny = false;
       for (const it of batchItems) {
         const itemQty = batchMasses?.[it.id] !== undefined ? batchMasses[it.id] : it.quantidade_planejada;
-        const estUn = unidadesDeKg(itemQty, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao }));
+        const estUn = unidadesDeKg(itemQty, it, ehBaseProduto(it));
         const updated: PlanejamentoItem = {
           ...it,
           quantidade_planejada: itemQty,
@@ -993,10 +993,7 @@ export function PlanejamentoSemanalTab({
   // Abrir Modal de Configurações da Batelada (Parâmetros)
   const handleOpenTechnicalModal = async (item: PlanejamentoItem, batchItems?: PlanejamentoItem[]) => {
     const isUsingBase = Boolean(
-      item.base_codigo ||
-      (item.codigo_produto || '').includes('.36.') ||
-      (item.descricao || '').toUpperCase().startsWith('BASE ') ||
-      (item.descricao || '').toUpperCase().startsWith('PRE BASE ')
+      item.base_codigo || ehBaseProduto(item)
     );
 
     const linkedProd = products.find(p => p.codigo === item.codigo_produto);
@@ -1349,7 +1346,7 @@ export function PlanejamentoSemanalTab({
         : Number((scheduleQty / numItems).toFixed(1));
 
       // sem medida na descrição o rendimento em unidades é desconhecido: a observação leva só os kg
-      const estUnits = unidadesDeKg(massPerItem, prod.descricao, ehBaseProduto(prod));
+      const estUnits = unidadesDeKg(massPerItem, prod, ehBaseProduto(prod));
       const sufixoUn = estUnits == null ? '' : ` | ~${estUnits.toLocaleString('pt-BR')} un`;
       const batchObs = numItems > 1 
         ? `Batelada conjunta (${i + 1}/${numItems}) [batch:${batchId}] | ${massPerItem} kg${sufixoUn}`

@@ -686,7 +686,7 @@ pub async fn classificar_saude(db: &Db, filtro: &Filtro, hoje: NaiveDate) -> Res
         let status_produto = p.status_produto.as_deref().unwrap_or("ativo");
         // Fora do escopo: base e o que já saiu do catálogo ou está escondido. Coloração e apoio (comprados prontos) entram.
         if retirados.contains_key(&clean_product_code(&p.codigo))
-            || e_base(&p.codigo, &categoria, status_produto)
+            || e_base(p.tipo.as_deref(), &categoria, status_produto)
             || p.status == "descontinuado"
             || status_produto == "descontinuado"
             || p.visivel == Some(0)

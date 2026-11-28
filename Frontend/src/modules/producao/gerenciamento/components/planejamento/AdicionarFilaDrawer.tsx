@@ -19,7 +19,7 @@ interface Props {
 
 /** Quantidade sugerida do item: a mesma fonte do Gerenciamento (produção recomendada / estoque ideal / lote mínimo). */
 export function sugestaoParaFila(p: any): { base: boolean; unidade: 'un' | 'kg'; quantidade: number; kg: number; pesoUn: number | null } {
-  const base = eBase(p.codigo, p.categoria_produto, p.status_produto);
+  const base = eBase(p.tipo, p.categoria_produto, p.status_produto);
   const proc = getProductProcessType(p);
   if (base || proc.unitWeightKg == null) {
     return { base, unidade: 'kg', quantidade: proc.reqQtyKg, kg: proc.reqQtyKg, pesoUn: null };

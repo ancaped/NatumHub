@@ -61,32 +61,103 @@ pub async fn save_config_fisco_query(pool: PgPool, config: &serde_json::Value) -
     Ok(())
 }
 
+fn parse_validade_meses(validity: &str) -> Option<i32> {
+    let lower = validity.to_ascii_lowercase();
+    let num: i32 = lower
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|s| !s.is_empty())
+        .and_then(|s| s.parse::<i32>().ok())?;
+    let meses = if lower.contains("ano") { num * 12 } else { num };
+    (meses > 0).then(|| meses.clamp(1, 120))
+}
+
+fn format_validade_meses(meses: Option<i32>) -> String {
+    match meses {
+        Some(m) if m >= 12 && m % 12 == 0 => {
+            let anos = m / 12;
+            if anos == 1 { "1 ano".to_string() } else { format!("{anos} anos") }
+        }
+        Some(m) if m > 0 => format!("{m} meses"),
+        _ => "3 anos".to_string(),
+    }
+}
+
+fn normalizar_conteudo_unidade_sql(u: &str) -> Option<&'static str> {
+    match u.trim().to_ascii_lowercase().as_str() {
+        "ml" => Some("ml"),
+        "l" => Some("l"),
+        "g" | "gr" => Some("g"),
+        "kg" => Some("kg"),
+        "un" => Some("un"),
+        _ => None,
+    }
+}
+
+fn fisco_unit_label(u: Option<&str>) -> String {
+    match u.unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "ml" => "mL".to_string(),
+        "l" => "L".to_string(),
+        "g" | "gr" => "g".to_string(),
+        "kg" => "kg".to_string(),
+        _ => "mL".to_string(),
+    }
+}
+
 pub async fn get_products_query(pool: PgPool) -> Result<Vec<Product>, String> {
-    let rows = sqlx::query("SELECT code, name, packaging, validity FROM products")
-        .fetch_all(&pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    let rows = sqlx::query(
+        "SELECT codigo, COALESCE(descricao, ''), microbio_embalagem, conteudo_valor::float8, conteudo_unidade, validade_meses \
+         FROM produtos WHERE microbio_acompanhado = TRUE ORDER BY descricao ASC",
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|e| e.to_string())?;
 
     Ok(rows
         .into_iter()
-        .map(|row| Product {
-            code: row.get(0),
-            name: row.get(1),
-            packaging: row.get(2),
-            validity: row.get(3),
+        .map(|row| {
+            let emb: Option<String> = row.get(2);
+            let cv: Option<f64> = row.get(3);
+            let cu: Option<String> = row.get(4);
+            let val_meses: Option<i32> = row.get(5);
+            let packaging = emb
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| match (cv, cu.as_deref()) {
+                    (Some(v), Some(u)) if v > 0.0 => Some(format!("{v} {}", fisco_unit_label(Some(u)))),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "Pote".to_string());
+            Product {
+                code: row.get(0),
+                name: row.get(1),
+                packaging,
+                validity: format_validade_meses(val_meses),
+            }
         })
         .collect())
 }
 
 pub async fn save_product_query(pool: PgPool, product: &Product) -> Result<(), String> {
+    let validade_meses = parse_validade_meses(&product.validity);
+    let packaging = {
+        let t = product.packaging.trim();
+        if t.is_empty() { None } else { Some(t.to_string()) }
+    };
     sqlx::query(
-        "INSERT INTO products (code, name, packaging, validity) VALUES ($1, $2, $3, $4)
-         ON CONFLICT(code) DO UPDATE SET name = EXCLUDED.name, packaging = EXCLUDED.packaging, validity = EXCLUDED.validity",
+        "INSERT INTO produtos (codigo, descricao, linha_prefix, tipo, validade_meses, microbio_acompanhado, microbio_embalagem, origem)
+         VALUES ($1, $2, 'DEFAULT', 'acabado', $3, TRUE, $4, 'nexus')
+         ON CONFLICT (codigo) DO UPDATE SET
+             descricao = COALESCE(NULLIF(TRIM(produtos.descricao), ''), EXCLUDED.descricao),
+             validade_meses = COALESCE(EXCLUDED.validade_meses, produtos.validade_meses),
+             microbio_acompanhado = TRUE,
+             microbio_embalagem = COALESCE(EXCLUDED.microbio_embalagem, produtos.microbio_embalagem)",
     )
-    .bind(&product.code)
-    .bind(&product.name)
-    .bind(&product.packaging)
-    .bind(&product.validity)
+    .bind(product.code.trim())
+    .bind(product.name.trim())
+    .bind(validade_meses)
+    .bind(packaging)
     .execute(&pool)
     .await
     .map_err(|e| e.to_string())?;
@@ -94,7 +165,7 @@ pub async fn save_product_query(pool: PgPool, product: &Product) -> Result<(), S
 }
 
 pub async fn delete_product_query(pool: PgPool, code: &str) -> Result<(), String> {
-    sqlx::query("DELETE FROM products WHERE code = $1")
+    sqlx::query("UPDATE produtos SET microbio_acompanhado = FALSE WHERE codigo = $1")
         .bind(code)
         .execute(&pool)
         .await
@@ -252,7 +323,7 @@ pub async fn delete_report_query(pool: PgPool, id: &str) -> Result<(), String> {
 }
 
 pub async fn delete_all_products_query(pool: PgPool) -> Result<(), String> {
-    sqlx::query("DELETE FROM products")
+    sqlx::query("UPDATE produtos SET microbio_acompanhado = FALSE WHERE microbio_acompanhado = TRUE")
         .execute(&pool)
         .await
         .map_err(|e| e.to_string())?;
@@ -266,7 +337,13 @@ pub async fn get_fisco_quimica_patterns_query(pool: PgPool) -> Result<Vec<FiscoQ
     let _ = sqlx::query("ALTER TABLE fisco_quimica_patterns ADD COLUMN IF NOT EXISTS image_url TEXT").execute(&pool).await;
 
     let rows = sqlx::query(
-        "SELECT product_code, ph_min, ph_max, viscosity_min, viscosity_max, density_target, density_tolerance, package_volume, package_unit, aspect, color, odor, image_url FROM fisco_quimica_patterns",
+        "SELECT fp.product_code, fp.ph_min, fp.ph_max, fp.viscosity_min, fp.viscosity_max,
+                fp.density_target, fp.density_tolerance,
+                COALESCE(p.conteudo_valor::float8, 0.0) AS conteudo_valor,
+                p.conteudo_unidade,
+                fp.aspect, fp.color, fp.odor, fp.image_url
+         FROM fisco_quimica_patterns fp
+         LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(fp.product_code)",
     )
     .fetch_all(&pool)
     .await
@@ -284,6 +361,7 @@ pub async fn get_fisco_quimica_patterns_query(pool: PgPool) -> Result<Vec<FiscoQ
         .map_err(|e| e.to_string())?;
 
         let allowed_agents: Vec<String> = agent_rows.into_iter().map(|r| r.get(0)).collect();
+        let cu: Option<String> = row.try_get(8).ok();
 
         patterns.push(FiscoQuimicaPattern {
             product_code: p_code,
@@ -294,7 +372,7 @@ pub async fn get_fisco_quimica_patterns_query(pool: PgPool) -> Result<Vec<FiscoQ
             density_target: row.get(5),
             density_tolerance: row.get(6),
             package_volume: row.get(7),
-            package_unit: row.get(8),
+            package_unit: fisco_unit_label(cu.as_deref()),
             allowed_agents: Some(allowed_agents),
             aspect: row.try_get(9).ok(),
             color: row.try_get(10).ok(),
@@ -312,8 +390,8 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
     let _ = sqlx::query("ALTER TABLE fisco_quimica_patterns ADD COLUMN IF NOT EXISTS image_url TEXT").execute(&pool).await;
 
     sqlx::query(
-        "INSERT INTO fisco_quimica_patterns (product_code, ph_min, ph_max, viscosity_min, viscosity_max, density_target, density_tolerance, package_volume, package_unit, aspect, color, odor, image_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        "INSERT INTO fisco_quimica_patterns (product_code, ph_min, ph_max, viscosity_min, viscosity_max, density_target, density_tolerance, aspect, color, odor, image_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT(product_code) DO UPDATE SET
             ph_min = EXCLUDED.ph_min,
             ph_max = EXCLUDED.ph_max,
@@ -321,8 +399,6 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
             viscosity_max = EXCLUDED.viscosity_max,
             density_target = EXCLUDED.density_target,
             density_tolerance = EXCLUDED.density_tolerance,
-            package_volume = EXCLUDED.package_volume,
-            package_unit = EXCLUDED.package_unit,
             aspect = EXCLUDED.aspect,
             color = EXCLUDED.color,
             odor = EXCLUDED.odor,
@@ -335,8 +411,6 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
     .bind(pattern.viscosity_max)
     .bind(pattern.density_target)
     .bind(pattern.density_tolerance)
-    .bind(pattern.package_volume)
-    .bind(&pattern.package_unit)
     .bind(&pattern.aspect)
     .bind(&pattern.color)
     .bind(&pattern.odor)
@@ -344,6 +418,20 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
     .execute(&pool)
     .await
     .map_err(|e| e.to_string())?;
+
+    if pattern.package_volume > 0.0 {
+        if let Some(un_norm) = normalizar_conteudo_unidade_sql(&pattern.package_unit) {
+            sqlx::query(
+                "UPDATE produtos SET conteudo_valor = $2, conteudo_unidade = $3 WHERE TRIM(codigo) = TRIM($1)",
+            )
+            .bind(&pattern.product_code)
+            .bind(pattern.package_volume)
+            .bind(un_norm)
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+    }
 
     if let Some(ref agents) = pattern.allowed_agents {
         sqlx::query("DELETE FROM fisco_quimica_product_agents WHERE product_code = $1")

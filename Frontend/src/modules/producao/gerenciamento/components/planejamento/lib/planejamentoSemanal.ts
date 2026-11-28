@@ -36,6 +36,9 @@ export interface PlanejamentoItem {
   batch_id?: string | null;
   created_at?: string;
   updated_at?: string;
+  tipo?: string | null;
+  conteudo_valor?: number | null;
+  conteudo_unidade?: string | null;
 }
 
 export interface InsumoSummary {
@@ -149,7 +152,7 @@ export function groupCellItems(cellItems: PlanejamentoItem[]): CellBatchGroup[] 
     const primaryItem = items[0];
     const totalKg = Number(items.reduce((acc, it) => acc + (Number(it.quantidade_planejada) || 0), 0).toFixed(1));
     const totalUnits = items.reduce((acc, it) => {
-      return acc + (unidadesDeKg(Number(it.quantidade_planejada) || 0, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao })) ?? 0);
+      return acc + (unidadesDeKg(Number(it.quantidade_planejada) || 0, it, ehBaseProduto(it)) ?? 0);
     }, 0);
     const isMulti = items.length > 1;
     const loteErp = items.find(it => it.lote_erp && it.lote_erp.trim())?.lote_erp?.trim();

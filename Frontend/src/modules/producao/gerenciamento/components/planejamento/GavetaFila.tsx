@@ -234,7 +234,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
             const efp = prod.estoque_futuro_com_producao ?? prod.estoque_futuro ?? 0;
             const isCritico = efp < 0 || prod.status === 'critico';
             const isProgramada = prod.is_producao_programada === 1 || prod.is_producao_programada === true;
-            const isBase = eBase(prod.codigo, prod.categoria_produto, prod.status_produto);
+            const isBase = eBase(prod.tipo, prod.categoria_produto, prod.status_produto);
             const procInfo = getProductProcessType(prod);
             const mediaVendas = prod.media_vendas || prod.media_manual || 0;
             const qtdRecomendada = prod.producao_recomendada || 0;

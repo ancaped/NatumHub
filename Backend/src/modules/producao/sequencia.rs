@@ -558,6 +558,9 @@ fn ordem_da_batelada(semana: &str, item: &ItemCalculado, b: &Batelada) -> Planej
         created_at: None,
         updated_at: None,
         batch_id: None,
+        tipo: None,
+        conteudo_valor: None,
+        conteudo_unidade: None,
     }
 }
 

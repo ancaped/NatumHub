@@ -1650,13 +1650,25 @@ pub async fn listar_variacoes_conversao(
             todas.entry(produto).or_default().push((ingrediente, qtd));
         }
     }
-    let origem_conteudo = todas.get(&de).map(|f| conteudo_kg_por_unidade(f)).unwrap_or(0.0);
+    let origem_cadastro = sqlx::query_as::<_, (Option<f64>, Option<String>)>(
+        "SELECT conteudo_valor::float8, conteudo_unidade FROM produtos WHERE TRIM(REPLACE(codigo, '\"', '')) = $1 LIMIT 1",
+    )
+    .bind(&de)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .and_then(|(cv, cu)| crate::core::regras_produto::peso_kg_de_conteudo(cv, cu.as_deref()));
+
+    let origem_conteudo = origem_cadastro
+        .or_else(|| todas.get(&de).map(|f| conteudo_kg_por_unidade(f)))
+        .unwrap_or(0.0);
     let achadas = variacoes_mesma_formulacao(&de, &todas);
 
     let mut variacoes = Vec::new();
-    for (codigo, conteudo, fator) in achadas {
+    for (codigo, conteudo_mp, fator_mp) in achadas {
         let linha = sqlx::query(
-            "SELECT p.descricao, COALESCE(e.estoque, 0)
+            "SELECT p.descricao, COALESCE(e.estoque, 0), p.conteudo_valor::float8, p.conteudo_unidade
              FROM produtos p LEFT JOIN estoque_atual e ON e.codigo = p.codigo
              WHERE TRIM(REPLACE(p.codigo, '\"', '')) = $1 LIMIT 1",
         )
@@ -1667,6 +1679,14 @@ pub async fn listar_variacoes_conversao(
         .flatten();
         let Some(linha) = linha else { continue };
         let descricao: String = linha.get(0);
+        let cv: Option<f64> = linha.get(2);
+        let cu: Option<String> = linha.get(3);
+        let conteudo = crate::core::regras_produto::peso_kg_de_conteudo(cv, cu.as_deref()).unwrap_or(conteudo_mp);
+        let fator = if origem_conteudo > 0.0 && conteudo > 0.0 {
+            origem_conteudo / conteudo
+        } else {
+            fator_mp
+        };
         variacoes.push(json!({
             "codigo": codigo,
             "descricao": descricao,

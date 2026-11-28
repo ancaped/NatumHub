@@ -219,8 +219,19 @@ pub async fn contexto_produto(db: &Db, codigo: &str) -> Result<Value, ErroApi> {
         .find(|p| mesmo_codigo(&p.codigo, codigo))
         .ok_or_else(|| ErroApi::nao_encontrado(format!("Produto {codigo} não encontrado.")))?;
 
-    let eh_base = e_base(&p.codigo, p.categoria_produto.as_deref().unwrap_or(""), p.status_produto.as_deref().unwrap_or(""));
-    let peso = peso_unitario_kg(&p.descricao, eh_base);
+    let cat_raiz = {
+        let cat = p.categoria_produto.as_deref().unwrap_or("");
+        if cat.is_empty() {
+            String::new()
+        } else {
+            let pais = crate::core::regras_produto::carregar_pais_categorias(pool)
+                .await
+                .unwrap_or_default();
+            crate::core::regras_produto::categoria_raiz(cat, &pais)
+        }
+    };
+    let eh_base = e_base(p.tipo.as_deref(), &cat_raiz, p.status_produto.as_deref().unwrap_or(""));
+    let peso = peso_unitario_kg(eh_base, p.conteudo_valor, p.conteudo_unidade.as_deref());
     let vendas: Vec<i64> = fat_map.get(&p.codigo).cloned().unwrap_or_else(|| vec![0; 12]);
     let (cadastro, mut estoque, vendas) = dados_do_calculo(p, &vendas, peso);
 

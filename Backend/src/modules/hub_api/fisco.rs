@@ -80,7 +80,8 @@ async fn delete_agent_handler(
 async fn get_all_fisco_products_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let pool = state.db.pool();
     let rows = sqlx::query(
-        "SELECT codigo, COALESCE(descricao, '') FROM produtos ORDER BY codigo ASC"
+        "SELECT codigo, COALESCE(descricao, ''), tipo, familia, conteudo_valor::float8, conteudo_unidade, validade_meses \
+         FROM produtos ORDER BY codigo ASC"
     )
     .fetch_all(pool)
     .await;
@@ -93,9 +94,19 @@ async fn get_all_fisco_products_handler(State(state): State<Arc<AppState>>) -> i
                 .map(|row| {
                     let codigo: String = row.get(0);
                     let descricao: String = row.get(1);
+                    let tipo: Option<String> = row.get(2);
+                    let familia: Option<String> = row.get(3);
+                    let cv: Option<f64> = row.get(4);
+                    let cu: Option<String> = row.get(5);
+                    let vm: Option<i32> = row.get(6);
                     serde_json::json!({
                         "codigo": codigo,
-                        "descricao": descricao
+                        "descricao": descricao,
+                        "tipo": tipo,
+                        "familia": familia,
+                        "conteudoValor": cv,
+                        "conteudoUnidade": cu,
+                        "validadeMeses": vm,
                     })
                 })
                 .collect();
