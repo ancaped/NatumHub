@@ -39,6 +39,7 @@ interface ItemSaude {
   distancia: number;
   faixa: Faixa;
   estoque_negativo: boolean;
+  estoque_projetado_negativo?: boolean;
 }
 
 interface Agregado {
@@ -206,6 +207,7 @@ export function StockHealthTab(_props: Props) {
   }, [dados, aba, mostrarItens, prefixos, faixaSel, busca, ordem]);
 
   const negativos = useMemo(() => itens.filter((i) => i.estoque_negativo).length, [itens]);
+  const projetadosNegativos = useMemo(() => itens.filter((i) => i.estoque_projetado_negativo ?? i.estoque_demanda < 0).length, [itens]);
 
   const alterarRetirado = async (codigo: string, retirar: boolean) => {
     setOcupado(codigo);
@@ -453,7 +455,7 @@ tr { page-break-inside: avoid; }
                     <tr key={i.codigo} style={{ cursor: 'pointer' }} onClick={() => setDetalhe(i.codigo)}>
                       <td><Produto i={i} /></td>
                       <td style={{ textAlign: 'right' }}>{num(i.ideal)}</td>
-                      <td style={{ textAlign: 'right' }} title={dicaEstoque(i)}>{num(Math.max(i.estoque_demanda, 0))}{i.estoque_negativo ? '*' : ''}</td>
+                      <td style={{ textAlign: 'right' }} title={dicaEstoque(i)}>{num(Math.max(i.estoque_demanda, 0))}{(i.estoque_projetado_negativo ?? i.estoque_demanda < 0) ? '*' : ''}</td>
                       <td style={{ minWidth: 150 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <div style={{ flex: 1 }}><Barra pct={i.pct_objetivo} max={200} cor={COR_FAIXA[i.faixa]} titulo="A marca é o objetivo (100%); a barra vai até 200%" /></div>
@@ -482,14 +484,24 @@ tr { page-break-inside: avoid; }
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', fontSize: '0.7rem', color: SEC }}>
                     <span>objetivo {num(i.ideal)}</span>
-                    <span title={dicaEstoque(i)}>estoque {num(Math.max(i.estoque_demanda, 0))}{i.estoque_negativo ? '*' : ''}</span>
+                    <span title={dicaEstoque(i)}>estoque {num(Math.max(i.estoque_demanda, 0))}{(i.estoque_projetado_negativo ?? i.estoque_demanda < 0) ? '*' : ''}</span>
                     <span>{coberturaTxt(i)}</span>
                     <span style={{ marginLeft: 'auto' }}><AcaoTirar i={i} ocupado={ocupado} onTirar={() => alterarRetirado(i.codigo, true)} /></span>
                   </div>
                 </div>
               ))}
             </div>
-            {negativos > 0 && <div style={{ fontSize: '0.7rem', color: SEC, marginTop: 6 }}>* Estoque negativo no ERP ({negativos} {negativos === 1 ? 'item' : 'itens'}): aparece como 0.</div>}
+            {(projetadosNegativos > 0 || negativos > 0) && (
+              <div style={{ fontSize: '0.7rem', color: SEC, marginTop: 6 }}>
+                {projetadosNegativos > 0 && (
+                  <>
+                    * Estoque projetado negativo ({projetadosNegativos} {projetadosNegativos === 1 ? 'item' : 'itens'}): aparece como 0
+                    {negativos > 0 ? ` (${negativos} com estoque atual negativo no ERP)` : ''}.
+                  </>
+                )}
+                {projetadosNegativos === 0 && negativos > 0 && `Estoque atual negativo no ERP: ${negativos} ${negativos === 1 ? 'item' : 'itens'}.`}
+              </div>
+            )}
           </>
         )}
 
@@ -515,6 +527,7 @@ function dicaEstoque(i: ItemSaude): string {
   const caminho = i.tipo === 'coloracao' || i.tipo === 'apoio' ? i.em_transito : i.em_producao;
   if (caminho > 0) partes.push(`${i.tipo === 'coloracao' || i.tipo === 'apoio' ? 'em trânsito' : 'em produção'}: +${num(caminho)}`);
   if (i.pedidos_aberto > 0) partes.push(`pedidos em aberto: −${num(i.pedidos_aberto)}`);
+  if (i.estoque_projetado_negativo ?? i.estoque_demanda < 0) partes.push(`projetado: ${num(i.estoque_demanda)}`);
   return partes.join(' · ');
 }
 

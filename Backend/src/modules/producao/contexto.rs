@@ -101,13 +101,76 @@ fn dados_do_calculo(p: &ProductCalculationResult, vendas: &[i64], peso: Option<f
     (cadastro, estoque, vendas)
 }
 
-/// Lotes abertos do produto (em produção agora), pela regra de unidades dos lotes.
-async fn lotes_abertos(pool: &PgPool, codigo: &str) -> Vec<Value> {
-    crate::core::production_reserve::fetch_open_lotes_por_produto(pool)
-        .await
+fn unidades_nos_detalhes(details: &str) -> Option<f64> {
+    for part in details.split('|') {
+        let part = part.trim();
+        if part.starts_with("Unidades:") {
+            let v = part
+                .trim_start_matches("Unidades:")
+                .trim()
+                .replace(',', ".")
+                .parse::<f64>()
+                .unwrap_or(0.0);
+            if v > 0.0 {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+/// Lotes abertos do produto (PG/PP/PR/EN não finalizados/cancelados), sem corte arbitrário de 60 dias
+/// para bater com todas as OPs abertas no DGI / quadro de Pesagem e com `emProducao`.
+async fn lotes_abertos(pool: &PgPool, codigo: &str, peso: Option<f64>) -> Vec<Value> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (m.document_number, m.item_code) \
+                m.item_code, COALESCE(m.quantity, 0)::float8, m.details, m.document_number, m.date \
+         FROM stock_movements m \
+         WHERE m.item_type = 'produto' AND m.movement_type = 'entrada' \
+           AND COALESCE(m.document_number, '') <> '' \
+           AND m.details IS NOT NULL \
+           AND (m.details LIKE '%Status: PG%' OR m.details LIKE '%Status: PP%' OR m.details LIKE '%Status: PR%' OR m.details LIKE '%Status: EN%') \
+           AND m.details NOT LIKE '%Status: EA%' \
+           AND m.details NOT LIKE '%Status: CF%' \
+           AND m.details NOT LIKE '%Status: FP%' \
+           AND m.details NOT LIKE '%Status: CA%' \
+           AND m.details NOT LIKE '%Status: FI%' \
+           AND m.document_number NOT IN ( \
+               SELECT lote_number FROM lote_custom_status \
+               WHERE custom_status IN ('Finalizada', 'Ordem Finalizada', 'Cancelada', 'Concluído') \
+           ) \
+         ORDER BY m.document_number, m.item_code, m.ctid DESC",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    let mut itens: Vec<(Option<String>, String, f64)> = Vec::new();
+    for r in rows {
+        let item_code: String = r.try_get(0).unwrap_or_default();
+        if !mesmo_codigo(&item_code, codigo) {
+            continue;
+        }
+        let qty_kg: f64 = r.try_get(1).unwrap_or(0.0);
+        let details: String = r.try_get::<Option<String>, _>(2).ok().flatten().unwrap_or_default();
+        let un_detalhes = unidades_nos_detalhes(&details);
+        let (calculadas, peso_desconhecido) = unidades_do_lote(un_detalhes, qty_kg, peso);
+        let units = if peso_desconhecido { un_detalhes.unwrap_or(qty_kg) } else { calculadas };
+        if units <= 0.0 {
+            continue;
+        }
+        let lote: String = r.try_get::<Option<String>, _>(3).ok().flatten().unwrap_or_default();
+        let data: Option<String> = r
+            .try_get::<Option<String>, _>(4)
+            .ok()
+            .flatten()
+            .filter(|d| !d.trim().is_empty());
+        itens.push((data, lote, units));
+    }
+    itens.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+    itens
         .into_iter()
-        .filter(|l| mesmo_codigo(&l.item_code, codigo))
-        .map(|l| json!({ "lote": l.lote, "data": l.data, "unidades": l.unidades }))
+        .map(|(data, lote, unidades)| json!({ "lote": lote, "data": data, "unidades": unidades }))
         .collect()
 }
 
@@ -239,7 +302,7 @@ pub async fn contexto_produto(db: &Db, codigo: &str) -> Result<Value, ErroApi> {
     codigos.sort();
     codigos.dedup();
 
-    estoque["lotesAbertos"] = json!(lotes_abertos(pool, &p.codigo).await);
+    estoque["lotesAbertos"] = json!(lotes_abertos(pool, &p.codigo, peso).await);
     let producao = json!({
         "ultimosLotes": ultimos_lotes(db, &p.codigo, peso).await?,
         "ordensPlanejadas": ordens_planejadas(pool, &codigos).await?,
@@ -327,6 +390,46 @@ mod tests {
 
         assert_eq!(contexto_produto(&db, &format!("{marca}.NAO")).await.unwrap_err().codigo, "nao_encontrado");
 
+        // Lote em aberto (Status: PG) com mais de 60 dias continua em lotesAbertos quando ainda aberto no DGI
+        let lote_antigo = format!("{marca}-15769");
+        let lote_novo = format!("{marca}-15946");
+        let lote_fim = format!("{marca}-15999");
+        let data_antiga = (chrono::Local::now().date_naive() - chrono::Duration::days(75)).format("%Y-%m-%d").to_string();
+        let data_recente = (chrono::Local::now().date_naive() - chrono::Duration::days(5)).format("%Y-%m-%d").to_string();
+        for (doc, qty, dt, det) in [
+            (&lote_antigo, 15.0_f64, &data_antiga, "Status: PG | Unidades: 1"),
+            (&lote_novo, 10.0_f64, &data_recente, "Status: PG | Unidades: 20"),
+            (&lote_fim, 20.0_f64, &data_recente, "Status: PG | Unidades: 40"),
+        ] {
+            sqlx::query(
+                "INSERT INTO stock_movements (id, item_code, item_type, movement_type, quantity, date, document_number, details) \
+                 VALUES ($1, $2, 'produto', 'entrada', $3, $4, $5, $6)",
+            )
+            .bind(format!("{doc}-sm"))
+            .bind(&cod)
+            .bind(qty)
+            .bind(dt)
+            .bind(doc)
+            .bind(det)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query("INSERT INTO lote_custom_status (lote_number, custom_status) VALUES ($1, 'Finalizada')")
+            .bind(&lote_fim)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let com_lotes = contexto_produto(&db, &cod).await.unwrap();
+        let abertos = com_lotes["estoque"]["lotesAbertos"].as_array().unwrap();
+        assert_eq!(abertos.len(), 2, "deve listar lote >60d e recente: {abertos:?}");
+        assert_eq!(abertos[0]["lote"], lote_antigo);
+        assert_eq!(abertos[0]["unidades"], 30.0, "15 kg / 0.5 kg = 30 un");
+        assert_eq!(abertos[1]["lote"], lote_novo);
+        assert_eq!(abertos[1]["unidades"], 20.0);
+
+        sqlx::query("DELETE FROM lote_custom_status WHERE lote_number = $1").bind(&lote_fim).execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM stock_movements WHERE document_number LIKE $1").bind(format!("{marca}-%")).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM producao_fila_demandas WHERE id = $1").bind(format!("{marca}-fila")).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM producao_regras WHERE texto LIKE $1").bind(format!("{marca}%")).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM historico_faturamento WHERE codigo = $1").bind(&cod).execute(&pool).await.unwrap();

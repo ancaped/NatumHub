@@ -483,8 +483,10 @@ pub struct ItemSaude {
     /// Estoque futuro (negativo conta como 0) − ideal, em unidades. Negativo = falta.
     pub distancia: i64,
     pub faixa: Faixa,
-    /// O estoque (atual ou futuro) está negativo no ERP; a tela mostra 0 com uma nota.
+    /// O estoque físico atual no ERP está negativo (`estoque < 0`).
     pub estoque_negativo: bool,
+    /// O estoque futuro/projetado (`estoque_demanda`) está negativo (`efp < 0`).
+    pub estoque_projetado_negativo: bool,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -810,7 +812,8 @@ pub async fn classificar_saude(db: &Db, filtro: &Filtro, hoje: NaiveDate) -> Res
             pct_objetivo: pct_objetivo(efp, ideal),
             distancia: distancia(efp, ideal),
             faixa: faixa_item,
-            estoque_negativo: efp < 0.0 || p.estoque < 0,
+            estoque_negativo: p.estoque < 0,
+            estoque_projetado_negativo: efp < 0.0,
         });
     }
 
