@@ -1,8 +1,7 @@
-//! Regras de pedidos de venda "em aberto" (alinhadas ao filtro do ERP Natum).
+//! Regras de pedidos de venda "em aberto" baseadas no status canônico do Nexus (`status_nexus`).
 //!
-//! Incluir: Pré-pedido (PP), Liberado (LB), Expedição (EX), Conferido (CF),
-//! Aguardando Liberação (AL).
-//! Excluir: Faturado (FT), Cancelado (CA), Faturado parcial (FP), status vazio/nulo.
+//! Canônico E10: `'aberto'`, `'em_separacao'`, `'faturado'`, `'despachado'`, `'cancelado'`.
+//! Em aberto = `'aberto'` ou `'em_separacao'` (independente das siglas `PP/LB/EX/CF/AL` do DGI).
 
 use std::collections::HashMap;
 
@@ -13,13 +12,19 @@ use crate::core::db::Db;
 /// Default da setting `sales_faltas_days_limit` (3 meses).
 pub const DEFAULT_SALES_FALTAS_DAYS: i32 = 90;
 
-/// Predicado SQL (alias `so` = sales_orders) para status abertos.
-pub const OPEN_STATUS_SQL: &str =
-    "TRIM(COALESCE(so.c_status, '')) IN ('PP', 'LB', 'EX', 'CF', 'AL')";
+pub const STATUS_ABERTO: &str = "aberto";
+pub const STATUS_EM_SEPARACAO: &str = "em_separacao";
+pub const STATUS_FATURADO: &str = "faturado";
+pub const STATUS_DESPACHADO: &str = "despachado";
+pub const STATUS_CANCELADO: &str = "cancelado";
 
-/// Predicado sem alias de tabela (coluna `c_status` no FROM sales_orders).
+/// Predicado SQL (alias `so` = sales_orders) para status canônico em aberto.
+pub const OPEN_STATUS_SQL: &str =
+    "COALESCE(so.status_nexus, 'aberto') IN ('aberto', 'em_separacao')";
+
+/// Predicado sem alias de tabela (FROM sales_orders).
 pub const OPEN_STATUS_SQL_BARE: &str =
-    "TRIM(COALESCE(c_status, '')) IN ('PP', 'LB', 'EX', 'CF', 'AL')";
+    "COALESCE(status_nexus, 'aberto') IN ('aberto', 'em_separacao')";
 
 /// Lê a janela em dias; `0` = sem limite. Ausente/ inválido → 90.
 pub fn parse_faltas_days(raw: Option<&str>) -> i32 {
@@ -86,9 +91,31 @@ pub async fn ensure_faltas_days_setting(db: &Db) -> Result<(), String> {
     Ok(())
 }
 
-/// Pedido "em aberto": status PP, LB, EX, CF ou AL (mesma regra de `OPEN_STATUS_SQL`).
+/// Mapeia o código legado do ERP para o `status_nexus` canônico.
+pub fn status_nexus_de_erp(c_status: Option<&str>) -> &'static str {
+    match c_status.map(str::trim) {
+        Some("CA") => STATUS_CANCELADO,
+        Some("FT") => STATUS_FATURADO,
+        Some("EX" | "CF") => STATUS_EM_SEPARACAO,
+        _ => STATUS_ABERTO,
+    }
+}
+
+/// Pedido "em aberto" pela regra canônica (`status_nexus`), com fallback ao legado quando ausente.
+pub fn pedido_aberto_nexus(status_nexus: Option<&str>, c_status: Option<&str>) -> bool {
+    match status_nexus.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(STATUS_ABERTO | STATUS_EM_SEPARACAO) => true,
+        Some(_) => false,
+        None => pedido_aberto(c_status),
+    }
+}
+
+/// Pedido "em aberto" (compatibilidade legado: PP, LB, EX, CF, AL ou canônico aberto/em_separacao).
 pub fn pedido_aberto(c_status: Option<&str>) -> bool {
-    matches!(c_status.map(str::trim), Some("PP" | "LB" | "EX" | "CF" | "AL"))
+    matches!(
+        c_status.map(str::trim),
+        Some("PP" | "LB" | "EX" | "CF" | "AL" | "aberto" | "em_separacao")
+    )
 }
 
 /// Pedido atrasado: em aberto, com residual a entregar e previsão (`AAAA-MM-DD...`) anterior a `hoje`.
@@ -188,5 +215,19 @@ mod tests {
         ];
         let r = resumir_pedidos(&linhas, hoje);
         assert_eq!(r, ResumoPedidos { abertos: 2, atrasados: 1, total: 4, residual_abertos_un: 14, ..Default::default() });
+    }
+
+    #[test]
+    fn status_nexus_canonico_e_mapeamento_erp() {
+        assert_eq!(status_nexus_de_erp(Some("PP")), "aberto");
+        assert_eq!(status_nexus_de_erp(Some("EX")), "em_separacao");
+        assert_eq!(status_nexus_de_erp(Some("CF")), "em_separacao");
+        assert_eq!(status_nexus_de_erp(Some("FT")), "faturado");
+        assert_eq!(status_nexus_de_erp(Some("CA")), "cancelado");
+        assert!(pedido_aberto_nexus(Some("aberto"), None));
+        assert!(pedido_aberto_nexus(Some("em_separacao"), None));
+        assert!(!pedido_aberto_nexus(Some("despachado"), Some("PP")));
+        assert!(!pedido_aberto_nexus(Some("faturado"), None));
+        assert!(!pedido_aberto_nexus(Some("cancelado"), None));
     }
 }

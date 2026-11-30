@@ -269,6 +269,26 @@ pub struct SalesOrderItem {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SalesOrder {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default = "default_origem_erp")]
+    pub origem: String,
+    #[serde(default = "default_status_nexus_aberto")]
+    pub status_nexus: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cliente_codigo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transportadora: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codigo_rastreio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volumes: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub separado_por: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub despachado_em: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub despachado_por: Option<String>,
     pub n_pedido: i32,
     pub d_pedido: String,
     pub n_codigo: Option<i32>,
@@ -283,7 +303,7 @@ pub struct SalesOrder {
     /// SUM GREATEST(n_qtde - n_qtde_fat, 0) dos itens.
     #[serde(default)]
     pub residual_un: i32,
-    /// Status em aberto (regra do servidor: `core::sales_open::pedido_aberto`).
+    /// Status em aberto (regra do servidor: `core::sales_open::pedido_aberto_nexus`).
     #[serde(default)]
     pub aberto: bool,
     /// Aberto, com residual e previsão vencida (`core::sales_open::pedido_atrasado`).
@@ -292,6 +312,14 @@ pub struct SalesOrder {
     /// `completo`, `parcial` ou `sem_estoque`; ausente para pedido fora da conta (não aberto, sem residual ou fora da janela).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub atendimento: Option<String>,
+}
+
+fn default_origem_erp() -> String {
+    "erp".to_string()
+}
+
+fn default_status_nexus_aberto() -> String {
+    "aberto".to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

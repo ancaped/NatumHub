@@ -50,7 +50,24 @@ export interface SalesOrderItem {
 /** Quanto do estoque atual cobre o pedido aberto (servidor: `core::vendas_atendimento`). */
 export type AtendimentoPedido = 'completo' | 'parcial' | 'sem_estoque';
 
+export type StatusNexus =
+  | 'aberto'
+  | 'em_separacao'
+  | 'faturado'
+  | 'despachado'
+  | 'cancelado';
+
 export interface SalesOrder {
+  id?: number;
+  origem?: 'erp' | 'nexus' | 'ecommerce' | string;
+  status_nexus?: StatusNexus | string;
+  cliente_codigo?: string | null;
+  transportadora?: string | null;
+  codigo_rastreio?: string | null;
+  volumes?: number | null;
+  separado_por?: string | null;
+  despachado_em?: string | null;
+  despachado_por?: string | null;
   n_pedido: number;
   d_pedido: string;
   n_codigo: number | null;

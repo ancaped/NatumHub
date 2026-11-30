@@ -7,6 +7,7 @@ import {
   STATUS_FILTER_CHIPS,
   formatSalesCurrency,
   formatSalesDate,
+  origemPedidoLabel,
   salesOrderKey,
   salesOrderStatusLabel,
   salesOrderStatusVariante,
@@ -127,65 +128,121 @@ export function PedidosTab({
           Nenhum pedido neste filtro.
         </div>
       ) : (
-        <TabelaPainel>
-          <thead>
-            <tr>
-              <th>Pedido</th>
-              <th>Cliente</th>
-              <th>Status</th>
-              <th>Atende</th>
-              <th style={{ textAlign: 'right' }}>Valor</th>
-              <th style={{ textAlign: 'right' }}>Residual</th>
-              <th>Previsão</th>
-              <th>NF</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visiveis.map((o) => (
-              <tr
-                key={salesOrderKey(o.n_pedido, o.d_pedido)}
-                onClick={() => onOpenOrder(o.n_pedido, o.d_pedido)}
-                style={{ cursor: 'pointer' }}
-              >
-                <td>
-                  <strong>#{o.n_pedido}</strong>
-                  <span className="block text-[10px] text-zinc-400">{formatSalesDate(o.d_pedido)}</span>
-                </td>
-                <td>
-                  <span className="line-clamp-1 max-w-[240px]">{o.c_nome || 'Consumidor final'}</span>
-                  {o.n_codigo != null && (
-                    <span className="block font-mono text-[10px] text-zinc-400">{o.n_codigo}</span>
+        <>
+          <div className="md:hidden space-y-2.5">
+            {visiveis.map((o) => {
+              const at = atendimentoUi(o.atendimento);
+              return (
+                <button
+                  key={salesOrderKey(o.n_pedido, o.d_pedido)}
+                  type="button"
+                  onClick={() => onOpenOrder(o.n_pedido, o.d_pedido)}
+                  className="w-full text-left bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs space-y-2 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <strong className="font-mono text-sm">#{o.n_pedido}</strong>
+                      <StatusBadge variante={salesOrderStatusVariante(o.status_nexus, o.c_status)}>
+                        {salesOrderStatusLabel(o.status_nexus, o.c_status)}
+                      </StatusBadge>
+                      {o.origem === 'nexus' && <StatusBadge variante="abundante">Nexus</StatusBadge>}
+                    </div>
+                    <span className="text-xs font-bold text-zinc-900">
+                      {formatSalesCurrency(o.n_valor_tot)}
+                    </span>
+                  </div>
+                  <div className="text-xs font-semibold text-zinc-800 truncate">
+                    {o.c_nome || 'Consumidor final'}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 flex-wrap">
+                    <span>
+                      Emissão {formatSalesDate(o.d_pedido)} · Prev. {formatSalesDate(o.d_previsao)}
+                    </span>
+                    <span className="font-bold text-zinc-700">
+                      Res.: {(o.residual_un ?? 0).toLocaleString('pt-BR')} un
+                    </span>
+                  </div>
+                  {(at || o.atrasado) && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {at && <StatusBadge variante={at.variante}>{at.rotulo}</StatusBadge>}
+                      {o.atrasado && <StatusBadge variante="critico">Atrasado</StatusBadge>}
+                    </div>
                   )}
-                </td>
-                <td>
-                  <StatusBadge variante={salesOrderStatusVariante(o.c_status)}>
-                    {salesOrderStatusLabel(o.c_status)}
-                  </StatusBadge>
-                </td>
-                <td>
-                  {(() => {
-                    const at = atendimentoUi(o.atendimento);
-                    return at ? <StatusBadge variante={at.variante}>{at.rotulo}</StatusBadge> : null;
-                  })()}
-                </td>
-                <td style={{ textAlign: 'right' }}>{formatSalesCurrency(o.n_valor_tot)}</td>
-                <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                  {(o.residual_un ?? 0).toLocaleString('pt-BR')}
-                </td>
-                <td>
-                  {formatSalesDate(o.d_previsao)}
-                  {o.atrasado && (
-                    <>
-                      {' '}
-                      <StatusBadge variante="critico">Atrasado</StatusBadge>
-                    </>
-                  )}
-                </td>
-                <td>{o.n_nota_fiscal > 0 ? o.n_nota_fiscal : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </TabelaPainel>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block">
+            <TabelaPainel>
+              <thead>
+                <tr>
+                  <th>Pedido</th>
+                  <th>Origem</th>
+                  <th>Cliente</th>
+                  <th>Status</th>
+                  <th>Atende</th>
+                  <th style={{ textAlign: 'right' }}>Valor</th>
+                  <th style={{ textAlign: 'right' }}>Residual</th>
+                  <th>Previsão</th>
+                  <th>NF</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiveis.map((o) => (
+                  <tr
+                    key={salesOrderKey(o.n_pedido, o.d_pedido)}
+                    onClick={() => onOpenOrder(o.n_pedido, o.d_pedido)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <td>
+                      <strong>#{o.n_pedido}</strong>
+                      <span className="block text-[10px] text-zinc-400">{formatSalesDate(o.d_pedido)}</span>
+                    </td>
+                    <td>
+                      <StatusBadge variante={o.origem === 'nexus' ? 'abundante' : 'apoio'}>
+                        {origemPedidoLabel(o.origem)}
+                      </StatusBadge>
+                    </td>
+                    <td>
+                      <span className="line-clamp-1 max-w-[240px]">{o.c_nome || 'Consumidor final'}</span>
+                      {(o.cliente_codigo || o.n_codigo != null) && (
+                        <span className="block font-mono text-[10px] text-zinc-400">
+                          {o.cliente_codigo ?? o.n_codigo}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <StatusBadge variante={salesOrderStatusVariante(o.status_nexus, o.c_status)}>
+                        {salesOrderStatusLabel(o.status_nexus, o.c_status)}
+                      </StatusBadge>
+                    </td>
+                    <td>
+                      {(() => {
+                        const at = atendimentoUi(o.atendimento);
+                        return at ? <StatusBadge variante={at.variante}>{at.rotulo}</StatusBadge> : null;
+                      })()}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{formatSalesCurrency(o.n_valor_tot)}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                      {(o.residual_un ?? 0).toLocaleString('pt-BR')}
+                    </td>
+                    <td>
+                      {formatSalesDate(o.d_previsao)}
+                      {o.atrasado && (
+                        <>
+                          {' '}
+                          <StatusBadge variante="critico">Atrasado</StatusBadge>
+                        </>
+                      )}
+                    </td>
+                    <td>{o.n_nota_fiscal > 0 ? o.n_nota_fiscal : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </TabelaPainel>
+          </div>
+        </>
       )}
       {resumo && (
         <p style={{ fontSize: '0.72rem', marginTop: 8, color: 'hsl(var(--text-secondary-hsl))' }}>

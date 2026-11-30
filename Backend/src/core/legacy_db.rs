@@ -540,19 +540,22 @@ fn normalize_pedido_date(d: &str) -> String {
     }
 }
 
-/// Pedidos que o Hub ainda trata como abertos — reconsultar no ERP mesmo fora da janela incremental.
+/// Pedidos do ERP que o Hub ainda trata como abertos — reconsultar no ERP mesmo fora da janela incremental.
 async fn load_hub_open_sales_order_keys(pool: &PgPool) -> Vec<(i32, String)> {
     let rows = sqlx::query(
         r#"
         SELECT DISTINCT so.n_pedido, so.d_pedido::text
         FROM sales_orders so
-        WHERE TRIM(COALESCE(so.c_status, '')) IN ('PP', 'LB', 'EX', 'CF', 'AL')
-           OR EXISTS (
-                SELECT 1 FROM sales_order_items soi
-                WHERE soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
-                  AND soi.n_qtde > soi.n_qtde_fat
-                  AND TRIM(COALESCE(so.c_status, '')) NOT IN ('FT', 'CA')
-           )
+        WHERE COALESCE(so.origem, 'erp') = 'erp'
+          AND (
+              so.status_nexus IN ('aberto', 'em_separacao')
+              OR EXISTS (
+                  SELECT 1 FROM sales_order_items soi
+                  WHERE soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
+                    AND soi.n_qtde > soi.n_qtde_fat
+                    AND so.status_nexus NOT IN ('faturado', 'despachado', 'cancelado')
+              )
+          )
         "#,
     )
     .fetch_all(pool)
@@ -2197,7 +2200,9 @@ WHERE v2.dVenda >= '{since_dt}'
     // Cabeçalho que sumiu do ERP não volta nada aqui e fica como está.
     {
         let abertos_hub: Vec<i32> = sqlx::query_scalar(
-            "SELECT n_registro FROM purchase_orders WHERE COALESCE(c_status, '') <> 'T'",
+            "SELECT n_registro FROM purchase_orders \
+             WHERE COALESCE(origem, 'erp') = 'erp' \
+               AND COALESCE(status_nexus, 'aberto') IN ('aberto', 'em_separacao')",
         )
         .fetch_all(pool)
         .await
@@ -3307,12 +3312,20 @@ WHERE {so2_date_filter};
                 r#"
                 INSERT INTO purchase_orders (
                     n_registro, n_pedido, d_pedido, n_cod_fornec, c_nome_f, c_usuario, c_status,
-                    c_prazo_pgto, c_prev_entrega, n_valor, d_previsao, c_email, m_observac
+                    c_prazo_pgto, c_prev_entrega, n_valor, d_previsao, c_email, m_observac,
+                    origem, status_nexus
                 )
-                SELECT * FROM UNNEST(
+                SELECT v.*, 'erp',
+                       CASE
+                           WHEN TRIM(COALESCE(v.c_status, '')) IN ('T', 'F', 'FECHADO', 'CONCLUIDO') THEN 'despachado'
+                           WHEN TRIM(COALESCE(v.c_status, '')) IN ('C', 'CA', 'CANCELADO') THEN 'cancelado'
+                           ELSE 'aberto'
+                       END
+                FROM UNNEST(
                     $1::int4[], $2::int4[], $3::text[], $4::int4[], $5::text[], $6::text[], $7::text[],
                     $8::text[], $9::text[], $10::float8[], $11::text[], $12::text[], $13::text[]
-                )
+                ) AS v(n_registro, n_pedido, d_pedido, n_cod_fornec, c_nome_f, c_usuario, c_status,
+                       c_prazo_pgto, c_prev_entrega, n_valor, d_previsao, c_email, m_observac)
                 ON CONFLICT (n_registro) DO UPDATE SET
                     n_pedido = EXCLUDED.n_pedido,
                     d_pedido = EXCLUDED.d_pedido,
@@ -3325,7 +3338,12 @@ WHERE {so2_date_filter};
                     n_valor = EXCLUDED.n_valor,
                     d_previsao = EXCLUDED.d_previsao,
                     c_email = EXCLUDED.c_email,
-                    m_observac = EXCLUDED.m_observac
+                    m_observac = EXCLUDED.m_observac,
+                    status_nexus = CASE
+                        WHEN purchase_orders.status_nexus = 'despachado' THEN 'despachado'
+                        ELSE EXCLUDED.status_nexus
+                    END
+                WHERE COALESCE(purchase_orders.origem, 'erp') = 'erp'
                 "#,
             )
             .bind(&po_reg[chunk_start..end])
@@ -3358,8 +3376,10 @@ WHERE {so2_date_filter};
         let closed = sqlx::query(
             r#"
             UPDATE purchase_orders
-            SET c_status = 'T'
-            WHERE COALESCE(c_status, '') <> 'T'
+            SET c_status = 'T',
+                status_nexus = 'despachado'
+            WHERE COALESCE(origem, 'erp') = 'erp'
+              AND COALESCE(status_nexus, 'aberto') IN ('aberto', 'em_separacao')
               AND NOT (n_registro = ANY($1))
             "#,
         )
@@ -3451,6 +3471,12 @@ WHERE {so2_date_filter};
             DELETE FROM sales_order_items soi
             USING UNNEST($1::int4[], $2::text[]) AS v(n_pedido, d_pedido)
             WHERE soi.n_pedido = v.n_pedido AND soi.d_pedido = v.d_pedido
+              AND EXISTS (
+                  SELECT 1 FROM sales_orders so
+                  WHERE so.n_pedido = soi.n_pedido
+                    AND so.d_pedido = soi.d_pedido
+                    AND COALESCE(so.origem, 'erp') = 'erp'
+              )
             "#,
         )
         .bind(&so_ped)
@@ -3490,12 +3516,23 @@ WHERE {so2_date_filter};
                 r#"
                 INSERT INTO sales_orders (
                     n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status,
-                    n_nota_fiscal, d_previsao, d_entrega, m_observac
+                    n_nota_fiscal, d_previsao, d_entrega, m_observac,
+                    origem, status_nexus, cliente_codigo
                 )
-                SELECT * FROM UNNEST(
+                SELECT v.*,
+                       'erp',
+                       CASE
+                           WHEN TRIM(COALESCE(v.c_status, '')) = 'CA' THEN 'cancelado'
+                           WHEN TRIM(COALESCE(v.c_status, '')) = 'FT' THEN 'faturado'
+                           WHEN TRIM(COALESCE(v.c_status, '')) IN ('EX', 'CF') THEN 'em_separacao'
+                           ELSE 'aberto'
+                       END,
+                       v.n_codigo::TEXT
+                FROM UNNEST(
                     $1::int4[], $2::text[], $3::int4[], $4::text[], $5::float8[], $6::text[],
                     $7::int4[], $8::text[], $9::text[], $10::text[]
-                )
+                ) AS v(n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status,
+                       n_nota_fiscal, d_previsao, d_entrega, m_observac)
                 ON CONFLICT (n_pedido, d_pedido) DO UPDATE SET
                     n_codigo = EXCLUDED.n_codigo,
                     c_nome = EXCLUDED.c_nome,
@@ -3504,7 +3541,13 @@ WHERE {so2_date_filter};
                     n_nota_fiscal = EXCLUDED.n_nota_fiscal,
                     d_previsao = EXCLUDED.d_previsao,
                     d_entrega = EXCLUDED.d_entrega,
-                    m_observac = EXCLUDED.m_observac
+                    m_observac = EXCLUDED.m_observac,
+                    cliente_codigo = COALESCE(sales_orders.cliente_codigo, EXCLUDED.cliente_codigo),
+                    status_nexus = CASE
+                        WHEN sales_orders.status_nexus = 'despachado' THEN 'despachado'
+                        ELSE EXCLUDED.status_nexus
+                    END
+                WHERE COALESCE(sales_orders.origem, 'erp') = 'erp'
                 "#,
             )
             .bind(&so_ped[chunk_start..end])
@@ -3554,11 +3597,13 @@ WHERE {so2_date_filter};
         let closed = sqlx::query(
             r#"
             UPDATE sales_orders so
-            SET c_status = 'CA'
+            SET c_status = 'CA',
+                status_nexus = 'cancelado'
             FROM UNNEST($1::int4[], $2::text[]) AS v(n_pedido, d_ymd)
             WHERE so.n_pedido = v.n_pedido
               AND so.d_pedido::date = v.d_ymd::date
-              AND TRIM(COALESCE(so.c_status, '')) NOT IN ('FT', 'CA')
+              AND COALESCE(so.origem, 'erp') = 'erp'
+              AND so.status_nexus IN ('aberto', 'em_separacao')
             "#,
         )
         .bind(&orphan_ped)

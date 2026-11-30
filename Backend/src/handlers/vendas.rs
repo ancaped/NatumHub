@@ -2,7 +2,7 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, put},
+    routing::{get, post, put},
     Extension, Json, Router,
 };
 use std::collections::HashMap;
@@ -12,18 +12,21 @@ use sqlx::Row;
 
 use crate::core::acao::{corpo_acao, Confirmar, ErroApi};
 use crate::core::catalogo::{param, Acao};
-use crate::core::sales_open::{pedido_aberto, pedido_atrasado, resumir_pedidos};
+use crate::core::sales_open::{pedido_aberto_nexus, pedido_atrasado, resumir_pedidos};
 use crate::core::vendas_atendimento::{calcular_atendimento, Atendimento};
-use crate::handlers::{vendas_cadastros as cad, AppState};
+use crate::handlers::{vendas_cadastros as cad, vendas_pedidos as ped, AppState};
 use crate::modules::estoque::escrita::{gravar_auditado, Resp};
 use crate::modules::geral::auth::models::AuthContext;
 
-/// Rotas HTTP de Vendas (mesmos caminhos de sempre + cadastros unificados E4).
+/// Rotas HTTP de Vendas (mesmos caminhos de sempre + cadastros unificados E4 + fluxo E10).
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/api/vendas/pedidos", get(list_sales_orders))
+        .route("/api/vendas/pedidos", get(list_sales_orders).post(create_sales_order_nexus))
         .route("/api/vendas/pedidos/resumo", get(resumo_sales_orders))
         .route("/api/vendas/pedidos/detalhe", get(get_sales_order_detail))
+        .route("/api/vendas/pedidos/:id/enviar-separacao", post(post_enviar_separacao))
+        .route("/api/vendas/pedidos/:id/faturar", post(post_faturar_pedido))
+        .route("/api/vendas/pedidos/:id/cancelar", post(post_cancelar_pedido))
         .route("/api/vendas/faltas", get(list_sales_faltas))
         .route(
             "/api/vendas/clientes",
@@ -71,8 +74,9 @@ type MapaAtendimento = HashMap<(i32, String), Atendimento>;
 
 #[derive(Debug, serde::Deserialize)]
 pub struct SalesOrderDetailParams {
-    pub n_pedido: i32,
-    pub d_pedido: String,
+    pub id: Option<i64>,
+    pub n_pedido: Option<i32>,
+    pub d_pedido: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -87,19 +91,26 @@ pub struct ClientesQueryParams {
 
 fn apply_status_filter(qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>, status: Option<&str>) {
     let Some(status) = status else { return };
-    if status.trim().is_empty() || status == "ALL" {
+    let st = status.trim();
+    if st.is_empty() || st == "ALL" {
         return;
     }
-    if status == "ativos" {
+    if st == "ativos" {
         qb.push(format!(
             " AND {}",
             crate::core::sales_open::OPEN_STATUS_SQL_BARE
         ));
-    } else if status == "concluidos" {
-        qb.push(" AND c_status IN ('FT', 'CA', 'FP')");
+    } else if st == "concluidos" {
+        qb.push(" AND COALESCE(status_nexus, 'aberto') IN ('faturado', 'despachado', 'cancelado')");
+    } else if matches!(
+        st,
+        "aberto" | "em_separacao" | "faturado" | "despachado" | "cancelado"
+    ) {
+        qb.push(" AND COALESCE(status_nexus, 'aberto') = ");
+        qb.push_bind(st.to_string());
     } else {
         qb.push(" AND c_status = ");
-        qb.push_bind(status.to_string());
+        qb.push_bind(st.to_string());
     }
 }
 
@@ -155,6 +166,11 @@ fn normalize_d_pedido(d: &str) -> String {
     }
 }
 
+const SALES_ORDER_SELECT_SQL: &str = "SELECT n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status, n_nota_fiscal, \
+    d_previsao, d_entrega, m_observac, id, COALESCE(origem, 'erp'), COALESCE(status_nexus, 'aberto'), \
+    COALESCE(cliente_codigo, n_codigo::TEXT), transportadora, codigo_rastreio, volumes, separado_por, \
+    despachado_em::text, despachado_por ";
+
 // GET /api/vendas/pedidos
 pub async fn list_sales_orders(
     State(state): State<Arc<AppState>>,
@@ -162,10 +178,8 @@ pub async fn list_sales_orders(
 ) -> impl IntoResponse {
     let pool = state.db.pool();
 
-    let mut qb = sqlx::QueryBuilder::new(
-        "SELECT n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status, n_nota_fiscal, d_previsao, d_entrega, m_observac \
-         FROM sales_orders WHERE 1=1",
-    );
+    let mut qb = sqlx::QueryBuilder::new(SALES_ORDER_SELECT_SQL);
+    qb.push("FROM sales_orders WHERE 1=1");
 
     apply_status_filter(&mut qb, params.status.as_deref());
     aplicar_busca_e_janela(&mut qb, params.search.as_deref(), params.days);
@@ -224,7 +238,7 @@ pub async fn resumo_sales_orders(
     Query(params): Query<SalesOrdersQueryParams>,
 ) -> Result<Json<crate::core::sales_open::ResumoPedidos>, ErroApi> {
     let mut qb = sqlx::QueryBuilder::new(
-        "SELECT c_status, d_previsao, \
+        "SELECT COALESCE(status_nexus, 'aberto'), d_previsao, \
                 COALESCE((SELECT SUM(GREATEST(i.n_qtde - i.n_qtde_fat, 0)) FROM sales_order_items i \
                           WHERE i.n_pedido = sales_orders.n_pedido AND i.d_pedido = sales_orders.d_pedido), 0)::bigint, \
                 n_pedido, d_pedido \
@@ -281,6 +295,16 @@ async fn fetch_sales_orders_with_items(
             row.get::<Option<String>, _>(7),
             row.get::<Option<String>, _>(8),
             row.get::<Option<String>, _>(9),
+            crate::core::pg_row::pg_i64(&row, 10),
+            row.get::<String, _>(11),
+            row.get::<String, _>(12),
+            row.get::<Option<String>, _>(13),
+            row.get::<Option<String>, _>(14),
+            row.get::<Option<String>, _>(15),
+            crate::core::pg_row::pg_opt_i32(&row, 16),
+            row.get::<Option<String>, _>(17),
+            row.get::<Option<String>, _>(18),
+            row.get::<Option<String>, _>(19),
         ));
     }
 
@@ -326,18 +350,49 @@ async fn fetch_sales_orders_with_items(
     }
 
     let mut sales_orders = Vec::with_capacity(order_meta.len());
-    for (n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status, n_nota_fiscal, d_previsao, d_entrega, m_observac) in order_meta
+    for (
+        n_pedido,
+        d_pedido,
+        n_codigo,
+        c_nome,
+        n_valor_tot,
+        c_status,
+        n_nota_fiscal,
+        d_previsao,
+        d_entrega,
+        m_observac,
+        id,
+        origem,
+        status_nexus,
+        cliente_codigo,
+        transportadora,
+        codigo_rastreio,
+        volumes,
+        separado_por,
+        despachado_em,
+        despachado_por,
+    ) in order_meta
     {
         let items = items_by_order
             .remove(&(n_pedido, d_pedido.clone()))
             .unwrap_or_default();
         let residual_un = residual_from_items(&items);
-        let aberto = pedido_aberto(c_status.as_deref());
+        let aberto = pedido_aberto_nexus(Some(&status_nexus), c_status.as_deref());
         let atrasado = pedido_atrasado(aberto, residual_un as i64, d_previsao.as_deref(), hoje());
         let atendimento = atendimentos
             .get(&(n_pedido, d_pedido.clone()))
             .map(|a| a.situacao.to_string());
         sales_orders.push(crate::models::SalesOrder {
+            id,
+            origem,
+            status_nexus,
+            cliente_codigo,
+            transportadora,
+            codigo_rastreio,
+            volumes,
+            separado_por,
+            despachado_em,
+            despachado_por,
             n_pedido,
             d_pedido,
             n_codigo,
@@ -359,27 +414,36 @@ async fn fetch_sales_orders_with_items(
     Ok(sales_orders)
 }
 
-/// GET /api/vendas/pedidos/detalhe?n_pedido=&d_pedido=
+/// GET /api/vendas/pedidos/detalhe?id= OU ?n_pedido=&d_pedido=
 pub async fn get_sales_order_detail(
     State(state): State<Arc<AppState>>,
     Query(params): Query<SalesOrderDetailParams>,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
-    let d_ymd = normalize_d_pedido(&params.d_pedido);
 
-    let row = match sqlx::query(
-        r#"
-        SELECT n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status, n_nota_fiscal,
-               d_previsao, d_entrega, m_observac
-        FROM sales_orders
-        WHERE n_pedido = $1 AND d_pedido::date = $2::date
-        "#,
-    )
-    .bind(params.n_pedido)
-    .bind(&d_ymd)
-    .fetch_optional(pool)
-    .await
-    {
+    let fetched = if let Some(id) = params.id {
+        sqlx::query(&format!("{SALES_ORDER_SELECT_SQL} FROM sales_orders WHERE id = $1"))
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+    } else if let (Some(np), Some(dp)) = (params.n_pedido, params.d_pedido.as_deref()) {
+        let d_ymd = normalize_d_pedido(dp);
+        sqlx::query(&format!(
+            "{SALES_ORDER_SELECT_SQL} FROM sales_orders WHERE n_pedido = $1 AND d_pedido::date = $2::date"
+        ))
+        .bind(np)
+        .bind(&d_ymd)
+        .fetch_optional(pool)
+        .await
+    } else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Informe `id` ou `n_pedido` + `d_pedido`." })),
+        )
+            .into_response();
+    };
+
+    let row = match fetched {
         Ok(Some(r)) => r,
         Ok(None) => {
             return (
@@ -470,9 +534,22 @@ pub async fn get_sales_order_detail(
     let residual_un = residual_from_items(&items);
     let c_status: Option<String> = row.get(5);
     let d_previsao: Option<String> = row.get(7);
-    let aberto = pedido_aberto(c_status.as_deref());
+    let id = crate::core::pg_row::pg_i64(&row, 10);
+    let origem: String = row.get(11);
+    let status_nexus: String = row.get(12);
+    let aberto = pedido_aberto_nexus(Some(&status_nexus), c_status.as_deref());
     let atrasado = pedido_atrasado(aberto, residual_un as i64, d_previsao.as_deref(), hoje());
     let order = crate::models::SalesOrder {
+        id,
+        origem,
+        status_nexus,
+        cliente_codigo: row.get(13),
+        transportadora: row.get(14),
+        codigo_rastreio: row.get(15),
+        volumes: crate::core::pg_row::pg_opt_i32(&row, 16),
+        separado_por: row.get(17),
+        despachado_em: row.get(18),
+        despachado_por: row.get(19),
         n_pedido,
         d_pedido,
         n_codigo: crate::core::pg_row::pg_opt_i32(&row, 2),
@@ -642,11 +719,12 @@ pub async fn list_cliente_sales_orders(
 ) -> impl IntoResponse {
     let pool = state.db.pool();
 
-    let mut qb = sqlx::QueryBuilder::new(
-        "SELECT n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status, n_nota_fiscal, d_previsao, d_entrega, m_observac \
-         FROM sales_orders WHERE n_codigo::TEXT = ",
-    );
+    let mut qb = sqlx::QueryBuilder::new(SALES_ORDER_SELECT_SQL);
+    qb.push("FROM sales_orders WHERE (n_codigo::TEXT = ");
+    qb.push_bind(codigo.clone());
+    qb.push(" OR cliente_codigo = ");
     qb.push_bind(codigo);
+    qb.push(")");
 
     apply_status_filter(&mut qb, params.status.as_deref());
 
@@ -862,7 +940,8 @@ pub async fn list_sales_faltas(
              JOIN sales_orders so ON soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
              LEFT JOIN produtos p ON soi.c_cod_prod = p.codigo
              {join_linha}
-             WHERE so.c_status IN ('FT', 'CA') AND (soi.n_qtde > soi.n_qtde_fat)
+             WHERE COALESCE(so.status_nexus, 'aberto') IN ('faturado', 'despachado', 'cancelado')
+               AND (soi.n_qtde > soi.n_qtde_fat)
                AND so.d_pedido::date >= (CURRENT_DATE - INTERVAL '{} days')
              ORDER BY soi.c_cod_prod, soi.d_pedido DESC",
             days
@@ -876,7 +955,8 @@ pub async fn list_sales_faltas(
          JOIN sales_orders so ON soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
          LEFT JOIN produtos p ON soi.c_cod_prod = p.codigo
          {join_linha}
-         WHERE so.c_status IN ('FT', 'CA') AND (soi.n_qtde > soi.n_qtde_fat)
+         WHERE COALESCE(so.status_nexus, 'aberto') IN ('faturado', 'despachado', 'cancelado')
+           AND (soi.n_qtde > soi.n_qtde_fat)
          ORDER BY soi.c_cod_prod, soi.d_pedido DESC")
     };
 
@@ -1008,6 +1088,64 @@ pub async fn alterar_janela_faltas(
 ) -> Result<Response, ErroApi> {
     let autor = if ctx.display_name.trim().is_empty() { "Operador" } else { ctx.display_name.trim() };
     let r = definir_janela_faltas(state.db.pool(), corpo.dias, autor, c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+/// POST /api/vendas/pedidos?confirmar=
+pub async fn create_sales_order_nexus(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<ped::CriarPedidoNexusBody>,
+) -> Result<Response, ErroApi> {
+    let r = ped::criar_pedido_nexus(state.db.pool(), body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+/// POST /api/vendas/pedidos/:id/enviar-separacao?confirmar=
+pub async fn post_enviar_separacao(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(id): Path<i64>,
+    Query(c): Query<Confirmar>,
+) -> Result<Response, ErroApi> {
+    let r = ped::enviar_pedido_separacao(state.db.pool(), id, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+/// POST /api/vendas/pedidos/:id/faturar?confirmar=
+pub async fn post_faturar_pedido(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(id): Path<i64>,
+    Query(c): Query<Confirmar>,
+    body: Option<Json<ped::FaturarPedidoBody>>,
+) -> Result<Response, ErroApi> {
+    let nf = body.and_then(|b| b.0.nota_fiscal);
+    let r = ped::faturar_pedido(state.db.pool(), id, nf, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct CancelarCorpo {
+    #[serde(default)]
+    pub motivo: Option<String>,
+}
+
+/// POST /api/vendas/pedidos/:id/cancelar?confirmar=&motivo=
+pub async fn post_cancelar_pedido(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(id): Path<i64>,
+    Query(q): Query<ConfirmarMotivoQuery>,
+    body: Option<Json<CancelarCorpo>>,
+) -> Result<Response, ErroApi> {
+    let motivo = body
+        .and_then(|b| b.0.motivo)
+        .filter(|m| !m.trim().is_empty())
+        .or(q.motivo)
+        .unwrap_or_default();
+    let r = ped::cancelar_pedido(state.db.pool(), id, motivo, autor_de(&ctx), q.confirmar).await?;
     Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
 }
 
@@ -1208,6 +1346,60 @@ pub fn acoes_vendas() -> Vec<Acao> {
             vec![
                 param("dias", "corpo", "inteiro", true, "Janela em dias (1 a 365; 0 = sem limite)."),
                 param("confirmar", "query", "booleano", false, "true grava; sem ele só a prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "criar_pedido_venda",
+            M,
+            "Cria um pedido de venda próprio no Nexus (`origem='nexus'`) com itens, reserva imediata em estoque, falta para Produção e opção de envio direto para separação na Expedição. Sem `confirmar=true` só devolve a prévia; com ele grava e audita.",
+            "POST",
+            "/api/vendas/pedidos",
+            true,
+            vec![
+                param("clienteCodigo", "corpo", "texto", false, "Código do cliente cadastrado em `clientes`."),
+                param("nomeCliente", "corpo", "texto", false, "Nome do cliente quando não vinculado por código."),
+                param("previsao", "corpo", "data", false, "Data prevista de entrega (AAAA-MM-DD)."),
+                param("enviarSeparacao", "corpo", "booleano", false, "true já coloca o pedido em `em_separacao`."),
+                param("itens", "corpo", "lista", true, "Itens `{ codigo, quantidade, preco?, lote? }`."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "enviar_pedido_separacao",
+            M,
+            "Envia um pedido de venda em aberto (`status_nexus='aberto'`) para a fila de separação da Expedição (`status_nexus='em_separacao'`). Em 2 passos com prévia e auditoria.",
+            "POST",
+            "/api/vendas/pedidos/:id/enviar-separacao",
+            true,
+            vec![
+                param("id", "caminho", "inteiro", true, "ID canônico do pedido (`sales_orders.id`)."),
+                param("confirmar", "query", "booleano", false, "true confirma envio; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "faturar_pedido_venda",
+            M,
+            "Marca um pedido de venda (`aberto` ou `em_separacao`) como `faturado`, registrando nota fiscal opcional, em 2 passos com prévia e auditoria.",
+            "POST",
+            "/api/vendas/pedidos/:id/faturar",
+            true,
+            vec![
+                param("id", "caminho", "inteiro", true, "ID canônico do pedido (`sales_orders.id`)."),
+                param("notaFiscal", "corpo", "inteiro", false, "Número da NF opcional."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "cancelar_pedido_venda",
+            M,
+            "Cancela um pedido de venda ainda não despachado (`status_nexus='cancelado'`), exigindo `motivo` obrigatório e mantendo cópia na auditoria, em 2 passos.",
+            "POST",
+            "/api/vendas/pedidos/:id/cancelar",
+            true,
+            vec![
+                param("id", "caminho", "inteiro", true, "ID canônico do pedido (`sales_orders.id`)."),
+                param("motivo", "corpo", "texto", true, "Motivo obrigatório do cancelamento."),
+                param("confirmar", "query", "booleano", false, "true cancela; ausente só devolve prévia."),
             ],
         ),
     ]

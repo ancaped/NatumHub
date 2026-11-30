@@ -559,7 +559,8 @@ async fn carregar_movimento(db: &Db, hoje: NaiveDate) -> Result<Movimento, Strin
         "SELECT soi.c_cod_prod, MAX(so.d_pedido::date) \
          FROM sales_order_items soi \
          JOIN sales_orders so ON soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido \
-         WHERE TRIM(COALESCE(so.c_status, '')) NOT IN ('CA', '') AND soi.n_qtde > 0 \
+         WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
+           AND soi.n_qtde > 0 \
          GROUP BY soi.c_cod_prod",
     )
     .fetch_all(pool)

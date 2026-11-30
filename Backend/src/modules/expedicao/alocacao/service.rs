@@ -667,7 +667,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
                 SUM(CASE WHEN soi.n_qtde_fat > 0 THEN soi.n_qtde_fat ELSE soi.n_qtde END)::double precision AS qtd \
          FROM sales_order_items soi \
          JOIN sales_orders so ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
-         WHERE COALESCE(so.c_status, '') <> 'CA' \
+         WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
            AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - ($1::int * INTERVAL '1 month'), 'YYYY-MM-DD') \
          GROUP BY so.n_pedido, so.d_pedido, so.n_codigo, so.c_nome, soi.c_cod_prod",
     )
@@ -2011,7 +2011,7 @@ pub async fn listar_clientes_sugestao(
                 COALESCE(SUM(CASE WHEN soi.n_qtde_fat > 0 THEN soi.n_qtde_fat ELSE soi.n_qtde END), 0)::bigint AS unidades \
          FROM sales_orders so \
          JOIN sales_order_items soi ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
-         WHERE COALESCE(so.c_status, '') <> 'CA' \
+         WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
            AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - (",
     );
     qb.push_bind(janela_meses);

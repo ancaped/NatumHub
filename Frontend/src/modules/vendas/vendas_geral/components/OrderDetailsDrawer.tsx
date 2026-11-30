@@ -8,10 +8,12 @@ import type { SalesOrder } from '../lib/types';
 import {
   formatSalesCurrency,
   formatSalesDate,
+  origemPedidoLabel,
   salesOrderStatusVariante,
   salesOrderStatusLabel,
   atendimentoUi,
 } from '../lib/salesStatusUi';
+import { PedidoStatusActions } from './PedidoStatusActions';
 
 interface OrderDetailsDrawerProps {
   open: boolean;
@@ -19,6 +21,7 @@ interface OrderDetailsDrawerProps {
   dPedido: string | null;
   onClose: () => void;
   onOpenProduct?: (code: string) => void;
+  onOrderChanged?: () => void;
 }
 
 export function OrderDetailsDrawer({
@@ -27,6 +30,7 @@ export function OrderDetailsDrawer({
   dPedido,
   onClose,
   onOpenProduct,
+  onOrderChanged,
 }: OrderDetailsDrawerProps) {
   const [order, setOrder] = useState<SalesOrder | null>(null);
   const [loading, setLoading] = useState(false);
@@ -98,30 +102,44 @@ export function OrderDetailsDrawer({
     >
       <div className="space-y-4">
         {order && !loading && (
-          <div className="p-3 border border-zinc-200/80 rounded-xl bg-zinc-50 flex flex-wrap items-center gap-2 text-xs">
-            <StatusBadge variante={salesOrderStatusVariante(order.c_status)}>
-              {salesOrderStatusLabel(order.c_status)}
-            </StatusBadge>
-            {(() => {
-              const at = atendimentoUi(order.atendimento);
-              return at ? (
-                <StatusBadge variante={at.variante} title="Estoque atual dividido entre os pedidos, do mais antigo ao mais novo">
-                  {at.rotulo}
-                </StatusBadge>
-              ) : null;
-            })()}
-            <span className="font-semibold text-zinc-800 truncate max-w-[220px]">
-              {order.c_nome || 'Consumidor final'}
-            </span>
-            {order.n_codigo != null && (
-              <span className="font-mono text-zinc-400">cli {order.n_codigo}</span>
-            )}
-            <span className="ml-auto font-bold text-zinc-900">
-              {formatSalesCurrency(order.n_valor_tot)}
-            </span>
-            {order.n_nota_fiscal > 0 && (
-              <span className="text-zinc-500">NF {order.n_nota_fiscal}</span>
-            )}
+          <div className="space-y-3">
+            <div className="p-3 border border-zinc-200/80 rounded-xl bg-zinc-50 flex flex-wrap items-center gap-2 text-xs">
+              <StatusBadge variante={salesOrderStatusVariante(order.status_nexus, order.c_status)}>
+                {salesOrderStatusLabel(order.status_nexus, order.c_status)}
+              </StatusBadge>
+              <StatusBadge variante={order.origem === 'nexus' ? 'abundante' : 'apoio'}>
+                {origemPedidoLabel(order.origem)}
+              </StatusBadge>
+              {(() => {
+                const at = atendimentoUi(order.atendimento);
+                return at ? (
+                  <StatusBadge variante={at.variante} title="Estoque atual dividido entre os pedidos, do mais antigo ao mais novo">
+                    {at.rotulo}
+                  </StatusBadge>
+                ) : null;
+              })()}
+              <span className="font-semibold text-zinc-800 truncate max-w-[220px]">
+                {order.c_nome || 'Consumidor final'}
+              </span>
+              {(order.cliente_codigo || order.n_codigo != null) && (
+                <span className="font-mono text-zinc-400">
+                  cli {order.cliente_codigo ?? order.n_codigo}
+                </span>
+              )}
+              <span className="ml-auto font-bold text-zinc-900">
+                {formatSalesCurrency(order.n_valor_tot)}
+              </span>
+              {order.n_nota_fiscal > 0 && (
+                <span className="text-zinc-500">NF {order.n_nota_fiscal}</span>
+              )}
+            </div>
+            <PedidoStatusActions
+              order={order}
+              onChanged={() => {
+                onOrderChanged?.();
+                onClose();
+              }}
+            />
           </div>
         )}
 
@@ -209,6 +227,28 @@ export function OrderDetailsDrawer({
               <div>
                 <dt className="text-[10px] font-bold uppercase text-zinc-400">Nota fiscal</dt>
                 <dd className="font-semibold mt-0.5">{order.n_nota_fiscal > 0 ? order.n_nota_fiscal : '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase text-zinc-400">Transportadora</dt>
+                <dd className="font-semibold mt-0.5">{order.transportadora || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase text-zinc-400">Código de rastreio</dt>
+                <dd className="font-mono font-semibold mt-0.5">{order.codigo_rastreio || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase text-zinc-400">Volumes / Separador</dt>
+                <dd className="font-semibold mt-0.5">
+                  {order.volumes ? `${order.volumes} vol.` : '—'}
+                  {order.separado_por ? ` · ${order.separado_por}` : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] font-bold uppercase text-zinc-400">Despacho</dt>
+                <dd className="font-semibold mt-0.5">
+                  {order.despachado_em ? formatSalesDate(order.despachado_em) : '—'}
+                  {order.despachado_por ? ` (${order.despachado_por})` : ''}
+                </dd>
               </div>
               <div className="col-span-2">
                 <dt className="text-[10px] font-bold uppercase text-zinc-400">Observações</dt>

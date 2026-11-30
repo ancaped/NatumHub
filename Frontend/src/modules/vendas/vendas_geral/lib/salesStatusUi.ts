@@ -1,74 +1,109 @@
-import { salesOrderStatusLabel } from '../../../geral/lib/salesOrderStatus';
 import type { VarianteBadge } from '../../../geral/components/ui/ReportKit';
-import type { AtendimentoPedido } from './types';
 
-/** Variante do `StatusBadge` (ReportKit) para o CSTATUS do ERP Natum. */
-const VARIANTE_STATUS: Record<string, VarianteBadge> = {
+export const STATUS_LABELS: Record<string, string> = {
+  aberto: 'Aberto',
+  em_separacao: 'Em Separação',
+  faturado: 'Faturado',
+  despachado: 'Despachado',
+  cancelado: 'Cancelado',
+  // Compatibilidade com siglas legadas caso algum registro antigo venha sem status_nexus
+  PP: 'Aberto',
+  LB: 'Aberto',
+  EX: 'Em Separação',
+  CF: 'Em Separação',
+  AL: 'Aberto',
+  FT: 'Faturado',
+  FP: 'Faturado Parcial',
+  CA: 'Cancelado',
+};
+
+export const VARIANTE_STATUS: Record<string, VarianteBadge> = {
+  aberto: 'aguardando',
+  em_separacao: 'ordem',
+  faturado: 'saudavel',
+  despachado: 'abundante',
+  cancelado: 'critico',
+  PP: 'aguardando',
+  LB: 'aguardando',
+  EX: 'ordem',
+  CF: 'ordem',
+  AL: 'aguardando',
   FT: 'saudavel',
+  FP: 'montar',
   CA: 'critico',
-  FP: 'ordem',
-  AL: 'ordem',
-  EX: 'aguardando',
-  LB: 'abundante',
-  PP: 'apoio',
-  CF: 'descontinuado',
 };
 
-export function salesOrderStatusVariante(code: string | null | undefined): VarianteBadge {
-  return VARIANTE_STATUS[(code || '').trim()] ?? 'descontinuado';
+export function resolverStatusPedido(statusNexus?: string | null, cStatus?: string | null): string {
+  const sn = (statusNexus || '').trim();
+  if (sn) return sn;
+  return (cStatus || '').trim();
 }
 
-export { salesOrderStatusLabel };
-
-const ATENDIMENTO: Record<AtendimentoPedido, { rotulo: string; variante: VarianteBadge }> = {
-  completo: { rotulo: 'Completo', variante: 'saudavel' },
-  parcial: { rotulo: 'Parcial', variante: 'ordem' },
-  sem_estoque: { rotulo: 'Sem estoque', variante: 'descontinuado' },
-};
-
-/** Rótulo e cor do selo de atendimento; `null` para pedido fora da conta. */
-export function atendimentoUi(a: AtendimentoPedido | null | undefined) {
-  return a ? ATENDIMENTO[a] ?? null : null;
+export function salesOrderStatusLabel(
+  statusNexusOrLegacy?: string | null,
+  cStatusFallback?: string | null,
+): string {
+  const st = resolverStatusPedido(statusNexusOrLegacy, cStatusFallback);
+  if (!st) return '—';
+  return STATUS_LABELS[st] ?? st;
 }
 
-/** Chave composta ERP: n_pedido + d_pedido (YYYY-MM-DD). */
+export function salesOrderStatusVariante(
+  statusNexusOrLegacy?: string | null,
+  cStatusFallback?: string | null,
+): VarianteBadge {
+  const st = resolverStatusPedido(statusNexusOrLegacy, cStatusFallback);
+  return VARIANTE_STATUS[st] ?? 'apoio';
+}
+
+export function origemPedidoLabel(origem?: string | null): string {
+  const o = (origem || 'erp').trim().toLowerCase();
+  if (o === 'nexus') return 'Nexus';
+  if (o === 'ecommerce') return 'E-commerce';
+  return 'ERP';
+}
+
 export function salesOrderKey(nPedido: number, dPedido: string): string {
-  const d = (dPedido || '').trim();
-  const ymd = d.length >= 10 ? d.slice(0, 10) : d;
-  return `${nPedido}|${ymd}`;
+  return `${nPedido}::${dPedido}`;
 }
 
-export function formatSalesDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—';
-  try {
-    const d = new Date(dateStr.includes('T') ? dateStr : dateStr.replace(' ', 'T'));
-    if (Number.isNaN(d.getTime())) return dateStr.slice(0, 10);
-    return d.toLocaleDateString('pt-BR');
-  } catch {
-    return String(dateStr).slice(0, 10);
-  }
-}
-
-export function formatSalesCurrency(val: number): string {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0);
+export function atendimentoUi(atendimento?: string | null): {
+  variante: VarianteBadge;
+  rotulo: string;
+} | null {
+  if (atendimento === 'completo') return { variante: 'saudavel', rotulo: 'Atende' };
+  if (atendimento === 'parcial') return { variante: 'montar', rotulo: 'Parcial' };
+  if (atendimento === 'sem_estoque') return { variante: 'critico', rotulo: 'Sem estoque' };
+  return null;
 }
 
 export const STATUS_FILTER_CHIPS: { id: string; label: string }[] = [
-  { id: 'ativos', label: 'Abertos' },
-  { id: 'PP', label: 'Pré-pedido' },
-  { id: 'AL', label: 'Aguard. lib.' },
-  { id: 'LB', label: 'Liberado' },
-  { id: 'EX', label: 'Expedição' },
-  { id: 'CF', label: 'Conferido' },
-  { id: 'concluidos', label: 'Concluídos' },
-  { id: 'ALL', label: 'Todos' },
+  { id: 'ALL', label: 'Todos os status' },
+  { id: 'ativos', label: 'Em aberto' },
+  { id: 'aberto', label: 'Aberto' },
+  { id: 'em_separacao', label: 'Em Separação' },
+  { id: 'faturado', label: 'Faturado' },
+  { id: 'despachado', label: 'Despachado' },
+  { id: 'cancelado', label: 'Cancelado' },
 ];
 
-/** Janelas (dias) oferecidas nas telas; `0` = sem limite. */
-export const JANELAS_DIAS: { valor: string; rotulo: string }[] = [
+export const JANELAS_DIAS = [
   { valor: '30', rotulo: '30 dias' },
+  { valor: '60', rotulo: '60 dias' },
   { valor: '90', rotulo: '90 dias' },
-  { valor: '180', rotulo: '180 dias' },
+  { valor: '180', rotulo: '6 meses' },
   { valor: '365', rotulo: '1 ano' },
   { valor: '0', rotulo: 'Sem limite' },
 ];
+
+export function formatSalesCurrency(value: number | undefined | null): string {
+  return (value ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+export function formatSalesDate(dateStr?: string | null): string {
+  if (!dateStr) return '—';
+  const ymd = dateStr.slice(0, 10);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return dateStr;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}

@@ -6,6 +6,7 @@ import {
   Users,
   ShoppingBag,
   Truck,
+  Plus,
 } from 'lucide-react';
 import { apiFetch } from '../../geral/lib/http';
 import AppLayout, { type SidebarItem } from '../../geral/components/layout/AppLayout';
@@ -20,6 +21,7 @@ import { ClientesTab } from './components/ClientesTab';
 import { ProdutosTab } from './components/ProdutosTab';
 import { TransportadorasCanaisTab } from './components/TransportadorasCanaisTab';
 import { OrderDetailsDrawer } from './components/OrderDetailsDrawer';
+import { NovoPedidoDrawer } from './components/NovoPedidoDrawer';
 import { ProductSalesDrawer } from './components/ProductSalesDrawer';
 
 interface VendasViewProps {
@@ -59,6 +61,7 @@ export default function VendasView({ onBackToHub, onAbrirProducao }: VendasViewP
     nPedido: number;
     dPedido: string;
   } | null>(null);
+  const [novoPedidoOpen, setNovoPedidoOpen] = useState(false);
   const [productCode, setProductCode] = useState<string | null>(null);
 
   useEffect(() => {
@@ -123,9 +126,16 @@ export default function VendasView({ onBackToHub, onAbrirProducao }: VendasViewP
         <ReportHeader
           titulo={TITLES[activeTab]}
           acoes={
-            <BotaoAcao onClick={() => setRefreshToken((n) => n + 1)}>
-              <RefreshCw size={13} /> Atualizar
-            </BotaoAcao>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeTab === 'pedidos' && (
+                <BotaoAcao primario onClick={() => setNovoPedidoOpen(true)}>
+                  <Plus size={13} /> Novo pedido
+                </BotaoAcao>
+              )}
+              <BotaoAcao onClick={() => setRefreshToken((n) => n + 1)}>
+                <RefreshCw size={13} /> Atualizar
+              </BotaoAcao>
+            </div>
           }
         />
         {activeTab === 'pedidos' && (
@@ -171,6 +181,13 @@ export default function VendasView({ onBackToHub, onAbrirProducao }: VendasViewP
           setOrderDrawer(null);
           openProduct(code);
         }}
+        onOrderChanged={() => setRefreshToken((n) => n + 1)}
+      />
+
+      <NovoPedidoDrawer
+        isOpen={novoPedidoOpen}
+        onClose={() => setNovoPedidoOpen(false)}
+        onCreated={() => setRefreshToken((n) => n + 1)}
       />
 
       <ProductSalesDrawer

@@ -519,7 +519,9 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
         "SELECT poi.c_referencia, SUM(poi.n_qtde - poi.n_chegou)
          FROM purchase_order_items poi
          JOIN purchase_orders po ON poi.n_pedido_registro = po.n_registro
-         WHERE po.c_status <> 'T' AND (poi.n_qtde > poi.n_chegou)
+         WHERE COALESCE(po.status_nexus, 'aberto') NOT IN ('despachado', 'cancelado')
+           AND COALESCE(po.c_status, '') <> 'T'
+           AND (poi.n_qtde > poi.n_chegou)
          GROUP BY poi.c_referencia",
     )
     .fetch_all(pool)
