@@ -835,6 +835,115 @@ pub async fn save_fisco_quimica_analysis_query(
         ));
     }
 
+    // E9 Nexus-first: aprovação de laudo CQ credita produto acabado em `stock_movements` quando
+    // ainda não houver entrada vinda do DGI para o mesmo lote+produto.
+    let lote_trim = analysis.batch.trim();
+    let prod_trim = analysis.product_code.trim();
+    if !lote_trim.is_empty() && !prod_trim.is_empty() {
+        let aprovado = matches!(
+            status_val.trim().to_ascii_uppercase().as_str(),
+            "CONFORME" | "APROVADO" | "APPROVED" | "LIBERADO"
+        );
+        if let Ok(mut tx) = pool.begin().await {
+            let chave_prefixo = format!("CQ:{lote_trim}:%");
+            if !aprovado {
+                let _ = crate::modules::estoque::movimento_nexus::reverter_movimentos_pendentes_tx(
+                    &mut *tx,
+                    &chave_prefixo,
+                )
+                .await;
+            } else {
+                let ja_erp: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(
+                        SELECT 1 FROM stock_movements
+                        WHERE TRIM(document_number) = $1
+                          AND TRIM(item_code) = $2
+                          AND item_type = 'produto'
+                          AND movement_type = 'entrada'
+                          AND COALESCE(origem, 'erp') = 'erp'
+                    )",
+                )
+                .bind(lote_trim)
+                .bind(prod_trim)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap_or(true);
+
+                if !ja_erp {
+                    let prod_info = sqlx::query(
+                        "SELECT p.tipo, p.conteudo_valor::float8, p.conteudo_unidade
+                         FROM produtos p WHERE TRIM(p.codigo) = $1",
+                    )
+                    .bind(prod_trim)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .ok()
+                    .flatten();
+
+                    if let Some(pr) = prod_info {
+                        use sqlx::Row;
+                        let tipo: Option<String> = pr.get(0);
+                        let cv: Option<f64> = pr.get(1);
+                        let cu: Option<String> = pr.get(2);
+                        let eh_base = tipo.as_deref() == Some("base");
+                        if !eh_base {
+                            let erp_un: Option<f64> = sqlx::query_scalar(
+                                "SELECT unidades::float8 FROM erp_lotes_laudos WHERE TRIM(lote) = $1 LIMIT 1",
+                            )
+                            .bind(lote_trim)
+                            .fetch_optional(&mut *tx)
+                            .await
+                            .ok()
+                            .flatten();
+
+                            let peso_u = crate::core::regras_produto::peso_unitario_kg(false, cv, cu.as_deref());
+                            let qtd_unidades = erp_un
+                                .filter(|v| v.is_finite() && *v > 0.0)
+                                .or_else(|| {
+                                    let bs = analysis.batch_size.filter(|v| v.is_finite() && *v > 0.0)?;
+                                    Some(match peso_u {
+                                        Some(pw) if pw > 0.0 => (bs / pw).round().max(1.0),
+                                        _ => bs,
+                                    })
+                                })
+                                .unwrap_or(0.0);
+
+                            if qtd_unidades > 0.0 {
+                                let data_mov = analysis
+                                    .analysis_date
+                                    .chars()
+                                    .take(10)
+                                    .collect::<String>();
+                                let _ = crate::modules::estoque::movimento_nexus::aplicar_movimento_tx(
+                                    &mut *tx,
+                                    &crate::modules::estoque::movimento_nexus::MovimentoNexusInput {
+                                        referencia_chave: format!("CQ:{lote_trim}:{prod_trim}"),
+                                        item_code: prod_trim.to_string(),
+                                        item_type: Some("produto".into()),
+                                        movement_type: "entrada".into(),
+                                        quantity: qtd_unidades,
+                                        date: if data_mov.len() == 10 {
+                                            data_mov
+                                        } else {
+                                            chrono::Local::now().format("%Y-%m-%d").to_string()
+                                        },
+                                        document_number: lote_trim.to_string(),
+                                        details: format!(
+                                            "Laudo CQ aprovado ({}) — lote {}",
+                                            analysis.technician, lote_trim
+                                        ),
+                                    },
+                                )
+                                .await;
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = tx.commit().await;
+        }
+    }
+
     let filtro = FiltroAnalisesFisco { id: Some(analysis.id.clone()), limite: Some(1), ..Default::default() };
     get_fisco_quimica_analyses_query(pool, &filtro)
         .await

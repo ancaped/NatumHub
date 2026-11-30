@@ -585,6 +585,10 @@ const SCHEMA_FILES: &[(&str, &str)] = &[
         "142_e7_expedicao_cadastros_base.sql",
         include_str!("../../../../supabase/142_e7_expedicao_cadastros_base.sql"),
     ),
+    (
+        "143_e9_stock_movements_nexus_first.sql",
+        include_str!("../../../../supabase/143_e9_stock_movements_nexus_first.sql"),
+    ),
 ];
 
 #[derive(Debug, Serialize)]

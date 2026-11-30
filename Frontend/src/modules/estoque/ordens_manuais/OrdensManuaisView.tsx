@@ -475,16 +475,16 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
     void pedirPrevia({
       url: `/estoque/ordens-manuais/${o.id}/postar`,
       init: { method: 'POST' },
-      titulo: `Lançar ordem ${o.orderNumber} no ERP`,
-      confirmarRotulo: 'OK, marcar como lançada',
+      titulo: `Lançar ordem ${o.orderNumber} no estoque`,
+      confirmarRotulo: 'OK, efetivar no estoque',
       linhas: (d) => [
-        { titulo: `Ordem ${o.orderNumber}`, detalhe: `${o.status === 'OPEN' ? 'Aberta' : 'Lançada'} → ${d?.status === 'POSTED' ? 'Lançada no ERP' : 'Lançada'}` },
+        { titulo: `Ordem ${o.orderNumber}`, detalhe: `${o.status === 'OPEN' ? 'Aberta' : 'Efetivada'} → ${d?.status === 'POSTED' ? 'Efetivada no Estoque' : 'Efetivada'}` },
         { titulo: resumoOrdem(o) },
       ],
-      avisos: () => ['Ela deixa de contar como pendente de entrada/saída no planejamento de compras.'],
-      erroPadrao: 'Falha ao marcar como lançada',
+      avisos: () => ['Os saldos são ajustados na hora em `stock_movements` (Nexus-first) e a ordem sai dos pendentes no MRP.'],
+      erroPadrao: 'Falha ao efetivar ordem no estoque',
       aoConcluir: async () => {
-        showToast(`Ordem ${o.orderNumber} marcada como lançada no ERP!`);
+        showToast(`Ordem ${o.orderNumber} efetivada e saldo atualizado!`);
         if (viewingOrder?.id === o.id) {
           setViewingOrder((prev) => (prev ? { ...prev, status: 'POSTED' } : null));
         }
@@ -911,7 +911,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                               <td className="px-4 py-3 text-center">
                                 {isPosted ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] uppercase border border-emerald-200">
-                                    <CheckCircle2 size={11} /> Lançada ERP
+                                    <CheckCircle2 size={11} /> Movimentada
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-bold text-[10px] uppercase border border-amber-200">
@@ -1436,7 +1436,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                     onClick={() => void markPosted(viewingOrder)}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all cursor-pointer shadow-xs"
                   >
-                    <CheckCircle2 size={15} /> Marcar como Lançada no ERP
+                    <CheckCircle2 size={15} /> Efetivar no Estoque
                   </button>
                 ) : (
                   <button

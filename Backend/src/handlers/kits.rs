@@ -13,8 +13,161 @@ use crate::core::acao::{executar_em_2_passos, exigir_motivo, Confirmar, ErroApi,
 use crate::core::catalogo::{param, Acao};
 use crate::handlers::AppState;
 use crate::models::NewKitComposicao;
+use crate::modules::estoque::movimento_nexus::{
+    aplicar_movimento_tx, reverter_movimentos_pendentes_tx, MovimentoNexusInput,
+};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
+use crate::modules::producao::kits_erp::{montar_lancamento as montar_kit_lancamento, Componente as KitCompErp, Tipo as KitTipoErp};
+use crate::modules::producao::vira_erp::{montar_lancamento as montar_vira_lancamento, Embalagem as ViraEmbErp, Tipo as ViraTipoErp};
+
+async fn movimentar_kit_concluido_tx(
+    tx: &mut sqlx::PgConnection,
+    id: i64,
+    responsavel: &str,
+) -> Result<(), sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT order_number, kit_product_code, quantity::float8, quantity_assembled::float8
+         FROM kit_assembly_orders WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let numero: String = row.get(0);
+    let kit_cod: String = row.get(1);
+    let pedida: f64 = row.get(2);
+    let montada: Option<f64> = row.get(3);
+    let kits = montada.filter(|m| *m > 0.0).unwrap_or(pedida).round() as i64;
+    if kits <= 0 {
+        return Ok(());
+    }
+
+    let comp_rows = sqlx::query(
+        "SELECT componente_codigo, quantidade::float8, fator_proporcao_qtd::float8, fator_proporcao_kits
+         FROM kit_composicao WHERE kit_codigo = $1 ORDER BY componente_codigo",
+    )
+    .bind(&kit_cod)
+    .fetch_all(&mut *tx)
+    .await?;
+    let comps: Vec<KitCompErp> = comp_rows
+        .into_iter()
+        .map(|r| KitCompErp {
+            codigo: r.get(0),
+            qtd_por_kit: r.get(1),
+            fator_qtd: r.get(2),
+            fator_kits: r.get(3),
+        })
+        .collect();
+
+    let lanc = montar_kit_lancamento(KitTipoErp::Montagem, &kit_cod, kits, &comps, &numero);
+    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let doc = format!("OM {numero}");
+    for l in &lanc.linhas {
+        if l.quantidade <= 0 {
+            continue;
+        }
+        let mtype = if l.tipo_es == "E" { "entrada" } else { "saida" };
+        let itype = if l.tabela == "ENTDEV" { "produto" } else { "insumo" };
+        aplicar_movimento_tx(
+            tx,
+            &MovimentoNexusInput {
+                referencia_chave: format!("KIT:{}:{}:{}", id, l.tipo_es, l.codigo.trim()),
+                item_code: l.codigo.clone(),
+                item_type: Some(itype.into()),
+                movement_type: mtype.into(),
+                quantity: l.quantidade as f64,
+                date: hoje.clone(),
+                document_number: doc.clone(),
+                details: format!("{} | {}", lanc.observacao, responsavel),
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn movimentar_vira_concluido_tx(
+    tx: &mut sqlx::PgConnection,
+    id: i64,
+    responsavel: &str,
+) -> Result<(), sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT order_number, de_produto_codigo, para_produto_codigo, quantity::float8, quantity_assembled::float8,
+                COALESCE(packaging_deductions, '')
+         FROM vira_ordens WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let limpo = |c: String| c.trim().trim_matches('"').to_string();
+    let numero: String = row.get(0);
+    let de = limpo(row.get(1));
+    let para = limpo(row.get(2));
+    let pedida: f64 = row.get(3);
+    let montada: Option<f64> = row.get(4);
+    let bruto: String = row.get(5);
+    let real = montada.filter(|m| *m > 0.0).unwrap_or(pedida);
+
+    let (qtd_de, qtd_para, embalagens) = match serde_json::from_str::<ViraPackagingDeductions>(&bruto)
+        .ok()
+        .and_then(|d| {
+            let meta = d.meta.as_ref().filter(|m| m.qty_para > 0.0 && m.qty_de > 0.0)?;
+            let razao = real / meta.qty_para;
+            let embs: Vec<ViraEmbErp> = d
+                .items
+                .iter()
+                .filter_map(|l| {
+                    let consumida = l.role.trim().eq_ignore_ascii_case("consume");
+                    if !consumida && l.returned == Some(false) {
+                        return None;
+                    }
+                    let q = l.qty * razao;
+                    let quantidade = if consumida { q.ceil() } else { q.round() } as i64;
+                    Some(ViraEmbErp {
+                        codigo: l.code.trim().to_string(),
+                        quantidade,
+                        consumida,
+                    })
+                })
+                .collect();
+            Some(((meta.qty_de * razao).round() as i64, real.round() as i64, embs))
+        }) {
+        Some(v) => v,
+        None => (pedida.round() as i64, real.round() as i64, Vec::new()),
+    };
+
+    let lanc = montar_vira_lancamento(ViraTipoErp::Conversao, &de, &para, qtd_de, qtd_para, &embalagens, &numero);
+    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let doc = format!("OV {numero}");
+    for l in &lanc.linhas {
+        if l.quantidade <= 0 {
+            continue;
+        }
+        let mtype = if l.tipo_es == "E" { "entrada" } else { "saida" };
+        let itype = if l.tabela == "ENTDEV" { "produto" } else { "insumo" };
+        aplicar_movimento_tx(
+            tx,
+            &MovimentoNexusInput {
+                referencia_chave: format!("VIRA:{}:{}:{}", id, l.tipo_es, l.codigo.trim()),
+                item_code: l.codigo.clone(),
+                item_type: Some(itype.into()),
+                movement_type: mtype.into(),
+                quantity: l.quantidade as f64,
+                date: hoje.clone(),
+                document_number: doc.clone(),
+                details: format!("{} | {}", lanc.observacao, responsavel),
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
 
 /// Ações de composição de kits descritas para agentes (ver `core::catalogo`).
 pub fn acoes_kits_composicao() -> Vec<Acao> {
@@ -652,32 +805,69 @@ pub async fn update_kit_order(
     qb.push(" WHERE id = ");
     qb.push_bind(id);
 
-    match qb.build().execute(pool).await {
-        Ok(_) => {
-            audit::record_domain(
-                pool,
-                Some(&ctx),
-                MODULO_KITS,
-                "atualizar_ordem_kit",
-                "kit_assembly_orders",
-                &id.to_string(),
-                &format!("Ordem de montagem {id} atualizada"),
-                antes,
-                instantaneo_ordem(pool, "kit_assembly_orders", id).await,
+    let mut tx = match pool.begin().await {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("Erro ao abrir transação: {e}") })),
             )
-            .await;
-            (
-                StatusCode::OK,
-                Json(json!({ "message": "Ordem de montagem atualizada" })),
-            )
-                .into_response()
+                .into_response();
         }
-        Err(e) => (
+    };
+
+    if let Err(e) = qb.build().execute(&mut *tx).await {
+        return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": format!("Erro ao atualizar: {}", e) })),
         )
-            .into_response(),
+            .into_response();
     }
+
+    if let Some(ref st) = payload.status {
+        let mov_res = if st == "COMPLETED" {
+            movimentar_kit_concluido_tx(&mut *tx, id, &ctx.display_name).await
+        } else if st == "PENDING" {
+            reverter_movimentos_pendentes_tx(&mut *tx, &format!("KIT:{id}:%"))
+                .await
+                .map(|_| ())
+        } else {
+            Ok(())
+        };
+        if let Err(e) = mov_res {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("Erro ao movimentar estoque do kit: {e}") })),
+            )
+                .into_response();
+        }
+    }
+
+    if let Err(e) = tx.commit().await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Erro ao confirmar transação: {e}") })),
+        )
+            .into_response();
+    }
+
+    audit::record_domain(
+        pool,
+        Some(&ctx),
+        MODULO_KITS,
+        "atualizar_ordem_kit",
+        "kit_assembly_orders",
+        &id.to_string(),
+        &format!("Ordem de montagem {id} atualizada"),
+        antes,
+        instantaneo_ordem(pool, "kit_assembly_orders", id).await,
+    )
+    .await;
+    (
+        StatusCode::OK,
+        Json(json!({ "message": "Ordem de montagem atualizada" })),
+    )
+        .into_response()
 }
 
 pub async fn delete_kit_order(
@@ -1199,32 +1389,69 @@ pub async fn update_vira_order(
     qb.push(" WHERE id = ");
     qb.push_bind(id);
 
-    match qb.build().execute(pool).await {
-        Ok(_) => {
-            audit::record_domain(
-                pool,
-                Some(&ctx),
-                MODULO_KITS,
-                "atualizar_ordem_vira",
-                "vira_ordens",
-                &id.to_string(),
-                &format!("Ordem de conversão {id} atualizada"),
-                antes,
-                instantaneo_ordem(pool, "vira_ordens", id).await,
+    let mut tx = match pool.begin().await {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("Erro ao abrir transação: {e}") })),
             )
-            .await;
-            (
-                StatusCode::OK,
-                Json(json!({ "message": "Ordem de conversão atualizada" })),
-            )
-                .into_response()
+                .into_response();
         }
-        Err(e) => (
+    };
+
+    if let Err(e) = qb.build().execute(&mut *tx).await {
+        return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": format!("Erro ao atualizar: {}", e) })),
         )
-            .into_response(),
+            .into_response();
     }
+
+    if let Some(ref st) = payload.status {
+        let mov_res = if st == "COMPLETED" {
+            movimentar_vira_concluido_tx(&mut *tx, id, &ctx.display_name).await
+        } else if st == "PENDING" {
+            reverter_movimentos_pendentes_tx(&mut *tx, &format!("VIRA:{id}:%"))
+                .await
+                .map(|_| ())
+        } else {
+            Ok(())
+        };
+        if let Err(e) = mov_res {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("Erro ao movimentar estoque da conversão: {e}") })),
+            )
+                .into_response();
+        }
+    }
+
+    if let Err(e) = tx.commit().await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Erro ao confirmar transação: {e}") })),
+        )
+            .into_response();
+    }
+
+    audit::record_domain(
+        pool,
+        Some(&ctx),
+        MODULO_KITS,
+        "atualizar_ordem_vira",
+        "vira_ordens",
+        &id.to_string(),
+        &format!("Ordem de conversão {id} atualizada"),
+        antes,
+        instantaneo_ordem(pool, "vira_ordens", id).await,
+    )
+    .await;
+    (
+        StatusCode::OK,
+        Json(json!({ "message": "Ordem de conversão atualizada" })),
+    )
+        .into_response()
 }
 
 pub async fn delete_vira_order(

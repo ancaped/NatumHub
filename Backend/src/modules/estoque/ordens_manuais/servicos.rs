@@ -9,6 +9,9 @@ use sqlx::{PgConnection, PgPool, Row};
 
 use crate::core::acao::{exigir_motivo, ErroApi};
 use crate::modules::estoque::escrita::{gravar_auditado, Resp};
+use crate::modules::estoque::movimento_nexus::{
+    aplicar_movimento_tx, reverter_movimentos_pendentes_tx, MovimentoNexusInput,
+};
 
 use super::handlers::{ensure_tables, load_full, load_sheet, next_order_number, normalize_kind, sheet_prefix};
 use super::models::{
@@ -195,7 +198,7 @@ pub async fn atualizar_ordem(pool: &PgPool, id: i64, payload: UpdateManualOrderR
     .await
 }
 
-/// Lança a ordem (OPEN -> POSTED): ela deixa de contar como pendente no MRP.
+/// Lança a ordem (OPEN -> POSTED): grava em `stock_movements` (Nexus-first) e ajusta saldo local na hora.
 pub async fn postar_ordem(pool: &PgPool, id: i64, autor: &str, confirmar: bool) -> Resp {
     garantir(pool).await?;
     let quem = autor.to_string();
@@ -216,13 +219,33 @@ pub async fn postar_ordem(pool: &PgPool, id: i64, autor: &str, confirmar: bool) 
                 return Err(ErroApi::invalido("Ordem não encontrada ou já lançada"));
             }
             let ordem = load_full(&mut *c, id).await.map_err(ErroApi::interno)?;
+            let movement_type = if ordem.kind == "entrada" { "entrada" } else { "saida" };
+            for it in &ordem.items {
+                aplicar_movimento_tx(
+                    &mut *c,
+                    &MovimentoNexusInput {
+                        referencia_chave: format!("OM:{}:{}", ordem.order_number, it.item_code.trim()),
+                        item_code: it.item_code.clone(),
+                        item_type: None,
+                        movement_type: movement_type.into(),
+                        quantity: it.qty,
+                        date: ordem.order_date.clone(),
+                        document_number: ordem.order_number.clone(),
+                        details: format!(
+                            "Ordem Manual {} ({}) — {} | {}",
+                            ordem.order_number, ordem.record_type, ordem.partner_name, quem
+                        ),
+                    },
+                )
+                .await?;
+            }
             Ok(serde_json::to_value(&ordem).unwrap_or(Value::Null))
         })
     })
     .await
 }
 
-/// Reabre a ordem lançada (POSTED -> OPEN): volta a contar como pendente no MRP.
+/// Reabre a ordem lançada (POSTED -> OPEN): estorna movimentos pendentes não sincronizados e volta ao MRP.
 pub async fn reabrir_ordem(pool: &PgPool, id: i64, autor: &str, confirmar: bool) -> Resp {
     garantir(pool).await?;
     gravar_auditado(pool, "reabrir_ordem_manual", autor, &id.to_string(), json!({ "id": id }), confirmar, move |c| {
@@ -241,6 +264,7 @@ pub async fn reabrir_ordem(pool: &PgPool, id: i64, autor: &str, confirmar: bool)
                 return Err(ErroApi::invalido("Ordem não encontrada ou não está POSTED"));
             }
             let ordem = load_full(&mut *c, id).await.map_err(ErroApi::interno)?;
+            reverter_movimentos_pendentes_tx(&mut *c, &format!("OM:{}:%", ordem.order_number)).await?;
             Ok(serde_json::to_value(&ordem).unwrap_or(Value::Null))
         })
     })

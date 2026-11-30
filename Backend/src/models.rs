@@ -546,6 +546,12 @@ pub struct StockMovement {
     pub document_number: Option<String>,
     pub details: Option<String>,
     pub created_at: Option<String>,
+    #[serde(default)]
+    pub origem: Option<String>,
+    #[serde(default)]
+    pub sincronizado_erp: Option<bool>,
+    #[serde(default)]
+    pub referencia_chave: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

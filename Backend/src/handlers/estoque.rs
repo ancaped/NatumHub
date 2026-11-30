@@ -22,7 +22,8 @@ pub async fn get_stock_movements(
 ) -> impl IntoResponse {
     let pool = state.db.pool();
     match sqlx::query(
-        "SELECT id, item_code, item_type, movement_type, quantity, date, document_number, details, created_at
+        "SELECT id, item_code, item_type, movement_type, quantity, date, document_number, details, created_at,
+                origem, sincronizado_erp, referencia_chave
          FROM stock_movements WHERE item_code = $1 ORDER BY date DESC",
     )
     .bind(&code)
@@ -42,6 +43,9 @@ pub async fn get_stock_movements(
                     document_number: row.get(6),
                     details: row.get(7),
                     created_at: row.get(8),
+                    origem: row.try_get(9).ok(),
+                    sincronizado_erp: row.try_get(10).ok(),
+                    referencia_chave: row.try_get(11).ok().flatten(),
                 })
                 .collect();
             (StatusCode::OK, Json(list)).into_response()

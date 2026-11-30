@@ -1023,6 +1023,7 @@ pub async fn alternar_baixa_corretivos(
         }));
     }
 
+    let mut tx = pool.begin().await?;
     sqlx::query(
         r#"
         INSERT INTO fisco_quimica_corrective_weeks (week_key, year, week_num, is_baixa_realizada, baixa_data, baixa_usuario, observacoes, updated_at)
@@ -1041,8 +1042,63 @@ pub async fn alternar_baixa_corretivos(
     .bind(is_baixa)
     .bind(&ctx.display_name)
     .bind(observacoes)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+
+    let prefixo_corr = format!("CORR:{week_key}:%");
+    if is_baixa {
+        use sqlx::Row;
+        let corr_rows = sqlx::query(
+            r#"
+            SELECT
+                COALESCE(
+                    NULLIF(TRIM(ag.item_code), ''),
+                    (SELECT i.code FROM items i WHERE LOWER(TRIM(i.description)) = LOWER(TRIM(ag.name)) LIMIT 1)
+                ) AS item_code,
+                COALESCE(SUM(COALESCE(fa.total_agent_required, 0.0)), 0.0)::float8 AS total_kg
+            FROM fisco_quimica_analyses fa
+            LEFT JOIN fisco_quimica_corrective_agents ag ON fa.corrective_agent_id = ag.id
+            WHERE (fa.has_adjustment = 1 OR fa.corrective_agent_id IS NOT NULL OR fa.total_agent_required > 0)
+              AND fa.analysis_date ~ '^\d{4}-\d{2}-\d{2}'
+              AND to_char(LEFT(fa.analysis_date, 10)::date, 'IYYY-"W"IW') = $1
+            GROUP BY 1
+            "#,
+        )
+        .bind(week_key)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+        for cr in corr_rows {
+            let item_code: Option<String> = cr.get(0);
+            let total_kg: f64 = cr.get(1);
+            if let Some(code) = item_code.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                if total_kg > 0.0 {
+                    let _ = crate::modules::estoque::movimento_nexus::aplicar_movimento_tx(
+                        &mut *tx,
+                        &crate::modules::estoque::movimento_nexus::MovimentoNexusInput {
+                            referencia_chave: format!("CORR:{week_key}:{code}"),
+                            item_code: code,
+                            item_type: Some("insumo".into()),
+                            movement_type: "saida".into(),
+                            quantity: total_kg,
+                            date: hoje.clone(),
+                            document_number: week_key.to_string(),
+                            details: format!("Baixa de corretivos {week_key} | {}", ctx.display_name),
+                        },
+                    )
+                    .await?;
+                }
+            }
+        }
+    } else {
+        crate::modules::estoque::movimento_nexus::reverter_movimentos_pendentes_tx(
+            &mut *tx,
+            &prefixo_corr,
+        )
+        .await?;
+    }
+    tx.commit().await?;
 
     crate::modules::geral::audit::record_domain(
         pool,

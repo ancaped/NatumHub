@@ -2,6 +2,13 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use chrono::{DateTime, Utc};
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct EcommerceOrderItem {
+    pub codigo: String,
+    pub quantidade: f64,
+}
+
 #[derive(Serialize, Deserialize, Debug, FromRow, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct EcommerceOrder {
@@ -19,6 +26,8 @@ pub struct EcommerceOrder {
     pub data_envio: Option<DateTime<Utc>>,
     pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
+    #[sqlx(default)]
+    pub itens_json: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -35,6 +44,8 @@ pub struct CreateEcommerceOrderInput {
     pub pagamento_ok: bool,
     pub frete_ok: bool,
     pub data_envio: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub itens: Option<Vec<EcommerceOrderItem>>,
 }
 
 #[derive(Deserialize)]
@@ -51,4 +62,6 @@ pub struct UpdateEcommerceOrderInput {
     pub pagamento_ok: Option<bool>,
     pub frete_ok: Option<bool>,
     pub data_envio: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub itens: Option<Vec<EcommerceOrderItem>>,
 }

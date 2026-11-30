@@ -2682,6 +2682,10 @@ WHERE {so2_date_filter};
         .await?;
 
         let all_stock_codes: Vec<String> = merged_list.iter().map(|s| s.code.clone()).collect();
+        let deltas_ins =
+            crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(&mut *tx, "insumo")
+                .await
+                .unwrap_or_default();
         // TRIM: remove órfãos com whitespace que o join da grade de Compras ignoraria.
         sqlx::query("DELETE FROM stock_snapshots WHERE TRIM(item_code) = ANY($1)")
             .bind(&all_stock_codes)
@@ -2697,10 +2701,11 @@ WHERE {so2_date_filter};
         let mut snap_orders: Vec<f64> = Vec::new();
 
         for stk in &merged_list {
+            let delta_nx = deltas_ins.get(stk.code.trim()).copied().unwrap_or(0.0);
             snap_ids.push(Uuid::new_v4().to_string());
             snap_imports.push(stock_import_id.clone());
             snap_codes.push(stk.code.clone());
-            snap_stock.push(stk.stock_qty);
+            snap_stock.push(stk.stock_qty + delta_nx);
             snap_reserved.push(stk.reserved_qty);
             snap_prod.push(stk.in_prod);
             snap_orders.push(stk.in_orders);
@@ -4194,15 +4199,23 @@ pub async fn verify_and_repair_all_stocks(
         );
     }
 
+    let deltas_ins = crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(pool, "insumo")
+        .await
+        .unwrap_or_default();
+    let deltas_prod = crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(pool, "produto")
+        .await
+        .unwrap_or_default();
+
     let progress_every = if total < 200 { 1 } else { 25 };
 
     // --- Insumos ---
     for erp in insumos_map.values() {
         processed += 1;
         let hub = hub_snap.get(&erp.code).copied();
+        let expected_qty = erp.stock_qty + deltas_ins.get(erp.code.trim()).copied().unwrap_or(0.0);
         let needs = stock_fields_diverge(
             hub,
-            erp.stock_qty,
+            expected_qty,
             erp.reserved_qty,
             erp.in_prod,
             erp.in_orders,
@@ -4229,7 +4242,7 @@ pub async fn verify_and_repair_all_stocks(
             replace_item_stock_snapshot(
                 pool,
                 &write_code,
-                erp.stock_qty,
+                expected_qty,
                 erp.reserved_qty,
                 erp.in_prod,
                 erp.in_orders,
@@ -4357,11 +4370,12 @@ pub async fn verify_and_repair_all_stocks(
                 });
             }
         }
+        let expected_stock = *stock + deltas_prod.get(code.trim()).copied().unwrap_or(0.0);
         let hub = hub_prod.get(code).copied();
         let needs = match hub {
             None => true,
             Some((h_s, h_p, h_ped)) => {
-                (h_s - stock).abs() > STOCK_VERIFY_EPS
+                (h_s - expected_stock).abs() > STOCK_VERIFY_EPS
                     || (h_p - prod).abs() > STOCK_VERIFY_EPS
                     || (h_ped - ped).abs() > STOCK_VERIFY_EPS
             }
@@ -4386,7 +4400,7 @@ pub async fn verify_and_repair_all_stocks(
                 "#,
             )
             .bind(&write_code)
-            .bind(stock)
+            .bind(expected_stock)
             .bind(prod)
             .bind(ped)
             .execute(pool)
@@ -4461,6 +4475,10 @@ pub async fn resync_all_insumo_snapshots_from_erp(pool: &PgPool) -> anyhow::Resu
     .await?;
 
     let codes: Vec<String> = list.iter().map(|s| s.code.clone()).collect();
+    let deltas_ins =
+        crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(&mut *tx, "insumo")
+            .await
+            .unwrap_or_default();
     sqlx::query("DELETE FROM stock_snapshots WHERE TRIM(item_code) = ANY($1)")
         .bind(&codes)
         .execute(&mut *tx)
@@ -4475,10 +4493,11 @@ pub async fn resync_all_insumo_snapshots_from_erp(pool: &PgPool) -> anyhow::Resu
     let mut prods = Vec::new();
     let mut orders = Vec::new();
     for stk in &list {
+        let delta_nx = deltas_ins.get(stk.code.trim()).copied().unwrap_or(0.0);
         ids.push(Uuid::new_v4().to_string());
         imports.push(import_id.clone());
         snap_codes.push(stk.code.clone());
-        stocks.push(stk.stock_qty);
+        stocks.push(stk.stock_qty + delta_nx);
         reserved.push(stk.reserved_qty);
         prods.push(stk.in_prod);
         orders.push(stk.in_orders);
@@ -4589,6 +4608,13 @@ pub async fn resync_all_produto_stocks_from_erp(
     }
 
     let mut tx = pool.begin().await?;
+    let deltas_prod =
+        crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(&mut *tx, "produto")
+            .await
+            .unwrap_or_default();
+    for i in 0..codes.len() {
+        stocks[i] += deltas_prod.get(codes[i].trim()).copied().unwrap_or(0.0);
+    }
     const CHUNK: usize = 400;
     for start in (0..codes.len()).step_by(CHUNK) {
         let end = (start + CHUNK).min(codes.len());
@@ -5094,8 +5120,23 @@ async fn upsert_produtos_sync_chunk(
 
     sqlx::query(
         r#"
+        WITH pnd AS (
+            SELECT TRIM(item_code) AS code,
+                   COALESCE(SUM(CASE WHEN movement_type = 'entrada' THEN quantity ELSE -quantity END), 0.0)::float8 AS delta
+            FROM stock_movements
+            WHERE origem = 'nexus'
+              AND sincronizado_erp = FALSE
+              AND item_type = 'produto'
+            GROUP BY TRIM(item_code)
+        )
         INSERT INTO estoque_atual (codigo, estoque, producao, pedidos_aberto, fase)
-        SELECT * FROM UNNEST($1::text[], $2::float8[], $3::float8[], $4::float8[], $5::text[])
+        SELECT v.codigo,
+               v.estoque + COALESCE(pnd.delta, 0.0),
+               v.producao,
+               v.pedidos,
+               v.fase
+        FROM UNNEST($1::text[], $2::float8[], $3::float8[], $4::float8[], $5::text[]) AS v(codigo, estoque, producao, pedidos, fase)
+        LEFT JOIN pnd ON pnd.code = TRIM(v.codigo)
         ON CONFLICT (codigo) DO UPDATE SET
             estoque = EXCLUDED.estoque,
             producao = EXCLUDED.producao,

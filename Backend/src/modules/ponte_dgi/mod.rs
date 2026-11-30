@@ -379,6 +379,11 @@ pub async fn gravar_lancamento_entdev(
                 .bind(ordem_id)
                 .execute(pool)
                 .await;
+            let prefixo = match alvo {
+                AlvoEscritaEntdev::Kits => format!("KIT:{ordem_id}:%"),
+                AlvoEscritaEntdev::Conversao => format!("VIRA:{ordem_id}:%"),
+            };
+            let _ = crate::modules::estoque::movimento_nexus::marcar_sincronizado_erp(pool, &prefixo).await;
             Ok(GravacaoErp {
                 lancamento_id: lanc_id,
                 data_registro: hoje,
@@ -561,6 +566,12 @@ pub async fn lancar_laudos_lotes(
                 .bind(&l.responsavel)
                 .bind(&l.batch)
                 .execute(pool)
+                .await;
+
+                let _ = crate::modules::estoque::movimento_nexus::marcar_sincronizado_erp(
+                    pool,
+                    &format!("CQ:{}:%", l.batch.trim()),
+                )
                 .await;
 
                 updated_count += 1;
