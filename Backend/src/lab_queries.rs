@@ -720,32 +720,47 @@ async fn validar_produto_do_lote_erp(pool: &PgPool, lote: &str, product_code: &s
         return Ok(());
     }
 
-    let mut produtos_lote: Vec<(String, String)> = sqlx::query_as(
-        "SELECT DISTINCT TRIM(el.product_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(el.product_code))
-         FROM erp_lotes_laudos el
-         LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(el.product_code)
-         WHERE TRIM(el.lote) = $1 AND TRIM(el.product_code) <> ''",
-    )
-    .bind(lote_trim)
-    .fetch_all(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let tem_erp_lotes: bool = sqlx::query_scalar("SELECT to_regclass('public.erp_lotes_laudos') IS NOT NULL")
+        .fetch_one(pool)
+        .await
+        .unwrap_or(false);
 
-    if produtos_lote.is_empty() {
-        produtos_lote = sqlx::query_as(
-            "SELECT DISTINCT TRIM(sm.item_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(sm.item_code))
-             FROM stock_movements sm
-             LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(sm.item_code)
-             WHERE TRIM(sm.document_number) = $1
-               AND sm.item_type = 'produto'
-               AND sm.movement_type = 'entrada'
-               AND COALESCE(to_jsonb(sm)->>'origem', 'erp') = 'erp'
-               AND TRIM(sm.item_code) <> ''",
+    let mut produtos_lote: Vec<(String, String)> = if tem_erp_lotes {
+        sqlx::query_as(
+            "SELECT DISTINCT TRIM(el.product_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(el.product_code))
+             FROM erp_lotes_laudos el
+             LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(el.product_code)
+             WHERE TRIM(el.lote) = $1 AND TRIM(el.product_code) <> ''",
         )
         .bind(lote_trim)
         .fetch_all(pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+    } else {
+        Vec::new()
+    };
+
+    if produtos_lote.is_empty() {
+        let tem_mov: bool = sqlx::query_scalar("SELECT to_regclass('public.stock_movements') IS NOT NULL")
+            .fetch_one(pool)
+            .await
+            .unwrap_or(false);
+        if tem_mov {
+            produtos_lote = sqlx::query_as(
+                "SELECT DISTINCT TRIM(sm.item_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(sm.item_code))
+                 FROM stock_movements sm
+                 LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(sm.item_code)
+                 WHERE TRIM(sm.document_number) = $1
+                   AND sm.item_type = 'produto'
+                   AND sm.movement_type = 'entrada'
+                   AND COALESCE(to_jsonb(sm)->>'origem', 'erp') = 'erp'
+                   AND TRIM(sm.item_code) <> ''",
+            )
+            .bind(lote_trim)
+            .fetch_all(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
     }
 
     if produtos_lote.is_empty() {
@@ -963,15 +978,23 @@ pub async fn save_fisco_quimica_analysis_query(
                         let cu: Option<String> = pr.get(2);
                         let eh_base = tipo.as_deref() == Some("base");
                         if !eh_base {
-                            let erp_un: Option<f64> = sqlx::query_scalar(
-                                "SELECT unidades::float8 FROM erp_lotes_laudos WHERE TRIM(lote) = $1 ORDER BY (TRIM(product_code) = $2) DESC LIMIT 1",
-                            )
-                            .bind(lote_trim)
-                            .bind(prod_trim)
-                            .fetch_optional(&mut *tx)
-                            .await
-                            .ok()
-                            .flatten();
+                            let tem_erp_lotes: bool = sqlx::query_scalar("SELECT to_regclass('public.erp_lotes_laudos') IS NOT NULL")
+                                .fetch_one(&mut *tx)
+                                .await
+                                .unwrap_or(false);
+                            let erp_un: Option<f64> = if tem_erp_lotes {
+                                sqlx::query_scalar(
+                                    "SELECT unidades::float8 FROM erp_lotes_laudos WHERE TRIM(lote) = $1 ORDER BY (TRIM(product_code) = $2) DESC LIMIT 1",
+                                )
+                                .bind(lote_trim)
+                                .bind(prod_trim)
+                                .fetch_optional(&mut *tx)
+                                .await
+                                .ok()
+                                .flatten()
+                            } else {
+                                None
+                            };
 
                             let peso_u = crate::core::regras_produto::peso_unitario_kg(false, cv, cu.as_deref());
                             let qtd_unidades = erp_un
@@ -1152,6 +1175,32 @@ mod testes_fisco_analises {
     async fn recusa_produto_divergente_do_lote_no_erp() {
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = PgPool::connect(&url).await.unwrap();
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS erp_lotes_laudos (
+                lote TEXT NOT NULL,
+                product_code TEXT NOT NULL,
+                ph FLOAT8,
+                viscosidade FLOAT8,
+                densidade FLOAT8,
+                viscosidade_24h FLOAT8,
+                fabricado_por TEXT,
+                autorizado_por TEXT,
+                responsavel TEXT,
+                resultado TEXT,
+                data_inspecao TEXT,
+                data_lote TEXT,
+                data_pesado TEXT,
+                data_envase TEXT,
+                quantidade_kg FLOAT8,
+                unidades FLOAT8,
+                observacoes TEXT,
+                updated_at TIMESTAMPTZ DEFAULT NOW(),
+                PRIMARY KEY (lote, product_code)
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         limpar_15938(&pool).await;
 
         sqlx::query(
