@@ -51,6 +51,7 @@ export interface Caixa {
   insumoErpCodigo: string | null;
   podeGirar?: boolean;
   pesoBrutoKg?: number | null;
+  pesoTaraKg?: number | null;
   ativo: boolean;
   observacoes: string | null;
 }
@@ -170,6 +171,8 @@ export interface ProdutoDimensao {
   nomeLinha: string;
   linhaPrincipal: string | null;
   situacao: string;
+  tipo?: string;
+  familia?: string | null;
   incluirAbcOverride: boolean | null;
   incluirAbcEfetivo: boolean;
   motivoForaAbc: string | null;

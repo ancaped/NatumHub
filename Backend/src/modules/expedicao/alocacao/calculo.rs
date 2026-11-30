@@ -905,12 +905,24 @@ pub fn calcular_peso_caixa_estimado_kg(
     peso_unitario_kg: Option<f64>,
     qtde_cx: Option<i32>,
 ) -> Option<f64> {
+    calcular_peso_caixa_com_tara_kg(peso_bruto_manual_kg, peso_unitario_kg, qtde_cx, None)
+}
+
+pub fn calcular_peso_caixa_com_tara_kg(
+    peso_bruto_manual_kg: Option<f64>,
+    peso_unitario_kg: Option<f64>,
+    qtde_cx: Option<i32>,
+    peso_tara_kg: Option<f64>,
+) -> Option<f64> {
     if let Some(v) = peso_bruto_manual_kg.filter(|v| v.is_finite() && *v > 0.0) {
         return Some(arred2(v));
     }
     let u = peso_unitario_kg.filter(|v| v.is_finite() && *v > 0.0)?;
     let q = qtde_cx.filter(|&q| q > 0)?;
-    Some(arred2(u * (q as f64) + TARA_CAIXA_PADRAO_KG))
+    let tara = peso_tara_kg
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(TARA_CAIXA_PADRAO_KG);
+    Some(arred2(u * (q as f64) + tara))
 }
 
 pub fn classificar_empilhamento(
@@ -949,48 +961,11 @@ pub fn calcular_cotas_base_andares(posicoes: &[Posicao]) -> HashMap<i32, f64> {
     cotas
 }
 
-const TERMOS_APOIO_BRINDE: &[&str] = &[
-    "SACOLA",
-    "SACOLAS",
-    "BRINDE",
-    "BRINDES",
-    "AMOSTRA",
-    "AMOSTRAS",
-    "DISPLAY",
-    "DISPLAYS",
-    "CATALOGO",
-    "CATALOGOS",
-    "FOLDER",
-    "FOLDERS",
-    "PANFLETO",
-    "PANFLETOS",
-    "TESTER",
-    "TESTERS",
-    "PROVADOR",
-    "PROVADORES",
-    "EXPOSITOR",
-    "EXPOSITORES",
-    "CARTAZ",
-    "CARTAZES",
-    "BANNER",
-    "BANNERS",
-    "NECESSAIRE",
-    "NECESSAIRES",
-    "BOLSA",
-    "BOLSAS",
-];
-
-/// Identifica itens de apoio, material promocional ou brindes que não devem poluir a Curva ABC.
-pub fn eh_item_apoio_ou_brinde(descricao: &str) -> bool {
-    TERMOS_APOIO_BRINDE
-        .iter()
-        .any(|t| contem_palavra_inteira(descricao, t))
-}
-
-/// Determina a elegibilidade efetiva do produto para entrar no cálculo da Curva ABC.
+/// Determina a elegibilidade efetiva do produto para entrar no cálculo da Curva ABC,
+/// lendo diretamente `produtos.tipo` (`apoio` fica fora por padrão; sem heurística por descrição).
 pub fn elegibilidade_abc_efetiva(
     incluir_override: Option<bool>,
-    descricao: &str,
+    prod_tipo: &str,
     vendas_total: f64,
     situacao: &str,
 ) -> (bool, Option<String>) {
@@ -998,8 +973,8 @@ pub fn elegibilidade_abc_efetiva(
         Some(true) => (true, None),
         Some(false) => (false, Some("Excluído manualmente da ABC".into())),
         None => {
-            if eh_item_apoio_ou_brinde(descricao) {
-                (false, Some("Item de apoio / brinde".into()))
+            if prod_tipo.trim() == "apoio" {
+                (false, Some("Item de apoio (catálogo)".into()))
             } else if vendas_total <= 0.0 {
                 (false, Some("Sem vendas no período".into()))
             } else if situacao == "descontinuado" {
@@ -1011,18 +986,18 @@ pub fn elegibilidade_abc_efetiva(
     }
 }
 
-/// Define o grupo de Curva ABC e dedicação de prateleira:
-/// - Coloração (`cat_coloracao`) fica isolada no grupo `"coloracao"`.
-/// - Kits ficam separados em `"kits:<linha_base>"` (próximos à sua linha principal).
+/// Define o grupo de Curva ABC e dedicação de prateleira a partir dos atributos canônicos de `produtos`:
+/// - `familia = "coloracao"` fica isolada no grupo `"coloracao"`.
+/// - `tipo = "kit"` (ou `eh_kit`) fica separado em `"kits:<linha_base>"` (próximo à sua linha principal).
 /// - Demais produtos usam sua linha principal (`linha_principal ?? linha_prefix`).
 pub fn definir_grupo_alocacao(
-    eh_coloracao: bool,
+    familia: Option<&str>,
     eh_kit: bool,
     linha_prefix: &str,
     linha_principal: Option<&str>,
     nome_linha_principal: &str,
 ) -> (String, String) {
-    if eh_coloracao {
+    if familia.map(str::trim) == Some("coloracao") {
         return ("coloracao".to_string(), "Coloração".to_string());
     }
     let base = linha_principal
@@ -1371,89 +1346,34 @@ struct BasePilhaSnapshot {
     ja_tem_topo: bool,
 }
 
-/// Classifica o produto por família operacional para agrupar itens semelhantes
-/// (ex.: shampoos 300ml, óleos 45/60/90ml, máscaras, bottox, kits) lado a lado no mesmo bloco.
+/// Lê a família operacional diretamente de `produtos.familia` / `produtos.tipo` (cadastro mestre E2)
+/// para agrupar itens semelhantes lado a lado no mesmo bloco, sem heurística por descrição.
 pub fn familia_produto_alocacao(prod: &ProdutoDimensao) -> &'static str {
-    let d = normalizar_texto(&prod.descricao);
-    if prod.eh_coloracao
-        || contem_palavra_inteira(&d, "COLORACAO")
-        || contem_palavra_inteira(&d, "TINTURA")
-    {
+    if prod.eh_coloracao || prod.familia.as_deref() == Some("coloracao") {
         return "coloracao";
     }
-    if prod.eh_kit || d.starts_with("KIT ") || d.contains(" KIT ") {
+    if prod.eh_kit || prod.tipo == "kit" {
         return "kit";
     }
-    if d.contains("SACHE") || d.contains("AMPOLA") {
-        return "sache";
+    match prod.familia.as_deref().map(str::trim) {
+        Some("tonalizante") => "tonalizante",
+        Some("oxidante") | Some("po_descolorante") => "oxidante_po",
+        Some("sache") => "sache",
+        Some("oleo_reparador") => "oleo_reparador",
+        Some("shampoo") => "shampoo",
+        Some("condicionador") => "condicionador",
+        Some("mascara") => "mascara",
+        Some("bottox_alisante") => "bottox_alisante",
+        Some("finalizador") => "finalizador_leavein",
+        Some("corporal") => "corporal",
+        _ => "outros",
     }
-    if contem_palavra_inteira(&d, "AOX")
-        || d.contains("OXIDANTE")
-        || d.contains("AGUA OXIGENADA")
-        || d.contains("DESCOLORANTE")
-    {
-        return "oxidante_po";
-    }
-    if d.contains("OLEO")
-        || contem_palavra_inteira(&d, "OIL")
-        || d.contains("REPARADOR")
-        || d.contains("SERUM")
-        || d.contains("ELIXIR")
-        || contem_palavra_inteira(&d, "GOTAS")
-    {
-        return "oleo_reparador";
-    }
-    if d.starts_with("SH ") || d.starts_with("SH.") || d.contains("SHAMPOO") {
-        return "shampoo";
-    }
-    if d.starts_with("COND ") || d.starts_with("COND.") || d.contains("CONDICIONADOR") {
-        return "condicionador";
-    }
-    if d.starts_with("MASC ") || d.starts_with("MASC.") || d.contains("MASCARA") {
-        return "mascara";
-    }
-    if d.contains("BOTTOX")
-        || d.contains("BOTOX")
-        || d.contains("SELANTE")
-        || d.contains("ALISANTE")
-        || d.contains("PROGRESSIVA")
-        || d.contains("BTOX")
-        || d.contains("SELAGEM")
-    {
-        return "bottox_alisante";
-    }
-    if d.contains("LEAVE-IN")
-        || d.contains("LEAVE IN")
-        || d.contains("LEAVEIN")
-        || d.contains("FINALIZ")
-        || d.contains("BB CREAM")
-        || d.contains("FLUIDO")
-        || d.contains("SPRAY")
-        || d.contains("PROTETOR")
-        || d.contains("ATIVADOR")
-        || d.contains("POMADA")
-        || d.contains("PERFUME")
-        || contem_palavra_inteira(&d, "GEL")
-        || d.contains("TONICO")
-        || d.contains("MOUSSE")
-        || d.starts_with("CREME ")
-    {
-        return "finalizador_leavein";
-    }
-    if d.contains("SABONETE")
-        || d.contains("HIDRATANTE")
-        || d.contains("LOCAO")
-        || d.contains("ESFOLIANTE")
-        || d.contains("DESODORANTE")
-    {
-        return "corporal";
-    }
-    "outros"
 }
 
 fn rotulo_familia_alocacao(fam: &str) -> &'static str {
     match fam {
         "coloracao" => "Coloração",
+        "tonalizante" => "Tonalizante",
         "kit" => "Kit",
         "sache" => "Sachê/Ampola",
         "oxidante_po" => "AOX/Descolorante",
@@ -3076,6 +2996,7 @@ mod tests {
             insumo_erp_codigo: None,
             pode_girar: true,
             peso_bruto_kg: None,
+            peso_tara_kg: None,
             ativo: true,
             observacoes: None,
         }
@@ -3156,6 +3077,8 @@ mod tests {
             nome_linha: "Hair".into(),
             linha_principal: None,
             situacao: "ativo".into(),
+            tipo: "acabado".into(),
+            familia: None,
             incluir_abc_override: None,
             incluir_abc_efetivo: true,
             motivo_fora_abc: None,
@@ -3243,6 +3166,8 @@ mod tests {
             nome_linha: "Hair".into(),
             linha_principal: None,
             situacao: "ativo".into(),
+            tipo: "acabado".into(),
+            familia: None,
             incluir_abc_override: None,
             incluir_abc_efetivo: true,
             motivo_fora_abc: None,
@@ -3303,6 +3228,8 @@ mod tests {
             nome_linha: "Hair".into(),
             linha_principal: None,
             situacao: "ativo".into(),
+            tipo: "kit".into(),
+            familia: None,
             incluir_abc_override: None,
             incluir_abc_efetivo: true,
             motivo_fora_abc: None,
@@ -3385,6 +3312,7 @@ mod tests {
             insumo_erp_codigo: None,
             pode_girar: true,
             peso_bruto_kg: None,
+            peso_tara_kg: None,
             ativo: true,
             observacoes: None,
         };
@@ -3411,9 +3339,9 @@ mod tests {
         vendas: f64,
         incluir_override: Option<bool>,
     ) -> ProdutoDimensao {
-        let (efetivo, motivo) = elegibilidade_abc_efetiva(incluir_override, descricao, vendas, "ativo");
+        let (efetivo, motivo) = elegibilidade_abc_efetiva(incluir_override, "acabado", vendas, "ativo");
         let (grupo_alocacao, grupo_alocacao_nome) =
-            definir_grupo_alocacao(false, false, linha_prefix, linha_principal, linha_prefix);
+            definir_grupo_alocacao(None, false, linha_prefix, linha_principal, linha_prefix);
         ProdutoDimensao {
             codigo: codigo.into(),
             descricao: descricao.into(),
@@ -3422,6 +3350,8 @@ mod tests {
             nome_linha: linha_prefix.into(),
             linha_principal: linha_principal.map(str::to_string),
             situacao: "ativo".into(),
+            tipo: "acabado".into(),
+            familia: None,
             incluir_abc_override: incluir_override,
             incluir_abc_efetivo: efetivo,
             motivo_fora_abc: motivo,
@@ -3478,10 +3408,14 @@ mod tests {
 
     #[test]
     fn curva_abc_separa_hair_e_natum_e_exclui_itens_apoio() {
+        let mut sacola = prod_teste_abc("2.99.001", "Sacola Personalizada Hair", "2.15", Some("2"), 5000.0, None);
+        sacola.tipo = "apoio".into();
+        (sacola.incluir_abc_efetivo, sacola.motivo_fora_abc) =
+            elegibilidade_abc_efetiva(None, "apoio", 5000.0, "ativo");
         let mut prods = vec![
             prod_teste_abc("2.11.001", "Shampoo Hair", "2.11", Some("2"), 900.0, None),
             prod_teste_abc("2.11.002", "Condicionador Hair", "2.11", Some("2"), 100.0, None),
-            prod_teste_abc("2.99.001", "Sacola Personalizada Hair", "2.15", Some("2"), 5000.0, None),
+            sacola,
             prod_teste_abc("1.01.001", "Sabonete Natum", "1.01", Some("1"), 80.0, None),
             prod_teste_abc("1.01.002", "Oleo Natum Sem Giro", "1.01", Some("1"), 0.0, None),
         ];
@@ -3499,15 +3433,15 @@ mod tests {
 
     #[test]
     fn elegibilidade_abc_respeita_override_manual() {
-        let (ef_auto_sacola, mot1) = elegibilidade_abc_efetiva(None, "Brinde Necessaire", 500.0, "ativo");
-        assert!(!ef_auto_sacola);
+        let (ef_auto_apoio, mot1) = elegibilidade_abc_efetiva(None, "apoio", 500.0, "ativo");
+        assert!(!ef_auto_apoio);
         assert!(mot1.is_some());
 
-        let (ef_forcado, mot2) = elegibilidade_abc_efetiva(Some(true), "Brinde Necessaire", 0.0, "ativo");
+        let (ef_forcado, mot2) = elegibilidade_abc_efetiva(Some(true), "apoio", 0.0, "ativo");
         assert!(ef_forcado);
         assert!(mot2.is_none());
 
-        let (ef_removido, mot3) = elegibilidade_abc_efetiva(Some(false), "Shampoo Top", 1000.0, "ativo");
+        let (ef_removido, mot3) = elegibilidade_abc_efetiva(Some(false), "acabado", 1000.0, "ativo");
         assert!(!ef_removido);
         assert!(mot3.is_some());
     }
@@ -3539,16 +3473,18 @@ mod tests {
     #[test]
     fn coloracao_e_kits_tem_curva_abc_e_regra_de_prateleira_separados() {
         let mut t1 = prod_teste_abc("1.34.001", "TIN PRETO NATUM", "1", Some("1"), 800.0, None);
+        t1.familia = Some("coloracao".into());
         t1.eh_coloracao = true;
         (t1.grupo_alocacao, t1.grupo_alocacao_nome) =
-            definir_grupo_alocacao(true, false, "1", Some("1"), "Natum");
+            definir_grupo_alocacao(Some("coloracao"), false, "1", Some("1"), "Natum");
 
         let aox = prod_teste_abc("1.33.001", "AOX 20 VOL NATUM", "1", Some("1"), 200.0, None);
 
         let mut kit_hair = prod_teste_abc("2.12.052", "KIT MAIS LISO", "2.12", Some("2"), 500.0, None);
+        kit_hair.tipo = "kit".into();
         kit_hair.eh_kit = true;
         (kit_hair.grupo_alocacao, kit_hair.grupo_alocacao_nome) =
-            definir_grupo_alocacao(false, true, "2.12", Some("2"), "Hair Extrattus");
+            definir_grupo_alocacao(None, true, "2.12", Some("2"), "Hair Extrattus");
 
         let hair = prod_teste_abc("2.11.001", "SHAMPOO HAIR", "2.11", Some("2"), 1000.0, None);
 
@@ -3587,10 +3523,11 @@ mod tests {
         let mut hair = prod_teste_abc("2.11.001", "SHAMPOO HAIR", "2.11", Some("2"), 600.0, None);
         hair.media_total = 50.0;
         let mut kit_hair = prod_teste_abc("2.12.052", "KIT HAIR", "2.12", Some("2"), 900.0, None);
+        kit_hair.tipo = "kit".into();
         kit_hair.eh_kit = true;
         kit_hair.media_total = 75.0;
         (kit_hair.grupo_alocacao, kit_hair.grupo_alocacao_nome) =
-            definir_grupo_alocacao(false, true, "2.12", Some("2"), "Hair Extrattus");
+            definir_grupo_alocacao(None, true, "2.12", Some("2"), "Hair Extrattus");
 
         let mut prods = vec![hair, kit_hair];
         aplicar_curva_abc(&mut prods);
@@ -4606,24 +4543,21 @@ mod tests {
 
     #[test]
     fn familia_produto_classifica_shampoo_oleos_mascara_kits() {
-        let mk = |cod: &str, desc: &str, kit: bool, col: bool| {
+        let mk = |cod: &str, desc: &str, fam: Option<&str>, kit: bool, col: bool| {
             let mut p = prod_teste_abc(cod, desc, "2.11", Some("2"), 100.0, None);
+            p.familia = fam.map(str::to_string);
+            p.tipo = if kit { "kit" } else { "acabado" }.into();
             p.eh_kit = kit;
             p.eh_coloracao = col;
             p
         };
-        assert_eq!(familia_produto_alocacao(&mk("2.11.018", "SH ARGAN 300 ML HAIR EXTRATTUS", false, false)), "shampoo");
-        assert_eq!(familia_produto_alocacao(&mk("2.11.033", "SH ANTIRRES BOTTOX VINTAGE 300 ML", false, false)), "shampoo");
-        assert_eq!(familia_produto_alocacao(&mk("2.14.008", "ARGAN OIL 45 ML HAIR EXTRATTUS", false, false)), "oleo_reparador");
-        assert_eq!(familia_produto_alocacao(&mk("2.14.039", "ARGAN OIL 60 ML HAIR EXTRATTUS", false, false)), "oleo_reparador");
-        assert_eq!(familia_produto_alocacao(&mk("2.14.040", "ARGAN OIL 90 ML HAIR EXTRATTUS", false, false)), "oleo_reparador");
-        assert_eq!(familia_produto_alocacao(&mk("2.14.036", "REPARADOR DE PONTAS 60 ML", false, false)), "oleo_reparador");
-        assert_eq!(familia_produto_alocacao(&mk("2.14.009", "SERUM POS PROGRESS 45 ML", false, false)), "oleo_reparador");
-        assert_eq!(familia_produto_alocacao(&mk("2.13.059", "MASC BABOSA 250 GR", false, false)), "mascara");
-        assert_eq!(familia_produto_alocacao(&mk("2.13.012", "SACHE MASC MANDIOCA 10 GR", false, false)), "sache");
-        assert_eq!(familia_produto_alocacao(&mk("2.13.036", "BOTTOX VINTAGE 100 GR", false, false)), "bottox_alisante");
-        assert_eq!(familia_produto_alocacao(&mk("2.12.052", "KIT MAIS LISO SH 900ML / COND 800ML", true, false)), "kit");
-        assert_eq!(familia_produto_alocacao(&mk("2.41.001", "COLORACAO LOURO", false, true)), "coloracao");
+        assert_eq!(familia_produto_alocacao(&mk("2.11.018", "SH ARGAN 300 ML", Some("shampoo"), false, false)), "shampoo");
+        assert_eq!(familia_produto_alocacao(&mk("2.14.008", "ARGAN OIL 45 ML", Some("oleo_reparador"), false, false)), "oleo_reparador");
+        assert_eq!(familia_produto_alocacao(&mk("2.13.059", "MASC BABOSA 250 GR", Some("mascara"), false, false)), "mascara");
+        assert_eq!(familia_produto_alocacao(&mk("2.13.012", "SACHE 10 GR", Some("sache"), false, false)), "sache");
+        assert_eq!(familia_produto_alocacao(&mk("2.13.036", "BOTTOX VINTAGE", Some("bottox_alisante"), false, false)), "bottox_alisante");
+        assert_eq!(familia_produto_alocacao(&mk("2.12.052", "KIT MAIS LISO", None, true, false)), "kit");
+        assert_eq!(familia_produto_alocacao(&mk("2.41.001", "COLORACAO LOURO", Some("coloracao"), false, true)), "coloracao");
     }
 
     #[test]
@@ -4647,8 +4581,9 @@ mod tests {
             pos_exemplo("C2", 3, 2, "picking", 74.1),
         ];
 
-        let mk_pick = |cod: &str, desc: &str, cx: &Caixa, vendas: f64, pick_cx: i32| {
+        let mk_pick = |cod: &str, desc: &str, fam: &str, cx: &Caixa, vendas: f64, pick_cx: i32| {
             let mut p = prod_teste_abc(cod, desc, "2.11", Some("2"), vendas, None);
+            p.familia = Some(fam.into());
             p.caixa_id = Some(cx.id.clone());
             p.caixa_codigo = Some(cx.codigo.clone());
             p.caixa_altura_cm = Some(cx.altura_cm);
@@ -4663,15 +4598,15 @@ mod tests {
 
         // Mix intercalado em demanda ABC: óleos 45/60/90ml (Cx 7 e Cx 29), shampoos 300ml (Cx 9), máscaras 250g (Cx 24)
         let mut prods = vec![
-            mk_pick("2.14.036", "REPARADOR DE PONTAS 60 ML", &cx7, 1400.0, 16),
-            mk_pick("2.11.018", "SH ARGAN 300 ML", &cx9, 1300.0, 12),
-            mk_pick("2.13.034", "MASC PLATINUM 250 GR", &cx24, 1250.0, 12),
-            mk_pick("2.14.007", "REPARADOR DE PONTAS 45 ML", &cx7, 900.0, 16),
-            mk_pick("2.11.024", "SH POS PROGRESSIVA 300 ML", &cx9, 600.0, 12),
-            mk_pick("2.14.039", "ARGAN OIL 60 ML", &cx7, 500.0, 12),
-            mk_pick("2.13.023", "MASC BLOND 250 GR", &cx24, 300.0, 12),
-            mk_pick("2.14.040", "ARGAN OIL 90 ML", &cx29, 200.0, 10),
-            mk_pick("2.11.017", "SH MANDIOCA 300 ML", &cx9, 100.0, 10),
+            mk_pick("2.14.036", "REPARADOR DE PONTAS 60 ML", "oleo_reparador", &cx7, 1400.0, 16),
+            mk_pick("2.11.018", "SH ARGAN 300 ML", "shampoo", &cx9, 1300.0, 12),
+            mk_pick("2.13.034", "MASC PLATINUM 250 GR", "mascara", &cx24, 1250.0, 12),
+            mk_pick("2.14.007", "REPARADOR DE PONTAS 45 ML", "oleo_reparador", &cx7, 900.0, 16),
+            mk_pick("2.11.024", "SH POS PROGRESSIVA 300 ML", "shampoo", &cx9, 600.0, 12),
+            mk_pick("2.14.039", "ARGAN OIL 60 ML", "oleo_reparador", &cx7, 500.0, 12),
+            mk_pick("2.13.023", "MASC BLOND 250 GR", "mascara", &cx24, 300.0, 12),
+            mk_pick("2.14.040", "ARGAN OIL 90 ML", "oleo_reparador", &cx29, 200.0, 10),
+            mk_pick("2.11.017", "SH MANDIOCA 300 ML", "shampoo", &cx9, 100.0, 10),
         ];
         aplicar_curva_abc(&mut prods);
 

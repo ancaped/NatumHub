@@ -57,7 +57,7 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
         Acao::leitura(
             "listar_clientes_expedicao",
             "expedicao_ecommerce",
-            "Lista os clientes cadastrados na expedição (id, nome, ativo), por nome. É o cadastro de apoio da expedição, não o de clientes de Vendas (para esses use `listar_clientes_venda`).",
+            "Lista os clientes de e-commerce da expedição (id/código, nome, ativo) diretamente da tabela única `clientes` (`perfil = 'ecommerce'`).",
             "/api/expedicao/lookups/clients",
             vec![],
         ),

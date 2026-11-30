@@ -57,6 +57,8 @@ pub struct Caixa {
     pub insumo_erp_codigo: Option<String>,
     pub pode_girar: bool,
     pub peso_bruto_kg: Option<f64>,
+    #[serde(default)]
+    pub peso_tara_kg: Option<f64>,
     pub ativo: bool,
     pub observacoes: Option<String>,
 }
@@ -151,6 +153,8 @@ pub struct ProdutoDimensao {
     pub nome_linha: String,
     pub linha_principal: Option<String>,
     pub situacao: String,
+    pub tipo: String,
+    pub familia: Option<String>,
     pub incluir_abc_override: Option<bool>,
     pub incluir_abc_efetivo: bool,
     pub motivo_fora_abc: Option<String>,
@@ -338,6 +342,8 @@ pub struct CaixaInput {
     pub insumo_erp_codigo: Option<String>,
     pub pode_girar: Option<bool>,
     pub peso_bruto_kg: Option<f64>,
+    #[serde(default)]
+    pub peso_tara_kg: Option<f64>,
     pub ativo: Option<bool>,
     pub observacoes: Option<String>,
 }

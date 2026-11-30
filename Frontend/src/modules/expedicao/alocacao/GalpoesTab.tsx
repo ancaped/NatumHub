@@ -515,9 +515,14 @@ export function GalpoesTab({
         <div className="space-y-4">
           <div className="panel-card !p-4 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-zinc-900">
-                Clientes Atacadistas ({atacadistas.length})
-              </h3>
+              <div>
+                <h3 className="text-sm font-bold text-zinc-900">
+                  Clientes Atacadistas ({atacadistas.length})
+                </h3>
+                <p className="text-[11px] text-zinc-500">
+                  Sincronizado com Vendas › Clientes (perfil atacadista).
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => {

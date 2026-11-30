@@ -16,7 +16,7 @@ use super::calculo::{
     acesso_equipamento_por_cota, agrupar_insumos_caixa_nao_vinculados, aplicar_curva_abc, arred2,
     avaliar_estabilidade_vao, calcular_camadas_compat_vao, calcular_cotas_base_andares,
     calcular_geometria_alocacao_com_modo_e_folga, calcular_necessidades_caixas,
-    calcular_peso_caixa_estimado_kg, calcular_tarefas_reposicao_fefo, calcular_unidades_op,
+    calcular_peso_caixa_com_tara_kg, calcular_tarefas_reposicao_fefo, calcular_unidades_op,
     classificar_empilhamento, classificar_espaco_op, classificar_validade_fefo,
     definir_grupo_alocacao, e_cliente_atacadista, elegibilidade_abc_efetiva,
     extrair_campo_details_erp, normalizar_orientacao_modo, parse_unidades_details_erp,
@@ -162,12 +162,13 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
         "SELECT p.estrutura_id, p.largura_cm, \
                 COALESCE(p.tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
                 p.ocupacao_manual_pct, \
-                COALESCE(SUM(a.fileiras_largura::double precision * COALESCE(c.largura_cm, 0)), 0)::double precision AS larg_ocupada, \
+                COALESCE(SUM(a.fileiras_largura::double precision * COALESCE(NULLIF(i.largura_cm, 0), c.largura_cm, 0)), 0)::double precision AS larg_ocupada, \
                 COUNT(a.id)::bigint AS itens_count \
          FROM expedicao_posicoes p \
          LEFT JOIN expedicao_alocacoes a ON a.posicao_id = p.id \
          LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = a.produto_codigo \
          LEFT JOIN expedicao_caixas c ON c.id = epc.caixa_id \
+         LEFT JOIN items i ON UPPER(TRIM(i.code)) = UPPER(TRIM(SPLIT_PART(REPLACE(COALESCE(c.insumo_erp_codigo, ''), ';', ','), ',', 1))) \
          WHERE p.ativo = TRUE \
          GROUP BY p.id, p.estrutura_id, p.largura_cm, p.tipo_ocupacao, p.ocupacao_manual_pct",
     )
@@ -272,8 +273,17 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
 
 async fn carregar_caixas(pool: &PgPool) -> Result<Vec<Caixa>, ErroApi> {
     let rows = sqlx::query(
-        "SELECT id, codigo, nome, altura_cm, comprimento_cm, largura_cm, empilhamento_max, insumo_erp_codigo, pode_girar, peso_bruto_kg, ativo, observacoes \
-         FROM expedicao_caixas ORDER BY codigo ASC",
+        "SELECT c.id, c.codigo, c.nome, \
+                COALESCE(NULLIF(i.altura_cm, 0), c.altura_cm) AS altura_cm, \
+                COALESCE(NULLIF(i.comprimento_cm, 0), c.comprimento_cm) AS comprimento_cm, \
+                COALESCE(NULLIF(i.largura_cm, 0), c.largura_cm) AS largura_cm, \
+                c.empilhamento_max, c.insumo_erp_codigo, \
+                CASE WHEN i.code IS NOT NULL AND COALESCE(i.largura_cm, 0) > 0 THEN i.pode_girar ELSE c.pode_girar END AS pode_girar, \
+                c.peso_bruto_kg, i.peso_tara_kg::float8 AS peso_tara_kg, \
+                c.ativo, c.observacoes \
+         FROM expedicao_caixas c \
+         LEFT JOIN items i ON UPPER(TRIM(i.code)) = UPPER(TRIM(SPLIT_PART(REPLACE(COALESCE(c.insumo_erp_codigo, ''), ';', ','), ',', 1))) \
+         ORDER BY c.codigo ASC",
     )
     .fetch_all(pool)
     .await?;
@@ -290,6 +300,7 @@ async fn carregar_caixas(pool: &PgPool) -> Result<Vec<Caixa>, ErroApi> {
             insumo_erp_codigo: r.get("insumo_erp_codigo"),
             pode_girar: r.get("pode_girar"),
             peso_bruto_kg: r.get("peso_bruto_kg"),
+            peso_tara_kg: r.get("peso_tara_kg"),
             ativo: r.get("ativo"),
             observacoes: r.get("observacoes"),
         })
@@ -298,20 +309,33 @@ async fn carregar_caixas(pool: &PgPool) -> Result<Vec<Caixa>, ErroApi> {
 
 async fn carregar_atacadistas(pool: &PgPool) -> Result<Vec<Atacadista>, ErroApi> {
     let rows = sqlx::query(
-        "SELECT id, nome_exibicao, termo_busca, cliente_codigo, ativo \
-         FROM expedicao_atacadistas ORDER BY nome_exibicao ASC",
+        "SELECT codigo, nome, nome_fantasia, ativo \
+         FROM clientes \
+         WHERE perfil = 'atacadista' \
+         ORDER BY nome ASC",
     )
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|r| Atacadista {
-            id: r.get("id"),
-            nome_exibicao: r.get("nome_exibicao"),
-            termo_busca: r.get("termo_busca"),
-            cliente_codigo: r.get("cliente_codigo"),
-            ativo: r.get("ativo"),
-            pedidos_encontrados: 0,
+        .map(|r| {
+            let codigo: String = r.get("codigo");
+            let nome: String = r.get("nome");
+            let nome_fantasia: Option<String> = r.get("nome_fantasia");
+            let termo_busca = nome_fantasia
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&nome)
+                .to_ascii_uppercase();
+            Atacadista {
+                id: codigo.clone(),
+                nome_exibicao: nome,
+                termo_busca,
+                cliente_codigo: codigo.trim().parse::<i32>().ok(),
+                ativo: r.get("ativo"),
+                pedidos_encontrados: 0,
+            }
         })
         .collect())
 }
@@ -591,6 +615,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let kit_rows = sqlx::query(
         "SELECT kc.kit_codigo, TRIM(kc.componente_codigo) AS ing_code, \
                 COALESCE(kc.quantidade, 1.0)::double precision AS comp_qtd, \
+                p_comp.peso_bruto_kg::float8 AS comp_peso_bruto, \
                 p_comp.conteudo_valor::float8 AS comp_cv, \
                 p_comp.conteudo_unidade AS comp_cu, \
                 COALESCE(NULLIF(TRIM(i.description), ''), NULLIF(TRIM(f_desc.description), ''), TRIM(kc.componente_codigo)) AS ing_desc \
@@ -609,9 +634,13 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let ing_code: String = r.get("ing_code");
         let ing_desc: String = r.get("ing_desc");
         let comp_qtd: f64 = r.get::<Option<f64>, _>("comp_qtd").unwrap_or(1.0).max(0.0);
+        let comp_peso_bruto: Option<f64> = r.get("comp_peso_bruto");
         let comp_cv: Option<f64> = r.get("comp_cv");
         let comp_cu: Option<String> = r.get("comp_cu");
-        if let Some(p_comp) = peso_unitario_kg(false, comp_cv, comp_cu.as_deref()) {
+        if let Some(p_comp) = comp_peso_bruto
+            .filter(|&w| w.is_finite() && w > 0.0)
+            .or_else(|| peso_unitario_kg(false, comp_cv, comp_cu.as_deref()))
+        {
             *peso_kit_map.entry(k_code.clone()).or_insert(0.0) += p_comp * comp_qtd;
         }
         let ing_up = ing_code.to_ascii_uppercase();
@@ -677,7 +706,8 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let pais_cat = carregar_pais_categorias(pool).await?;
     let prod_rows = sqlx::query(
         "SELECT p.codigo, p.descricao, p.codigo_barras, \
-                p.tipo, p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade, \
+                p.tipo, p.familia, p.peso_bruto_kg::float8 AS peso_bruto_kg, \
+                p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade, \
                 COALESCE(NULLIF(o.linha_prefix_manual, ''), p.linha_prefix) AS linha_efetiva, \
                 COALESCE(cl.nome_linha, 'Outros') AS nome_linha, \
                 cl.linha_principal, \
@@ -725,6 +755,8 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let descricao: String = r.get("descricao");
         let codigo_barras: Option<String> = r.get("codigo_barras");
         let prod_tipo: Option<String> = r.get("tipo");
+        let prod_familia: Option<String> = r.get("familia");
+        let prod_peso_bruto_kg: Option<f64> = r.get("peso_bruto_kg");
         let conteudo_valor: Option<f64> = r.get("conteudo_valor");
         let conteudo_unidade: Option<String> = r.get("conteudo_unidade");
         let linha_prefix: String = r.get("linha_efetiva");
@@ -746,7 +778,13 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let incluir_abc_override: Option<bool> = r.get("incluir_abc");
 
         let cat_raiz = categoria_raiz(categoria_produto.as_deref().unwrap_or(""), &pais_cat);
-        let eh_base = e_base(prod_tipo.as_deref(), &cat_raiz, status_produto.as_deref().unwrap_or(""));
+        let tipo_str = prod_tipo
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("acabado")
+            .to_string();
+        let eh_base = e_base(Some(&tipo_str), &cat_raiz, status_produto.as_deref().unwrap_or(""));
 
         let situacao = situacao_raw
             .as_deref()
@@ -790,22 +828,27 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let media_total = vendas_total / janela_f;
 
         let cx_ref = caixa_id_eff.as_ref().and_then(|id| caixa_por_id.get(id)).copied();
-        let eh_kit = kits_set.contains(&codigo);
-        let peso_unitario = peso_unitario_kg(false, conteudo_valor, conteudo_unidade.as_deref()).or_else(|| {
-            if eh_kit {
-                peso_kit_map
-                    .get(&codigo)
-                    .copied()
-                    .filter(|&v| v > 0.0)
-                    .map(arred2)
-            } else {
-                None
-            }
-        });
-        let peso_caixa_est = calcular_peso_caixa_estimado_kg(
+        let eh_kit = tipo_str == "kit" || kits_set.contains(&codigo);
+        let peso_unitario = prod_peso_bruto_kg
+            .filter(|&w| w.is_finite() && w > 0.0)
+            .map(arred2)
+            .or_else(|| peso_unitario_kg(false, conteudo_valor, conteudo_unidade.as_deref()))
+            .or_else(|| {
+                if eh_kit {
+                    peso_kit_map
+                        .get(&codigo)
+                        .copied()
+                        .filter(|&v| v > 0.0)
+                        .map(arred2)
+                } else {
+                    None
+                }
+            });
+        let peso_caixa_est = calcular_peso_caixa_com_tara_kg(
             cx_ref.and_then(|c| c.peso_bruto_kg),
             peso_unitario,
             qtde_cx_efetiva,
+            cx_ref.and_then(|c| c.peso_tara_kg),
         );
         let classe_emp =
             classificar_empilhamento(peso_caixa_est, cx_ref.map(|c| c.empilhamento_max), eh_kit)
@@ -860,16 +903,21 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         };
 
         let (incluir_abc_efetivo, motivo_fora_abc) =
-            elegibilidade_abc_efetiva(incluir_abc_override, &descricao, vendas_total, &situacao);
+            elegibilidade_abc_efetiva(incluir_abc_override, &tipo_str, vendas_total, &situacao);
 
-        let eh_coloracao = cat_raiz == "cat_coloracao";
+        let familia_norm = prod_familia
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let eh_coloracao = familia_norm.as_deref() == Some("coloracao");
         let nome_principal = linha_principal
             .as_deref()
             .and_then(|lp| nome_por_prefix.get(lp))
             .map(String::as_str)
             .unwrap_or(&nome_linha);
         let (grupo_alocacao, grupo_alocacao_nome) = definir_grupo_alocacao(
-            eh_coloracao,
+            familia_norm.as_deref(),
             eh_kit,
             &linha_prefix,
             linha_principal.as_deref(),
@@ -911,6 +959,8 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             nome_linha,
             linha_principal,
             situacao,
+            tipo: tipo_str,
+            familia: familia_norm,
             incluir_abc_override,
             incluir_abc_efetivo,
             motivo_fora_abc,
@@ -2613,6 +2663,43 @@ fn validar_caixa_input(input: &CaixaInput) -> Result<(String, String, i32, bool,
     Ok((codigo, nome, emp, pode_girar, peso_bruto))
 }
 
+async fn sincronizar_medidas_items_tx(
+    tx: &mut PgConnection,
+    insumo_erp_codigo: Option<&str>,
+    largura_cm: f64,
+    altura_cm: f64,
+    comprimento_cm: f64,
+    pode_girar: bool,
+    peso_tara_kg: Option<f64>,
+) -> Result<(), ErroApi> {
+    let Some(raw) = insumo_erp_codigo else {
+        return Ok(());
+    };
+    let cods: Vec<String> = raw
+        .split([',', ';'])
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if cods.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE items \
+         SET largura_cm = $2, altura_cm = $3, comprimento_cm = $4, pode_girar = $5, \
+             peso_tara_kg = COALESCE($6, peso_tara_kg) \
+         WHERE UPPER(TRIM(code)) = ANY($1)",
+    )
+    .bind(&cods)
+    .bind(largura_cm)
+    .bind(altura_cm)
+    .bind(comprimento_cm)
+    .bind(pode_girar)
+    .bind(peso_tara_kg)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 pub async fn criar_caixa(
     pool: &PgPool,
     ctx: &AuthContext,
@@ -2620,6 +2707,7 @@ pub async fn criar_caixa(
     confirmar: bool,
 ) -> Result<RespostaAcao<Value>, ErroApi> {
     let (codigo, nome, emp, pode_girar, peso_bruto) = validar_caixa_input(&input)?;
+    let peso_tara = input.peso_tara_kg.filter(|v| v.is_finite() && *v >= 0.0);
     let insumo_erp = str_trim(input.insumo_erp_codigo.as_deref());
     let obs = str_trim(input.observacoes.as_deref());
     let ativo = input.ativo.unwrap_or(true);
@@ -2656,6 +2744,16 @@ pub async fn criar_caixa(
             .bind(&obs)
             .execute(&mut **tx)
             .await?;
+            sincronizar_medidas_items_tx(
+                &mut *tx,
+                insumo_erp.as_deref(),
+                input.largura_cm,
+                input.altura_cm,
+                input.comprimento_cm,
+                pode_girar,
+                peso_tara,
+            )
+            .await?;
             Ok(json!({
                 "id": id_c,
                 "codigo": cod_c,
@@ -2667,6 +2765,7 @@ pub async fn criar_caixa(
                 "insumoErpCodigo": insumo_erp,
                 "podeGirar": pode_girar,
                 "pesoBrutoKg": peso_bruto,
+                "pesoTaraKg": peso_tara,
             }))
         })
     })
@@ -2696,6 +2795,7 @@ pub async fn atualizar_caixa(
     confirmar: bool,
 ) -> Result<RespostaAcao<Value>, ErroApi> {
     let (codigo, nome, emp, pode_girar, peso_bruto) = validar_caixa_input(&input)?;
+    let peso_tara = input.peso_tara_kg.filter(|v| v.is_finite() && *v >= 0.0);
     let insumo_erp = str_trim(input.insumo_erp_codigo.as_deref());
     let obs = str_trim(input.observacoes.as_deref());
     let ativo = input.ativo.unwrap_or(true);
@@ -2745,6 +2845,16 @@ pub async fn atualizar_caixa(
             .bind(&obs)
             .execute(&mut **tx)
             .await?;
+            sincronizar_medidas_items_tx(
+                &mut *tx,
+                insumo_erp.as_deref(),
+                input.largura_cm,
+                input.altura_cm,
+                input.comprimento_cm,
+                pode_girar,
+                peso_tara,
+            )
+            .await?;
             Ok(json!({
                 "id": id_c,
                 "antes": antes,
@@ -2758,6 +2868,7 @@ pub async fn atualizar_caixa(
                     "insumoErpCodigo": insumo_erp,
                     "podeGirar": pode_girar,
                     "pesoBrutoKg": peso_bruto,
+                    "pesoTaraKg": peso_tara,
                     "ativo": ativo,
                 }
             }))
@@ -2909,7 +3020,7 @@ pub async fn vincular_produto_caixa(
     Ok(r)
 }
 
-// --- Atacadistas ---
+// --- Atacadistas (unificados em `clientes` com `perfil = 'atacadista'`) ---
 
 pub async fn criar_atacadista(
     pool: &PgPool,
@@ -2923,38 +3034,86 @@ pub async fn criar_atacadista(
         .ok_or_else(|| ErroApi::invalido("Informe o termo de busca (como aparece no ERP)."))?
         .to_ascii_uppercase();
     let ativo = input.ativo.unwrap_or(true);
-    let id = slug_id("atac");
-
-    let id_c = id.clone();
     let nome_c = nome.clone();
     let termo_c = termo.clone();
+    let cod_opt = input.cliente_codigo;
+
     let r = executar_em_2_passos(pool, "criar_atacadista_expedicao", confirmar, move |tx| {
         Box::pin(async move {
-            let dup: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM expedicao_atacadistas WHERE UPPER(termo_busca) = $1)",
-            )
-            .bind(&termo_c)
-            .fetch_one(&mut **tx)
-            .await?;
-            if dup {
-                return Err(ErroApi::conflito(format!("Já existe regra de atacadista com termo '{termo_c}'.")));
-            }
-            sqlx::query(
-                "INSERT INTO expedicao_atacadistas (id, nome_exibicao, termo_busca, cliente_codigo, ativo) \
-                 VALUES ($1,$2,$3,$4,$5)",
-            )
-            .bind(&id_c)
-            .bind(&nome_c)
-            .bind(&termo_c)
-            .bind(input.cliente_codigo)
-            .bind(ativo)
-            .execute(&mut **tx)
-            .await?;
+            let codigo = if let Some(cod) = cod_opt {
+                let c_str = cod.to_string();
+                let existe: Option<String> = sqlx::query_scalar(
+                    "SELECT codigo FROM clientes WHERE codigo = $1 FOR UPDATE",
+                )
+                .bind(&c_str)
+                .fetch_optional(&mut **tx)
+                .await?;
+                if existe.is_some() {
+                    sqlx::query(
+                        "UPDATE clientes \
+                         SET perfil = 'atacadista', \
+                             ativo = $2, \
+                             nome_fantasia = COALESCE(NULLIF(TRIM(nome_fantasia), ''), NULLIF(TRIM($3), '')), \
+                             updated_at = NOW() \
+                         WHERE codigo = $1",
+                    )
+                    .bind(&c_str)
+                    .bind(ativo)
+                    .bind(&termo_c)
+                    .execute(&mut **tx)
+                    .await?;
+                } else {
+                    sqlx::query(
+                        "INSERT INTO clientes (codigo, nome, nome_fantasia, perfil, ativo, origem) \
+                         VALUES ($1, $2, $3, 'atacadista', $4, 'nexus')",
+                    )
+                    .bind(&c_str)
+                    .bind(&nome_c)
+                    .bind(&termo_c)
+                    .bind(ativo)
+                    .execute(&mut **tx)
+                    .await?;
+                }
+                c_str
+            } else {
+                let dup: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(\
+                        SELECT 1 FROM clientes \
+                        WHERE perfil = 'atacadista' \
+                          AND (UPPER(TRIM(COALESCE(nome_fantasia, nome))) = $1 OR LOWER(TRIM(nome)) = LOWER($2))\
+                    )",
+                )
+                .bind(&termo_c)
+                .bind(&nome_c)
+                .fetch_one(&mut **tx)
+                .await?;
+                if dup {
+                    return Err(ErroApi::conflito(format!(
+                        "Já existe cliente atacadista com termo '{termo_c}'."
+                    )));
+                }
+                let seq: i64 = sqlx::query_scalar("SELECT nextval('seq_clientes_nexus')")
+                    .fetch_one(&mut **tx)
+                    .await?;
+                let c_str = format!("AT-{seq}");
+                sqlx::query(
+                    "INSERT INTO clientes (codigo, nome, nome_fantasia, perfil, ativo, origem) \
+                     VALUES ($1, $2, $3, 'atacadista', $4, 'nexus')",
+                )
+                .bind(&c_str)
+                .bind(&nome_c)
+                .bind(&termo_c)
+                .bind(ativo)
+                .execute(&mut **tx)
+                .await?;
+                c_str
+            };
+
             Ok(json!({
-                "id": id_c,
+                "id": codigo,
                 "nomeExibicao": nome_c,
                 "termoBusca": termo_c,
-                "clienteCodigo": input.cliente_codigo,
+                "clienteCodigo": cod_opt,
                 "ativo": ativo,
             }))
         })
@@ -2962,13 +3121,14 @@ pub async fn criar_atacadista(
     .await?;
 
     if confirmar {
+        let ent_id = r.resultado["id"].as_str().unwrap_or("cli").to_string();
         registrar_auditoria(
             pool,
             ctx,
             "criar_atacadista_expedicao",
-            "expedicao_atacadista",
-            &id,
-            &format!("Atacadista '{nome}' cadastrado"),
+            "cliente",
+            &ent_id,
+            &format!("Atacadista '{nome}' cadastrado/vinculado em clientes"),
             None,
             Some(r.resultado.clone()),
         )
@@ -2997,7 +3157,7 @@ pub async fn atualizar_atacadista(
     let r = executar_em_2_passos(pool, "atualizar_atacadista_expedicao", confirmar, move |tx| {
         Box::pin(async move {
             let antes: Option<Value> = sqlx::query_scalar(
-                "SELECT to_jsonb(a) FROM expedicao_atacadistas a WHERE a.id = $1 FOR UPDATE",
+                "SELECT to_jsonb(c) FROM clientes c WHERE c.codigo = $1 AND c.perfil = 'atacadista' FOR UPDATE",
             )
             .bind(&id_c)
             .fetch_optional(&mut **tx)
@@ -3007,14 +3167,16 @@ pub async fn atualizar_atacadista(
                 return Err(ErroApi::nao_encontrado("Cliente atacadista não encontrado."));
             };
             sqlx::query(
-                "UPDATE expedicao_atacadistas \
-                 SET nome_exibicao = $2, termo_busca = $3, cliente_codigo = $4, ativo = $5 \
-                 WHERE id = $1",
+                "UPDATE clientes \
+                 SET nome = CASE WHEN origem = 'nexus' THEN $2 ELSE nome END, \
+                     nome_fantasia = $3, \
+                     ativo = $4, \
+                     updated_at = NOW() \
+                 WHERE codigo = $1 AND perfil = 'atacadista'",
             )
             .bind(&id_c)
             .bind(&nome_c)
             .bind(&termo_c)
-            .bind(input.cliente_codigo)
             .bind(ativo)
             .execute(&mut **tx)
             .await?;
@@ -3024,7 +3186,7 @@ pub async fn atualizar_atacadista(
                 "depois": {
                     "nomeExibicao": nome_c,
                     "termoBusca": termo_c,
-                    "clienteCodigo": input.cliente_codigo,
+                    "clienteCodigo": id_c.trim().parse::<i32>().ok(),
                     "ativo": ativo,
                 }
             }))
@@ -3037,7 +3199,7 @@ pub async fn atualizar_atacadista(
             pool,
             ctx,
             "atualizar_atacadista_expedicao",
-            "expedicao_atacadista",
+            "cliente",
             id,
             &format!("Atacadista '{nome}' atualizado"),
             Some(r.resultado["antes"].clone()),
@@ -3055,20 +3217,64 @@ pub async fn excluir_atacadista(
     motivo: Option<&str>,
     confirmar: bool,
 ) -> Result<RespostaAcao<Value>, ErroApi> {
-    excluir_em_2_passos(
-        pool,
-        ctx,
-        "excluir_atacadista_expedicao",
-        "expedicao_atacadista",
-        "o cliente atacadista",
-        "Regra de cliente atacadista excluída",
-        id,
-        "SELECT to_jsonb(a) FROM expedicao_atacadistas a WHERE a.id = $1 FOR UPDATE",
-        "DELETE FROM expedicao_atacadistas WHERE id = $1",
-        motivo,
-        confirmar,
-    )
-    .await
+    let motivo_ok = exigir_motivo(confirmar, motivo, "o cliente atacadista")?;
+    let id_c = id.to_string();
+    let mot_c = motivo_ok.clone();
+    let r = executar_em_2_passos(pool, "excluir_atacadista_expedicao", confirmar, move |tx| {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT c.origem, to_jsonb(c) AS snap \
+                 FROM clientes c \
+                 WHERE c.codigo = $1 AND c.perfil = 'atacadista' FOR UPDATE",
+            )
+            .bind(&id_c)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let Some(row) = row else {
+                return Err(ErroApi::nao_encontrado("Cliente atacadista não encontrado."));
+            };
+            let origem: String = row.get("origem");
+            let snap: Value = row.get("snap");
+
+            let removido_definitivo = origem == "nexus" && id_c.starts_with("AT-");
+            if removido_definitivo {
+                sqlx::query("DELETE FROM clientes WHERE codigo = $1")
+                    .bind(&id_c)
+                    .execute(&mut **tx)
+                    .await?;
+            } else {
+                sqlx::query(
+                    "UPDATE clientes SET perfil = 'padrao', updated_at = NOW() WHERE codigo = $1",
+                )
+                .bind(&id_c)
+                .execute(&mut **tx)
+                .await?;
+            }
+
+            Ok(json!({
+                "id": id_c,
+                "removidoDefinitivo": removido_definitivo,
+                "motivo": mot_c,
+                "excluido": snap,
+            }))
+        })
+    })
+    .await?;
+
+    if confirmar {
+        registrar_auditoria(
+            pool,
+            ctx,
+            "excluir_atacadista_expedicao",
+            "cliente",
+            id,
+            "Perfil atacadista removido do cliente",
+            Some(r.resultado["excluido"].clone()),
+            Some(json!({ "motivo": motivo_ok })),
+        )
+        .await;
+    }
+    Ok(r)
 }
 
 // --- Alocações ---
@@ -3492,8 +3698,17 @@ async fn carregar_mapa_caixas_produtos_tx(
         return Ok(HashMap::new());
     }
     let rows = sqlx::query(
-        "SELECT id, codigo, nome, altura_cm, comprimento_cm, largura_cm, empilhamento_max, insumo_erp_codigo, pode_girar, peso_bruto_kg, ativo, observacoes \
-         FROM expedicao_caixas WHERE ativo = TRUE",
+        "SELECT c.id, c.codigo, c.nome, \
+                COALESCE(NULLIF(i.altura_cm, 0), c.altura_cm) AS altura_cm, \
+                COALESCE(NULLIF(i.comprimento_cm, 0), c.comprimento_cm) AS comprimento_cm, \
+                COALESCE(NULLIF(i.largura_cm, 0), c.largura_cm) AS largura_cm, \
+                c.empilhamento_max, c.insumo_erp_codigo, \
+                CASE WHEN i.code IS NOT NULL AND COALESCE(i.largura_cm, 0) > 0 THEN i.pode_girar ELSE c.pode_girar END AS pode_girar, \
+                c.peso_bruto_kg, i.peso_tara_kg::float8 AS peso_tara_kg, \
+                c.ativo, c.observacoes \
+         FROM expedicao_caixas c \
+         LEFT JOIN items i ON UPPER(TRIM(i.code)) = UPPER(TRIM(SPLIT_PART(REPLACE(COALESCE(c.insumo_erp_codigo, ''), ';', ','), ',', 1))) \
+         WHERE c.ativo = TRUE",
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -3511,6 +3726,7 @@ async fn carregar_mapa_caixas_produtos_tx(
             insumo_erp_codigo: r.get("insumo_erp_codigo"),
             pode_girar: r.get("pode_girar"),
             peso_bruto_kg: r.get("peso_bruto_kg"),
+            peso_tara_kg: r.get("peso_tara_kg"),
             ativo: r.get("ativo"),
             observacoes: r.get("observacoes"),
         })
@@ -4191,4 +4407,190 @@ pub async fn atualizar_elegibilidade_abc_lote(
 
 pub fn resposta_json(r: RespostaAcao<Value>) -> Value {
     corpo_acao(&r)
+}
+
+#[cfg(test)]
+mod e7_db_tests {
+    use super::*;
+    use crate::modules::geral::auth::models::{AuthContext, NivelAcesso, Origem};
+
+    fn ctx_supervisor_e7() -> AuthContext {
+        AuthContext {
+            operator_id: "op_sup_e7".into(),
+            display_name: "Supervisor E7".into(),
+            role: NivelAcesso::Supervisor,
+            modules: vec!["expedicao_alocacao".into(), "expedicao_ecommerce".into()],
+            permissions: std::collections::HashMap::new(),
+            origem: Origem::Tela,
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requer PostgreSQL de teste (NEXUS_TEST_DATABASE_URL)"]
+    async fn e7_le_cadastros_base_produtos_items_e_clientes_unificados() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://postgres:postgres@127.0.0.1:5433/natumhub_e7_test".into());
+        let pool = PgPool::connect(&url).await.expect("conectar postgres de teste");
+        let ctx = ctx_supervisor_e7();
+
+        // 1) Seed base: produto acabado coloracao com peso_bruto_kg, produto apoio, item caixa 9.04 com dimensões/tara e cliente atacadista
+        sqlx::query(
+            "INSERT INTO config_linhas (linha_prefix, nome_linha, visivel, estoque_ideal_mult, atendimento)
+             VALUES ('1', 'Natum E7', 1, 2.0, 'estoque')
+             ON CONFLICT (linha_prefix) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix, tipo, familia, peso_bruto_kg, qtde_cx)
+             VALUES
+               ('E7.COL.001', 'Coloracao E7 Unificada', '1', 'acabado', 'coloracao', 0.12, 24),
+               ('E7.APO.001', 'Catalogo Especial E7', '1', 'apoio', NULL, NULL, 10)
+             ON CONFLICT (codigo) DO UPDATE SET
+               tipo = EXCLUDED.tipo,
+               familia = EXCLUDED.familia,
+               peso_bruto_kg = EXCLUDED.peso_bruto_kg,
+               qtde_cx = EXCLUDED.qtde_cx",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO items (code, description, unit, controla_estoque, largura_cm, altura_cm, comprimento_cm, peso_tara_kg, pode_girar, origem)
+             VALUES ('9.04.E701', 'CAIXA E7 TESTE', 'UN', TRUE, 21.5, 25.0, 31.0, 0.35, TRUE, 'nexus')
+             ON CONFLICT (code) DO UPDATE SET
+               largura_cm = EXCLUDED.largura_cm,
+               altura_cm = EXCLUDED.altura_cm,
+               comprimento_cm = EXCLUDED.comprimento_cm,
+               peso_tara_kg = EXCLUDED.peso_tara_kg,
+               pode_girar = EXCLUDED.pode_girar",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO expedicao_caixas (id, codigo, nome, altura_cm, comprimento_cm, largura_cm, empilhamento_max, insumo_erp_codigo, pode_girar, ativo)
+             VALUES ('cx_e7_01', 'E7', 'Caixa E7', 10.0, 10.0, 10.0, 4, '9.04.E701', FALSE, TRUE)
+             ON CONFLICT (id) DO UPDATE SET
+               insumo_erp_codigo = EXCLUDED.insumo_erp_codigo,
+               ativo = TRUE",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO expedicao_produto_caixa (produto_codigo, caixa_id, updated_at)
+             VALUES ('E7.COL.001', 'cx_e7_01', NOW())
+             ON CONFLICT (produto_codigo) DO UPDATE SET caixa_id = 'cx_e7_01'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Cliente ERP promovido para atacadista em `clientes`
+        sqlx::query(
+            "INSERT INTO clientes (codigo, nome, nome_fantasia, perfil, ativo, origem)
+             VALUES ('9901', 'Distribuidora E7 LTDA', 'DISTRIBUIDORA E7', 'padrao', TRUE, 'erp')
+             ON CONFLICT (codigo) DO UPDATE SET perfil = 'padrao', ativo = TRUE",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let _ = criar_atacadista(
+            &pool,
+            &ctx,
+            AtacadistaInput {
+                nome_exibicao: "Distribuidora E7 LTDA".into(),
+                termo_busca: "DISTRIBUIDORA E7".into(),
+                cliente_codigo: Some(9901),
+                ativo: Some(true),
+            },
+            true,
+        )
+        .await
+        .expect("vincular cliente como atacadista");
+
+        sqlx::query(
+            "INSERT INTO sales_orders (n_pedido, d_pedido, n_codigo, c_nome, c_status)
+             VALUES (990101, to_char(CURRENT_DATE, 'YYYY-MM-DD'), 9901, 'DISTRIBUIDORA E7 LTDA', 'FE')
+             ON CONFLICT (n_pedido, d_pedido) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "DELETE FROM sales_order_items WHERE n_pedido = 990101 AND c_cod_prod = 'E7.COL.001'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sales_order_items (n_pedido, d_pedido, c_cod_prod, n_qtde, n_qtde_fat)
+             VALUES (990101, to_char(CURRENT_DATE, 'YYYY-MM-DD'), 'E7.COL.001', 48, 48)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let painel = carregar_painel(
+            &pool,
+            &PainelQuery {
+                estrutura_id: None,
+                janela_meses: None,
+                meta_meses: None,
+                usar_meta_linha: None,
+                incluir_inativos: None,
+            },
+        )
+        .await
+        .expect("carregar painel E7");
+
+        // Verifica que Caixa E7 leu largura/altura/comprimento/pesoTaraKg/podeGirar direto de `items`
+        let cx = painel.caixas.iter().find(|c| c.id == "cx_e7_01").expect("cx_e7_01 presente");
+        assert!((cx.largura_cm - 21.5).abs() < 1e-6);
+        assert!((cx.altura_cm - 25.0).abs() < 1e-6);
+        assert!((cx.comprimento_cm - 31.0).abs() < 1e-6);
+        assert_eq!(cx.peso_tara_kg, Some(0.35));
+        assert!(cx.pode_girar);
+
+        // Verifica produto coloracao lido de `produtos` (familia + peso_bruto_kg) + demanda atacado de `clientes`
+        let p_col = painel.produtos.iter().find(|p| p.codigo == "E7.COL.001").expect("E7.COL.001 presente");
+        assert_eq!(p_col.familia.as_deref(), Some("coloracao"));
+        assert!(p_col.eh_coloracao);
+        assert_eq!(p_col.grupo_alocacao, "coloracao");
+        assert_eq!(p_col.peso_unitario_kg, Some(0.12));
+        // 24 * 0.12 + tara 0.35 = 3.23 kg
+        assert_eq!(p_col.peso_caixa_estimado_kg, Some(3.23));
+        assert!((p_col.vendas_atacado - 48.0).abs() < 1e-6);
+
+        // Verifica produto apoio excluído pela coluna `produtos.tipo = 'apoio'` mesmo sem palavra da lista antiga
+        let p_apo = painel.produtos.iter().find(|p| p.codigo == "E7.APO.001").expect("E7.APO.001 presente");
+        assert_eq!(p_apo.tipo, "apoio");
+        assert!(!p_apo.incluir_abc_efetivo);
+
+        // Remover atacadista em cliente ERP apenas volta para 'padrao' sem deletar cliente
+        excluir_atacadista(&pool, &ctx, "9901", Some("Teste E7 desvinculo atacado"), true)
+            .await
+            .expect("desvincular atacadista");
+        let perfil_depois: String = sqlx::query_scalar("SELECT perfil FROM clientes WHERE codigo = '9901'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(perfil_depois, "padrao");
+
+        // Cleanup dados de teste E7
+        let _ = sqlx::query("DELETE FROM sales_order_items WHERE n_pedido = 990101").execute(&pool).await;
+        let _ = sqlx::query("DELETE FROM sales_orders WHERE n_pedido = 990101").execute(&pool).await;
+        let _ = sqlx::query("DELETE FROM expedicao_produto_caixa WHERE produto_codigo IN ('E7.COL.001', 'E7.APO.001')").execute(&pool).await;
+        let _ = sqlx::query("DELETE FROM expedicao_caixas WHERE id = 'cx_e7_01'").execute(&pool).await;
+        let _ = sqlx::query("DELETE FROM items WHERE code = '9.04.E701'").execute(&pool).await;
+        let _ = sqlx::query("DELETE FROM produtos WHERE codigo IN ('E7.COL.001', 'E7.APO.001')").execute(&pool).await;
+        let _ = sqlx::query("DELETE FROM clientes WHERE codigo = '9901'").execute(&pool).await;
+    }
 }
