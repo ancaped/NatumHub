@@ -1,58 +1,51 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// Nível de segurança da sessão: apenas supervisor, operador ou agente.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum OperatorRole {
+pub enum NivelAcesso {
     Supervisor,
-    Admin,
-    Producao,
-    Compras,
-    Micro,
-    Fisco,
-    Financeiro,
-    Estoque,
-    Vendas,
     Operador,
+    Agente,
 }
 
-impl OperatorRole {
-    pub fn as_str(&self) -> &'static str {
+impl NivelAcesso {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Supervisor => "supervisor",
-            Self::Admin => "admin",
-            Self::Producao => "producao",
-            Self::Compras => "compras",
-            Self::Micro => "micro",
-            Self::Fisco => "fisco",
-            Self::Financeiro => "financeiro",
-            Self::Estoque => "estoque",
-            Self::Vendas => "vendas",
             Self::Operador => "operador",
+            Self::Agente => "agente",
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
-        match s.to_lowercase().as_str() {
-            "supervisor" => Self::Supervisor,
-            "admin" => Self::Admin,
-            "producao" | "produção" => Self::Producao,
-            "compras" => Self::Compras,
-            "micro" | "microbiologia" => Self::Micro,
-            "fisco" | "fisico-quimica" | "físico-química" => Self::Fisco,
-            "financeiro" => Self::Financeiro,
-            "estoque" => Self::Estoque,
-            "vendas" => Self::Vendas,
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "supervisor" | "admin" => Self::Supervisor,
+            "agente" => Self::Agente,
             _ => Self::Operador,
         }
     }
 
-    /// Conta master — supervisor ou admin legado.
-    pub fn is_supervisor(&self) -> bool {
-        matches!(self, Self::Supervisor | Self::Admin)
+    pub fn from_role_e_origem(role: &str, origem: Origem) -> Self {
+        if origem == Origem::Agente {
+            Self::Agente
+        } else {
+            Self::parse(role)
+        }
     }
 
-    pub fn is_admin(&self) -> bool {
+    /// Conta master — supervisor ou admin legado.
+    pub fn is_supervisor(self) -> bool {
+        matches!(self, Self::Supervisor)
+    }
+
+    pub fn is_admin(self) -> bool {
         self.is_supervisor()
+    }
+
+    pub fn is_agente(self) -> bool {
+        matches!(self, Self::Agente)
     }
 }
 
@@ -71,8 +64,6 @@ pub struct OperatorPublic {
     pub role: String,
 }
 
-use std::collections::HashMap;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModulePermission {
@@ -87,10 +78,13 @@ pub struct OperatorDetail {
     pub display_name: String,
     pub role: String,
     pub active: bool,
+    pub pode_logar: bool,
+    pub setor_principal_id: Option<String>,
+    #[serde(default)]
+    pub setores_atuacao: Vec<String>,
     pub modules: Vec<String>,
     #[serde(default)]
     pub permissions: HashMap<String, String>,
-    pub update_channel: String,
     pub has_password: bool,
 }
 
@@ -100,15 +94,40 @@ pub struct SaveOperatorRequest {
     pub display_name: String,
     pub role: String,
     pub active: Option<bool>,
+    #[serde(default)]
+    pub pode_logar: Option<bool>,
+    #[serde(default)]
+    pub setor_principal_id: Option<String>,
+    #[serde(default)]
+    pub setores_atuacao: Option<Vec<String>>,
     pub modules: Vec<String>,
     #[serde(default)]
     pub permissions: Option<HashMap<String, String>>,
     #[serde(default)]
-    pub update_channel: Option<String>,
-    #[serde(default)]
     pub password: Option<String>,
     #[serde(default)]
     pub supervisor_password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetorOperacional {
+    pub id: String,
+    pub name: String,
+    pub sort_order: i32,
+    pub active: bool,
+    #[serde(default)]
+    pub modulos_padrao: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SalvarSetorRequest {
+    pub name: Option<String>,
+    pub active: Option<bool>,
+    pub modulos_padrao: Option<Vec<String>>,
+    #[serde(default)]
+    pub confirmar: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -147,7 +166,6 @@ pub struct SetupStatusResponse {
 pub struct HubDevice {
     pub device_id: String,
     pub label: String,
-    pub update_channel: String,
     pub last_ip: Option<String>,
     pub last_seen: Option<String>,
     pub registered_by: Option<String>,
@@ -158,7 +176,6 @@ pub struct HubDevice {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDeviceRequest {
     pub label: Option<String>,
-    pub update_channel: Option<String>,
     #[serde(default)]
     pub supervisor_password: Option<String>,
 }
@@ -170,13 +187,13 @@ pub struct AuthUser {
     pub display_name: String,
     pub role: String,
     pub photo_url: String,
+    pub pode_logar: bool,
+    pub setor_principal_id: Option<String>,
+    #[serde(default)]
+    pub setores_atuacao: Vec<String>,
     pub modules: Vec<String>,
     #[serde(default)]
     pub permissions: HashMap<String, String>,
-    pub update_channel: String,
-    pub user_update_channel: String,
-    pub device_update_channel: String,
-    pub effective_update_channel: String,
     pub is_supervisor: bool,
 }
 
@@ -208,7 +225,7 @@ impl Origem {
 pub struct AuthContext {
     pub operator_id: String,
     pub display_name: String,
-    pub role: OperatorRole,
+    pub role: NivelAcesso,
     pub modules: Vec<String>,
     pub permissions: HashMap<String, String>,
     pub origem: Origem,
@@ -216,7 +233,7 @@ pub struct AuthContext {
 
 impl AuthContext {
     pub fn is_agente(&self) -> bool {
-        self.origem == Origem::Agente
+        self.origem == Origem::Agente || self.role.is_agente()
     }
 
     pub fn avatar_url(&self) -> String {

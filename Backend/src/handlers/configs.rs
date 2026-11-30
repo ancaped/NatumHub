@@ -787,13 +787,13 @@ mod testes_validacao {
 #[cfg(test)]
 mod testes_dois_passos {
     use super::*;
-    use crate::modules::geral::auth::models::{AuthContext, OperatorRole, Origem};
+    use crate::modules::geral::auth::models::{AuthContext, NivelAcesso, Origem};
 
     fn ctx() -> AuthContext {
         AuthContext {
             operator_id: "t1".into(),
             display_name: "Teste".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Operador,
             modules: vec![],
             permissions: HashMap::new(),
             origem: Origem::Tela,
@@ -1022,7 +1022,7 @@ mod testes_regras_pcp {
         AuthContext {
             operator_id: "t1".into(),
             display_name: "Teste".into(),
-            role: crate::modules::geral::auth::models::OperatorRole::Supervisor,
+            role: crate::modules::geral::auth::models::NivelAcesso::Supervisor,
             modules: vec![],
             permissions: HashMap::new(),
             origem: crate::modules::geral::auth::models::Origem::Tela,

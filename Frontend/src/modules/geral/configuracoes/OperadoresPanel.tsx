@@ -1,20 +1,22 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { pedirMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import {
   Users, Plus, Loader2, Check, X, Shield, ChevronDown, ChevronUp, Save, UserX, Trash2,
-  Eye, Edit3, Lock, Search, CheckCircle2,
+  Building2, KeyRound, Sparkles,
 } from 'lucide-react';
 import {
   fetchOperatorsManage,
+  fetchSetores,
   createOperator,
   updateOperator,
+  updateSetor,
   deleteOperator,
   isSupervisor,
   type AuthUser,
   type OperatorDetail,
+  type SetorOperacional,
 } from '../lib/auth';
-import { defaultModulesForRole } from '../lib/modules/registry';
-import GradePermissoes from './GradePermissoes';
+import GradePermissoes, { type ValorGrade } from './GradePermissoes';
 import AgentesPanel from './AgentesPanel';
 import { checkServerHealth } from '../lib/connectionConfig';
 import { apiJson } from '../lib/http';
@@ -29,48 +31,74 @@ interface FormState {
   displayName: string;
   role: string;
   active: boolean;
+  podeLogar: boolean;
+  setorPrincipalId: string | null;
+  setoresAtuacao: string[];
   modules: string[];
   permissions: Record<string, 'view' | 'edit'>;
   password: string;
   passwordConfirm: string;
 }
 
+interface SetorFormState {
+  name: string;
+  active: boolean;
+  grade: ValorGrade;
+}
+
 const EMPTY_FORM: FormState = {
   displayName: '',
   role: 'operador',
   active: true,
+  podeLogar: true,
+  setorPrincipalId: null,
+  setoresAtuacao: [],
   modules: [],
   permissions: {},
   password: '',
   passwordConfirm: '',
 };
 
+function normalizarNivelSeguranca(role: string): 'supervisor' | 'operador' {
+  const r = role.toLowerCase();
+  return r === 'supervisor' || r === 'admin' ? 'supervisor' : 'operador';
+}
+
+function garantirPrincipalNosSetores(principal: string | null, setores: string[]): string[] {
+  const unicos = Array.from(new Set(setores.filter(Boolean)));
+  if (principal && !unicos.includes(principal)) {
+    return [principal, ...unicos];
+  }
+  return unicos;
+}
+
 export default function OperadoresPanel({
   currentUser,
   setMessage,
 }: OperadoresPanelProps) {
   const [operators, setOperators] = useState<OperatorDetail[]>([]);
+  const [setores, setSetores] = useState<SetorOperacional[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showNewForm, setShowNewForm] = useState(false);
+  const [showSetores, setShowSetores] = useState(false);
+  const [expandedSetorId, setExpandedSetorId] = useState<string | null>(null);
   const [restricaoLigada, setRestricaoLigada] = useState<boolean | null>(null);
-  const [previaRestricao, setPreviaRestricao] = useState<PreviaAcao | null>(null);
-  
-  const initDefaultForm = (): FormState => {
-    const mods = defaultModulesForRole('operador');
-    const perms: Record<string, 'view' | 'edit'> = {};
-    for (const m of mods) perms[m] = 'view';
-    return {
-      ...EMPTY_FORM,
-      modules: mods,
-      permissions: perms,
-    };
-  };
+  const [previaDrawer, setPreviaDrawer] = useState<PreviaAcao | null>(null);
 
-  const [newForm, setNewForm] = useState<FormState>(initDefaultForm);
+  const [newForm, setNewForm] = useState<FormState>(EMPTY_FORM);
   const [editForms, setEditForms] = useState<Record<string, FormState>>({});
+  const [setorForms, setSetorForms] = useState<Record<string, SetorFormState>>({});
+
+  const setoresById = useMemo(() => {
+    const map = new Map<string, SetorOperacional>();
+    for (const s of setores) map.set(s.id, s);
+    return map;
+  }, [setores]);
+
+  const setoresAtivos = useMemo(() => setores.filter((s) => s.active), [setores]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,8 +108,13 @@ export default function OperadoresPanel({
       if (!health.ok) {
         throw new Error(health.error || 'Servidor offline. Verifique a conexão deste dispositivo.');
       }
-      const ops = await fetchOperatorsManage();
+      const [ops, listaSetores] = await Promise.all([
+        fetchOperatorsManage(),
+        fetchSetores(true),
+      ]);
       setOperators(ops);
+      setSetores(listaSetores);
+
       const forms: Record<string, FormState> = {};
       for (const op of ops) {
         const perms: Record<string, 'view' | 'edit'> = {};
@@ -90,8 +123,11 @@ export default function OperadoresPanel({
         }
         forms[op.id] = {
           displayName: op.displayName,
-          role: op.role,
+          role: normalizarNivelSeguranca(op.role),
           active: op.active,
+          podeLogar: op.podeLogar,
+          setorPrincipalId: op.setorPrincipalId,
+          setoresAtuacao: garantirPrincipalNosSetores(op.setorPrincipalId, op.setoresAtuacao),
           modules: [...op.modules],
           permissions: perms,
           password: '',
@@ -99,6 +135,18 @@ export default function OperadoresPanel({
         };
       }
       setEditForms(forms);
+
+      const sForms: Record<string, SetorFormState> = {};
+      for (const s of listaSetores) {
+        const perms: Record<string, 'view' | 'edit'> = {};
+        for (const m of s.modulosPadrao) perms[m] = 'edit';
+        sForms[s.id] = {
+          name: s.name,
+          active: s.active,
+          grade: { modules: [...s.modulosPadrao], permissions: perms },
+        };
+      }
+      setSetorForms(sForms);
     } catch (e: any) {
       const msg = e?.message || 'Erro ao carregar usuários';
       setLoadError(msg);
@@ -123,18 +171,24 @@ export default function OperadoresPanel({
     return null;
   }
 
-  const applyRoleTemplate = (form: FormState, role: string): FormState => {
-    const mods = defaultModulesForRole(role);
+  const aplicarModulosDoSetor = (form: FormState, setorId: string | null): FormState => {
+    if (!setorId) return form;
+    const setor = setoresById.get(setorId);
+    if (!setor) return form;
     const perms: Record<string, 'view' | 'edit'> = {};
-    for (const m of mods) {
-      perms[m] = form.permissions[m] || 'view';
+    for (const m of setor.modulosPadrao) {
+      perms[m] = form.permissions[m] ?? 'view';
     }
-    return { ...form, role, modules: mods, permissions: perms };
+    return {
+      ...form,
+      modules: [...setor.modulosPadrao],
+      permissions: perms,
+    };
   };
 
   const validatePasswordPair = (password: string, confirm: string, required: boolean, role?: string) => {
     if (!required && !password.trim()) return true;
-    const minLen = role === 'supervisor' || role === 'admin' ? 8 : 4;
+    const minLen = normalizarNivelSeguranca(role ?? '') === 'supervisor' ? 8 : 4;
     if (password.length < minLen) {
       setMessage({
         text: `Senha deve ter no mínimo ${minLen} caracteres.`,
@@ -154,20 +208,27 @@ export default function OperadoresPanel({
       setMessage({ text: 'Informe o nome do usuário.', type: 'error' });
       return;
     }
-    if (!validatePasswordPair(newForm.password, newForm.passwordConfirm, true, newForm.role)) return;
+    if (newForm.podeLogar && !validatePasswordPair(newForm.password, newForm.passwordConfirm, true, newForm.role)) {
+      return;
+    }
+    if (!newForm.podeLogar && newForm.password.trim()) {
+      if (!validatePasswordPair(newForm.password, newForm.passwordConfirm, false, newForm.role)) return;
+    }
     setSaving(true);
     try {
       await createOperator({
         displayName: newForm.displayName,
         role: newForm.role,
+        podeLogar: newForm.podeLogar,
+        setorPrincipalId: newForm.setorPrincipalId,
+        setoresAtuacao: garantirPrincipalNosSetores(newForm.setorPrincipalId, newForm.setoresAtuacao),
         modules: newForm.modules,
         permissions: newForm.permissions,
-        updateChannel: 'stable',
-        password: newForm.password,
+        password: newForm.podeLogar && newForm.password.trim() ? newForm.password : undefined,
       });
       setMessage({ text: 'Usuário criado com sucesso.', type: 'success' });
       setShowNewForm(false);
-      setNewForm(initDefaultForm());
+      setNewForm(EMPTY_FORM);
       await load();
     } catch (e: any) {
       setMessage({ text: e?.message || 'Erro ao criar usuário', type: 'error' });
@@ -177,24 +238,31 @@ export default function OperadoresPanel({
     }
   };
 
-  const handleSave = async (id: string) => {
-    const form = editForms[id];
+  const handleSave = async (op: OperatorDetail) => {
+    const form = editForms[op.id];
     if (!form?.displayName.trim()) {
       setMessage({ text: 'Nome é obrigatório.', type: 'error' });
       return;
     }
     const changingPassword = Boolean(form.password.trim());
+    const needsPasswordNow = form.podeLogar && !op.hasPassword && !changingPassword;
+    if (needsPasswordNow) {
+      setMessage({ text: 'Defina uma senha para liberar o login deste usuário.', type: 'error' });
+      return;
+    }
     if (!validatePasswordPair(form.password, form.passwordConfirm, changingPassword, form.role)) return;
     setSaving(true);
     try {
-      await updateOperator(id, {
+      await updateOperator(op.id, {
         displayName: form.displayName,
         role: form.role,
         active: form.active,
+        podeLogar: form.podeLogar,
+        setorPrincipalId: form.setorPrincipalId,
+        setoresAtuacao: garantirPrincipalNosSetores(form.setorPrincipalId, form.setoresAtuacao),
         modules: form.modules,
         permissions: form.permissions,
-        updateChannel: 'stable',
-        password: changingPassword ? form.password : undefined,
+        password: form.podeLogar && changingPassword ? form.password : undefined,
       });
       setMessage({
         text: changingPassword
@@ -221,7 +289,7 @@ export default function OperadoresPanel({
       );
     try {
       const { resultado } = await chamar(false);
-      setPreviaRestricao({
+      setPreviaDrawer({
         titulo: ligada ? 'Ligar restrição de leitura' : 'Desligar restrição de leitura',
         confirmarRotulo: ligada ? 'Ligar' : 'Desligar',
         avisos: ligada
@@ -241,6 +309,54 @@ export default function OperadoresPanel({
       });
     } catch (e: any) {
       setMessage({ text: e?.message || 'Erro ao consultar a restrição de leitura', type: 'error' });
+      setTimeout(() => setMessage(null), 4000);
+    }
+  };
+
+  const handleSaveSetor = async (setor: SetorOperacional) => {
+    const sf = setorForms[setor.id];
+    if (!sf) return;
+    if (!sf.name.trim()) {
+      setMessage({ text: 'Nome do setor não pode ser vazio.', type: 'error' });
+      return;
+    }
+    try {
+      await updateSetor(setor.id, {
+        name: sf.name.trim(),
+        active: sf.active,
+        modulosPadrao: sf.grade.modules,
+        confirmar: false,
+      });
+      const linhas: { titulo: string; detalhe: string }[] = [];
+      if (sf.name.trim() !== setor.name) {
+        linhas.push({ titulo: 'Nome', detalhe: `${setor.name} → ${sf.name.trim()}` });
+      }
+      if (sf.active !== setor.active) {
+        linhas.push({ titulo: 'Status', detalhe: `${setor.active ? 'Ativo' : 'Inativo'} → ${sf.active ? 'Ativo' : 'Inativo'}` });
+      }
+      linhas.push({
+        titulo: 'Módulos padrão',
+        detalhe: `${setor.modulosPadrao.length} → ${sf.grade.modules.length} módulo(s)`,
+      });
+      setPreviaDrawer({
+        titulo: `Atualizar setor: ${setor.name}`,
+        confirmarRotulo: 'Salvar Setor',
+        avisos: ['Define os módulos sugeridos automaticamente ao vincular novos usuários a este setor.'],
+        linhas,
+        executar: async () => {
+          await updateSetor(setor.id, {
+            name: sf.name.trim(),
+            active: sf.active,
+            modulosPadrao: sf.grade.modules,
+            confirmar: true,
+          });
+          setMessage({ text: `Setor "${sf.name.trim()}" atualizado.`, type: 'success' });
+          setTimeout(() => setMessage(null), 4000);
+          await load();
+        },
+      });
+    } catch (e: any) {
+      setMessage({ text: e?.message || 'Erro ao preparar alteração do setor', type: 'error' });
       setTimeout(() => setMessage(null), 4000);
     }
   };
@@ -269,11 +385,18 @@ export default function OperadoresPanel({
     });
   };
 
-  const renderModuleTree = (
-    form: FormState,
-    formKey: 'new' | string,
-    onRoleChange: (role: string) => void
-  ) => {
+  const updateFormState = (formKey: 'new' | string, updater: (prev: FormState) => FormState) => {
+    if (formKey === 'new') {
+      setNewForm(updater);
+    } else {
+      setEditForms((p) => (p[formKey] ? { ...p, [formKey]: updater(p[formKey]) } : p));
+    }
+  };
+
+  const renderOperatorForm = (form: FormState, formKey: 'new' | string) => {
+    const nivel = normalizarNivelSeguranca(form.role);
+    const isSup = nivel === 'supervisor';
+
     return (
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -282,107 +405,171 @@ export default function OperadoresPanel({
             <input
               type="text"
               value={form.displayName}
-              onChange={(e) => {
-                if (formKey === 'new') {
-                  setNewForm((p) => ({ ...p, displayName: e.target.value }));
-                } else {
-                  setEditForms((p) => ({
-                    ...p,
-                    [formKey]: { ...p[formKey], displayName: e.target.value },
-                  }));
-                }
-              }}
+              onChange={(e) => updateFormState(formKey, (p) => ({ ...p, displayName: e.target.value }))}
               placeholder="Ex: João Silva"
               className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all font-medium"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Perfil Base</label>
-            {form.role === 'supervisor' || form.role === 'admin' ? (
+            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nível de Segurança</label>
+            {isSup ? (
               <div className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-100 text-zinc-900 font-bold flex items-center justify-between">
                 <span>Supervisor Master</span>
                 <Shield className="h-4 w-4 text-zinc-700" />
               </div>
             ) : (
-              <select
-                value={form.role}
-                onChange={(e) => {
-                  const role = e.target.value;
-                  if (formKey === 'new') {
-                    setNewForm((p) => applyRoleTemplate(p, role));
-                  } else {
-                    setEditForms((p) => ({
-                      ...p,
-                      [formKey]: applyRoleTemplate(p[formKey], role),
-                    }));
-                  }
-                  onRoleChange(role);
-                }}
-                className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all font-medium cursor-pointer"
-              >
-                <option value="estoque">Estoque (Almoxarifado & Insumos)</option>
-                <option value="producao">Produção & Lotes</option>
-                <option value="micro">Microbiologia & Laudos</option>
-                <option value="fisco">Físico-Química</option>
-                <option value="compras">Compras & Cotações</option>
-                <option value="financeiro">Financeiro</option>
-                <option value="vendas">Vendas & Expedição</option>
-                <option value="operador">Operador (Customizado)</option>
-              </select>
+              <div className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 text-zinc-800 font-semibold flex items-center justify-between">
+                <span>Operador</span>
+                <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">Módulos & Setor</span>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-              {formKey === 'new' ? 'Senha inicial' : 'Nova senha (opcional)'}
+            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+              <Building2 className="h-3 w-3" /> Setor Principal
             </label>
-            <input
-              type="password"
-              value={form.password}
-              onChange={(e) => {
-                const password = e.target.value;
-                if (formKey === 'new') {
-                  setNewForm((p) => ({ ...p, password }));
-                } else {
-                  setEditForms((p) => ({
-                    ...p,
-                    [formKey]: { ...p[formKey], password },
-                  }));
-                }
-              }}
-              placeholder={
-                form.role === 'supervisor' || form.role === 'admin'
-                  ? (formKey === 'new' ? 'Mín. 8 caracteres' : 'Mín. 8 — vazio mantém')
-                  : (formKey === 'new' ? 'Mín. 4 caracteres' : 'Deixe vazio para manter')
-              }
-              className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all"
-            />
+            <div className="mt-1 flex gap-2">
+              <select
+                value={form.setorPrincipalId ?? ''}
+                onChange={(e) => {
+                  const nextPrincipal = e.target.value || null;
+                  updateFormState(formKey, (p) => {
+                    const updated: FormState = {
+                      ...p,
+                      setorPrincipalId: nextPrincipal,
+                      setoresAtuacao: garantirPrincipalNosSetores(nextPrincipal, p.setoresAtuacao),
+                    };
+                    if (formKey === 'new' && nextPrincipal) {
+                      return aplicarModulosDoSetor(updated, nextPrincipal);
+                    }
+                    return updated;
+                  });
+                }}
+                className="flex-1 border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all font-medium cursor-pointer"
+              >
+                <option value="">Sem setor definido</option>
+                {setoresAtivos.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              {form.setorPrincipalId && !isSup && (
+                <button
+                  type="button"
+                  onClick={() => updateFormState(formKey, (p) => aplicarModulosDoSetor(p, p.setorPrincipalId))}
+                  title="Preencher módulos padrão deste setor na grade abaixo"
+                  className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 px-3 py-2 rounded-xl cursor-pointer transition-colors"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Padrão
+                </button>
+              )}
+            </div>
           </div>
-          <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-              Confirmar senha
-            </label>
-            <input
-              type="password"
-              value={form.passwordConfirm}
-              onChange={(e) => {
-                const passwordConfirm = e.target.value;
-                if (formKey === 'new') {
-                  setNewForm((p) => ({ ...p, passwordConfirm }));
-                } else {
-                  setEditForms((p) => ({
+
+          <div className="pt-1 sm:pt-5">
+            <label className="flex items-start gap-2.5 text-sm font-bold text-zinc-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isSup ? true : form.podeLogar}
+                disabled={isSup}
+                onChange={(e) =>
+                  updateFormState(formKey, (p) => ({
                     ...p,
-                    [formKey]: { ...p[formKey], passwordConfirm },
-                  }));
+                    podeLogar: e.target.checked,
+                    password: e.target.checked ? p.password : '',
+                    passwordConfirm: e.target.checked ? p.passwordConfirm : '',
+                  }))
                 }
-              }}
-              placeholder="Repita a senha"
-              className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all"
-            />
+                className="mt-0.5 rounded border-zinc-300 accent-zinc-900 h-4 w-4"
+              />
+              <span>
+                <span className="inline-flex items-center gap-1">
+                  <KeyRound className="h-3.5 w-3.5 text-zinc-500" />
+                  Permitir login no Nexus
+                </span>
+                <span className="block text-[11px] font-normal text-zinc-500">
+                  Desmarcado = cadastro operacional sem usuário na tela de login (chão de fábrica / crachá).
+                </span>
+              </span>
+            </label>
           </div>
         </div>
+
+        <div>
+          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+            Setores de Atuação (múltiplos)
+          </label>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {setoresAtivos.map((s) => {
+              const isPrincipal = form.setorPrincipalId === s.id;
+              const selected = isPrincipal || form.setoresAtuacao.includes(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    if (isPrincipal) return;
+                    updateFormState(formKey, (p) => {
+                      const exists = p.setoresAtuacao.includes(s.id);
+                      const next = exists
+                        ? p.setoresAtuacao.filter((x) => x !== s.id)
+                        : [...p.setoresAtuacao, s.id];
+                      return {
+                        ...p,
+                        setoresAtuacao: garantirPrincipalNosSetores(p.setorPrincipalId, next),
+                      };
+                    });
+                  }}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-zinc-900 text-white border-zinc-900'
+                      : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-400'
+                  } ${isPrincipal ? 'opacity-90 cursor-default' : ''}`}
+                >
+                  {s.name}
+                  {isPrincipal ? ' · Principal' : ''}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {(isSup || form.podeLogar) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                {formKey === 'new' ? 'Senha inicial' : 'Nova senha (opcional)'}
+              </label>
+              <input
+                type="password"
+                value={form.password}
+                onChange={(e) => updateFormState(formKey, (p) => ({ ...p, password: e.target.value }))}
+                placeholder={
+                  isSup
+                    ? (formKey === 'new' ? 'Mín. 8 caracteres' : 'Mín. 8 — vazio mantém')
+                    : (formKey === 'new' ? 'Mín. 4 caracteres' : 'Deixe vazio para manter')
+                }
+                className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                Confirmar senha
+              </label>
+              <input
+                type="password"
+                value={form.passwordConfirm}
+                onChange={(e) => updateFormState(formKey, (p) => ({ ...p, passwordConfirm: e.target.value }))}
+                placeholder="Repita a senha"
+                className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all"
+              />
+            </div>
+          </div>
+        )}
 
         {formKey !== 'new' && (
           <label className="flex items-center gap-2 text-sm font-bold text-zinc-700 cursor-pointer pt-1">
@@ -391,36 +578,29 @@ export default function OperadoresPanel({
               checked={form.active}
               disabled={currentUser?.id === formKey}
               onChange={(e) =>
-                setEditForms((p) => ({
-                  ...p,
-                  [formKey]: { ...p[formKey], active: e.target.checked },
-                }))
+                updateFormState(formKey, (p) => ({ ...p, active: e.target.checked }))
               }
               className="rounded border-zinc-300 accent-zinc-900 text-zinc-900 focus:ring-1 focus:ring-zinc-900 h-4 w-4"
             />
-            <span>Usuário ativo (pode fazer login no sistema)</span>
+            <span>Cadastro ativo</span>
             {currentUser?.id === formKey && (
               <span className="text-xs text-zinc-400 font-normal ml-1">— não pode desativar a própria conta</span>
             )}
           </label>
         )}
 
-        <GradePermissoes
-          value={{ modules: form.modules, permissions: form.permissions }}
-          onChange={(v) => {
-            if (formKey === 'new') {
-              setNewForm((p) => ({ ...p, ...v }));
-            } else {
-              setEditForms((p) => (p[formKey] ? { ...p, [formKey]: { ...p[formKey], ...v } } : p));
-            }
-          }}
-        />
+        {!isSup && (
+          <GradePermissoes
+            value={{ modules: form.modules, permissions: form.permissions }}
+            onChange={(v) => updateFormState(formKey, (p) => ({ ...p, ...v }))}
+          />
+        )}
       </div>
     );
   };
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm space-y-6">
+    <div className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-100 pb-4 gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-zinc-100 text-zinc-900 rounded-xl border border-zinc-200">
@@ -429,17 +609,28 @@ export default function OperadoresPanel({
           <div>
             <h3 className="font-black text-sm tracking-tight text-zinc-900">Gestão de Usuários</h3>
             <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
-              Controle de usuários · permissões de visualização e alteração por módulo
+              Usuários, setores de atuação e permissões por módulo
             </p>
           </div>
         </div>
-        <button
-          onClick={() => setShowNewForm(!showNewForm)}
-          className="flex items-center justify-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-98"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Novo Usuário
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowSetores((v) => !v)}
+            className="flex items-center justify-center gap-1.5 border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 text-xs font-bold px-3.5 py-2.5 rounded-xl transition-all cursor-pointer"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            Setores ({setores.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowNewForm(!showNewForm)}
+            className="flex items-center justify-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-98"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Novo Usuário
+          </button>
+        </div>
       </div>
 
       {restricaoLigada !== null && (
@@ -461,7 +652,7 @@ export default function OperadoresPanel({
           </button>
         </div>
       )}
-      {previaRestricao && <PreviaAcaoDrawer previa={previaRestricao} onClose={() => setPreviaRestricao(null)} />}
+      {previaDrawer && <PreviaAcaoDrawer previa={previaDrawer} onClose={() => setPreviaDrawer(null)} />}
 
       {loading ? (
         <div className="flex items-center justify-center py-10 text-zinc-400 gap-2">
@@ -480,8 +671,115 @@ export default function OperadoresPanel({
         </div>
       ) : (
         <div className="space-y-3">
+          {showSetores && (
+            <div className="border border-zinc-300 bg-zinc-50/70 rounded-2xl p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between border-b border-zinc-200 pb-2.5">
+                <div>
+                  <p className="text-xs font-black text-zinc-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="h-4 w-4 text-zinc-700" /> Setores Operacionais & Módulos Padrão
+                  </p>
+                  <p className="text-[10px] text-zinc-500">
+                    Define os módulos padrão aplicados ao criar ou atualizar usuários de cada setor.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSetores(false)}
+                  className="text-zinc-400 hover:text-zinc-700 p-1 rounded-lg hover:bg-zinc-100 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-2">
+                {setores.map((setor) => {
+                  const sf = setorForms[setor.id];
+                  const aberto = expandedSetorId === setor.id;
+                  return (
+                    <div key={setor.id} className="border border-zinc-200 bg-white rounded-xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSetorId(aberto ? null : setor.id)}
+                        className="w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-zinc-50 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-zinc-900">{setor.name}</span>
+                            <span className="text-[10px] font-mono text-zinc-400">{setor.id}</span>
+                            {!setor.active && (
+                              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                                INATIVO
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-zinc-500">
+                            {setor.modulosPadrao.length} módulo(s) padrão
+                          </p>
+                        </div>
+                        {aberto ? <ChevronUp className="h-4 w-4 text-zinc-400" /> : <ChevronDown className="h-4 w-4 text-zinc-400" />}
+                      </button>
+                      {aberto && sf && (
+                        <div className="border-t border-zinc-100 p-4 space-y-3 bg-zinc-50/40">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                            <div>
+                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nome do setor</label>
+                              <input
+                                type="text"
+                                value={sf.name}
+                                onChange={(e) =>
+                                  setSetorForms((prev) => ({
+                                    ...prev,
+                                    [setor.id]: { ...prev[setor.id], name: e.target.value },
+                                  }))
+                                }
+                                className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                              />
+                            </div>
+                            <label className="flex items-center gap-2 text-xs font-bold text-zinc-700 cursor-pointer pb-2">
+                              <input
+                                type="checkbox"
+                                checked={sf.active}
+                                onChange={(e) =>
+                                  setSetorForms((prev) => ({
+                                    ...prev,
+                                    [setor.id]: { ...prev[setor.id], active: e.target.checked },
+                                  }))
+                                }
+                                className="rounded border-zinc-300 accent-zinc-900 h-4 w-4"
+                              />
+                              Setor ativo
+                            </label>
+                          </div>
+                          <GradePermissoes
+                            value={sf.grade}
+                            descricao="Marque quais módulos compõem o perfil padrão deste setor."
+                            onChange={(next) =>
+                              setSetorForms((prev) => ({
+                                ...prev,
+                                [setor.id]: { ...prev[setor.id], grade: next },
+                              }))
+                            }
+                          />
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveSetor(setor)}
+                              className="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+                            >
+                              <Save className="h-3.5 w-3.5" />
+                              Salvar Setor (Prévia)
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {showNewForm && (
-            <div className="border border-zinc-300 bg-zinc-50/70 rounded-2xl p-5 space-y-4 shadow-sm animate-in fade-in duration-200">
+            <div className="border border-zinc-300 bg-zinc-50/70 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm animate-in fade-in duration-200">
               <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                 <p className="text-xs font-black text-zinc-900 flex items-center gap-1.5 uppercase tracking-wider">
                   <Shield className="h-4 w-4 text-zinc-700" /> Cadastrar Novo Usuário
@@ -493,7 +791,7 @@ export default function OperadoresPanel({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              {renderModuleTree(newForm, 'new', () => {})}
+              {renderOperatorForm(newForm, 'new')}
               <div className="flex gap-2 justify-end pt-2 border-t border-zinc-200">
                 <button
                   onClick={() => setShowNewForm(false)}
@@ -517,8 +815,10 @@ export default function OperadoresPanel({
             const form = editForms[op.id];
             const isExpanded = expandedId === op.id;
             const isSelf = currentUser?.id === op.id;
+            const principalNome = op.setorPrincipalId
+              ? setoresById.get(op.setorPrincipalId)?.name ?? op.setorPrincipalId
+              : null;
 
-            // Estatísticas rápidas de permissões do usuário
             const totalModules = op.modules.length;
             const viewCount = op.modules.filter((m) => op.permissions?.[m] === 'view').length;
             const editCount = totalModules - viewCount;
@@ -532,10 +832,10 @@ export default function OperadoresPanel({
               >
                 <button
                   onClick={() => setExpandedId(isExpanded ? null : op.id)}
-                  className="w-full flex items-center justify-between px-5 py-3.5 text-left hover:bg-zinc-50/60 cursor-pointer transition-colors"
+                  className="w-full flex items-center justify-between px-4 sm:px-5 py-3.5 text-left hover:bg-zinc-50/60 cursor-pointer transition-colors"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className={`h-9 w-9 rounded-xl flex items-center justify-center text-xs font-black uppercase shadow-2xs ${
+                    <div className={`h-9 w-9 shrink-0 rounded-xl flex items-center justify-center text-xs font-black uppercase shadow-2xs ${
                       op.active
                         ? 'bg-zinc-900 text-white'
                         : 'bg-zinc-300 text-zinc-600'
@@ -543,7 +843,7 @@ export default function OperadoresPanel({
                       {op.displayName.charAt(0)}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <p className="text-sm font-black text-zinc-900 truncate">
                           {op.displayName}
                         </p>
@@ -552,14 +852,24 @@ export default function OperadoresPanel({
                             Você
                           </span>
                         )}
-                        {op.role === 'supervisor' && (
+                        {normalizarNivelSeguranca(op.role) === 'supervisor' && (
                           <span className="text-[10px] font-bold bg-zinc-100 text-zinc-800 px-1.5 py-0.5 rounded-md border border-zinc-200">
                             Supervisor
                           </span>
                         )}
+                        {principalNome && (
+                          <span className="text-[10px] font-bold bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded-md border border-zinc-200">
+                            {principalNome}
+                          </span>
+                        )}
+                        {!op.podeLogar && (
+                          <span className="text-[10px] font-bold bg-zinc-100 text-zinc-500 px-1.5 py-0.5 rounded-md border border-zinc-200">
+                            Sem login
+                          </span>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2 mt-0.5 text-[11px] text-zinc-500">
-                        <span className="font-semibold capitalize">{op.role}</span>
+                      <div className="flex items-center gap-2 flex-wrap mt-0.5 text-[11px] text-zinc-500">
+                        <span className="font-semibold capitalize">{normalizarNivelSeguranca(op.role)}</span>
                         <span>·</span>
                         <span className="flex items-center gap-1 font-medium">
                           <span>{totalModules} módulo(s)</span>
@@ -569,7 +879,7 @@ export default function OperadoresPanel({
                             </span>
                           )}
                         </span>
-                        {!op.hasPassword && <span className="text-rose-600 font-bold">· SEM SENHA</span>}
+                        {op.podeLogar && !op.hasPassword && <span className="text-rose-600 font-bold">· SEM SENHA</span>}
                         {!op.active && <span className="text-amber-700 font-bold">· INATIVO</span>}
                       </div>
                     </div>
@@ -584,8 +894,8 @@ export default function OperadoresPanel({
                 </button>
 
                 {isExpanded && form && (
-                  <div className="px-5 pb-5 border-t border-zinc-200 pt-4 space-y-4 bg-zinc-50/30">
-                    {renderModuleTree(form, op.id, () => {})}
+                  <div className="px-4 sm:px-5 pb-5 border-t border-zinc-200 pt-4 space-y-4 bg-zinc-50/30">
+                    {renderOperatorForm(form, op.id)}
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200 flex-wrap">
                       <button
                         type="button"
@@ -597,7 +907,7 @@ export default function OperadoresPanel({
                         Excluir Usuário
                       </button>
                       <button
-                        onClick={() => handleSave(op.id)}
+                        onClick={() => handleSave(op)}
                         disabled={saving}
                         className="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold px-5 py-2.5 rounded-xl disabled:opacity-50 cursor-pointer shadow-xs transition-all active:scale-98"
                       >
@@ -618,7 +928,7 @@ export default function OperadoresPanel({
           <div className="p-3 bg-zinc-50 border border-zinc-200/80 rounded-xl text-[11px] text-zinc-500 flex items-start gap-2 mt-4">
             <UserX className="h-4 w-4 shrink-0 text-zinc-400 mt-0.5" />
             <p className="leading-relaxed">
-              Usuários cadastrados acessam o sistema com nome e senha. Módulos com permissão <strong>Ver</strong> abrem apenas para leitura e relatórios, bloqueando alterações. Desativar encerra sessões abertas imediatamente.
+              Usuários com login habilitado acessam com nome e senha. Usuários sem login ficam cadastrados em seus setores para vínculo operacional sem aparecer na tela de entrada. Desativar ou desligar login encerra sessões abertas imediatamente.
             </p>
           </div>
         </div>

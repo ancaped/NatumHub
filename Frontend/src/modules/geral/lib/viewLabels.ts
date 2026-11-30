@@ -44,7 +44,7 @@ export function getModuleTitle(view: string): string {
     case 'estoque_insumos':
       return 'Estoque > Insumos (legado)';
     case 'estoque_produtos':
-      return 'Estoque > Produtos (legado)';
+      return 'Expedição > Produtos Acabados';
     case 'estoque_materia_prima':
       return 'Estoque > Matéria-Prima';
     case 'estoque_embalagens':

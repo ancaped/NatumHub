@@ -24,7 +24,7 @@ use crate::core::acao::{executar_em_2_passos, Confirmar, ErroApi, RespostaAcao};
 use crate::core::catalogo::{self, param, Acao};
 use crate::handlers::AppState;
 use crate::modules::geral::audit;
-use crate::modules::geral::auth::models::{AuthContext, OperatorRole, Origem};
+use crate::modules::geral::auth::models::{AuthContext, NivelAcesso, Origem};
 use crate::modules::geral::auth::modules_registry::{all_module_keys_vec, MODULE_CONFIGURACOES, MODULE_OPERADORES};
 use crate::modules::geral::auth::store::{get_operator_modules_and_permissions, has_read_access, has_write_access, modulos_da_rota};
 
@@ -158,7 +158,7 @@ pub async fn resolver_token(pool: &PgPool, token: &str) -> Result<Option<AuthCon
     Ok(Some(AuthContext {
         operator_id,
         display_name,
-        role: OperatorRole::Operador,
+        role: NivelAcesso::Agente,
         modules,
         permissions,
         origem: Origem::Agente,
@@ -393,8 +393,8 @@ async fn criar_interno(pool: &PgPool, autor: &AuthContext, entrada: NovoAgente, 
             }
             let id = Uuid::new_v4().to_string();
             sqlx::query(
-                "INSERT INTO hub_operators (id, display_name, role, active, update_channel, kind) \
-                 VALUES ($1, $2, 'operador', 1, 'stable', 'agente')",
+                "INSERT INTO hub_operators (id, display_name, role, active, pode_logar, kind) \
+                 VALUES ($1, $2, 'agente', 1, FALSE, 'agente')",
             )
             .bind(&id)
             .bind(&nome)
@@ -842,7 +842,7 @@ mod tests {
         AuthContext {
             operator_id: "a1".into(),
             display_name: "Agente PCP".into(),
-            role: OperatorRole::Operador,
+            role: if origem == Origem::Agente { NivelAcesso::Agente } else { NivelAcesso::Operador },
             modules: vec!["planejamento_producao".into()],
             permissions: HashMap::from([("planejamento_producao".into(), nivel.into())]),
             origem,
@@ -937,7 +937,7 @@ mod tests {
         let ctx = AuthContext {
             operator_id: "a1".into(),
             display_name: "Agente PCP".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Agente,
             modules: vec!["producao".into(), "compras".into()],
             permissions: HashMap::from([("producao".into(), "view".into()), ("compras".into(), "edit".into())]),
             origem: Origem::Agente,
@@ -956,7 +956,7 @@ mod tests {
         let mut ctx = AuthContext {
             operator_id: "a1".into(),
             display_name: "Agente".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Agente,
             modules: vec!["vendas".into()],
             permissions: HashMap::from([("vendas".into(), "view".into())]),
             origem: Origem::Agente,
@@ -965,6 +965,7 @@ mod tests {
         assert!(!has_write_access(&ctx, "/api/vendas/pedidos", "POST"), "só 'ver' em vendas");
         assert!(has_write_access(&ctx, "/api/vendas/pedidos", "GET"));
         ctx.origem = Origem::Tela;
+        ctx.role = NivelAcesso::Operador;
         assert!(has_write_access(&ctx, "/api/caminho-sem-modulo", "POST"), "operador segue como antes");
     }
 
@@ -972,7 +973,7 @@ mod tests {
         AuthContext {
             operator_id: "a1".into(),
             display_name: "Agente".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Agente,
             modules: modulos.iter().map(|(m, _)| m.to_string()).collect(),
             permissions: modulos.iter().map(|(m, n)| (m.to_string(), n.to_string())).collect(),
             origem: Origem::Agente,
@@ -993,6 +994,7 @@ mod tests {
         assert!(!has_read_access(&ctx, "/api/vendasx", "GET"), "prefixo casa por segmento");
         let mut operador = ctx.clone();
         operador.origem = Origem::Tela;
+        operador.role = NivelAcesso::Operador;
         assert!(has_read_access(&operador, "/api/producao/auditoria", "GET"), "operador segue sem restrição de leitura");
     }
 
@@ -1055,7 +1057,7 @@ mod tests {
         let pcp = AuthContext {
             operator_id: "a1".into(),
             display_name: "Agente PCP".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Agente,
             modules: vec!["planejamento_producao".into()],
             permissions: HashMap::from([("planejamento_producao".into(), "edit".into())]),
             origem: Origem::Agente,
@@ -1074,7 +1076,7 @@ mod tests {
         let pool = PgPool::connect(&url).await.unwrap();
         let nome = format!("teste-agente-{}", Uuid::new_v4());
         let mut autor = agente_com(&[]);
-        autor.role = OperatorRole::Supervisor;
+        autor.role = NivelAcesso::Supervisor;
         autor.origem = Origem::Tela;
         autor.display_name = "teste-supervisor".into();
         let entrada = |confirmar| NovoAgente {
@@ -1105,7 +1107,7 @@ mod tests {
         let resultado = async {
             let ctx = resolver_token(&pool, &token).await.unwrap().expect("token deve resolver");
             assert_eq!(ctx.origem, Origem::Agente);
-            assert_ne!(ctx.role, OperatorRole::Supervisor);
+            assert_ne!(ctx.role, NivelAcesso::Supervisor);
             let mut mods = ctx.modules.clone();
             mods.sort();
             assert_eq!(mods, vec!["producao".to_string(), "vendas".to_string()]);
@@ -1163,6 +1165,7 @@ mod tests {
         // operador (tela) recebe 400 claro: usa a rota de admin
         let mut op = ok.clone();
         op.origem = Origem::Tela;
+        op.role = NivelAcesso::Operador;
         let e = exigir_agente_com_gestao(&op, true).unwrap_err();
         assert_eq!(e.status, axum::http::StatusCode::BAD_REQUEST);
         assert!(e.mensagem.contains("/api/admin/agentes"));
@@ -1200,7 +1203,7 @@ mod tests {
         let pool = PgPool::connect(&url).await.unwrap();
         let marca = Uuid::new_v4().to_string()[..8].to_string();
         let mut sup = agente_com(&[]);
-        sup.role = OperatorRole::Supervisor;
+        sup.role = NivelAcesso::Supervisor;
         sup.origem = Origem::Tela;
         sup.display_name = format!("sup-{marca}");
 
@@ -1321,7 +1324,7 @@ mod tests {
         let pool = PgPool::connect(&url).await.unwrap();
         let marca = Uuid::new_v4().to_string()[..8].to_string();
         let mut sup = agente_com(&[]);
-        sup.role = OperatorRole::Supervisor;
+        sup.role = NivelAcesso::Supervisor;
         sup.origem = Origem::Tela;
         sup.display_name = format!("sup-{marca}");
         let novo = |nome: String, mods: &[(&str, &str)]| NovoAgente { nome, modulos: pedido(mods), confirmar: true };

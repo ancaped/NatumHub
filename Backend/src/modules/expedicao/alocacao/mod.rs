@@ -12,7 +12,7 @@ use axum::{
 use crate::core::catalogo::{param, Acao};
 use crate::handlers::AppState;
 
-const FAMILIAS: &[&str] = &["expedicao_alocacao", "expedicao_ecommerce", "expedicao"];
+const FAMILIAS: &[&str] = &["expedicao_alocacao", "expedicao_ecommerce"];
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()

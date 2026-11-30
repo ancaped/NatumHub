@@ -730,9 +730,9 @@ pub async fn import_item_observations_query(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::geral::auth::models::{OperatorRole, Origem};
+    use crate::modules::geral::auth::models::{NivelAcesso, Origem};
 
-    fn ctx(origem: Origem, role: OperatorRole, modulos: &[(&str, &str)]) -> AuthContext {
+    fn ctx(origem: Origem, role: NivelAcesso, modulos: &[(&str, &str)]) -> AuthContext {
         AuthContext {
             operator_id: "a1".into(),
             display_name: "Teste".into(),
@@ -754,7 +754,7 @@ mod tests {
 
     #[test]
     fn agente_so_troca_dentro_da_familia_que_edita() {
-        let agente = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let agente = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]);
         assert!(checar_permissao_troca(&agente, Some("cat_apoio"), "cat_apoio").is_ok());
         assert!(checar_permissao_troca(&agente, None, "cat_apoio").is_ok());
         let e = checar_permissao_troca(&agente, Some("cat_apoio"), "cat_coloracao").unwrap_err();
@@ -763,26 +763,26 @@ mod tests {
         let e = checar_permissao_troca(&agente, Some("cat_coloracao"), "cat_apoio").unwrap_err();
         assert!(e.mensagem.contains("compras_coloracao"), "{}", e.mensagem);
         // só "ver" não basta
-        let leitor = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "view")]);
+        let leitor = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "view")]);
         assert!(checar_permissao_troca(&leitor, Some("cat_apoio"), "cat_apoio").is_err());
     }
 
     #[test]
     fn agente_nao_mexe_em_produto_fora_de_apoio_e_coloracao() {
-        let agente = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let agente = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]);
         assert!(checar_produto_do_agente(&agente, "produto", Some("cat_apoio")).is_ok());
         assert!(checar_produto_do_agente(&agente, "produto", None).is_err());
         assert!(checar_produto_do_agente(&agente, "produto", Some("cat_base")).is_err());
         assert!(checar_produto_do_agente(&agente, "insumo", None).is_ok());
-        let sup = ctx(Origem::Tela, OperatorRole::Supervisor, &[]);
+        let sup = ctx(Origem::Tela, NivelAcesso::Supervisor, &[]);
         assert!(checar_produto_do_agente(&sup, "produto", None).is_ok());
     }
 
     #[test]
     fn operador_comum_recusado_e_supervisor_aceito() {
-        let op = ctx(Origem::Tela, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let op = ctx(Origem::Tela, NivelAcesso::Operador, &[("compras_apoio", "edit")]);
         assert_eq!(checar_permissao_troca(&op, Some("cat_apoio"), "cat_apoio").unwrap_err().codigo, "sem_permissao");
-        let sup = ctx(Origem::Tela, OperatorRole::Supervisor, &[]);
+        let sup = ctx(Origem::Tela, NivelAcesso::Supervisor, &[]);
         assert!(checar_permissao_troca(&sup, Some("cat_apoio"), "cat_coloracao").is_ok());
     }
 
@@ -790,9 +790,9 @@ mod tests {
     fn rota_da_troca_chega_ao_handler_so_com_editar_em_compras() {
         use crate::modules::geral::auth::store::has_write_access;
         let rota = "/api/hub/compras/items/1.30.001/categoria";
-        assert!(has_write_access(&ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]), rota, "POST"));
-        assert!(!has_write_access(&ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "view")]), rota, "POST"));
-        assert!(!has_write_access(&ctx(Origem::Agente, OperatorRole::Operador, &[("vendas", "edit")]), rota, "POST"));
+        assert!(has_write_access(&ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]), rota, "POST"));
+        assert!(!has_write_access(&ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "view")]), rota, "POST"));
+        assert!(!has_write_access(&ctx(Origem::Agente, NivelAcesso::Agente, &[("vendas", "edit")]), rota, "POST"));
     }
 
     #[test]
@@ -834,7 +834,7 @@ mod tests {
         let por_busca = get_items_query(pool.clone(), FiltroItens { search: Some(format!("Produto teste {marca}")), ..Default::default() }).await.unwrap();
         assert_eq!(por_busca.len(), 1);
         // agente só com compras_apoio não mexe em produto fora de Apoio/Coloração
-        let agente = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let agente = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]);
         assert_eq!(trocar_categoria_item(&pool, &agente, &cod_misto, "cat_apoio", false).await.unwrap_err().codigo, "sem_permissao");
         assert!(trocar_categoria_item(&pool, &agente, &cod, "cat_apoio", false).await.unwrap().previa);
         // sem filtros: só insumos
@@ -844,7 +844,7 @@ mod tests {
         let com = get_items_query(pool.clone(), FiltroItens { category_id: Some("cat_apoio".into()), ..Default::default() }).await.unwrap();
         assert_eq!(com.iter().find(|i| i.code == cod).and_then(|i| i.is_product), Some(true));
 
-        let mut sup = ctx(Origem::Tela, OperatorRole::Supervisor, &[]);
+        let mut sup = ctx(Origem::Tela, NivelAcesso::Supervisor, &[]);
         sup.display_name = format!("sup-{marca}");
         let cat_de = |pool: PgPool, cod: String| async move {
             sqlx::query_scalar::<_, Option<String>>("SELECT categoria_produto FROM overrides_produtos WHERE codigo = $1").bind(cod).fetch_one(&pool).await.unwrap()

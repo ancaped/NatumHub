@@ -1,9 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 /// Chaves de submódulos (views folha) — espelham HubView do frontend.
-/// Legado — use [`MODULE_ESTOQUE_MP`] + [`MODULE_ESTOQUE_EMB`].
-pub const MODULE_ESTOQUE_INSUMOS: &str = "estoque_insumos";
-/// Legado — use [`MODULE_ESTOQUE_COLOR`] + [`MODULE_ESTOQUE_APOIO`].
 pub const MODULE_ESTOQUE_PRODUTOS: &str = "estoque_produtos";
 pub const MODULE_ESTOQUE_MP: &str = "estoque_materia_prima";
 pub const MODULE_ESTOQUE_EMB: &str = "estoque_embalagens";
@@ -16,8 +13,6 @@ pub const MODULE_ESTOQUE_SUPERMERCADO: &str = "estoque_supermercado";
 pub const MODULE_ESTOQUE_PECAS: &str = "estoque_pecas";
 pub const MODULE_ESTOQUE_EQUIPAMENTOS: &str = "estoque_equipamentos";
 pub const MODULE_ESTOQUE_MANUTENCOES: &str = "estoque_manutencoes";
-/// Legado — use [`MODULE_ADMIN_LINHA_PRODUTOS`].
-pub const MODULE_ESTOQUE_ATIVOS: &str = "estoque_ativos";
 pub const MODULE_ADMIN_LINHA_PRODUTOS: &str = "admin_linha_produtos";
 pub const MODULE_ADMIN_PRODUTOS_ATIVOS_RELATORIOS: &str = "admin_produtos_ativos_relatorios";
 pub const MODULE_ADMIN_FUNCIONARIOS: &str = "admin_funcionarios";
@@ -32,8 +27,6 @@ pub const MODULE_MONTAGEM_KITS: &str = "montagem_kits";
 pub const MODULE_MICROBIOLOGIA: &str = "microbiologia";
 pub const MODULE_FISCO_QUIMICA: &str = "fisco_quimica";
 
-/// Legado — Planejamento Geral removido; use MP/EMB/COLOR/APOIO.
-pub const MODULE_COMPRAS: &str = "compras";
 pub const MODULE_COMPRAS_MP: &str = "compras_materia_prima";
 pub const MODULE_COMPRAS_EMB: &str = "compras_embalagens";
 pub const MODULE_COMPRAS_COLOR: &str = "compras_coloracao";
@@ -56,10 +49,6 @@ pub const MODULE_QUALIDADE_RECEBIMENTO_MP: &str = "qualidade_recebimento_mp";
 pub const MODULE_QUALIDADE_DOCUMENTACAO: &str = "qualidade_documentacao";
 pub const MODULE_QUALIDADE_DEVOLUCOES: &str = "qualidade_devolucoes";
 pub const MODULE_QUALIDADE_AVARIAS: &str = "qualidade_avarias";
-/// Placeholder legado — hub Administrativo usa filhos (`admin_linha_produtos`, …).
-pub const MODULE_ADMINISTRATIVO: &str = "administrativo";
-/// Legado — use [`MODULE_EXPEDICAO_ECOMMERCE`].
-pub const MODULE_EXPEDICAO: &str = "expedicao";
 pub const MODULE_EXPEDICAO_ECOMMERCE: &str = "expedicao_ecommerce";
 /// Acesso somente à aba Expedição (marcar enviado / separação).
 pub const MODULE_EXPEDICAO_SEPARACAO: &str = "expedicao_separacao";
@@ -74,7 +63,6 @@ pub const MODULE_CONFIGURACOES: &str = "hub_settings";
 pub const MODULE_OPERADORES: &str = "hub_operadores";
 
 pub const ALL_MODULE_KEYS: &[&str] = &[
-    MODULE_ESTOQUE_INSUMOS,
     MODULE_ESTOQUE_PRODUTOS,
     MODULE_ESTOQUE_MP,
     MODULE_ESTOQUE_EMB,
@@ -119,8 +107,6 @@ pub const ALL_MODULE_KEYS: &[&str] = &[
     MODULE_QUALIDADE_LIMPEZA,
     MODULE_QUALIDADE_RECEBIMENTO_MP,
     MODULE_QUALIDADE_DOCUMENTACAO,
-    MODULE_ADMINISTRATIVO,
-    MODULE_EXPEDICAO,
     MODULE_EXPEDICAO_ECOMMERCE,
     MODULE_EXPEDICAO_SEPARACAO,
     MODULE_EXPEDICAO_ALOCACAO,
@@ -139,6 +125,8 @@ pub const ALL_MODULE_KEYS: &[&str] = &[
 pub struct ModuleLeaf {
     pub key: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub so_permissao: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -197,7 +185,7 @@ pub fn module_registry() -> Vec<ModuleGroup> {
                 leaf(MODULE_COMPRAS_EMB, "Embalagens"),
                 leaf(MODULE_COMPRAS_COLOR, "Coloração"),
                 leaf(MODULE_COMPRAS_APOIO, "Material de Apoio"),
-                leaf(MODULE_COMPRAS_CATEGORIAS, "Categorias (agentes de IA)"),
+                leaf_permissao(MODULE_COMPRAS_CATEGORIAS, "Categorias (agentes de IA)"),
                 leaf(MODULE_COMPRAS_COT, "Cotações"),
                 leaf(MODULE_COMPRAS_PEDIDOS, "Pedidos"),
                 leaf(MODULE_COMPRAS_NOTAS, "Notas Fiscais"),
@@ -247,6 +235,7 @@ pub fn module_registry() -> Vec<ModuleGroup> {
             label: "Expedição".into(),
             hub_view: "expedicao_hub".into(),
             children: vec![
+                leaf(MODULE_ESTOQUE_PRODUTOS, "Produtos Acabados"),
                 leaf(MODULE_EXPEDICAO_ECOMMERCE, "E-commerce"),
                 leaf(MODULE_EXPEDICAO_ALOCACAO, "Alocação e Endereços"),
             ],
@@ -285,6 +274,15 @@ fn leaf(key: &str, label: &str) -> ModuleLeaf {
     ModuleLeaf {
         key: key.to_string(),
         label: label.to_string(),
+        so_permissao: false,
+    }
+}
+
+fn leaf_permissao(key: &str, label: &str) -> ModuleLeaf {
+    ModuleLeaf {
+        key: key.to_string(),
+        label: label.to_string(),
+        so_permissao: true,
     }
 }
 
@@ -363,6 +361,7 @@ pub fn default_modules_for_role(role: &str) -> Vec<String> {
             MODULE_ADMIN_FUNCIONARIOS.to_string(),
         ],
         "expedicao" => vec![
+            MODULE_ESTOQUE_PRODUTOS.to_string(),
             MODULE_EXPEDICAO_ECOMMERCE.to_string(),
             MODULE_EXPEDICAO_ALOCACAO.to_string(),
         ],
@@ -419,15 +418,12 @@ pub fn can_access_view(modules: &[String], view: &str, is_admin: bool) -> bool {
 pub fn normalize_modules(modules: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for m in modules {
-        if m == MODULE_ESTOQUE_ATIVOS {
+        if m == "estoque_ativos" {
             out.push(MODULE_ADMIN_LINHA_PRODUTOS.to_string());
-        } else if m == MODULE_ESTOQUE_INSUMOS {
+        } else if m == "estoque_insumos" {
             out.push(MODULE_ESTOQUE_MP.to_string());
             out.push(MODULE_ESTOQUE_EMB.to_string());
-        } else if m == MODULE_ESTOQUE_PRODUTOS {
-            out.push(MODULE_ESTOQUE_COLOR.to_string());
-            out.push(MODULE_ESTOQUE_APOIO.to_string());
-        } else if m == MODULE_EXPEDICAO {
+        } else if m == "expedicao" {
             out.push(MODULE_EXPEDICAO_ECOMMERCE.to_string());
         } else if ALL_MODULE_KEYS.contains(&m.as_str()) {
             out.push(m.clone());
@@ -440,27 +436,24 @@ pub fn normalize_modules(modules: &[String]) -> Vec<String> {
 
 fn module_grants_view(modules: &[String], key: &str) -> bool {
     match key {
-        MODULE_ESTOQUE_INSUMOS => modules.iter().any(|m| {
-            m == MODULE_ESTOQUE_INSUMOS || m == MODULE_ESTOQUE_MP || m == MODULE_ESTOQUE_EMB
-        }),
-        MODULE_ESTOQUE_PRODUTOS => modules.iter().any(|m| {
-            m == MODULE_ESTOQUE_PRODUTOS || m == MODULE_ESTOQUE_COLOR || m == MODULE_ESTOQUE_APOIO
+        "estoque_insumos" => modules.iter().any(|m| {
+            m == "estoque_insumos" || m == MODULE_ESTOQUE_MP || m == MODULE_ESTOQUE_EMB
         }),
         MODULE_EXPEDICAO_ECOMMERCE => modules.iter().any(|m| {
-            m == MODULE_EXPEDICAO_ECOMMERCE || m == MODULE_EXPEDICAO
+            m == MODULE_EXPEDICAO_ECOMMERCE || m == "expedicao"
         }),
         MODULE_EXPEDICAO_SEPARACAO => modules.iter().any(|m| {
             m == MODULE_EXPEDICAO_SEPARACAO
                 || m == MODULE_EXPEDICAO_ECOMMERCE
-                || m == MODULE_EXPEDICAO
+                || m == "expedicao"
         }),
         MODULE_EXPEDICAO_ALOCACAO => modules.iter().any(|m| {
             m == MODULE_EXPEDICAO_ALOCACAO
                 || m == MODULE_EXPEDICAO_ECOMMERCE
-                || m == MODULE_EXPEDICAO
+                || m == "expedicao"
         }),
-        MODULE_EXPEDICAO => modules.iter().any(|m| {
-            m == MODULE_EXPEDICAO || m == MODULE_EXPEDICAO_ECOMMERCE
+        "expedicao" => modules.iter().any(|m| {
+            m == "expedicao" || m == MODULE_EXPEDICAO_ECOMMERCE
         }),
         other => modules.iter().any(|m| m == other),
     }

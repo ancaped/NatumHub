@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use crate::handlers::AppState;
 use super::models::{
-    AuthContext, AuthUser, LoginRequest, LoginResponse, SaveOperatorRequest,
-    SetupStatusResponse, SetupSupervisorRequest, UpdateDeviceRequest,
+    AuthContext, AuthUser, LoginRequest, LoginResponse, NivelAcesso, SalvarSetorRequest,
+    SaveOperatorRequest, SetupStatusResponse, SetupSupervisorRequest, UpdateDeviceRequest,
 };
 use super::modules_registry;
 use super::store;
@@ -55,26 +55,20 @@ pub async fn setup_supervisor(
     .await
     {
         Ok((token, operator, modules, expires_at)) => {
-            let user = store::build_auth_user(
-                pool,
-                &operator,
-                modules,
-                body.device_id.as_deref(),
-            )
-            .await
-            .unwrap_or_else(|_| AuthUser {
-                id: operator.id.clone(),
-                display_name: operator.display_name.clone(),
-                role: operator.role.clone(),
-                photo_url: String::new(),
-                modules: vec![],
-                permissions: std::collections::HashMap::new(),
-                update_channel: "stable".to_string(),
-                user_update_channel: "stable".to_string(),
-                device_update_channel: "stable".to_string(),
-                effective_update_channel: "stable".to_string(),
-                is_supervisor: true,
-            });
+            let user = store::build_auth_user(pool, &operator, modules)
+                .await
+                .unwrap_or_else(|_| AuthUser {
+                    id: operator.id.clone(),
+                    display_name: operator.display_name.clone(),
+                    role: operator.role.clone(),
+                    photo_url: String::new(),
+                    pode_logar: true,
+                    setor_principal_id: None,
+                    setores_atuacao: vec![],
+                    modules: vec![],
+                    permissions: std::collections::HashMap::new(),
+                    is_supervisor: true,
+                });
             (
                 StatusCode::CREATED,
                 Json(LoginResponse {
@@ -100,6 +94,58 @@ pub async fn list_operators(State(state): State<Arc<AppState>>) -> impl IntoResp
             Json(json!({ "error": e })),
         )
             .into_response(),
+    }
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IncluirInativosQuery {
+    #[serde(default)]
+    pub incluir_inativos: Option<bool>,
+}
+
+pub async fn list_setores(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(q): axum::extract::Query<IncluirInativosQuery>,
+) -> impl IntoResponse {
+    let pool = state.db.pool();
+    if let Err(e) = store::init_auth_tables(pool).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response();
+    }
+    let incluir_inativos = q.incluir_inativos.unwrap_or(false);
+    match store::list_setores(pool, incluir_inativos).await {
+        Ok(list) => (StatusCode::OK, Json(list)).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
+    }
+}
+
+pub async fn update_setor(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Extension(ctx): Extension<AuthContext>,
+    axum::extract::Query(q): axum::extract::Query<crate::core::acao::Confirmar>,
+    Json(body): Json<SalvarSetorRequest>,
+) -> impl IntoResponse {
+    let pool = state.db.pool();
+    if let Err(e) = store::init_auth_tables(pool).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response();
+    }
+    let confirmar_q = if q.confirmar { Some(true) } else { None };
+    match store::atualizar_setor_2_passos(pool, &ctx, &id, body, confirmar_q).await {
+        Ok(corpo) => (StatusCode::OK, Json(corpo)).into_response(),
+        Err(e) => e.into_response(),
     }
 }
 
@@ -146,9 +192,11 @@ pub async fn create_operator(
         pool,
         &body.display_name,
         &body.role,
+        body.pode_logar.unwrap_or(true),
+        body.setor_principal_id.as_deref(),
+        body.setores_atuacao.as_deref(),
         &body.modules,
         body.permissions.as_ref(),
-        body.update_channel.as_deref(),
         body.password.as_deref(),
     )
     .await
@@ -197,15 +245,18 @@ pub async fn update_operator(
     }
 
     let active = body.active.unwrap_or(true);
+    let pode_logar = body.pode_logar.unwrap_or(true);
     match store::update_operator(
         pool,
         &id,
         &body.display_name,
         &body.role,
         active,
+        pode_logar,
+        body.setor_principal_id.as_deref(),
+        body.setores_atuacao.as_deref(),
         &body.modules,
         body.permissions.as_ref(),
-        body.update_channel.as_deref(),
         body.password.as_deref(),
         Some(&ctx.operator_id),
         body.supervisor_password.as_deref(),
@@ -239,7 +290,7 @@ pub async fn update_operator(
 /// Cópia do operador para a auditoria. Lista as colunas uma a uma: nunca `to_jsonb(o)`, para `password_hash`
 /// (e qualquer segredo que a tabela ganhe) não ir parar na auditoria.
 pub const COPIA_OPERADOR: &str = "SELECT jsonb_build_object('id', o.id, 'displayName', o.display_name, 'role', o.role, 'active', o.active, \
-    'updateChannel', o.update_channel, \
+    'podeLogar', COALESCE(o.pode_logar, TRUE), 'setorPrincipalId', o.setor_principal_id, 'setoresAtuacao', COALESCE(o.setores_atuacao, '{}'::TEXT[]), \
     'modulos', COALESCE((SELECT jsonb_agg(jsonb_build_object('modulo', m.module_key, 'nivel', m.access_level)) \
                          FROM hub_operator_modules m WHERE m.operator_id = o.id), '[]'::jsonb)) \
     FROM hub_operators o WHERE o.id = $1";
@@ -327,14 +378,7 @@ pub async fn update_device_manage(
             .into_response();
     }
 
-    match store::update_device(
-        pool,
-        &device_id,
-        body.label.as_deref(),
-        body.update_channel.as_deref(),
-    )
-    .await
-    {
+    match store::update_device(pool, &device_id, body.label.as_deref()).await {
         Ok(device) => (StatusCode::OK, Json(device)).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     }
@@ -370,26 +414,21 @@ pub async fn login(
     {
         Ok((token, operator, modules, expires_at)) => {
             limitador.limpar(&body.display_name);
-            let user = store::build_auth_user(
-                pool,
-                &operator,
-                modules,
-                body.device_id.as_deref(),
-            )
-            .await
-            .unwrap_or_else(|_| AuthUser {
-                id: operator.id.clone(),
-                display_name: operator.display_name.clone(),
-                role: operator.role.clone(),
-                photo_url: String::new(),
-                modules: vec![],
-                permissions: std::collections::HashMap::new(),
-                update_channel: "stable".to_string(),
-                user_update_channel: "stable".to_string(),
-                device_update_channel: "stable".to_string(),
-                effective_update_channel: "stable".to_string(),
-                is_supervisor: operator.role == "supervisor" || operator.role == "admin",
-            });
+            let is_supervisor = NivelAcesso::parse(&operator.role).is_supervisor();
+            let user = store::build_auth_user(pool, &operator, modules)
+                .await
+                .unwrap_or_else(|_| AuthUser {
+                    id: operator.id.clone(),
+                    display_name: operator.display_name.clone(),
+                    role: operator.role.clone(),
+                    photo_url: String::new(),
+                    pode_logar: true,
+                    setor_principal_id: None,
+                    setores_atuacao: vec![],
+                    modules: vec![],
+                    permissions: std::collections::HashMap::new(),
+                    is_supervisor,
+                });
             (
                 StatusCode::OK,
                 Json(LoginResponse {
@@ -439,11 +478,6 @@ pub async fn me(
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Token ausente" }))).into_response();
     };
 
-    let device_id = headers
-        .get("x-natum-device-id")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.to_string());
-
     let pool = state.db.pool();
 
     match store::resolve_session(pool, &token).await {
@@ -453,14 +487,7 @@ pub async fn me(
                 display_name: ctx.display_name.clone(),
                 role: ctx.role.as_str().to_string(),
             };
-            match store::build_auth_user(
-                pool,
-                &operator,
-                ctx.modules.clone(),
-                device_id.as_deref(),
-            )
-            .await
-            {
+            match store::build_auth_user(pool, &operator, ctx.modules.clone()).await {
                 Ok(user) => (StatusCode::OK, Json(user)).into_response(),
                 Err(e) => (
                     StatusCode::INTERNAL_SERVER_ERROR,

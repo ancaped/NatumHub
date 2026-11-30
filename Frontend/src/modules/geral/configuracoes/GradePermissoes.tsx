@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, Edit3, Lock, Search } from 'lucide-react';
-import { moduleRegistry, type ModuleGroup } from '../lib/modules/registry';
+import {
+  loadModuleRegistry,
+  moduleRegistry,
+  subscribeModuleRegistry,
+  type ModuleGroup,
+} from '../lib/modules/registry';
 
 export type NivelModulo = 'none' | 'view' | 'edit';
 
@@ -48,8 +53,17 @@ interface GradeProps {
 
 /** Grade de permissões por módulo (Off / Ver / Alterar), compartilhada por usuários e agentes de IA. */
 export default function GradePermissoes({ value, onChange, descricao }: GradeProps) {
-  const [registry] = useState<ModuleGroup[]>(() => moduleRegistry());
+  const [registry, setRegistry] = useState<ModuleGroup[]>(() => moduleRegistry());
   const [moduleFilter, setModuleFilter] = useState('');
+
+  useEffect(() => {
+    const unsub = subscribeModuleRegistry(() => setRegistry(moduleRegistry()));
+    if (moduleRegistry().length === 0) {
+      loadModuleRegistry().catch(() => {});
+    }
+    return unsub;
+  }, []);
+
   const filterLower = moduleFilter.toLowerCase().trim();
 
   return (

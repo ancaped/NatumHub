@@ -31,7 +31,7 @@ const MODULE_LABELS: Record<string, string> = {
   [MODULE_KEYS.PRODUCAO]: 'Produção',
   [MODULE_KEYS.VENDAS]: 'Vendas',
   [MODULE_KEYS.FINANCEIRO]: 'Financeiro',
-  [MODULE_KEYS.COMPRAS]: 'Compras',
+  compras: 'Compras',
 };
 
 export function moduleLabelForNotification(moduleKey: string): string {

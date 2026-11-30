@@ -1,19 +1,38 @@
 import type { AuthUser } from '../auth';
 import { isSupervisor } from '../auth';
-import { moduleRegistry } from './registry';
+import { MODULE_KEYS, moduleRegistry } from './registry';
 
-const ALL_KEYS = new Set(moduleRegistry().flatMap((g) => g.children.map((c) => c.key)));
+function getAllKeys(): Set<string> {
+  const keys = new Set<string>(Object.values(MODULE_KEYS));
+  for (const g of moduleRegistry()) {
+    for (const c of g.children) {
+      keys.add(c.key);
+    }
+  }
+  return keys;
+}
 
 function viewToModuleKey(view: string): string | null {
   if (view === 'hub') return null;
-  if (view === 'estoque_hub' || view === 'almoxarifado_hub' || view === 'producao_hub' || view === 'compras_hub' || view === 'vendas_hub' || view === 'qualidade_hub' || view === 'expedicao_hub' || view === 'ferramentas_hub') return null;
+  if (
+    view === 'estoque_hub' ||
+    view === 'almoxarifado_hub' ||
+    view === 'producao_hub' ||
+    view === 'compras_hub' ||
+    view === 'vendas_hub' ||
+    view === 'qualidade_hub' ||
+    view === 'expedicao_hub' ||
+    view === 'ferramentas_hub'
+  ) {
+    return null;
+  }
   if (view === 'expedicao') return 'expedicao_ecommerce';
   if (view === 'linha_produtos' || view === 'estoque_ativos') return 'admin_linha_produtos';
   if (view === 'admin_linha_produtos') return 'admin_linha_produtos';
   if (view === 'compras_simulation') return 'compras_materia_prima';
   // Atalho que abre Relatórios já na aba de faltas (dashboard): mesmo módulo do Relatórios.
   if (view === 'admin_faltas_linha') return 'admin_produtos_ativos_relatorios';
-  if (ALL_KEYS.has(view)) return view;
+  if (getAllKeys().has(view)) return view;
   return null;
 }
 
@@ -33,19 +52,14 @@ export function canAccessView(user: AuthUser | null, view: string): boolean {
   if (view === 'hub') return true;
 
   const modules = user.modules ?? [];
-if (view === 'planejamento_producao' || view === 'admin_acompanhamento_producao') {
+  if (view === 'planejamento_producao' || view === 'admin_acompanhamento_producao') {
     return modules.some((m) =>
       ['planejamento_producao', 'admin_acompanhamento_producao', 'producao', 'producao_lotes'].includes(m)
     );
   }
   if (view === 'estoque_insumos') {
     return modules.some((m) =>
-      ['estoque_insumos', 'estoque_materia_prima', 'estoque_embalagens'].includes(m)
-    );
-  }
-  if (view === 'estoque_produtos') {
-    return modules.some((m) =>
-      ['estoque_produtos', 'estoque_coloracao', 'estoque_apoio'].includes(m)
+      ['estoque_materia_prima', 'estoque_embalagens'].includes(m)
     );
   }
 
@@ -85,7 +99,7 @@ if (view === 'planejamento_producao' || view === 'admin_acompanhamento_producao'
 
 export function getAccessibleModules(user: AuthUser | null): string[] {
   if (!user) return [];
-  if (isSupervisor(user)) return Array.from(ALL_KEYS);
+  if (isSupervisor(user)) return Array.from(getAllKeys());
   return user.modules ?? [];
 }
 

@@ -12,7 +12,7 @@ use crate::core::acao::{Confirmar, ErroApi};
 use crate::handlers::AppState;
 use crate::modules::geral::auth::models::AuthContext;
 use crate::modules::geral::auth::modules_registry::{
-    MODULE_EXPEDICAO, MODULE_EXPEDICAO_ALOCACAO, MODULE_EXPEDICAO_ECOMMERCE,
+    MODULE_EXPEDICAO_ALOCACAO, MODULE_EXPEDICAO_ECOMMERCE,
 };
 
 use super::models::*;
@@ -29,7 +29,7 @@ pub struct ConfirmarMotivo {
 fn exigir_edicao(ctx: &AuthContext) -> Result<(), ErroApi> {
     if ctx.can_edit_module(MODULE_EXPEDICAO_ALOCACAO)
         || ctx.can_edit_module(MODULE_EXPEDICAO_ECOMMERCE)
-        || ctx.can_edit_module(MODULE_EXPEDICAO)
+        || ctx.can_edit_module("expedicao")
     {
         Ok(())
     } else {

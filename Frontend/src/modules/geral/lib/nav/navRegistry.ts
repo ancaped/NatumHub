@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   BookOpen,
   Boxes,
-  Briefcase,
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
@@ -84,10 +83,11 @@ const SUBMODULE_ICONS: Record<string, LucideIcon> = {
   compras_simulation: Calculator,
   planejamento_producao: CalendarClock,
   producao: Package,
+  producao_bases: FlaskConical,
+  producao_proc: Cog,
   montagem_kits: Layers,
   microbiologia: FlaskConical,
   fisco_quimica: Activity,
-  estoque_insumos: Boxes,
   estoque_produtos: Boxes,
   estoque_materia_prima: Boxes,
   estoque_embalagens: Layers,
@@ -104,7 +104,6 @@ const SUBMODULE_ICONS: Record<string, LucideIcon> = {
   admin_relatorios: FileSpreadsheet,
   admin_produtos_ativos_relatorios: FileSpreadsheet,
   admin_funcionarios: Users,
-  estoque_ativos: CheckCircle2,
   vendas: TrendingUp,
   vendas_online: ShoppingBag,
   controle_qualidade: ClipboardCheck,
@@ -116,7 +115,6 @@ const SUBMODULE_ICONS: Record<string, LucideIcon> = {
   qualidade_limpeza: Sparkles,
   qualidade_recebimento_mp: PackageCheck,
   qualidade_documentacao: FolderOpen,
-  administrativo: Briefcase,
   expedicao_ecommerce: Globe,
   expedicao_alocacao: Warehouse,
   expedicao: Truck,
@@ -172,7 +170,7 @@ export function getAccessibleSubmodules(group: NavModuleGroup, user: AuthUser | 
   return group.submodules.filter((s) => canAccessView(user, s.view));
 }
 
-const VIEW_TO_GROUP = (() => {
+function getViewToGroup(): Map<string, NavModuleGroup> {
   const map = new Map<string, NavModuleGroup>();
   for (const group of buildNavRegistry()) {
     if (group.directView) {
@@ -184,13 +182,14 @@ const VIEW_TO_GROUP = (() => {
     map.set(group.hubView, group);
   }
   return map;
-})();
+}
 
 export function getModuleGroupForView(view: string): NavModuleGroup | null {
   if (view === 'hub' || view === 'linha_produtos') return null;
-  if (view === 'linha_produtos' || view === 'estoque_ativos') return VIEW_TO_GROUP.get('admin_linha_produtos') ?? null;
-  if (view === 'admin_faltas_linha') return VIEW_TO_GROUP.get('admin_produtos_ativos_relatorios') ?? null;
-  return VIEW_TO_GROUP.get(view) ?? null;
+  const viewToGroup = getViewToGroup();
+  if (view === 'estoque_ativos') return viewToGroup.get('admin_linha_produtos') ?? null;
+  if (view === 'admin_faltas_linha') return viewToGroup.get('admin_produtos_ativos_relatorios') ?? null;
+  return viewToGroup.get(view) ?? null;
 }
 
 export function isFlatModuleView(view: string): boolean {

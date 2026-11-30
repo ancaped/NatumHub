@@ -232,7 +232,6 @@ export default function AgentesPanel({ setMessage }: Props) {
           active: ativos[ag.id] ?? ag.ativo,
           modules: grade.modules,
           permissions: grade.permissions,
-          updateChannel: 'stable',
         });
         setMessage({ text: 'Agente atualizado.', type: 'success' });
         setTimeout(() => setMessage(null), 4000);

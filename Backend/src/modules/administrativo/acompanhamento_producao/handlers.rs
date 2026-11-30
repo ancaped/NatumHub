@@ -619,11 +619,11 @@ mod testes_terceirizado {
 
     #[test]
     fn agente_nao_faz_reset_de_status_em_lote() {
-        use crate::modules::geral::auth::models::{AuthContext, OperatorRole, Origem};
+        use crate::modules::geral::auth::models::{AuthContext, NivelAcesso, Origem};
         let ctx = |origem| AuthContext {
             operator_id: "a".into(),
             display_name: "x".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Operador,
             modules: vec!["admin_acompanhamento_producao".into()],
             permissions: [("admin_acompanhamento_producao".to_string(), "edit".to_string())].into(),
             origem,
