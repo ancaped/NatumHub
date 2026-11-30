@@ -14,19 +14,39 @@ use crate::core::acao::{corpo_acao, Confirmar, ErroApi};
 use crate::core::catalogo::{param, Acao};
 use crate::core::sales_open::{pedido_aberto, pedido_atrasado, resumir_pedidos};
 use crate::core::vendas_atendimento::{calcular_atendimento, Atendimento};
-use crate::handlers::AppState;
+use crate::handlers::{vendas_cadastros as cad, AppState};
 use crate::modules::estoque::escrita::{gravar_auditado, Resp};
 use crate::modules::geral::auth::models::AuthContext;
 
-/// Rotas HTTP de Vendas (mesmos caminhos de sempre).
+/// Rotas HTTP de Vendas (mesmos caminhos de sempre + cadastros unificados E4).
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/vendas/pedidos", get(list_sales_orders))
         .route("/api/vendas/pedidos/resumo", get(resumo_sales_orders))
         .route("/api/vendas/pedidos/detalhe", get(get_sales_order_detail))
         .route("/api/vendas/faltas", get(list_sales_faltas))
-        .route("/api/vendas/clientes", get(list_sales_clientes))
+        .route(
+            "/api/vendas/clientes",
+            get(list_sales_clientes).post(create_cliente_nexus),
+        )
+        .route(
+            "/api/vendas/clientes/:codigo",
+            put(update_cliente_e4).delete(delete_cliente_nexus),
+        )
         .route("/api/vendas/clientes/:codigo/pedidos", get(list_cliente_sales_orders))
+        .route(
+            "/api/vendas/transportadoras",
+            get(list_transportadoras).post(create_transportadora),
+        )
+        .route(
+            "/api/vendas/transportadoras/:id",
+            put(update_transportadora).delete(delete_transportadora),
+        )
+        .route(
+            "/api/vendas/canais",
+            get(list_canais_venda).post(create_canal_venda),
+        )
+        .route("/api/vendas/canais/:id", put(update_canal_venda))
         .route("/api/vendas/janela-faltas", put(alterar_janela_faltas))
 }
 
@@ -56,9 +76,13 @@ pub struct SalesOrderDetailParams {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ClientesQueryParams {
     pub search: Option<String>,
     pub days: Option<i32>,
+    pub perfil: Option<String>,
+    #[serde(default)]
+    pub incluir_inativos: Option<bool>,
 }
 
 fn apply_status_filter(qb: &mut sqlx::QueryBuilder<'_, sqlx::Postgres>, status: Option<&str>) {
@@ -469,84 +493,158 @@ pub async fn get_sales_order_detail(
     (StatusCode::OK, Json(order)).into_response()
 }
 
-/// GET /api/vendas/clientes?search=&days=
+fn autor_de(ctx: &AuthContext) -> &str {
+    let t = ctx.display_name.trim();
+    if t.is_empty() { "Operador" } else { t }
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct ConfirmarMotivoQuery {
+    #[serde(default)]
+    pub confirmar: bool,
+    #[serde(default)]
+    pub motivo: Option<String>,
+}
+
+/// GET /api/vendas/clientes?search=&days=&perfil=&incluirInativos=
 pub async fn list_sales_clientes(
     State(state): State<Arc<AppState>>,
     Query(params): Query<ClientesQueryParams>,
 ) -> impl IntoResponse {
-    let pool = state.db.pool();
-    let days = params
-        .days
-        .unwrap_or(crate::core::sales_open::DEFAULT_SALES_FALTAS_DAYS);
-    let open_st = crate::core::sales_open::OPEN_STATUS_SQL_BARE;
-
-    let date_filter = if days > 0 {
-        format!(" AND d_pedido::date >= (CURRENT_DATE - INTERVAL '{days} days')")
-    } else {
-        String::new()
+    let filtro = cad::FiltroClientesE4 {
+        search: params.search,
+        days: params.days,
+        perfil: params.perfil,
+        incluir_inativos: params.incluir_inativos,
     };
-
-    let mut qb = sqlx::QueryBuilder::new(format!(
-        "SELECT n_codigo,
-                MAX(c_nome) AS c_nome,
-                COUNT(*)::bigint AS pedidos_total,
-                COUNT(*) FILTER (WHERE {open_st})::bigint AS pedidos_abertos,
-                COALESCE(SUM(n_valor_tot) FILTER (WHERE {open_st}), 0)::float8 AS valor_abertos
-         FROM sales_orders
-         WHERE n_codigo IS NOT NULL {date_filter}"
-    ));
-
-    if let Some(ref search) = params.search {
-        if !search.trim().is_empty() {
-            let like_pattern = format!("%{}%", search.trim());
-            qb.push(" AND (c_nome ILIKE ");
-            qb.push_bind(like_pattern.clone());
-            qb.push(" OR CAST(n_codigo AS TEXT) LIKE ");
-            qb.push_bind(like_pattern);
-            qb.push(")");
-        }
+    match cad::listar_clientes(state.db.pool(), &filtro).await {
+        Ok(clientes) => (StatusCode::OK, Json(clientes)).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
     }
+}
 
-    qb.push(" GROUP BY n_codigo ORDER BY pedidos_abertos DESC, c_nome ASC NULLS LAST LIMIT 200");
+pub async fn create_cliente_nexus(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<cad::CriarClienteNexusBody>,
+) -> Result<Response, ErroApi> {
+    let r = cad::criar_cliente_nexus(state.db.pool(), body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
 
-    let rows = match qb.build().fetch_all(pool).await {
-        Ok(r) => r,
-        Err(e) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": e.to_string() })),
-            )
-                .into_response();
-        }
-    };
+pub async fn update_cliente_e4(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(codigo): Path<String>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<cad::AtualizarClienteE4Body>,
+) -> Result<Response, ErroApi> {
+    let r = cad::atualizar_cliente_e4(state.db.pool(), codigo, body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
 
-    let clientes: Vec<serde_json::Value> = rows
-        .into_iter()
-        .map(|row| {
-            json!({
-                "n_codigo": crate::core::pg_row::pg_i32(&row, 0),
-                "c_nome": row.get::<Option<String>, _>(1),
-                "pedidos_total": crate::core::pg_row::pg_i64(&row, 2),
-                "pedidos_abertos": crate::core::pg_row::pg_i64(&row, 3),
-                "valor_abertos": crate::core::pg_row::pg_f64(&row, 4),
-            })
-        })
-        .collect();
+pub async fn delete_cliente_nexus(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(codigo): Path<String>,
+    Query(q): Query<ConfirmarMotivoQuery>,
+) -> Result<Response, ErroApi> {
+    let motivo = q.motivo.unwrap_or_default();
+    let r = cad::excluir_cliente_nexus(state.db.pool(), codigo, motivo, autor_de(&ctx), q.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
 
-    (StatusCode::OK, Json(clientes)).into_response()
+pub async fn list_transportadoras(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    match cad::listar_transportadoras(state.db.pool()).await {
+        Ok(rows) => (StatusCode::OK, Json(rows)).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+pub async fn create_transportadora(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<cad::TransportadoraBody>,
+) -> Result<Response, ErroApi> {
+    let r = cad::salvar_transportadora(state.db.pool(), None, body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+pub async fn update_transportadora(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(id): Path<uuid::Uuid>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<cad::TransportadoraBody>,
+) -> Result<Response, ErroApi> {
+    let r = cad::salvar_transportadora(state.db.pool(), Some(id), body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+pub async fn delete_transportadora(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(id): Path<uuid::Uuid>,
+    Query(q): Query<ConfirmarMotivoQuery>,
+) -> Result<Response, ErroApi> {
+    let motivo = q.motivo.unwrap_or_default();
+    let r = cad::excluir_transportadora(state.db.pool(), id, motivo, autor_de(&ctx), q.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+pub async fn list_canais_venda(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    match cad::listar_canais_venda(state.db.pool()).await {
+        Ok(rows) => (StatusCode::OK, Json(rows)).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+pub async fn create_canal_venda(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<cad::CanalVendaBody>,
+) -> Result<Response, ErroApi> {
+    let r = cad::salvar_canal_venda(state.db.pool(), None, body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
+}
+
+pub async fn update_canal_venda(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Path(id): Path<uuid::Uuid>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<cad::CanalVendaBody>,
+) -> Result<Response, ErroApi> {
+    let r = cad::salvar_canal_venda(state.db.pool(), Some(id), body, autor_de(&ctx), c.confirmar).await?;
+    Ok((StatusCode::OK, Json(corpo_acao(&r))).into_response())
 }
 
 /// GET /api/vendas/clientes/:codigo/pedidos?status=&days=
 pub async fn list_cliente_sales_orders(
     State(state): State<Arc<AppState>>,
-    Path(codigo): Path<i32>,
+    Path(codigo): Path<String>,
     Query(params): Query<SalesOrdersQueryParams>,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
 
     let mut qb = sqlx::QueryBuilder::new(
         "SELECT n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status, n_nota_fiscal, d_previsao, d_entrega, m_observac \
-         FROM sales_orders WHERE n_codigo = ",
+         FROM sales_orders WHERE n_codigo::TEXT = ",
     );
     qb.push_bind(codigo);
 
@@ -954,11 +1052,132 @@ pub fn acoes_vendas() -> Vec<Acao> {
         Acao::leitura(
             "listar_clientes_venda",
             M,
-            "Lista os clientes dos pedidos de venda no período, com total de pedidos, pedidos abertos e valor dos abertos (n_codigo, c_nome, pedidos_total, pedidos_abertos, valor_abertos). Use para escolher o cliente antes de `listar_pedidos_do_cliente`.",
+            "Lista os clientes cadastrados na tabela única `clientes` com perfil, matriz (`parentId`), CNPJ/CPF, origem e totais de pedidos no período (`pedidos_total`, `pedidos_abertos`, `valor_abertos`). Filtre por busca ou `perfil`.",
             "/api/vendas/clientes",
             vec![
-                param("search", "query", "texto", false, "Parte do nome do cliente."),
+                param("search", "query", "texto", false, "Parte do nome, código ou CNPJ/CPF."),
                 param("days", "query", "inteiro", false, "Janela em dias dos pedidos considerados."),
+                param("perfil", "query", "texto", false, "padrao, atacadista, distribuidor ou ecommerce."),
+            ],
+        ),
+        Acao::gravacao(
+            "criar_cliente_nexus",
+            M,
+            "Cadastra um novo cliente próprio no Nexus (`origem='nexus'`) sem depender do ERP DGI, com perfil comercial, CPF/CNPJ, cidade/UF e matriz opcional. Sem `confirmar=true` só devolve prévia; com ele grava e audita.",
+            "POST",
+            "/api/vendas/clientes",
+            true,
+            vec![
+                param("nome", "corpo", "texto", true, "Razão social ou nome do cliente."),
+                param("perfil", "corpo", "texto", false, "padrao, atacadista, distribuidor ou ecommerce."),
+                param("cpfCnpj", "corpo", "texto", false, "CPF ou CNPJ."),
+                param("parentId", "corpo", "texto", false, "Código do cliente matriz."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "atualizar_cliente_vendas",
+            M,
+            "Atualiza perfil comercial (`padrao`, `atacadista`, `distribuidor`, `ecommerce`), matriz (`parentId`), nome fantasia, CPF/CNPJ, contato e cidade/UF de um cliente; razão social oficial só muda quando `origem='nexus'`. Em 2 passos com prévia.",
+            "PUT",
+            "/api/vendas/clientes/:codigo",
+            true,
+            vec![
+                param("codigo", "caminho", "texto", true, "Código único do cliente."),
+                param("perfil", "corpo", "texto", false, "padrao, atacadista, distribuidor ou ecommerce."),
+                param("ativo", "corpo", "booleano", false, "Ativo ou inativo."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::exclusao(
+            "excluir_cliente_nexus",
+            M,
+            "Exclui permanentemente um cliente criado no Nexus (`origem='nexus'`) sem pedidos ou filiais vinculados. Em 2 passos com prévia, `motivo` obrigatório e cópia salva na auditoria (agentes não podem executar exclusões).",
+            "DELETE",
+            "/api/vendas/clientes/:codigo",
+            vec![
+                param("codigo", "caminho", "texto", true, "Código do cliente Nexus."),
+                param("confirmar", "query", "booleano", false, "true exclui; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::leitura(
+            "listar_transportadoras",
+            M,
+            "Lista as transportadoras compartilhadas entre Vendas e Expedição (id, nome, cnpj, contato, ativa, origem) cadastradas no sistema.",
+            "/api/vendas/transportadoras",
+            vec![],
+        ),
+        Acao::gravacao(
+            "criar_transportadora",
+            M,
+            "Cadastra uma nova transportadora no cadastro compartilhado entre Vendas e Expedição. Sem `confirmar=true` só devolve a prévia; com ele grava e audita.",
+            "POST",
+            "/api/vendas/transportadoras",
+            true,
+            vec![
+                param("nome", "corpo", "texto", true, "Nome da transportadora."),
+                param("cnpj", "corpo", "texto", false, "CNPJ."),
+                param("contato", "corpo", "texto", false, "Telefone ou e-mail."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "atualizar_transportadora",
+            M,
+            "Atualiza nome, CNPJ, contato e status ativo/inativo de uma transportadora compartilhada entre Vendas e Expedição. Em 2 passos com prévia e auditoria.",
+            "PUT",
+            "/api/vendas/transportadoras/:id",
+            true,
+            vec![
+                param("id", "caminho", "texto", true, "UUID da transportadora."),
+                param("nome", "corpo", "texto", true, "Nome da transportadora."),
+                param("ativo", "corpo", "booleano", false, "Ativa ou inativa."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::exclusao(
+            "excluir_transportadora",
+            M,
+            "Exclui uma transportadora do cadastro compartilhado entre Vendas e Expedição. Em 2 passos com prévia, `motivo` obrigatório e cópia salva na auditoria (agentes não podem executar exclusões).",
+            "DELETE",
+            "/api/vendas/transportadoras/:id",
+            vec![
+                param("id", "caminho", "texto", true, "UUID da transportadora."),
+                param("confirmar", "query", "booleano", false, "true exclui; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::leitura(
+            "listar_canais_venda",
+            M,
+            "Lista os canais e plataformas de venda unificados (`ecommerce_platforms`: nome, url, notas e ativa), usados em Vendas e na Expedição.",
+            "/api/vendas/canais",
+            vec![],
+        ),
+        Acao::gravacao(
+            "criar_canal_venda",
+            M,
+            "Cadastra um novo canal/plataforma de venda unificado (Mercado Livre, Shopee, Loja Própria, etc.) compartilhado com a Expedição. Em 2 passos com prévia e auditoria.",
+            "POST",
+            "/api/vendas/canais",
+            true,
+            vec![
+                param("nome", "corpo", "texto", true, "Nome do canal/plataforma."),
+                param("url", "corpo", "texto", false, "URL opcional."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "atualizar_canal_venda",
+            M,
+            "Atualiza nome, URL, observações e status de um canal de venda unificado compartilhado entre Vendas e Expedição. Em 2 passos com prévia e auditoria.",
+            "PUT",
+            "/api/vendas/canais/:id",
+            true,
+            vec![
+                param("id", "caminho", "texto", true, "UUID do canal."),
+                param("nome", "corpo", "texto", true, "Nome do canal."),
+                param("ativo", "corpo", "booleano", false, "Ativo ou inativo."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve prévia."),
             ],
         ),
         Acao::leitura(

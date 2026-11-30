@@ -121,12 +121,45 @@ export interface PendingPurchaseOrderItem {
   n_pendente: number;
 }
 
+export type ClientePerfil = 'padrao' | 'atacadista' | 'distribuidor' | 'ecommerce';
+
 export interface SalesCliente {
-  n_codigo: number;
+  codigo: string;
+  n_codigo: number | null;
   c_nome: string | null;
+  nome?: string;
+  nomeFantasia?: string | null;
+  cpfCnpj?: string | null;
+  parentId?: string | null;
+  parentNome?: string | null;
+  perfil?: ClientePerfil;
+  cidade?: string | null;
+  uf?: string | null;
+  contato?: string | null;
+  ativo?: boolean;
+  origem?: 'erp' | 'nexus';
   pedidos_total: number;
   pedidos_abertos: number;
   valor_abertos: number;
 }
 
-export type VendasTab = 'pedidos' | 'faltas' | 'clientes' | 'produtos';
+export interface Transportadora {
+  id: string;
+  nome: string;
+  cnpj: string | null;
+  contato: string | null;
+  ativo: boolean;
+  origem: 'erp' | 'nexus';
+  createdAt?: string;
+}
+
+export interface CanalVenda {
+  id: string;
+  nome: string;
+  url: string | null;
+  notes: string | null;
+  ativo: boolean;
+  createdAt?: string;
+}
+
+export type VendasTab = 'pedidos' | 'faltas' | 'clientes' | 'produtos' | 'cadastros';

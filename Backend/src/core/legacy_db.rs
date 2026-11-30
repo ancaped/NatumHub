@@ -3518,6 +3518,29 @@ WHERE {so2_date_filter};
                 eprintln!("[ERP Sync]   sales_orders {end}/{}", so_ped.len());
             }
         }
+        // Mantém `clientes` sincronizada a partir dos pedidos do ERP sem sobrescrever clientes `'nexus'` nem campos enriquecidos.
+        sqlx::query(
+            r#"
+            INSERT INTO clientes (codigo, nome, perfil, ativo, origem)
+            SELECT DISTINCT ON (n_codigo)
+                n_codigo::TEXT,
+                COALESCE(NULLIF(TRIM(c_nome), ''), 'Cliente ' || n_codigo::TEXT),
+                'padrao',
+                TRUE,
+                'erp'
+            FROM UNNEST($1::int4[], $2::text[]) AS v(n_codigo, c_nome)
+            WHERE n_codigo IS NOT NULL
+            ORDER BY n_codigo
+            ON CONFLICT (codigo) DO UPDATE SET
+                nome = COALESCE(NULLIF(TRIM(EXCLUDED.nome), ''), clientes.nome),
+                updated_at = NOW()
+            WHERE COALESCE(clientes.origem, 'erp') <> 'nexus'
+            "#,
+        )
+        .bind(&so_cod)
+        .bind(&so_nome)
+        .execute(&mut *tx)
+        .await?;
     }
 
     if !orphan_so_keys.is_empty() {

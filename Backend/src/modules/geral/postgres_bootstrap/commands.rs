@@ -573,6 +573,10 @@ const SCHEMA_FILES: &[(&str, &str)] = &[
         "139_e3_compras_items_suppliers.sql",
         include_str!("../../../../supabase/139_e3_compras_items_suppliers.sql"),
     ),
+    (
+        "140_e4_vendas_clientes_transportadoras.sql",
+        include_str!("../../../../supabase/140_e4_vendas_clientes_transportadoras.sql"),
+    ),
 ];
 
 #[derive(Debug, Serialize)]

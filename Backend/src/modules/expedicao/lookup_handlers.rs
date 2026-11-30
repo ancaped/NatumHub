@@ -204,7 +204,7 @@ lookup_handlers!(
     create_shipping,
     update_shipping,
     delete_shipping,
-    "ecommerce_shipping"
+    "transportadoras"
 );
 lookup_handlers!(
     list_clients,

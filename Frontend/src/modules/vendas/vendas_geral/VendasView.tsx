@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Users,
   ShoppingBag,
+  Truck,
 } from 'lucide-react';
 import { apiFetch } from '../../geral/lib/http';
 import AppLayout, { type SidebarItem } from '../../geral/components/layout/AppLayout';
@@ -17,6 +18,7 @@ import { PedidosTab } from './components/PedidosTab';
 import { FaltasTab } from './components/FaltasTab';
 import { ClientesTab } from './components/ClientesTab';
 import { ProdutosTab } from './components/ProdutosTab';
+import { TransportadorasCanaisTab } from './components/TransportadorasCanaisTab';
 import { OrderDetailsDrawer } from './components/OrderDetailsDrawer';
 import { ProductSalesDrawer } from './components/ProductSalesDrawer';
 
@@ -31,6 +33,7 @@ const NAV: SidebarItem[] = [
   { id: 'faltas', label: 'Faltas', icon: AlertTriangle },
   { id: 'clientes', label: 'Clientes', icon: Users },
   { id: 'produtos', label: 'Produtos', icon: ShoppingBag },
+  { id: 'cadastros', label: 'Transportadoras', icon: Truck },
 ];
 
 const TITLES: Record<VendasTab, string> = {
@@ -38,6 +41,7 @@ const TITLES: Record<VendasTab, string> = {
   faltas: 'Faltas de produto',
   clientes: 'Clientes',
   produtos: 'Consulta de produtos',
+  cadastros: 'Transportadoras e Canais',
 };
 
 export default function VendasView({ onBackToHub, onAbrirProducao }: VendasViewProps) {
@@ -152,6 +156,9 @@ export default function VendasView({ onBackToHub, onAbrirProducao }: VendasViewP
         )}
         {activeTab === 'produtos' && (
           <ProdutosTab onOpenProduct={openProduct} refreshToken={refreshToken} />
+        )}
+        {activeTab === 'cadastros' && (
+          <TransportadorasCanaisTab refreshToken={refreshToken} />
         )}
       </div>
 
