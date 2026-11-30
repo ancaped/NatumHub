@@ -356,9 +356,11 @@ async fn get_erp_lotes_handler(
         SELECT COUNT(*)
         FROM erp_lotes_laudos el
         LEFT JOIN produtos p ON el.product_code = p.codigo
-        -- no máximo um laudo (o mais recente) por lote: sem isso o lote repetia e a contagem inflava
         LEFT JOIN LATERAL (
-            SELECT * FROM fisco_quimica_analyses WHERE batch = el.lote ORDER BY created_at DESC NULLS LAST LIMIT 1
+            SELECT * FROM fisco_quimica_analyses
+            WHERE batch = el.lote OR batch = TRIM(el.lote)
+            ORDER BY (TRIM(product_code) = TRIM(el.product_code)) DESC, created_at DESC NULLS LAST
+            LIMIT 1
         ) fqa ON true
         WHERE 1=1
         "#
@@ -445,9 +447,11 @@ async fn get_erp_lotes_handler(
             COALESCE(p.qtde_cx, 0) AS qtde_cx
         FROM erp_lotes_laudos el
         LEFT JOIN produtos p ON el.product_code = p.codigo
-        -- no máximo um laudo (o mais recente) por lote: sem isso o lote repetia e a contagem inflava
         LEFT JOIN LATERAL (
-            SELECT * FROM fisco_quimica_analyses WHERE batch = el.lote ORDER BY created_at DESC NULLS LAST LIMIT 1
+            SELECT * FROM fisco_quimica_analyses
+            WHERE batch = el.lote OR batch = TRIM(el.lote)
+            ORDER BY (TRIM(product_code) = TRIM(el.product_code)) DESC, created_at DESC NULLS LAST
+            LIMIT 1
         ) fqa ON true
         WHERE 1=1
         "#

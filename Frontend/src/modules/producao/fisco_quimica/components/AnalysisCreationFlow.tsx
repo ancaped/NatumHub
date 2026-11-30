@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import Modal from '../../../geral/components/ui/Modal';
 import { cn, randomId } from '../../../geral/lib/utils';
-import { loteLookupErrorMessage, loteProductLabel } from '../../lib/loteLookup';
+import { criarGuardaBuscaLote, loteLookupErrorMessage, loteProductLabel } from '../../lib/loteLookup';
 import {
   DENSITY_CUP_VOLUME,
   calculateDensity,
@@ -381,6 +381,9 @@ export function AnalysisCreationFlow({
   // Lote / Identificação
   const [formBatch, setFormBatch] = useState(initialBatch || '');
   const [formBatchLoading, setFormBatchLoading] = useState(false);
+  const loteLookupGuardRef = React.useRef(criarGuardaBuscaLote());
+  const loteDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoFilledMetaRef = React.useRef<{ fabricatedBy?: string; authorizedBy?: string }>({});
   const [formProductCode, setFormProductCode] = useState(initialProductCode || '');
   const [formProductName, setFormProductName] = useState('');
   const [formLoteProducts, setFormLoteProducts] = useState<LoteProductLine[]>([]);
@@ -442,18 +445,50 @@ export function AnalysisCreationFlow({
 
   useEffect(() => {
     if (initialBatch && initialBatch.trim().length >= 1) {
-      handleBatchChange(initialBatch.trim());
+      const cleanBatch = initialBatch.trim();
+      setFormBatch(cleanBatch);
+      void executarBuscaLote(cleanBatch, initialProductCode);
     }
-  }, [initialBatch]);
+  }, [initialBatch, initialProductCode]);
+
+  useEffect(() => {
+    return () => {
+      if (loteDebounceRef.current) clearTimeout(loteDebounceRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (editingAnalysis) {
+      if (loteDebounceRef.current) {
+        clearTimeout(loteDebounceRef.current);
+        loteDebounceRef.current = null;
+      }
+      const loteLimpo = editingAnalysis.batch.trim();
+      loteLookupGuardRef.current.definirLote(loteLimpo);
       setFormBatch(editingAnalysis.batch);
       setFormProductCode(editingAnalysis.productCode);
       setFormProductName(editingAnalysis.productName);
+      setFormLoteProducts([]);
+      setFormLoteDate('');
+      setFormLoteHint(null);
+      setFormBatchLoading(false);
       setFormDate(editingAnalysis.analysisDate || new Date().toISOString().split('T')[0]);
       if (editingAnalysis.fabricatedBy) setFormFabricatedBy(editingAnalysis.fabricatedBy);
       if (editingAnalysis.authorizedBy) setFormAuthorizedBy(editingAnalysis.authorizedBy);
+
+      if (loteLimpo.length >= 1) {
+        const token = loteLookupGuardRef.current.iniciar(loteLimpo);
+        api
+          .getLoteByNumber(loteLimpo)
+          .then((lote) => {
+            if (!loteLookupGuardRef.current.aindaValida(token)) return;
+            if (lote?.products?.length) {
+              setFormLoteProducts(lote.products);
+              setFormLoteDate(lote.date || lote.dLote || lote.dPesado || lote.dEnvase || '');
+            }
+          })
+          .catch(() => {});
+      }
       
       if (!isEditingInCorrecao) {
         if (editingAnalysis.phMeasured > 0) setFormPh(editingAnalysis.phMeasured.toString());
@@ -778,6 +813,13 @@ export function AnalysisCreationFlow({
     try {
       localStorage.removeItem('natum_hub_fq_draft');
     } catch (_) {}
+    if (loteDebounceRef.current) {
+      clearTimeout(loteDebounceRef.current);
+      loteDebounceRef.current = null;
+    }
+    loteLookupGuardRef.current.definirLote('');
+    autoFilledMetaRef.current = {};
+    setFormBatchLoading(false);
     setFormBatch('');
     setFormProductCode('');
     setFormProductName('');
@@ -845,25 +887,38 @@ export function AnalysisCreationFlow({
     }
   };
 
-  // Busca do lote do ERP
-  const handleBatchChange = async (val: string) => {
-    setFormBatch(val);
-    setFormLoteProducts([]);
-    setFormLoteDate('');
-    setFormLoteHint(null);
-    if (val.trim().length < 3) {
-      setFormProductCode('');
-      setFormProductName('');
+  // Busca do lote do ERP (debounced + com guarda contra resposta atrasada de prefixo, ex.: 1593 vs 15938)
+  const executarBuscaLote = async (val: string, preferredProductCode?: string) => {
+    if (loteDebounceRef.current) {
+      clearTimeout(loteDebounceRef.current);
+      loteDebounceRef.current = null;
+    }
+    const trimmed = val.trim();
+    if (trimmed.length < 3) {
+      loteLookupGuardRef.current.definirLote(trimmed);
+      setFormBatchLoading(false);
       return;
     }
+    const token = loteLookupGuardRef.current.iniciar(trimmed);
     setFormBatchLoading(true);
     try {
-      const lote = await api.getLoteByNumber(val);
+      const lote = await api.getLoteByNumber(token.lote);
+      if (!loteLookupGuardRef.current.aindaValida(token)) return;
+
       if (lote?.products?.length) {
         setFormLoteProducts(lote.products);
         setFormLoteDate(lote.date || lote.dLote || lote.dPesado || lote.dEnvase || '');
+
+        const normPref = preferredProductCode ? normalizeCode(preferredProductCode) : '';
+        const preferred = normPref
+          ? lote.products.find((p) => normalizeCode(p.productCode) === normPref)
+          : undefined;
+
         if (lote.products.length === 1) {
           applyLoteProduct(lote.products[0]);
+        } else if (preferred) {
+          applyLoteProduct(preferred);
+          setFormLoteHint(`Lote com ${lote.products.length} apresentações registradas.`);
         } else {
           setFormProductCode('__ALL__');
           setFormProductName(
@@ -873,15 +928,25 @@ export function AnalysisCreationFlow({
             `Lote com ${lote.products.length} apresentações registradas.`
           );
         }
-        const totalQty = lote.products.reduce((s, p) => s + p.quantity, 0);
+        const totalQty = preferred && lote.products.length > 1
+          ? preferred.quantity
+          : lote.products.reduce((s, p) => s + p.quantity, 0);
         if (totalQty > 0) {
           setAdjBatchSize(totalQty.toString());
           setAdjPhBatchSize(totalQty.toString());
         }
-        if (lote.fabricatedBy && !formFabricatedBy) {
+        if (
+          lote.fabricatedBy &&
+          (!formFabricatedBy || formFabricatedBy === autoFilledMetaRef.current.fabricatedBy)
+        ) {
+          autoFilledMetaRef.current.fabricatedBy = lote.fabricatedBy;
           setFormFabricatedBy(lote.fabricatedBy);
         }
-        if (lote.authorizedBy && !formAuthorizedBy) {
+        if (
+          lote.authorizedBy &&
+          (!formAuthorizedBy || formAuthorizedBy === autoFilledMetaRef.current.authorizedBy)
+        ) {
+          autoFilledMetaRef.current.authorizedBy = lote.authorizedBy;
           setFormAuthorizedBy(lote.authorizedBy);
         }
         if (lote.status && lote.status !== 'EA') {
@@ -894,17 +959,43 @@ export function AnalysisCreationFlow({
         setFormProductCode('');
         setFormProductName('');
         setFormLoteDate('');
-        setFormLoteHint(`Lote "${val.trim()}" não encontrado. Confira o número ou execute o Sync ERP.`);
+        setFormLoteHint(`Lote "${token.lote}" não encontrado. Confira o número ou execute o Sync ERP.`);
       }
     } catch (err) {
+      if (!loteLookupGuardRef.current.aindaValida(token)) return;
       console.error('Erro na busca do lote:', err);
       setFormProductCode('');
       setFormProductName('');
       setFormLoteDate('');
-      setFormLoteHint(loteLookupErrorMessage(err, val.trim()));
+      setFormLoteHint(loteLookupErrorMessage(err, token.lote));
     } finally {
-      setFormBatchLoading(false);
+      if (loteLookupGuardRef.current.aindaValida(token)) {
+        setFormBatchLoading(false);
+      }
     }
+  };
+
+  const handleBatchChange = (val: string) => {
+    setFormBatch(val);
+    loteLookupGuardRef.current.definirLote(val);
+    setFormLoteProducts([]);
+    setFormLoteDate('');
+    setFormLoteHint(null);
+    setFormProductCode('');
+    setFormProductName('');
+    if (loteDebounceRef.current) {
+      clearTimeout(loteDebounceRef.current);
+      loteDebounceRef.current = null;
+    }
+    const trimmed = val.trim();
+    if (trimmed.length < 3) {
+      setFormBatchLoading(false);
+      return;
+    }
+    setFormBatchLoading(true);
+    loteDebounceRef.current = setTimeout(() => {
+      void executarBuscaLote(val);
+    }, 250);
   };
 
   const applyLoteProduct = (p: LoteProductLine) => {
@@ -1268,6 +1359,10 @@ export function AnalysisCreationFlow({
       alert('Informe o número do lote.');
       return;
     }
+    if (formBatchLoading) {
+      alert('Aguarde a consulta do lote terminar antes de salvar.');
+      return;
+    }
     // Confere no servidor (a lista da tela só tem os laudos recentes).
     let laudoDoLote = existingAnalysisForBatch;
     if (!laudoDoLote) {
@@ -1473,7 +1568,14 @@ export function AnalysisCreationFlow({
       } catch (_) {}
 
       // Reset form
-      setFormBatch('');
+      if (loteDebounceRef.current) {
+      clearTimeout(loteDebounceRef.current);
+      loteDebounceRef.current = null;
+    }
+    loteLookupGuardRef.current.definirLote('');
+    autoFilledMetaRef.current = {};
+    setFormBatchLoading(false);
+    setFormBatch('');
       setFormProductCode('');
       setFormProductName('');
       setFormLoteProducts([]);
@@ -1602,6 +1704,36 @@ export function AnalysisCreationFlow({
           </div>
         )}
 
+        {editingAnalysis &&
+          formLoteProducts.length > 0 &&
+          formProductCode !== '__ALL__' &&
+          !formLoteProducts.some((p) => normalizeCode(p.productCode) === normalizeCode(formProductCode)) && (
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-900 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <strong className="block font-bold">
+                  Produto do laudo ({formProductCode}) não corresponde ao lote {formBatch.trim()} no ERP
+                </strong>
+                <span className="text-red-800">
+                  No ERP este lote é de{' '}
+                  <strong>{formLoteProducts.map((p) => `${p.productDescription} (${p.productCode})`).join(' · ')}</strong>.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (formLoteProducts.length === 1) {
+                    applyLoteProduct(formLoteProducts[0]);
+                  } else {
+                    handleLoteProductSelect('__ALL__');
+                  }
+                }}
+                className="px-3 min-h-10 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold cursor-pointer shrink-0"
+              >
+                Usar produto do ERP
+              </button>
+            </div>
+          )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
           <div className="space-y-1">
             <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
@@ -1614,6 +1746,17 @@ export function AnalysisCreationFlow({
                 placeholder="Ex: 10452"
                 value={formBatch}
                 onChange={(e) => handleBatchChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && formBatch.trim().length >= 3) {
+                    e.preventDefault();
+                    void executarBuscaLote(formBatch);
+                  }
+                }}
+                onBlur={() => {
+                  if (formBatch.trim().length >= 3 && loteDebounceRef.current) {
+                    void executarBuscaLote(formBatch);
+                  }
+                }}
                 className="w-full border border-zinc-300 rounded-xl px-3 py-2 text-base font-bold text-zinc-900 bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900 min-h-11"
               />
               {formBatchLoading && (
@@ -2392,9 +2535,9 @@ export function AnalysisCreationFlow({
         <div className="grid gap-2 pt-2">
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || formBatchLoading}
             onClick={() => handleSaveAnalysis(false, false)}
-            className="w-full min-h-12 flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-sm font-bold"
+            className="w-full min-h-12 flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 text-white rounded-xl text-sm font-bold"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
             {isEditingInCorrecao ? 'Concluir e Salvar Laudo' : 'Salvar Registro'}
@@ -2402,9 +2545,9 @@ export function AnalysisCreationFlow({
           {(hasAdjustment || hasPhAdjustment) && (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || formBatchLoading}
               onClick={() => handleSaveAnalysis(false, true)}
-              className="w-full min-h-12 flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-zinc-950 rounded-xl text-sm font-bold"
+              className="w-full min-h-12 flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-zinc-950 rounded-xl text-sm font-bold"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
               Salvar Lote em Correção

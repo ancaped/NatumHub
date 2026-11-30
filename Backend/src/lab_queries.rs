@@ -218,10 +218,14 @@ pub async fn save_reports_query(pool: PgPool, reports: &[Report]) -> Result<(), 
     for report in reports {
         let is_printed = report.printed.unwrap_or(false);
         let batch_trimmed = report.batch.trim();
-        
+        let product_code_trimmed = report.product_code.trim();
+
+        if !batch_trimmed.is_empty() && !product_code_trimmed.is_empty() {
+            validar_produto_do_lote_erp(&pool, batch_trimmed, product_code_trimmed).await?;
+        }
+
         // Verifica se o lote + produto já foi registrado em outro relatório anteriormente
         if !batch_trimmed.is_empty() {
-            let product_code_trimmed = report.product_code.trim();
             let existing: Option<(String, String)> = if !product_code_trimmed.is_empty() {
                 sqlx::query_as(
                     r#"SELECT id, "reportId" FROM reports WHERE LOWER(TRIM(batch)) = LOWER($1) AND LOWER(TRIM("productCode")) = LOWER($2) AND id != $3 LIMIT 1"#
@@ -706,6 +710,71 @@ pub enum ErroGravarAnalise {
     Banco(String),
 }
 
+/// Garante que um laudo com lote já conhecido no ERP (em `erp_lotes_laudos` ou `stock_movements`)
+/// não seja salvo com o código de outro lote (ex.: resposta atrasada de prefixo `1593` ao digitar `15938`).
+/// Quando o lote ainda não veio do ERP, permite salvar normalmente.
+async fn validar_produto_do_lote_erp(pool: &PgPool, lote: &str, product_code: &str) -> Result<(), String> {
+    let lote_trim = lote.trim();
+    let prod_trim = product_code.trim();
+    if lote_trim.is_empty() || prod_trim.is_empty() {
+        return Ok(());
+    }
+
+    let mut produtos_lote: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT TRIM(el.product_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(el.product_code))
+         FROM erp_lotes_laudos el
+         LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(el.product_code)
+         WHERE TRIM(el.lote) = $1 AND TRIM(el.product_code) <> ''",
+    )
+    .bind(lote_trim)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    if produtos_lote.is_empty() {
+        produtos_lote = sqlx::query_as(
+            "SELECT DISTINCT TRIM(sm.item_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(sm.item_code))
+             FROM stock_movements sm
+             LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(sm.item_code)
+             WHERE TRIM(sm.document_number) = $1
+               AND sm.item_type = 'produto'
+               AND sm.movement_type = 'entrada'
+               AND COALESCE(to_jsonb(sm)->>'origem', 'erp') = 'erp'
+               AND TRIM(sm.item_code) <> ''",
+        )
+        .bind(lote_trim)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+
+    if produtos_lote.is_empty() {
+        return Ok(());
+    }
+
+    let pertence = produtos_lote
+        .iter()
+        .any(|(cod, _)| cod.eq_ignore_ascii_case(prod_trim));
+    if pertence {
+        return Ok(());
+    }
+
+    let esperados = produtos_lote
+        .iter()
+        .map(|(cod, desc)| {
+            if desc.eq_ignore_ascii_case(cod) {
+                cod.clone()
+            } else {
+                format!("{cod} ({desc})")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" / ");
+    Err(format!(
+        "O lote {lote_trim} no ERP pertence a {esperados}, não a {prod_trim}. Busque o lote novamente antes de salvar."
+    ))
+}
+
 /// Grava uma análise. `editar = false` só cria (id repetido vira `Conflito`, o laudo existente
 /// não é tocado); `editar = true` só atualiza um laudo que já existe. Devolve a linha gravada.
 pub async fn save_fisco_quimica_analysis_query(
@@ -718,7 +787,14 @@ pub async fn save_fisco_quimica_analysis_query(
     if analysis.id.trim().is_empty() || analysis.batch.trim().is_empty() {
         return Err(ErroGravarAnalise::Invalida("Laudo sem identificador ou sem lote.".into()));
     }
+    if analysis.product_code.trim().is_empty() {
+        return Err(ErroGravarAnalise::Invalida("Laudo sem código de produto.".into()));
+    }
     let banco = |e: sqlx::Error| ErroGravarAnalise::Banco(e.to_string());
+
+    validar_produto_do_lote_erp(&pool, &analysis.batch, &analysis.product_code)
+        .await
+        .map_err(ErroGravarAnalise::Invalida)?;
 
     if editar {
         let existe: Option<String> = sqlx::query_scalar("SELECT id FROM fisco_quimica_analyses WHERE id = $1")
@@ -888,9 +964,10 @@ pub async fn save_fisco_quimica_analysis_query(
                         let eh_base = tipo.as_deref() == Some("base");
                         if !eh_base {
                             let erp_un: Option<f64> = sqlx::query_scalar(
-                                "SELECT unidades::float8 FROM erp_lotes_laudos WHERE TRIM(lote) = $1 LIMIT 1",
+                                "SELECT unidades::float8 FROM erp_lotes_laudos WHERE TRIM(lote) = $1 ORDER BY (TRIM(product_code) = $2) DESC LIMIT 1",
                             )
                             .bind(lote_trim)
+                            .bind(prod_trim)
                             .fetch_optional(&mut *tx)
                             .await
                             .ok()
@@ -979,7 +1056,14 @@ mod testes_fisco_analises {
     }
 
     async fn limpar(pool: &PgPool) {
-        sqlx::query("DELETE FROM fisco_quimica_analyses WHERE id LIKE 'zzt-%'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM fisco_quimica_analyses WHERE id LIKE 'zzt-%' AND id NOT LIKE 'zzt-15938-%'").execute(pool).await.unwrap();
+    }
+
+    async fn limpar_15938(pool: &PgPool) {
+        sqlx::query("DELETE FROM fisco_quimica_analyses WHERE id LIKE 'zzt-15938-%'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM reports WHERE id LIKE 'zzt-15938-%'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM erp_lotes_laudos WHERE lote = 'ZZL15938'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM produtos WHERE codigo IN ('ZZ.1L', 'ZZ.300ML')").execute(pool).await.unwrap();
     }
 
     #[tokio::test]
@@ -1061,5 +1145,53 @@ mod testes_fisco_analises {
         assert!(e.contains("AAAA-MM-DD"));
 
         limpar(&pool).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn recusa_produto_divergente_do_lote_no_erp() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        limpar_15938(&pool).await;
+
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix) VALUES ('ZZ.1L', 'GLOSS BOTTOX PREMIUM 1 L', 'DEFAULT') ON CONFLICT (codigo) DO UPDATE SET descricao = EXCLUDED.descricao",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO erp_lotes_laudos (lote, product_code, quantidade_kg, unidades) VALUES ('ZZL15938', 'ZZ.1L', 100, 100) ON CONFLICT (lote, product_code) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let errado = analise("zzt-15938-err", "ZZL15938", "ZZ.300ML", "SH BOTTOX 300 ML", "2026-11-30");
+        let err = save_fisco_quimica_analysis_query(pool.clone(), &errado, false)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ErroGravarAnalise::Invalida(ref m) if m.contains("ZZ.1L") && m.contains("ZZL15938")));
+
+        let certo = analise("zzt-15938-ok", "ZZL15938", "ZZ.1L", "GLOSS BOTTOX PREMIUM 1 L", "2026-11-30");
+        let salvo = save_fisco_quimica_analysis_query(pool.clone(), &certo, false).await.unwrap();
+        assert_eq!(salvo.product_code, "ZZ.1L");
+
+        let rep_errado: crate::Report = serde_json::from_value(serde_json::json!({
+            "id": "zzt-15938-rep-err",
+            "reportId": "9999/26",
+            "reportRawNum": 9999,
+            "productCode": "ZZ.300ML",
+            "productName": "SH BOTTOX 300 ML",
+            "batch": "ZZL15938",
+            "collectionDate": "30/11/2026",
+            "technician": "teste",
+            "createdAt": "2026-11-30T00:00:00Z"
+        }))
+        .unwrap();
+        let err_rep = save_reports_query(pool.clone(), &[rep_errado]).await.unwrap_err();
+        assert!(err_rep.contains("ZZ.1L") && err_rep.contains("ZZL15938"));
+
+        limpar_15938(&pool).await;
     }
 }

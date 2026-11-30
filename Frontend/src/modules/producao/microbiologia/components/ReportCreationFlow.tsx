@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { api } from '../../../geral/lib/api';
 import { Report, MicrobioAppConfig as AppConfig } from '../../../geral/lib/types';
-import { loteLookupErrorMessage } from '../../lib/loteLookup';
+import { criarGuardaBuscaLote, loteLookupErrorMessage } from '../../lib/loteLookup';
 import {
   Plus,
   X,
@@ -122,6 +122,14 @@ export function ReportCreationFlow({
   const [saving, setSaving] = useState(false);
   const [loteHint, setLoteHint] = useState<string | null>(null);
   const debounceTimers = useRef<Record<number, any>>({});
+  const lookupGuards = useRef<Record<number, ReturnType<typeof criarGuardaBuscaLote>>>({});
+
+  const guardaDoItem = (id: number) => {
+    if (!lookupGuards.current[id]) {
+      lookupGuards.current[id] = criarGuardaBuscaLote();
+    }
+    return lookupGuards.current[id];
+  };
 
   // Auto-save entries to localStorage
   useEffect(() => {
@@ -325,6 +333,9 @@ export function ReportCreationFlow({
       delete debounceTimers.current[id];
     }
 
+    const guarda = guardaDoItem(id);
+    const token = guarda.iniciar(trimmed);
+
     // Alerta se o lote já foi registrado em algum laudo
     let initialHint: string | null = null;
     const alreadySaved = (existingReports || []).find(
@@ -338,11 +349,13 @@ export function ReportCreationFlow({
     setLoteHint(initialHint);
 
     try {
-      const lote = await api.getLoteByNumber(trimmed);
+      const lote = await api.getLoteByNumber(token.lote);
+      if (!guarda.aindaValida(token)) return;
+
       if (lote?.products?.length) {
         if (lote.status && lote.status !== 'EA') {
           setLoteHint(
-            `Lote ${trimmed}: status "${lote.statusLabel || lote.status}" — recomendado testar apenas lotes EA.`,
+            `Lote ${token.lote}: status "${lote.statusLabel || lote.status}" — recomendado testar apenas lotes EA.`,
           );
         }
 
@@ -352,12 +365,12 @@ export function ReportCreationFlow({
 
         setEntries((prev) => {
           const idx = prev.findIndex((e) => e.id === id);
-          if (idx === -1) return prev;
+          if (idx === -1 || !guarda.aindaValida(token, prev[idx].batch)) return prev;
 
           const firstProduct = lote.products[0];
           const updatedCurrent: LoteEntry = {
             id,
-            batch: trimmed,
+            batch: prev[idx].batch,
             code: firstProduct.productCode,
             productName: firstProduct.productDescription,
             manufacturingDate: fabricacaoDate,
@@ -368,7 +381,7 @@ export function ReportCreationFlow({
 
           const extraRows: LoteEntry[] = lote.products.slice(1).map((p, i) => ({
             id: Date.now() + i + 1,
-            batch: trimmed,
+            batch: token.lote,
             code: p.productCode,
             productName: p.productDescription,
             manufacturingDate: fabricacaoDate,
@@ -379,7 +392,7 @@ export function ReportCreationFlow({
 
           if (lote.products.length > 1) {
             setLoteHint(
-              `Lote ${trimmed} contém ${lote.products.length} produtos (gramaturas diferentes). Linhas criadas automaticamente.`,
+              `Lote ${token.lote} contém ${lote.products.length} produtos (gramaturas diferentes). Linhas criadas automaticamente.`,
             );
           }
           return [...prev.slice(0, idx), updatedCurrent, ...extraRows, ...prev.slice(idx + 1)];
@@ -389,7 +402,7 @@ export function ReportCreationFlow({
 
       setEntries((prev) =>
         prev.map((e) =>
-          e.id === id
+          e.id === id && guarda.aindaValida(token, e.batch)
             ? {
                 ...e,
                 code: '',
@@ -401,28 +414,31 @@ export function ReportCreationFlow({
             : e,
         ),
       );
-      setLoteHint(`Lote "${trimmed}" não encontrado. Confira o número ou rode o Sync ERP.`);
+      setLoteHint(`Lote "${token.lote}" não encontrado. Confira o número ou rode o Sync ERP.`);
     } catch (err) {
+      if (!guarda.aindaValida(token)) return;
       console.error('Error fetching lote:', err);
       setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, loading: false } : e)));
-      setLoteHint(loteLookupErrorMessage(err, trimmed));
+      setLoteHint(loteLookupErrorMessage(err, token.lote));
     }
   };
 
   const handleBatchChange = (id: number, value: string) => {
     setLoteHint(null);
+    const trimmed = value.trim();
+    guardaDoItem(id).definirLote(trimmed);
     setEntries((prev) =>
-      prev.map((e) =>
-        e.id === id
-          ? {
-              ...e,
-              batch: value,
-              ...(value.trim().length === 0
-                ? { code: '', productName: '', manufacturingDate: '', collectionDate: '' }
-                : {}),
-            }
-          : e,
-      ),
+      prev.map((e) => {
+        if (e.id !== id) return e;
+        const mudou = e.batch.trim() !== trimmed;
+        return {
+          ...e,
+          batch: value,
+          ...(mudou
+            ? { code: '', productName: '', manufacturingDate: '', collectionDate: '', loading: false }
+            : {}),
+        };
+      }),
     );
 
     if (debounceTimers.current[id]) {
@@ -430,7 +446,6 @@ export function ReportCreationFlow({
       delete debounceTimers.current[id];
     }
 
-    const trimmed = value.trim();
     if (trimmed.length >= 3) {
       debounceTimers.current[id] = setTimeout(() => {
         searchLote(id, trimmed);
