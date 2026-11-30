@@ -149,6 +149,33 @@ pub async fn update_setor(
     }
 }
 
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct SetorFiltroQuery {
+    pub setor: Option<String>,
+}
+
+pub async fn list_colaboradores(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(q): axum::extract::Query<SetorFiltroQuery>,
+) -> impl IntoResponse {
+    let pool = state.db.pool();
+    if let Err(e) = store::init_auth_tables(pool).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response();
+    }
+    match store::list_colaboradores(pool, q.setor.as_deref()).await {
+        Ok(list) => (StatusCode::OK, Json(list)).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
+    }
+}
+
 pub async fn module_registry() -> impl IntoResponse {
     (StatusCode::OK, Json(modules_registry::module_registry())).into_response()
 }

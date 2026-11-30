@@ -17,7 +17,7 @@ pub fn router() -> Router<Arc<AppState>> {
         )
         .route(
             "/api/administrativo/funcionarios",
-            get(handlers::list_funcionarios),
+            get(handlers::list_funcionarios).post(handlers::post_funcionario),
         )
         .route(
             "/api/administrativo/funcionarios/:id",

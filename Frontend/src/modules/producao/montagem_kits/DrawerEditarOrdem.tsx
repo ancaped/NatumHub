@@ -1,4 +1,4 @@
-import SeletorPessoa, { usePessoasKits } from './SeletorPessoa';
+import SeletorColaborador from '../../geral/components/ui/SeletorColaborador';
 import Drawer from '../../geral/components/ui/Drawer';
 import { usePreviaServidor, mensagemErroServidor } from '../lib/usePreviaServidor';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -15,7 +15,6 @@ import {
 
 export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
   const { avisar, abrirPrevia, editAssembledBy, editCheckedBy, editComponentLotes, editComponentUsedQty, editErpLaunched, editNotes, editOrderNumber, editQuantity, editQuantityAssembled, editStatus, handleKitQuantityAssembledChange, handlePrintOrder, handleUpdateOrder, selectedOrder, setEditAssembledBy, setEditCheckedBy, setEditComponentLotes, setEditComponentUsedQty, setEditNotes, setEditOrderNumber, setEditQuantity, setEditStatus, setLancarErpOrdemId, setShowEditOrderModal, submittingEditOrder } = ctx;
-  const pessoas = usePessoasKits(avisar, abrirPrevia);
   return (
     <>
         <Drawer
@@ -155,14 +154,14 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                     <User size={10} />
                     Quem Montou
                   </label>
-                  <SeletorPessoa valor={editAssembledBy} onChange={setEditAssembledBy} pessoas={pessoas.pessoas} adicionar={pessoas.adicionar} remover={pessoas.remover} />
+                  <SeletorColaborador setor="kits" value={editAssembledBy} onChange={setEditAssembledBy} placeholder="Quem montou…" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
                     <User size={10} />
                     Quem Conferiu
                   </label>
-                  <SeletorPessoa valor={editCheckedBy} onChange={setEditCheckedBy} pessoas={pessoas.pessoas} adicionar={pessoas.adicionar} remover={pessoas.remover} />
+                  <SeletorColaborador setor="kits" value={editCheckedBy} onChange={setEditCheckedBy} placeholder="Quem conferiu…" />
                 </div>
               </div>
 

@@ -17,6 +17,7 @@ import { cn } from '../geral/lib/utils';
 import { getAuthUser } from '../geral/lib/auth';
 import { syncCurrentPageForView } from '../geral/lib/viewLabels';
 import AppLayout from '../geral/components/layout/AppLayout';
+import SeletorColaborador from '../geral/components/ui/SeletorColaborador';
 
 interface EcommerceOrder {
   id: string;
@@ -602,11 +603,12 @@ export default function ExpedicaoView({ onBackToHub }: { onBackToHub: () => void
             <div className="flex items-end gap-3 flex-wrap">
               <label className="text-xs font-bold text-zinc-650 space-y-1">
                 <span>Quem separou (padrão)</span>
-                <input
+                <SeletorColaborador
+                  setor="exp"
                   value={shipQuemSeparou}
-                  onChange={(e) => setShipQuemSeparou(e.target.value)}
-                  placeholder="Nome do separador"
-                  className="block text-sm border border-zinc-250 rounded-xl px-3 py-2 w-56 focus:outline-none"
+                  onChange={setShipQuemSeparou}
+                  placeholder="Selecionar separador…"
+                  className="block text-sm border border-zinc-250 rounded-xl px-3 py-2 w-56 bg-white focus:outline-none"
                 />
               </label>
               <button

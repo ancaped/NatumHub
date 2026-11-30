@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use sqlx::{PgPool, Row};
 
-use super::models::{ActivityEvent, OperatorProfile, ProfileInput};
+use super::models::{ActivityEvent, CreateColaboradorInput, OperatorProfile, ProfileInput};
 
 pub async fn ensure_schema(pool: &PgPool) -> Result<(), String> {
     sqlx::query(
@@ -71,12 +71,18 @@ fn map_row(row: &sqlx::postgres::PgRow, modules: Vec<String>) -> Result<Operator
         row.try_get("updated_at").map_err(|e| e.to_string())?;
     let active: i32 = row.try_get("active").map_err(|e| e.to_string())?;
     let full_name: Option<String> = row.try_get("full_name").map_err(|e| e.to_string())?;
+    let pode_logar: bool = row.try_get("pode_logar").unwrap_or(true);
+    let setor_principal_id: Option<String> = row.try_get("setor_principal_id").unwrap_or(None);
+    let setores_atuacao: Vec<String> = row.try_get("setores_atuacao").unwrap_or_default();
 
     Ok(OperatorProfile {
         operator_id: row.try_get("id").map_err(|e| e.to_string())?,
         display_name: row.try_get("display_name").map_err(|e| e.to_string())?,
         role: row.try_get("role").map_err(|e| e.to_string())?,
         active: active != 0,
+        pode_logar,
+        setor_principal_id,
+        setores_atuacao,
         full_name: full_name.unwrap_or_default(),
         cpf: row.try_get("cpf").map_err(|e| e.to_string())?,
         phone: row.try_get("phone").map_err(|e| e.to_string())?,
@@ -104,6 +110,9 @@ SELECT
     o.display_name,
     o.role,
     o.active,
+    COALESCE(o.pode_logar, TRUE) AS pode_logar,
+    o.setor_principal_id,
+    COALESCE(o.setores_atuacao, '{}'::TEXT[]) AS setores_atuacao,
     p.full_name,
     p.cpf,
     p.phone,
@@ -178,14 +187,51 @@ pub async fn upsert_profile(
 ) -> Result<OperatorProfile, String> {
     ensure_schema(pool).await?;
 
-    let exists: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM hub_operators WHERE id = $1")
-            .bind(operator_id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|e| e.to_string())?;
-    if exists.is_none() {
+    let exists: Option<(String, bool, Option<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT display_name, COALESCE(pode_logar, TRUE), setor_principal_id, COALESCE(setores_atuacao, '{}'::TEXT[])
+         FROM hub_operators WHERE id = $1",
+    )
+    .bind(operator_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some((cur_display, cur_pode_logar, cur_principal, cur_setores)) = exists else {
         return Err("Operador não encontrado.".into());
+    };
+
+    if input.display_name.is_some()
+        || input.pode_logar.is_some()
+        || input.setor_principal_id.is_some()
+        || input.setores_atuacao.is_some()
+    {
+        let novo_display = input
+            .display_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&cur_display)
+            .to_string();
+        let novo_pode_logar = input.pode_logar.unwrap_or(cur_pode_logar);
+        let princ_ref = match input.setor_principal_id.as_deref() {
+            Some(s) => Some(s),
+            None => cur_principal.as_deref(),
+        };
+        let setores_ref = input.setores_atuacao.as_deref().or(Some(cur_setores.as_slice()));
+        let (principal, setores) =
+            crate::modules::geral::auth::store::normalizar_setores_atuacao(princ_ref, setores_ref);
+        sqlx::query(
+            "UPDATE hub_operators
+             SET display_name = $2, pode_logar = $3, setor_principal_id = $4, setores_atuacao = $5
+             WHERE id = $1",
+        )
+        .bind(operator_id)
+        .bind(&novo_display)
+        .bind(novo_pode_logar)
+        .bind(&principal)
+        .bind(&setores)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
     }
 
     let birth = parse_date(input.birth_date.as_deref())?;
@@ -244,6 +290,115 @@ pub async fn upsert_profile(
     get_by_id(pool, operator_id)
         .await?
         .ok_or_else(|| "Falha ao ler perfil após salvar.".into())
+}
+
+pub async fn criar_colaborador(
+    pool: &PgPool,
+    input: CreateColaboradorInput,
+) -> Result<OperatorProfile, String> {
+    ensure_schema(pool).await?;
+    let display = input.display_name.trim().to_string();
+    if display.is_empty() {
+        return Err("Nome de exibição do colaborador é obrigatório.".into());
+    }
+    let dup: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM hub_operators WHERE LOWER(TRIM(display_name)) = LOWER($1))",
+    )
+    .bind(&display)
+    .fetch_one(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    if dup {
+        return Err(format!("Já existe um colaborador chamado '{display}'."));
+    }
+
+    let id = uuid::Uuid::new_v4().to_string();
+    let pode_logar = input.pode_logar.unwrap_or(false);
+    let (principal, setores) = crate::modules::geral::auth::store::normalizar_setores_atuacao(
+        input.setor_principal_id.as_deref(),
+        input.setores_atuacao.as_deref(),
+    );
+
+    sqlx::query(
+        "INSERT INTO hub_operators (id, display_name, role, active, pode_logar, setor_principal_id, setores_atuacao)
+         VALUES ($1, $2, 'operador', 1, $3, $4, $5)",
+    )
+    .bind(&id)
+    .bind(&display)
+    .bind(pode_logar)
+    .bind(&principal)
+    .bind(&setores)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let full_name = opt_trim(input.full_name.as_ref()).unwrap_or_else(|| display.clone());
+    sqlx::query(
+        "INSERT INTO hub_operator_profiles (operator_id, full_name, cpf, phone, email, notes, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())",
+    )
+    .bind(&id)
+    .bind(&full_name)
+    .bind(opt_trim(input.cpf.as_ref()))
+    .bind(opt_trim(input.phone.as_ref()))
+    .bind(opt_trim(input.email.as_ref()))
+    .bind(opt_trim(input.notes.as_ref()))
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    get_by_id(pool, &id)
+        .await?
+        .ok_or_else(|| "Falha ao ler colaborador recém-criado.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn e5_colaborador_sem_login_setores_e_seletor() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        let marca = &uuid::Uuid::new_v4().to_string()[..8];
+        let nome = format!("Colaborador E5 {marca}");
+
+        let criado = criar_colaborador(
+            &pool,
+            CreateColaboradorInput {
+                display_name: nome.clone(),
+                pode_logar: Some(false),
+                setor_principal_id: Some("kits".into()),
+                setores_atuacao: Some(vec!["kits".into(), "exp".into()]),
+                full_name: Some(format!("Colaborador Completo {marca}")),
+                cpf: None,
+                phone: None,
+                email: None,
+                notes: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(!criado.pode_logar);
+        assert_eq!(criado.setor_principal_id.as_deref(), Some("kits"));
+        assert!(criado.setores_atuacao.contains(&"exp".to_string()));
+
+        // Aparece no seletor operacional do setor kits com no_setor = true
+        let colabs = crate::modules::geral::auth::store::list_colaboradores(&pool, Some("kits"))
+            .await
+            .unwrap();
+        let achado = colabs.iter().find(|c| c.display_name == nome).unwrap();
+        assert!(achado.no_setor && !achado.pode_logar);
+
+        // Limpa registro de teste
+        sqlx::query("DELETE FROM hub_operators WHERE id = $1")
+            .bind(&criado.operator_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
 }
 
 pub async fn list_activity(

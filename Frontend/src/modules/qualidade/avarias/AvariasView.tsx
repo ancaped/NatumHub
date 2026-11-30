@@ -76,28 +76,7 @@ const COLETA: { id: Status; label: string; short: string; hint: string }[] = [
 /** Devolução ao fornecedor só existe para o que não é produto acabado. */
 const coletaPara = (t?: Tipo) => COLETA.filter((c) => c.id !== 'devolucao_fornecedor' || (t ?? 'produto_acabado') !== 'produto_acabado');
 
-const LOCATIONS_CATALOG_KEY = 'avarias_catalog_locations';
-const MOTIVOS_CATALOG_KEY = 'avarias_catalog_motivos';
-
 const nomeIgual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-/** Lista que esta máquina guardava no navegador (antes do catálogo ir para o banco). */
-function lerListaAntiga(key: string): string[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(parsed) ? parsed.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
-  } catch {
-    return [];
-  }
-}
-
-function apagarListaAntiga(key: string) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    /* ignore */
-  }
-}
 
 function CatalogSelect({
   label,
@@ -384,32 +363,15 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
     }
   };
 
-  // Catálogos únicos (banco). O que esta máquina tinha guardado no navegador é enviado uma vez e depois apagado daqui.
+  // Catálogos únicos (banco + setores oficiais pop_sectors, sem localStorage).
   useEffect(() => {
     let vivo = true;
     void (async () => {
       try {
         const cat = await apiJson<{ locais: string[]; motivos: string[] }>('/qualidade/avarias/catalogos');
-        let locais = cat.locais ?? [];
-        let motivos = cat.motivos ?? [];
-        for (const [tipo, key] of [['local', LOCATIONS_CATALOG_KEY], ['motivo', MOTIVOS_CATALOG_KEY]] as const) {
-          const lista = tipo === 'local' ? locais : motivos;
-          const extras = lerListaAntiga(key).filter((n) => !lista.some((x) => nomeIgual(x, n)));
-          let falhou = false;
-          for (const nome of extras) {
-            try {
-              await apiJson('/qualidade/avarias/catalogos?confirmar=true', { method: 'POST', body: JSON.stringify({ tipo, nome }) });
-              if (tipo === 'local') locais = [...locais, nome];
-              else motivos = [...motivos, nome];
-            } catch {
-              falhou = true;
-            }
-          }
-          if (!falhou) apagarListaAntiga(key);
-        }
         if (vivo) {
-          setLocationsCatalog(locais);
-          setMotivosCatalog(motivos);
+          setLocationsCatalog(cat.locais ?? []);
+          setMotivosCatalog(cat.motivos ?? []);
         }
       } catch {
         /* sem catálogo: os campos continuam aceitando nome novo */

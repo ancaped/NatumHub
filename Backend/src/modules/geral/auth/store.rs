@@ -710,7 +710,7 @@ fn normalizar_nivel_acesso_str(role: &str) -> &'static str {
     NivelAcesso::parse(role).as_str()
 }
 
-fn normalizar_setores_atuacao(
+pub fn normalizar_setores_atuacao(
     setor_principal_id: Option<&str>,
     setores_atuacao: Option<&[String]>,
 ) -> (Option<String>, Vec<String>) {
@@ -742,6 +742,90 @@ pub async fn modulos_padrao_do_setor(pool: &PgPool, setor_id: &str) -> Result<Ve
     .await
     .map_err(|e| e.to_string())?;
     Ok(normalize_modules(&raw.unwrap_or_default()))
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColaboradorResumo {
+    pub id: String,
+    pub display_name: String,
+    pub full_name: String,
+    pub pode_logar: bool,
+    pub setor_principal_id: Option<String>,
+    pub setores_atuacao: Vec<String>,
+    pub no_setor: bool,
+}
+
+/// Lista colaboradores humanos ativos para seletores operacionais (Kits, Físico-Química, Expedição),
+/// filtrando/priorizando quando `setor` é informado (aceita id ou nome em `pop_sectors`).
+pub async fn list_colaboradores(
+    pool: &PgPool,
+    setor: Option<&str>,
+) -> Result<Vec<ColaboradorResumo>, String> {
+    let setor_trim = setor.map(str::trim).filter(|s| !s.is_empty());
+    let sector_id: Option<String> = if let Some(s) = setor_trim {
+        sqlx::query_scalar(
+            "SELECT id FROM pop_sectors
+             WHERE active = TRUE AND (LOWER(id) = LOWER($1) OR LOWER(name) = LOWER($1))
+             LIMIT 1",
+        )
+        .bind(s)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?
+        .or_else(|| Some(s.to_string()))
+    } else {
+        None
+    };
+
+    let rows: Vec<(String, String, Option<String>, bool, Option<String>, Vec<String>)> =
+        sqlx::query_as(
+            "SELECT o.id,
+                    o.display_name,
+                    p.full_name,
+                    COALESCE(o.pode_logar, TRUE),
+                    o.setor_principal_id,
+                    COALESCE(o.setores_atuacao, '{}'::TEXT[])
+             FROM hub_operators o
+             LEFT JOIN hub_operator_profiles p ON p.operator_id = o.id
+             WHERE o.active = 1
+               AND COALESCE(to_jsonb(o) ->> 'kind', 'humano') <> 'agente'
+             ORDER BY LOWER(o.display_name)",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut out: Vec<ColaboradorResumo> = rows
+        .into_iter()
+        .map(|(id, display_name, full_name, pode_logar, setor_principal_id, setores_atuacao)| {
+            let no_setor = match sector_id.as_deref() {
+                Some(sid) => {
+                    setor_principal_id.as_deref() == Some(sid)
+                        || setores_atuacao.iter().any(|x| x == sid)
+                }
+                None => true,
+            };
+            ColaboradorResumo {
+                id,
+                display_name,
+                full_name: full_name.unwrap_or_default(),
+                pode_logar,
+                setor_principal_id,
+                setores_atuacao,
+                no_setor,
+            }
+        })
+        .collect();
+
+    if sector_id.is_some() {
+        out.sort_by(|a, b| {
+            b.no_setor
+                .cmp(&a.no_setor)
+                .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+        });
+    }
+    Ok(out)
 }
 
 pub async fn list_setores(pool: &PgPool, incluir_inativos: bool) -> Result<Vec<SetorOperacional>, String> {
@@ -1725,6 +1809,7 @@ pub fn modulos_da_rota(path: &str) -> Option<&'static [&'static str]> {
     // Do mais específico para o mais geral: o primeiro prefixo que casar decide.
     const MAPA: &[(&str, &[&str])] = &[
         ("/api/auth/setores", &[MODULE_OPERADORES]),
+        ("/api/auth/colaboradores", &[MODULE_OPERADORES]),
         ("/api/auth/modules/registry", &[MODULE_OPERADORES, MODULE_CONFIGURACOES]),
         ("/api/vendas", &[MODULE_VENDAS, MODULE_VENDAS_ONLINE]),
         ("/api/expedicao/alocacao", &[MODULE_EXPEDICAO_ALOCACAO, MODULE_EXPEDICAO_ECOMMERCE]),
@@ -1802,8 +1887,13 @@ pub fn has_read_access_com(ctx: &AuthContext, path: &str, method: &str, restring
     if ctx.is_agente() {
         return modulos_da_rota(path).is_some_and(|ms| ms.iter().any(|m| ctx.has_module(m)));
     }
-    // Configurações gerais (`/api/settings/*`) são lidas por telas de qualquer módulo.
-    if !restringir || path == "/api/settings" || path.starts_with("/api/settings/") {
+    // Configurações gerais, setores e colaboradores são lidos por telas de qualquer módulo.
+    if !restringir
+        || path == "/api/settings"
+        || path.starts_with("/api/settings/")
+        || path == "/api/auth/setores"
+        || path == "/api/auth/colaboradores"
+    {
         return true;
     }
     modulos_da_rota(path).is_none_or(|ms| ms.iter().any(|m| ctx.has_module(m)))

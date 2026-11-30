@@ -63,17 +63,33 @@ pub fn validar_tipo(tipo: &str) -> Result<&'static str, ErroApi> {
         .ok_or_else(|| ErroApi::invalido("Tipo inválido: use «local» ou «motivo»."))
 }
 
-/// `{ locais: [...], motivos: [...] }`, só os ativos, na ordem do catálogo.
+/// `{ locais: [...], motivos: [...] }`, combinando setores oficiais (`pop_sectors`) nos locais + catálogos do banco.
 pub async fn listar(pool: &PgPool) -> Result<Value, ErroApi> {
     garantir_tabela(pool).await?;
     let rows = sqlx::query("SELECT kind, nome FROM qualidade_avaria_catalogo WHERE ativo ORDER BY sort_order, id")
         .fetch_all(pool)
         .await?;
-    let (mut locais, mut motivos) = (Vec::new(), Vec::new());
+    let (mut locais, mut motivos) = (Vec::<String>::new(), Vec::<String>::new());
+
+    if let Ok(setores) = sqlx::query_scalar::<_, String>(
+        "SELECT name FROM pop_sectors WHERE active = TRUE ORDER BY sort_order, LOWER(name)",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for nome in setores {
+            if !locais.iter().any(|x| x.eq_ignore_ascii_case(&nome)) {
+                locais.push(nome);
+            }
+        }
+    }
+
     for r in rows {
         let nome: String = r.get("nome");
         if r.get::<String, _>("kind") == "local" {
-            locais.push(nome);
+            if !locais.iter().any(|x| x.eq_ignore_ascii_case(&nome)) {
+                locais.push(nome);
+            }
         } else {
             motivos.push(nome);
         }

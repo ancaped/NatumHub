@@ -22,6 +22,7 @@ pub fn router() -> axum::Router<Arc<AppState>> {
         .route("/api/auth/modules/registry", get(handlers::module_registry))
         .route("/api/auth/setores", get(handlers::list_setores))
         .route("/api/auth/setores/:id", put(handlers::update_setor))
+        .route("/api/auth/colaboradores", get(handlers::list_colaboradores))
         .route(
             "/api/auth/operators/manage",
             get(handlers::list_operators_manage).post(handlers::create_operator),
@@ -45,6 +46,13 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
     use crate::core::catalogo::{param, Acao};
     use modules_registry::MODULE_OPERADORES;
     vec![
+        Acao::leitura(
+            "listar_colaboradores",
+            MODULE_OPERADORES,
+            "Lista colaboradores ativos (com e sem login) para seletores operacionais de Kits, Físico-Química e Expedição, ordenando ou filtrando por `setor`.",
+            "/api/auth/colaboradores",
+            vec![param("setor", "query", "texto", false, "Id ou nome do setor em `pop_sectors` (ex.: kits, fisco, exp).")],
+        ),
         Acao::leitura(
             "listar_setores",
             MODULE_OPERADORES,
