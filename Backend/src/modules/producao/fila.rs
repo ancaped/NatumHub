@@ -577,6 +577,9 @@ pub struct FilaDemandaRow {
     #[sqlx(default)]
     #[serde(default)]
     pub conteudo_unidade: Option<String>,
+    #[sqlx(default)]
+    #[serde(default)]
+    pub terceirizado_solicitacao_id: Option<i64>,
 }
 
 #[derive(Debug, serde::Deserialize, Clone)]
@@ -595,6 +598,8 @@ pub struct CreateFilaDemandaItem {
     pub base_nome: Option<String>,
     pub observacoes: Option<String>,
     pub prioridade: Option<i32>,
+    #[serde(default)]
+    pub terceirizado_solicitacao_id: Option<i64>,
     /// `somar` acumula na demanda existente do SKU. Ausente ou `substituir` troca a quantidade.
     #[serde(default)]
     pub modo: Option<String>,
@@ -761,14 +766,16 @@ async fn gravar_fila_demandas(
                         quantidade_kg = COALESCE(quantidade_kg, 0) + COALESCE($2, 0),
                         unidade = COALESCE(NULLIF($3, ''), unidade),
                         observacoes = COALESCE($4, observacoes),
+                        terceirizado_solicitacao_id = COALESCE($5, terceirizado_solicitacao_id),
                         updated_at = CURRENT_TIMESTAMP
-                    WHERE id = $5
+                    WHERE id = $6
                     "#,
                 )
                 .bind(it.quantidade)
                 .bind(it.quantidade_kg)
                 .bind(&it.unidade)
                 .bind(&it.observacoes)
+                .bind(it.terceirizado_solicitacao_id)
                 .bind(&eid)
                 .execute(&mut *conn)
                 .await?;
@@ -783,8 +790,9 @@ async fn gravar_fila_demandas(
                         base_codigo = COALESCE($5, base_codigo),
                         base_nome = COALESCE($6, base_nome),
                         observacoes = COALESCE($7, observacoes),
+                        terceirizado_solicitacao_id = COALESCE($8, terceirizado_solicitacao_id),
                         updated_at = CURRENT_TIMESTAMP
-                    WHERE id = $8
+                    WHERE id = $9
                     "#,
                 )
                 .bind(it.quantidade)
@@ -794,6 +802,7 @@ async fn gravar_fila_demandas(
                 .bind(&it.base_codigo)
                 .bind(&it.base_nome)
                 .bind(&it.observacoes)
+                .bind(it.terceirizado_solicitacao_id)
                 .bind(&eid)
                 .execute(&mut *conn)
                 .await?;
@@ -808,8 +817,8 @@ async fn gravar_fila_demandas(
             INSERT INTO producao_fila_demandas (
                 id, codigo_produto, descricao, quantidade, unidade,
                 quantidade_kg, origem_demanda, linha_envase, base_codigo,
-                base_nome, observacoes, prioridade
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                base_nome, observacoes, prioridade, terceirizado_solicitacao_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             "#,
         )
         .bind(&new_id)
@@ -824,6 +833,7 @@ async fn gravar_fila_demandas(
         .bind(&it.base_nome)
         .bind(&it.observacoes)
         .bind(it.prioridade.unwrap_or(1))
+        .bind(it.terceirizado_solicitacao_id)
         .execute(&mut *conn)
         .await?;
         ids.push(new_id);
@@ -1232,6 +1242,7 @@ mod tests {
             base_nome: None,
             observacoes: None,
             prioridade: Some(1),
+            terceirizado_solicitacao_id: None,
             modo: None,
         };
         let contar = || async { sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM producao_fila_demandas WHERE codigo_produto = $1").bind(&cod).fetch_one(&pool).await.unwrap() };
@@ -1315,5 +1326,47 @@ mod tests {
         assert_eq!(dec.map(|(v, _)| v), Some("estoque_suficiente".to_string()));
 
         sqlx::query("DELETE FROM producao_decisoes WHERE tipo = 'fila_descartada' AND chave = $1").bind(cod).execute(&pool).await.unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn fila_grava_e_retorna_terceirizado_solicitacao_id_com_peso_fallback() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        let cod = format!("TERC.{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+        sqlx::query("INSERT INTO produtos (codigo, descricao, linha_prefix, conteudo_valor, conteudo_unidade) VALUES ($1, 'PRODUTO TERCEIRIZADO 500ML', '5', 500, 'ml') ON CONFLICT (codigo) DO NOTHING")
+            .bind(&cod)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let itens = vec![CreateFilaDemandaItem {
+            codigo_produto: cod.clone(),
+            descricao: "PRODUTO TERCEIRIZADO 500ML".into(),
+            quantidade: 200.0,
+            unidade: "un".into(),
+            quantidade_kg: None,
+            origem_demanda: "terceirizado".into(),
+            linha_envase: None,
+            base_codigo: None,
+            base_nome: None,
+            observacoes: Some("Solicitação #77".into()),
+            prioridade: Some(1),
+            terceirizado_solicitacao_id: Some(77),
+            modo: None,
+        }];
+        let mut conn = pool.acquire().await.unwrap();
+        let (ids, _, _) = gravar_fila_demandas(&mut conn, itens).await.unwrap();
+        assert_eq!(ids.len(), 1);
+        drop(conn);
+
+        let rows = crate::modules::producao::fila_auto::itens_manuais(&pool).await.unwrap();
+        let row = rows.iter().find(|r| r.codigo_produto == cod).expect("item manual salvo");
+        assert_eq!(row.terceirizado_solicitacao_id, Some(77));
+        assert_eq!(row.conteudo_valor, Some(500.0));
+        assert_eq!(row.conteudo_unidade.as_deref(), Some("ml"));
+
+        sqlx::query("DELETE FROM producao_fila_demandas WHERE codigo_produto = $1").bind(&cod).execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM produtos WHERE codigo = $1").bind(&cod).execute(&pool).await.unwrap();
     }
 }

@@ -17,6 +17,7 @@ export interface ProdutoMesmaFormula {
   status?: string;
   status_label?: string;
   status_produto?: string | null;
+  visivel?: number | null;
   na_fila?: boolean;
   planejado_semana?: boolean;
 }
@@ -48,7 +49,7 @@ export async function enviarProdutoMesmaFormulaParaFila(item: ProdutoMesmaFormul
   window.dispatchEvent(new Event('natum:refresh-acompanhamento'));
 }
 
-function statusProdutoBadge(statusProduto?: string | null) {
+function statusProdutoBadge(statusProduto?: string | null, visivel?: number | null) {
   switch (statusProduto) {
     case 'lancamento':
       return { rotulo: 'Lançamento', classe: 'bg-zinc-100 text-zinc-800 border-zinc-300' };
@@ -56,9 +57,14 @@ function statusProdutoBadge(statusProduto?: string | null) {
       return { rotulo: 'Saindo de linha', classe: 'bg-amber-50 text-amber-800 border-amber-200' };
     case 'descontinuado':
       return { rotulo: 'Descontinuado', classe: 'bg-zinc-100 text-zinc-500 border-zinc-200' };
+    case 'inativo':
+      return { rotulo: 'Inativo', classe: 'bg-amber-50 text-amber-800 border-amber-200' };
     case 'terceirizado':
       return { rotulo: 'Terceirizado', classe: 'bg-zinc-100 text-zinc-600 border-zinc-200' };
     default:
+      if (visivel === 0) {
+        return { rotulo: 'Inativo', classe: 'bg-amber-50 text-amber-800 border-amber-200' };
+      }
       return null;
   }
 }
@@ -127,8 +133,8 @@ export function MesmaFormulaPanel({
                 {itens.map((item) => {
                   const efp = item.estoque_futuro ?? item.estoque ?? 0;
                   const recom = item.producao_recomendada ?? 0;
-                  const inativo = item.status_produto === 'descontinuado' || item.status_produto === 'terceirizado';
-                  const spBadge = statusProdutoBadge(item.status_produto);
+                  const inativo = item.visivel === 0 || item.status_produto === 'descontinuado' || item.status_produto === 'terceirizado' || item.status_produto === 'inativo';
+                  const spBadge = statusProdutoBadge(item.status_produto, item.visivel);
                   const unidade = item.unidade || 'UN';
 
                   return (
@@ -197,7 +203,7 @@ export function MesmaFormulaPanel({
                             <CheckCircle2 size={11} />
                             Na fila
                           </span>
-                        ) : podeEditar && onEnviarFila && !inativo ? (
+                        ) : podeEditar && onEnviarFila ? (
                           <button
                             type="button"
                             disabled={enviandoCodigo === item.codigo}
@@ -223,8 +229,8 @@ export function MesmaFormulaPanel({
             {itens.map((item) => {
               const efp = item.estoque_futuro ?? item.estoque ?? 0;
               const recom = item.producao_recomendada ?? 0;
-              const inativo = item.status_produto === 'descontinuado' || item.status_produto === 'terceirizado';
-              const spBadge = statusProdutoBadge(item.status_produto);
+              const inativo = item.visivel === 0 || item.status_produto === 'descontinuado' || item.status_produto === 'terceirizado' || item.status_produto === 'inativo';
+              const spBadge = statusProdutoBadge(item.status_produto, item.visivel);
               const unidade = item.unidade || 'UN';
 
               return (
@@ -304,7 +310,7 @@ export function MesmaFormulaPanel({
                         <CheckCircle2 size={13} />
                         Na fila
                       </span>
-                    ) : podeEditar && onEnviarFila && !inativo ? (
+                    ) : podeEditar && onEnviarFila ? (
                       <button
                         type="button"
                         disabled={enviandoCodigo === item.codigo}

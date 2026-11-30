@@ -241,6 +241,7 @@ export function candidatoDaFila(f: any, p: any): any {
     quantidade: f.quantidade,
     quantidade_kg: f.quantidadeKg || f.quantidade_kg,
     origem_demanda: f.origemDemanda || f.origem_demanda,
+    terceirizado_solicitacao_id: f.terceirizadoSolicitacaoId ?? f.terceirizado_solicitacao_id ?? null,
     base_codigo: f.baseCodigo || f.base_codigo,
     base: f.baseNome || f.base_nome,
     unidade: f.unidade || 'un',

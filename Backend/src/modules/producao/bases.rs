@@ -72,6 +72,8 @@ pub struct ProdutoMesmaFormulacao {
     #[serde(default)]
     pub status_produto: Option<String>,
     #[serde(default)]
+    pub visivel: Option<i32>,
+    #[serde(default)]
     pub na_fila: bool,
     #[serde(default)]
     pub planejado_semana: bool,
@@ -79,6 +81,7 @@ pub struct ProdutoMesmaFormulacao {
 
 fn rotulo_status_fallback(status_produto: Option<&str>) -> (&'static str, &'static str) {
     match status_produto.unwrap_or("ativo") {
+        "inativo" => ("inativo", "Inativo"),
         "descontinuado" => ("descontinuado", "Descontinuado"),
         "terceirizado" => ("terceirizado", "Terceirizado"),
         _ => ("saudavel", "Saudável"),
@@ -161,12 +164,17 @@ async fn buscar_linhas_mesma_formulacao_em(
       SELECT p.codigo, p.descricao, p.base, p.base_codigo,
              COALESCE(e.estoque, 0.0)::float8,
              COALESCE(i.unit, 'UN'),
-             op.status_produto
+             op.status_produto,
+             CASE
+               WHEN COALESCE(op.visivel, 1) = 0 OR COALESCE(cl.visivel, 1) = 0 THEN 0
+               ELSE 1
+             END AS visivel_efetivo
       FROM matched_products mp
       JOIN produtos p ON TRIM(p.codigo) = mp.product_code
       LEFT JOIN estoque_atual e ON e.codigo = p.codigo
       LEFT JOIN items i ON i.code = p.codigo
       LEFT JOIN overrides_produtos op ON op.codigo = p.codigo
+      LEFT JOIN config_linhas cl ON cl.linha_prefix = COALESCE(NULLIF(op.linha_prefix_manual, ''), p.linha_prefix)
       WHERE (SELECT total FROM target_count) > 0
       ORDER BY p.descricao;
     "#;
@@ -200,6 +208,7 @@ pub async fn buscar_produtos_mesma_formulacao(
     let mut calc_map: HashMap<String, crate::models::ProductCalculationResult> = HashMap::new();
     let params = crate::models::QueryParams {
         include_all_regimes: Some(true),
+        include_kits: Some(true),
         include_bases: Some(true),
         show_hidden: Some(true),
         page: Some(1),
@@ -229,12 +238,18 @@ pub async fn buscar_produtos_mesma_formulacao(
             let estoque_sql: f64 = crate::core::pg_row::pg_f64(&r, 4);
             let unidade: String = r.get::<Option<String>, _>(5).unwrap_or_else(|| "UN".to_string());
             let status_prod_sql: Option<String> = r.get(6);
+            let visivel_sql: i32 = r.get(7);
 
             let calc = calc_map
                 .get(codigo.trim())
                 .or_else(|| calc_map.get(&clean_product_code(&codigo)));
 
             if let Some(c) = calc {
+                let visivel = if c.visivel == Some(0) || visivel_sql == 0 {
+                    Some(0)
+                } else {
+                    Some(1)
+                };
                 ProdutoMesmaFormulacao {
                     codigo,
                     descricao,
@@ -249,6 +264,7 @@ pub async fn buscar_produtos_mesma_formulacao(
                     status: c.status.clone(),
                     status_label: c.status_label.clone(),
                     status_produto: c.status_produto.clone().or(status_prod_sql),
+                    visivel,
                     na_fila: c.na_fila.unwrap_or(false),
                     planejado_semana: c.planejado_semana.unwrap_or(false),
                 }
@@ -269,6 +285,7 @@ pub async fn buscar_produtos_mesma_formulacao(
                     status: st.to_string(),
                     status_label: lbl.to_string(),
                     status_produto: status_prod_sql,
+                    visivel: Some(visivel_sql),
                     na_fila: false,
                     planejado_semana: false,
                 }
@@ -277,8 +294,10 @@ pub async fn buscar_produtos_mesma_formulacao(
         .collect();
 
     list.sort_by(|a, b| {
-        let a_inativo = matches!(a.status_produto.as_deref(), Some("descontinuado" | "terceirizado"));
-        let b_inativo = matches!(b.status_produto.as_deref(), Some("descontinuado" | "terceirizado"));
+        let a_inativo = matches!(a.status_produto.as_deref(), Some("descontinuado" | "terceirizado" | "inativo"))
+            || a.visivel == Some(0);
+        let b_inativo = matches!(b.status_produto.as_deref(), Some("descontinuado" | "terceirizado" | "inativo"))
+            || b.visivel == Some(0);
         a_inativo
             .cmp(&b_inativo)
             .then_with(|| b.producao_recomendada.cmp(&a.producao_recomendada))
@@ -828,6 +847,28 @@ mod tests {
             !outro_sentido.iter().any(|r| r.get::<String, _>(0) == "99.13.069"),
             "diferença de 4 pp entre 120ml e 1L não é mesma massa de reator"
         );
+
+        // Marca 99.14.014 em linha oculta/inativa e confirma que segue retornando na busca com visivel=0
+        sqlx::query("INSERT INTO config_linhas (linha_prefix, nome_linha, visivel) VALUES ('98.', 'Oculta', 0) ON CONFLICT (linha_prefix) DO UPDATE SET visivel = 0")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE produtos SET linha_prefix = '98.' WHERE codigo = '99.14.014'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO overrides_produtos (codigo, status_produto) VALUES ('99.14.014', 'terceirizado') ON CONFLICT (codigo) DO UPDATE SET status_produto = 'terceirizado'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+
+        let com_inativo = buscar_linhas_mesma_formulacao_em(&mut *tx, "99.14.007").await.unwrap();
+        let inativo_row = com_inativo
+            .iter()
+            .find(|r| r.get::<String, _>(0) == "99.14.014")
+            .expect("item inativo/terceirizado deve permanecer nos resultados de mesma formulação");
+        assert_eq!(inativo_row.get::<Option<String>, _>(6).as_deref(), Some("terceirizado"));
+        assert_eq!(inativo_row.get::<i32, _>(7), 0);
 
         tx.rollback().await.unwrap();
     }

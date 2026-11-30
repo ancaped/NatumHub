@@ -61,6 +61,7 @@ pub struct ItemCalculado {
     pub base_nome: Option<String>,
     pub observacoes: Option<String>,
     pub prioridade: Option<i32>,
+    pub terceirizado_solicitacao_id: Option<i64>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub processo: ProcessoProduto,
@@ -89,6 +90,7 @@ impl ItemCalculado {
             "baseNome": self.base_nome,
             "observacoes": self.observacoes,
             "prioridade": self.prioridade,
+            "terceirizadoSolicitacaoId": self.terceirizado_solicitacao_id,
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
             "situacao": self.situacao,
@@ -224,6 +226,7 @@ fn entrada_do_produto<'a>(
     recomendada: f64,
     p: Option<&'a ProductCalculationResult>,
     regras: Option<&'a RegrasProduto>,
+    conteudo_fallback: (Option<f64>, Option<&'a str>),
 ) -> EntradaProcesso<'a> {
     EntradaProcesso {
         codigo,
@@ -232,8 +235,8 @@ fn entrada_do_produto<'a>(
         tipo: p.and_then(|p| p.tipo.as_deref()),
         categoria_produto: p.and_then(|p| p.categoria_produto.as_deref()).unwrap_or(""),
         status_produto: p.and_then(|p| p.status_produto.as_deref()).unwrap_or(""),
-        conteudo_valor: p.and_then(|p| p.conteudo_valor),
-        conteudo_unidade: p.and_then(|p| p.conteudo_unidade.as_deref()),
+        conteudo_valor: p.and_then(|p| p.conteudo_valor).or(conteudo_fallback.0),
+        conteudo_unidade: p.and_then(|p| p.conteudo_unidade.as_deref()).or(conteudo_fallback.1),
         producao_recomendada: recomendada,
         estoque_ideal_manual: p.and_then(|p| p.estoque_ideal_manual).unwrap_or(0) as f64,
         lote_minimo: 0.0,
@@ -254,7 +257,15 @@ fn exclusivo_do_produto(p: Option<&ProductCalculationResult>, regras: Option<&Re
 
 fn item_manual(f: &FilaDemandaRow, p: Option<&ProductCalculationResult>, regras: Option<&RegrasProduto>) -> ItemCalculado {
     let base = f.base_nome.as_deref().unwrap_or("");
-    let processo = tipo_de_processo(&entrada_do_produto(&f.codigo_produto, &f.descricao, base, f.quantidade, p, regras));
+    let processo = tipo_de_processo(&entrada_do_produto(
+        &f.codigo_produto,
+        &f.descricao,
+        base,
+        f.quantidade,
+        p,
+        regras,
+        (f.conteudo_valor, f.conteudo_unidade.as_deref()),
+    ));
     // O kg da fila manda; sem ele, a quantidade em kg (unidade kg) ou a convertida pelo peso da descrição.
     let kg = f
         .quantidade_kg
@@ -274,6 +285,7 @@ fn item_manual(f: &FilaDemandaRow, p: Option<&ProductCalculationResult>, regras:
         base_nome: f.base_nome.clone(),
         observacoes: f.observacoes.clone(),
         prioridade: f.prioridade,
+        terceirizado_solicitacao_id: f.terceirizado_solicitacao_id,
         created_at: f.created_at.clone(),
         updated_at: f.updated_at.clone(),
         exclusivo: exclusivo_do_produto(p, regras, &f.descricao),
@@ -287,7 +299,7 @@ fn item_manual(f: &FilaDemandaRow, p: Option<&ProductCalculationResult>, regras:
 
 pub(crate) fn item_automatico(p: &ProductCalculationResult, regras: Option<&RegrasProduto>) -> ItemCalculado {
     let base = p.base.as_deref().unwrap_or("");
-    let processo = tipo_de_processo(&entrada_do_produto(&p.codigo, &p.descricao, base, p.producao_recomendada as f64, Some(p), regras));
+    let processo = tipo_de_processo(&entrada_do_produto(&p.codigo, &p.descricao, base, p.producao_recomendada as f64, Some(p), regras, (None, None)));
     let minimo_kg = p.producao_minima_kg.unwrap_or(0.0).max(0.0);
     let eh_base = crate::core::regras_produto::e_base(p.tipo.as_deref(), p.categoria_produto.as_deref().unwrap_or(""), p.status_produto.as_deref().unwrap_or(""));
     ItemCalculado {
@@ -304,6 +316,7 @@ pub(crate) fn item_automatico(p: &ProductCalculationResult, regras: Option<&Regr
         base_nome: p.base.clone(),
         observacoes: None,
         prioridade: None,
+        terceirizado_solicitacao_id: None,
         created_at: None,
         updated_at: None,
         exclusivo: exclusivo_do_produto(Some(p), regras, &p.descricao),
@@ -340,9 +353,10 @@ pub(crate) async fn itens_manuais(pool: &sqlx::PgPool) -> Result<Vec<FilaDemanda
         SELECT f.id, f.codigo_produto, f.descricao, f.quantidade::float8, f.unidade,
                f.quantidade_kg::float8, f.origem_demanda, f.linha_envase, f.base_codigo,
                f.base_nome, f.observacoes, f.prioridade, f.created_at::text, f.updated_at::text,
-               p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade
+               p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade,
+               f.terceirizado_solicitacao_id
         FROM producao_fila_demandas f
-        LEFT JOIN produtos p ON p.codigo = f.codigo_produto
+        LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(f.codigo_produto)
         ORDER BY COALESCE(f.prioridade, 1) ASC, f.created_at ASC
     "#;
     Ok(sqlx::query_as::<_, FilaDemandaRow>(sql).fetch_all(pool).await?)
