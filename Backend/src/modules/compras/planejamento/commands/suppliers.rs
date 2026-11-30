@@ -7,6 +7,7 @@ async fn ensure_suppliers_columns(pool: &PgPool) {
     let _ = sqlx::query(
         "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS parent_id TEXT REFERENCES suppliers(id) ON DELETE SET NULL;
          ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS cnpj TEXT;
+         ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS origem TEXT NOT NULL DEFAULT 'erp';
          CREATE INDEX IF NOT EXISTS idx_suppliers_parent_id ON suppliers(parent_id);
          CREATE INDEX IF NOT EXISTS idx_suppliers_cnpj ON suppliers(cnpj);"
     )
@@ -33,7 +34,7 @@ pub async fn get_suppliers_query(
                 "cat_apoio"
             };
             format!(
-                "SELECT DISTINCT s.id, s.name, s.contact, s.email, s.notes, s.cnpj, s.parent_id, ps.name as parent_name
+                "SELECT DISTINCT s.id, s.name, s.contact, s.email, s.notes, s.cnpj, s.parent_id, ps.name as parent_name, COALESCE(s.origem, 'erp')
                  FROM suppliers s
                  LEFT JOIN suppliers ps ON s.parent_id = ps.id
                  WHERE s.id IN (
@@ -61,7 +62,7 @@ pub async fn get_suppliers_query(
             )
         } else {
             format!(
-                "SELECT DISTINCT s.id, s.name, s.contact, s.email, s.notes, s.cnpj, s.parent_id, ps.name as parent_name
+                "SELECT DISTINCT s.id, s.name, s.contact, s.email, s.notes, s.cnpj, s.parent_id, ps.name as parent_name, COALESCE(s.origem, 'erp')
                  FROM suppliers s
                  LEFT JOIN suppliers ps ON s.parent_id = ps.id
                  WHERE s.id IN (
@@ -88,7 +89,7 @@ pub async fn get_suppliers_query(
             )
         }
     } else {
-        "SELECT s.id, s.name, s.contact, s.email, s.notes, s.cnpj, s.parent_id, ps.name as parent_name
+        "SELECT s.id, s.name, s.contact, s.email, s.notes, s.cnpj, s.parent_id, ps.name as parent_name, COALESCE(s.origem, 'erp')
          FROM suppliers s
          LEFT JOIN suppliers ps ON s.parent_id = ps.id
          ORDER BY s.name".to_string()
@@ -139,6 +140,7 @@ pub async fn get_suppliers_query(
                 parent_name: row.get(7),
                 linked_suppliers: linked,
                 linked_count,
+                origem: row.try_get::<String, _>(8).unwrap_or_else(|_| "erp".to_string()),
             }
         })
         .collect())
@@ -146,10 +148,11 @@ pub async fn get_suppliers_query(
 
 pub async fn save_supplier_query(pool: PgPool, supplier: &Supplier) -> Result<(), String> {
     ensure_suppliers_columns(&pool).await;
+    let origem = if supplier.origem == "nexus" { "nexus" } else { "nexus" };
 
     sqlx::query(
-        "INSERT INTO suppliers (id, name, contact, email, notes, cnpj, parent_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO suppliers (id, name, contact, email, notes, cnpj, parent_id, origem)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT(id) DO UPDATE SET
              name = EXCLUDED.name,
              contact = EXCLUDED.contact,
@@ -165,9 +168,181 @@ pub async fn save_supplier_query(pool: PgPool, supplier: &Supplier) -> Result<()
     .bind(&supplier.notes)
     .bind(&supplier.cnpj)
     .bind(&supplier.parent_id)
+    .bind(origem)
     .execute(&pool)
     .await
     .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SupplierNexusBody {
+    pub name: String,
+    pub cnpj: Option<String>,
+    pub contact: Option<String>,
+    pub email: Option<String>,
+    pub notes: Option<String>,
+    pub parent_id: Option<String>,
+}
+
+pub async fn criar_fornecedor_nexus(
+    conn: &mut sqlx::PgConnection,
+    body: &SupplierNexusBody,
+) -> Result<serde_json::Value, crate::core::acao::ErroApi> {
+    use crate::core::acao::ErroApi;
+    let name = body.name.trim();
+    if name.is_empty() {
+        return Err(ErroApi::invalido("Nome do fornecedor é obrigatório."));
+    }
+    let existe: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM suppliers WHERE LOWER(TRIM(name)) = LOWER($1))")
+        .bind(name)
+        .fetch_one(&mut *conn)
+        .await?;
+    if existe {
+        return Err(ErroApi::conflito(format!("Já existe um fornecedor chamado '{name}'.")));
+    }
+
+    let id = format!("sup_nx_{}", &uuid::Uuid::new_v4().to_string()[..8]);
+    let cnpj = body.cnpj.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let contact = body.contact.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let email = body.email.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let notes = body.notes.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let parent_id = body.parent_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    sqlx::query(
+        "INSERT INTO suppliers (id, name, contact, email, notes, cnpj, parent_id, origem)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'nexus')",
+    )
+    .bind(&id)
+    .bind(name)
+    .bind(contact)
+    .bind(email)
+    .bind(notes)
+    .bind(cnpj)
+    .bind(parent_id)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(serde_json::json!({
+        "antes": null,
+        "depois": {
+            "id": id,
+            "name": name,
+            "cnpj": cnpj,
+            "contact": contact,
+            "email": email,
+            "notes": notes,
+            "parentId": parent_id,
+            "origem": "nexus"
+        }
+    }))
+}
+
+pub async fn atualizar_fornecedor_e3(
+    conn: &mut sqlx::PgConnection,
+    id: &str,
+    body: &SupplierNexusBody,
+) -> Result<serde_json::Value, crate::core::acao::ErroApi> {
+    use crate::core::acao::ErroApi;
+    let row = sqlx::query(
+        "SELECT id, name, contact, email, notes, cnpj, parent_id, COALESCE(origem, 'erp') AS origem
+         FROM suppliers WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(|| ErroApi::nao_encontrado(format!("Fornecedor '{id}' não encontrado.")))?;
+
+    let origem: String = row.get("origem");
+    let nome_atual: String = row.get("name");
+    let contact_atual: Option<String> = row.get("contact");
+    let email_atual: Option<String> = row.get("email");
+    let notes_atual: Option<String> = row.get("notes");
+    let cnpj_atual: Option<String> = row.get("cnpj");
+    let parent_atual: Option<String> = row.get("parent_id");
+
+    let novo_nome = body.name.trim();
+    if novo_nome.is_empty() {
+        return Err(ErroApi::invalido("Nome do fornecedor não pode ser vazio."));
+    }
+    if origem != "nexus" && novo_nome != nome_atual {
+        return Err(ErroApi::regra("Fornecedores vindos do ERP mantêm o nome oficial do ERP."));
+    }
+
+    let cnpj = body.cnpj.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let contact = body.contact.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let email = body.email.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let notes = body.notes.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let parent_id = body.parent_id.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != id).map(str::to_string);
+
+    sqlx::query(
+        "UPDATE suppliers SET name = $2, contact = $3, email = $4, notes = $5, cnpj = $6, parent_id = $7 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(novo_nome)
+    .bind(&contact)
+    .bind(&email)
+    .bind(&notes)
+    .bind(&cnpj)
+    .bind(&parent_id)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(serde_json::json!({
+        "antes": {
+            "id": id,
+            "name": nome_atual,
+            "cnpj": cnpj_atual,
+            "contact": contact_atual,
+            "email": email_atual,
+            "notes": notes_atual,
+            "parentId": parent_atual,
+            "origem": origem,
+        },
+        "depois": {
+            "id": id,
+            "name": novo_nome,
+            "cnpj": cnpj,
+            "contact": contact,
+            "email": email,
+            "notes": notes,
+            "parentId": parent_id,
+            "origem": origem,
+        }
+    }))
+}
+
+pub async fn excluir_fornecedor_nexus(
+    conn: &mut sqlx::PgConnection,
+    id: &str,
+) -> Result<(), crate::core::acao::ErroApi> {
+    use crate::core::acao::ErroApi;
+    let origem: Option<String> = sqlx::query_scalar("SELECT COALESCE(origem, 'erp') FROM suppliers WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(origem) = origem else {
+        return Err(ErroApi::nao_encontrado(format!("Fornecedor '{id}' não encontrado.")));
+    };
+    if origem != "nexus" {
+        return Err(ErroApi::regra("Apenas fornecedores criados no Nexus podem ser excluídos."));
+    }
+    let usado: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM invoices WHERE supplier_id = $1)
+             OR EXISTS(SELECT 1 FROM suppliers WHERE parent_id = $1)
+             OR EXISTS(SELECT 1 FROM quotation_prices WHERE supplier_id = $1)",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if usado {
+        return Err(ErroApi::regra("Fornecedor possui notas, cotações ou vínculos associados."));
+    }
+    sqlx::query("DELETE FROM suppliers WHERE id = $1 AND origem = 'nexus'")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 
@@ -379,7 +554,7 @@ pub async fn get_spending_by_supplier_query(
                  JOIN items i ON i.code = inv.item_code
                  LEFT JOIN categories c ON c.id = i.category_id
                  WHERE inv.invoice_date >= $1 AND inv.invoice_date <= $2
-                   AND COALESCE(i.is_ignored, 0) = 0
+                   AND COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE
                    AND (c.parent_id = '{parent_cat}' OR c.id = '{parent_cat}')
                  GROUP BY COALESCE(ps.id, s.id, inv.supplier_id, 'unknown'),
                           COALESCE(ps.name, s.name, inv.supplier_name, 'Desconhecido')
@@ -394,7 +569,7 @@ pub async fn get_spending_by_supplier_query(
          LEFT JOIN suppliers s ON s.id = inv.supplier_id
          LEFT JOIN suppliers ps ON ps.id = s.parent_id
          JOIN items i ON i.code = inv.item_code
-         WHERE inv.invoice_date >= $1 AND inv.invoice_date <= $2 AND COALESCE(i.is_ignored, 0) = 0
+         WHERE inv.invoice_date >= $1 AND inv.invoice_date <= $2 AND COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE
          GROUP BY COALESCE(ps.id, s.id, inv.supplier_id, 'unknown'),
                   COALESCE(ps.name, s.name, inv.supplier_name, 'Desconhecido')
          ORDER BY SUM(inv.total_value) DESC".to_string()
@@ -461,7 +636,7 @@ pub async fn get_spending_by_category_query(
                  JOIN items i ON i.code = inv.item_code
                  LEFT JOIN categories c ON c.id = i.category_id
                  WHERE inv.invoice_date >= $1 AND inv.invoice_date <= $2
-                   AND COALESCE(i.is_ignored, 0) = 0
+                   AND COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE
                    AND (c.parent_id = '{parent_cat}' OR c.id = '{parent_cat}')
                  GROUP BY i.category_id, c.name
                  ORDER BY SUM(inv.total_value) DESC"
@@ -473,7 +648,7 @@ pub async fn get_spending_by_category_query(
          FROM invoices inv
          JOIN items i ON i.code = inv.item_code
          LEFT JOIN categories c ON c.id = i.category_id
-         WHERE inv.invoice_date >= $1 AND inv.invoice_date <= $2 AND COALESCE(i.is_ignored, 0) = 0
+         WHERE inv.invoice_date >= $1 AND inv.invoice_date <= $2 AND COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE
          GROUP BY i.category_id, c.name
          ORDER BY SUM(inv.total_value) DESC".to_string()
     };
@@ -494,4 +669,64 @@ pub async fn get_spending_by_category_query(
             item_count: crate::core::pg_row::pg_i32(&row, 3),
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn e3_fornecedor_nexus_crud_protege_erp() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        let marca = &uuid::Uuid::new_v4().to_string()[..8];
+        let mut tx = pool.begin().await.unwrap();
+
+        let criado = criar_fornecedor_nexus(
+            &mut tx,
+            &SupplierNexusBody {
+                name: format!("Fornecedor Nexus {marca}"),
+                cnpj: Some("12.345.678/0001-99".into()),
+                contact: Some("(11) 99999-0000".into()),
+                email: None,
+                notes: None,
+                parent_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let id_nx = criado["depois"]["id"].as_str().unwrap().to_string();
+        assert_eq!(criado["depois"]["origem"], "nexus");
+
+        let id_erp = format!("erp_{marca}");
+        sqlx::query("INSERT INTO suppliers (id, name, origem) VALUES ($1, 'Fornecedor ERP Oficial', 'erp')")
+            .bind(&id_erp)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+
+        let err_nome = atualizar_fornecedor_e3(
+            &mut tx,
+            &id_erp,
+            &SupplierNexusBody {
+                name: "Nome Alterado ERP".into(),
+                cnpj: None,
+                contact: None,
+                email: None,
+                notes: None,
+                parent_id: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_nome.codigo, "regra_violada");
+
+        assert_eq!(
+            excluir_fornecedor_nexus(&mut tx, &id_erp).await.unwrap_err().codigo,
+            "regra_violada"
+        );
+        excluir_fornecedor_nexus(&mut tx, &id_nx).await.unwrap();
+        tx.rollback().await.unwrap();
+    }
 }

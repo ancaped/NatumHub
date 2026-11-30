@@ -811,7 +811,8 @@ pub async fn get_insumo_detalhes(
     let pool = state.db.pool().clone();
 
     let item_res = sqlx::query(
-        "SELECT i.code, i.description, i.unit, i.notes, i.category_id, c.name, COALESCE(i.is_ignored, 0)
+        "SELECT i.code, i.description, i.unit, i.notes, i.category_id, c.name,
+                NOT COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) AS sem_controle
          FROM items i
          LEFT JOIN categories c ON i.category_id = c.id
          WHERE i.code = $1",
@@ -828,7 +829,7 @@ pub async fn get_insumo_detalhes(
             row.get::<Option<String>, _>(3),
             row.get::<Option<String>, _>(4),
             row.get::<Option<String>, _>(5),
-            row.get::<i32, _>(6) != 0,
+            row.get::<bool, _>(6),
         ),
         Ok(None) => {
             return (
@@ -863,8 +864,10 @@ pub async fn get_insumo_detalhes(
     .flatten()
     .unwrap_or(0.0);
 
-    let (reserved_qty, in_production, in_orders) = match sqlx::query(
-        "SELECT reserved_qty, in_production, in_orders FROM stock_snapshots WHERE TRIM(item_code) = TRIM($1) ORDER BY snapshot_date DESC, id DESC LIMIT 1",
+    // Reserva não usa `stock_snapshots.reserved_qty` (`Insumos.nqtdeReserva` inflado no ERP);
+    // é calculada pelos lotes abertos em `open_production_orders`.
+    let (in_production, in_orders) = match sqlx::query(
+        "SELECT in_production, in_orders FROM stock_snapshots WHERE TRIM(item_code) = TRIM($1) ORDER BY snapshot_date DESC, id DESC LIMIT 1",
     )
     .bind(&code)
     .fetch_optional(&pool)
@@ -873,9 +876,8 @@ pub async fn get_insumo_detalhes(
         Ok(Some(row)) => (
             row.get::<f64, _>(0),
             row.get::<f64, _>(1),
-            row.get::<f64, _>(2),
         ),
-        _ => (0.0, 0.0, 0.0),
+        _ => (0.0, 0.0),
     };
     // Estoque calibrado manualmente vale como diferença sobre o ERP (igual à lista de Compras).
     let cal = sqlx::query("SELECT stock, erp_base FROM item_stock_calibrations WHERE TRIM(item_code) = TRIM($1)")
@@ -889,7 +891,6 @@ pub async fn get_insumo_detalhes(
         cal.as_ref().map(|r| r.get::<f64, _>("stock")),
         cal.as_ref().and_then(|r| r.get::<Option<f64>, _>("erp_base")),
     );
-    let available_qty = current_stock - reserved_qty;
 
     let mut consumption_yoy = Vec::new();
     let code_clean = code.replace(".", "");
@@ -1332,6 +1333,12 @@ pub async fn get_insumo_detalhes(
             }
         }
     }
+
+    let reserved_qty: f64 = open_production_orders
+        .iter()
+        .map(|op| (op.insumo_qty_needed - op.insumo_qty_weighed).max(0.0))
+        .sum();
+    let available_qty = current_stock - reserved_qty;
 
     let simulation = crate::modules::compras::planejamento::commands::get_insumo_simulation_breakdown(
         &pool, &code,

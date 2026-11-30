@@ -1,10 +1,12 @@
 import { apiFetch } from '../../../geral/lib/http';
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Trash2, Edit2, Plus, Package, EyeOff, Save, X, ArrowUpDown, ArrowUp, ArrowDown, Info, Calendar, Layers, ClipboardList, RefreshCw, ArrowRightLeft } from 'lucide-react';
+import { Search, Trash2, Edit2, Plus, EyeOff, Save, ArrowUpDown, ArrowUp, ArrowDown, Info, Calendar, Layers, ClipboardList, ArrowRightLeft, Box } from 'lucide-react';
 import { api } from '../../../geral/lib/api';
 import { Item, Category } from '../../../geral/lib/types';
 import Drawer from '../../../geral/components/ui/Drawer';
 import { MovimentacaoInsumoTab } from '../../../estoque/components/MovimentacaoInsumoTab';
+import PreviaAcaoDrawer, { type PreviaAcao } from '../../../producao/gerenciamento/components/PreviaAcaoDrawer';
+import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
 
 
 interface ItemRegistryProps {
@@ -18,8 +20,9 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
-  const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editingItem, setEditingItem] = useState<(Item & { isNewNexus?: boolean }) | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [previa, setPrevia] = useState<PreviaAcao | null>(null);
   const [sortKey, setSortKey] = useState<'code' | 'description' | 'unit' | 'isIgnored'>('code');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   
@@ -98,6 +101,9 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
     }
   };
 
+  const toNullableNum = (v: number | null | undefined) =>
+    v !== null && v !== undefined && Number.isFinite(v) && v > 0 ? v : null;
+
   const handleUpdateItem = async () => {
     if (!editingItem) return;
     setIsSaving(true);
@@ -126,17 +132,89 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
         if (!res.ok) {
           throw new Error("Erro ao salvar overrides do produto");
         }
+        await loadData();
+        setEditingItem(null);
+      } else if (editingItem.isNewNexus) {
+        const payload = {
+          code: editingItem.code.trim(),
+          description: editingItem.description.trim(),
+          unit: editingItem.unit.trim() || 'UN',
+          categoryId: editingItem.categoryId || null,
+          notes: editingItem.notes || null,
+          controlaEstoque: editingItem.controlaEstoque ?? !editingItem.isIgnored,
+          larguraCm: toNullableNum(editingItem.larguraCm),
+          alturaCm: toNullableNum(editingItem.alturaCm),
+          comprimentoCm: toNullableNum(editingItem.comprimentoCm),
+          pesoTaraKg: toNullableNum(editingItem.pesoTaraKg),
+          podeGirar: Boolean(editingItem.podeGirar),
+        };
+        await api.createItemNexus(payload, false);
+        setPrevia({
+          titulo: `Cadastrar Item Nexus: ${payload.code}`,
+          confirmarRotulo: 'Criar Item',
+          linhas: [
+            { titulo: 'Descrição', detalhe: `${payload.description} (${payload.unit})` },
+            { titulo: 'Controla estoque', detalhe: payload.controlaEstoque ? 'Sim' : 'Não' },
+            ...(payload.larguraCm && payload.alturaCm && payload.comprimentoCm
+              ? [{ titulo: 'Medidas (L×A×C)', detalhe: `${payload.larguraCm}×${payload.alturaCm}×${payload.comprimentoCm} cm` }]
+              : []),
+          ],
+          executar: async () => {
+            await api.createItemNexus(payload, true);
+            await loadData();
+            setEditingItem(null);
+          },
+        });
       } else {
-        await api.updateItemDetails(editingItem.code, editingItem.notes, editingItem.isIgnored);
+        const payload = {
+          description: editingItem.origem === 'nexus' ? editingItem.description.trim() : undefined,
+          unit: editingItem.origem === 'nexus' ? editingItem.unit.trim() : undefined,
+          categoryId: editingItem.categoryId || null,
+          notes: editingItem.notes ?? '',
+          controlaEstoque: editingItem.controlaEstoque ?? !editingItem.isIgnored,
+          larguraCm: toNullableNum(editingItem.larguraCm),
+          alturaCm: toNullableNum(editingItem.alturaCm),
+          comprimentoCm: toNullableNum(editingItem.comprimentoCm),
+          pesoTaraKg: toNullableNum(editingItem.pesoTaraKg),
+          podeGirar: Boolean(editingItem.podeGirar),
+        };
+        await api.updateItemE3(editingItem.code, payload, false);
+        setPrevia({
+          titulo: `Atualizar Item: ${editingItem.code}`,
+          confirmarRotulo: 'Salvar Alterações',
+          linhas: [
+            { titulo: 'Item', detalhe: editingItem.description },
+            { titulo: 'Controla estoque', detalhe: payload.controlaEstoque ? 'Sim' : 'Não' },
+            ...(payload.larguraCm && payload.alturaCm && payload.comprimentoCm
+              ? [{ titulo: 'Medidas (L×A×C)', detalhe: `${payload.larguraCm}×${payload.alturaCm}×${payload.comprimentoCm} cm` }]
+              : []),
+          ],
+          executar: async () => {
+            await api.updateItemE3(editingItem.code, payload, true);
+            await loadData();
+            setEditingItem(null);
+          },
+        });
       }
-      await loadData();
-      setEditingItem(null);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      alert('Erro ao salvar item');
+      alert(e?.message || 'Erro ao salvar item');
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleDeleteNexus = (item: Item) => {
+    pedirMotivoExclusao({
+      titulo: 'Excluir Item Nexus',
+      alvo: `${item.code} — ${item.description}`,
+      avisos: ['Somente itens criados no Nexus podem ser excluídos. A remoção é auditada.'],
+      executar: async (motivo) => {
+        await api.deleteItemNexus(item.code, motivo, true);
+        setEditingItem(null);
+        await loadData();
+      },
+    });
   };
 
   const toggleSort = (key: 'code' | 'description' | 'unit' | 'isIgnored') => {
@@ -202,8 +280,8 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
             {filteredAndSortedItems.length} {showIgnoredOnly ? 'itens suspensos/desconsiderados' : 'itens cadastrados'}
           </p>
         </div>
-        <div className="flex gap-3 w-full md:w-auto">
-          <div className="relative flex-1 md:w-80">
+        <div className="flex flex-wrap gap-3 w-full md:w-auto">
+          <div className="relative flex-1 min-w-[200px] md:w-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
             <input
               type="text"
@@ -213,10 +291,80 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
               className="w-full pl-10 pr-4 py-2 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition-all text-sm"
             />
           </div>
+          {!showIgnoredOnly && mode !== 'coloracao' && mode !== 'apoio' && (
+            <button
+              type="button"
+              onClick={() =>
+                setEditingItem({
+                  isNewNexus: true,
+                  code: '',
+                  description: '',
+                  unit: 'UN',
+                  categoryId: mode === 'materia_prima' ? 'cat_mp' : mode === 'embalagens' ? 'cat_emb' : 'cat_mp',
+                  line: '',
+                  typeCode: '',
+                  notes: '',
+                  isIgnored: false,
+                  controlaEstoque: true,
+                  origem: 'nexus',
+                })
+              }
+              className="inline-flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              Novo Item
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden">
+      {/* Mobile Cards */}
+      <div className="md:hidden space-y-2.5">
+        {filteredAndSortedItems.map((item) => {
+          const controla = item.controlaEstoque ?? !item.isIgnored;
+          const temMedidas = Boolean(item.larguraCm && item.alturaCm && item.comprimentoCm);
+          return (
+            <div
+              key={item.code}
+              onClick={() => handleShowDetails(item.code)}
+              className="bg-white border border-zinc-200 rounded-xl p-4 space-y-2 shadow-2xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-mono text-xs font-bold text-zinc-600">{item.code}</span>
+                    {item.origem === 'nexus' && (
+                      <span className="px-1.5 py-0.5 bg-zinc-900 text-white rounded text-[9px] font-bold uppercase">Nexus</span>
+                    )}
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${controla ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500'}`}>
+                      {controla ? 'Controla estoque' : 'Sem controle'}
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold text-zinc-900 mt-1">{item.description}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setEditingItem(item); }}
+                  className="p-2 border border-zinc-200 rounded-lg text-zinc-500 hover:text-zinc-900 shrink-0"
+                  title="Editar"
+                >
+                  <Edit2 className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-zinc-500 flex-wrap">
+                <span>Un: <strong className="text-zinc-800">{item.unit}</strong></span>
+                {temMedidas && (
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] bg-zinc-50 px-2 py-0.5 rounded border border-zinc-200">
+                    <Box className="w-3 h-3" /> {item.larguraCm}×{item.alturaCm}×{item.comprimentoCm} cm
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="hidden md:block bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-zinc-50/80 text-zinc-500 border-b border-zinc-200">
@@ -253,9 +401,17 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                     onClick={() => handleShowDetails(item.code)} 
                     className="px-6 py-4 font-semibold text-zinc-800 hover:underline"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span>{item.description}</span>
-                      {item.isIgnored && <span title="Ignorado nas demandas"><EyeOff className="w-3 h-3 text-zinc-400" /></span>}
+                      {item.origem === 'nexus' && (
+                        <span className="px-1.5 py-0.5 bg-zinc-900 text-white rounded text-[9px] font-bold uppercase">Nexus</span>
+                      )}
+                      {item.larguraCm && item.alturaCm && item.comprimentoCm && (
+                        <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-600 border border-zinc-200 rounded font-mono text-[10px]">
+                          {item.larguraCm}×{item.alturaCm}×{item.comprimentoCm} cm
+                        </span>
+                      )}
+                      {item.isIgnored && <span title="Sem controle de estoque"><EyeOff className="w-3 h-3 text-zinc-400" /></span>}
                     </div>
                   </td>
                   <td 
@@ -305,71 +461,228 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
         </div>
       </div>
 
-      {/* Edit Modal */}
-      {editingItem && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
-            <div className="px-6 py-4 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
-              <h3 className="font-bold text-zinc-900">Editar Detalhes do Item</h3>
-              <button onClick={() => setEditingItem(null)} className="text-zinc-400 hover:text-zinc-600"><X className="w-5 h-5" /></button>
+      {/* Edit / Create Drawer */}
+      <Drawer
+        isOpen={Boolean(editingItem)}
+        onClose={() => setEditingItem(null)}
+        badge={editingItem?.isNewNexus ? 'Novo Item Nexus' : editingItem?.origem === 'nexus' ? 'Cadastro Nexus' : 'Item ERP + Atributos Nexus'}
+        title={editingItem?.isNewNexus ? 'Cadastrar Novo Item' : (editingItem?.description || 'Editar Item')}
+        subtitle={editingItem?.code ? `CÓDIGO: ${editingItem.code}` : undefined}
+        size="md"
+        footer={
+          editingItem && (
+            <div className="flex items-center justify-between w-full gap-2">
+              <div>
+                {editingItem.origem === 'nexus' && !editingItem.isNewNexus && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteNexus(editingItem)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-rose-700 border border-rose-200 rounded-xl hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Excluir
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="px-4 py-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 rounded-xl hover:bg-zinc-100 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUpdateItem}
+                  disabled={isSaving || (editingItem.isNewNexus && (!editingItem.code.trim() || !editingItem.description.trim()))}
+                  className="inline-flex items-center gap-1.5 bg-zinc-900 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {isSaving ? 'Preparando...' : editingItem.isProduct ? 'Salvar' : 'Salvar (Prévia)'}
+                </button>
+              </div>
             </div>
-            <div className="p-6 space-y-4">
+          )
+        }
+      >
+        {editingItem && (
+          <div className="space-y-4">
+            {editingItem.isNewNexus ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-zinc-600 uppercase block mb-1">Código *</label>
+                  <input
+                    type="text"
+                    value={editingItem.code}
+                    onChange={e => setEditingItem({ ...editingItem, code: e.target.value })}
+                    placeholder="Ex: 9.04.999"
+                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm font-mono focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] font-bold text-zinc-600 uppercase block mb-1">Descrição *</label>
+                  <input
+                    type="text"
+                    value={editingItem.description}
+                    onChange={e => setEditingItem({ ...editingItem, description: e.target.value })}
+                    placeholder="Ex: Caixa Papelão 40x30x25"
+                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : (
               <div>
                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Item</p>
-                <p className="font-bold text-zinc-900">{editingItem.code} - {editingItem.description}</p>
+                {editingItem.origem === 'nexus' ? (
+                  <input
+                    type="text"
+                    value={editingItem.description}
+                    onChange={e => setEditingItem({ ...editingItem, description: e.target.value })}
+                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm font-semibold focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+                  />
+                ) : (
+                  <p className="font-bold text-zinc-900">{editingItem.code} - {editingItem.description}</p>
+                )}
               </div>
-              
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-zinc-700 block">Observações / Notas</label>
-                <textarea 
-                  value={editingItem.notes || ''}
-                  onChange={e => setEditingItem({...editingItem, notes: e.target.value})}
-                  className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none min-h-[100px] resize-none"
-                  placeholder="Ex: Item terceirizado, produzido internamente, etc..."
-                />
-              </div>
+            )}
 
-              {editingItem.isAutoIgnored && (
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <EyeOff className="w-3.5 h-3.5" /> Item Suspenso por Linha/Produto
-                  </div>
-                  <p>Este insumo foi suspenso automaticamente pois todos os produtos vinculados a ele estão em status ignorado (ex: Sair de Linha ou Terceirizado).</p>
-                  <p className="font-mono text-[10px] text-amber-900/80 leading-tight bg-white/50 p-2 rounded border border-amber-100/50 break-words">{editingItem.ignoredReason}</p>
+            {!editingItem.isProduct && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-zinc-600 uppercase block mb-1">Categoria</label>
+                  <select
+                    value={editingItem.categoryId || ''}
+                    onChange={e => setEditingItem({ ...editingItem, categoryId: e.target.value || null })}
+                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+                  >
+                    <option value="">Sem categoria</option>
+                    {categories.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
                 </div>
-              )}
+                <div>
+                  <label className="text-[11px] font-bold text-zinc-600 uppercase block mb-1">Unidade</label>
+                  <input
+                    type="text"
+                    value={editingItem.unit}
+                    disabled={editingItem.origem !== 'nexus'}
+                    onChange={e => setEditingItem({ ...editingItem, unit: e.target.value.toUpperCase() })}
+                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white disabled:bg-zinc-100 focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
-              <div className="flex items-center gap-3 p-4 bg-zinc-50 rounded-xl border border-zinc-100">
-                <input 
-                  type="checkbox" 
-                  id="ignore_check"
-                  checked={editingItem.isIgnored}
-                  onChange={e => setEditingItem({...editingItem, isIgnored: e.target.checked})}
-                  disabled={editingItem.isAutoIgnored}
-                  className="w-4 h-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 disabled:opacity-50"
-                />
-                <label htmlFor="ignore_check" className={`text-sm font-medium text-zinc-700 cursor-pointer ${editingItem.isAutoIgnored ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                  Ignorar este item nas demandas de compra {editingItem.isAutoIgnored && '(Forçado por Auto)'}
+            {!editingItem.isProduct && (
+              <div className="border border-zinc-200 rounded-xl p-3.5 bg-zinc-50/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-zinc-800 flex items-center gap-1.5">
+                    <Box className="w-4 h-4 text-zinc-600" />
+                    Medidas Físicas da Embalagem / Caixa
+                  </span>
+                  <span className="text-[10px] text-zinc-500">Compartilhado com Expedição</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Largura (cm)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={editingItem.larguraCm ?? ''}
+                      onChange={e => setEditingItem({ ...editingItem, larguraCm: e.target.value ? Number(e.target.value) : null })}
+                      className="mt-1 w-full border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Altura (cm)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={editingItem.alturaCm ?? ''}
+                      onChange={e => setEditingItem({ ...editingItem, alturaCm: e.target.value ? Number(e.target.value) : null })}
+                      className="mt-1 w-full border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Compr. (cm)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={editingItem.comprimentoCm ?? ''}
+                      onChange={e => setEditingItem({ ...editingItem, comprimentoCm: e.target.value ? Number(e.target.value) : null })}
+                      className="mt-1 w-full border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Tara (kg)</label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      value={editingItem.pesoTaraKg ?? ''}
+                      onChange={e => setEditingItem({ ...editingItem, pesoTaraKg: e.target.value ? Number(e.target.value) : null })}
+                      className="mt-1 w-full border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-zinc-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingItem.podeGirar)}
+                    onChange={e => setEditingItem({ ...editingItem, podeGirar: e.target.checked })}
+                    className="rounded border-zinc-300 accent-zinc-900 h-4 w-4"
+                  />
+                  Caixa pode girar na orientação de empilhamento/endereçamento
                 </label>
               </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-zinc-700 uppercase block">Observações / Notas</label>
+              <textarea
+                value={editingItem.notes || ''}
+                onChange={e => setEditingItem({ ...editingItem, notes: e.target.value })}
+                className="w-full border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none min-h-[88px] resize-none"
+                placeholder="Ex: Item terceirizado, especificações da caixa..."
+              />
             </div>
-            <div className="px-6 py-4 bg-zinc-50 border-t border-zinc-100 flex justify-end gap-3">
-              <button 
-                onClick={() => setEditingItem(null)}
-                className="px-4 py-2 text-sm font-bold text-zinc-500 hover:text-zinc-700">
-                Cancelar
-              </button>
-              <button 
-                onClick={handleUpdateItem}
-                disabled={isSaving}
-                className="flex items-center gap-2 bg-zinc-900 text-white px-6 py-2 rounded-xl font-bold hover:bg-zinc-800 disabled:opacity-50 transition-all shadow-md">
-                <Save className="w-4 h-4" />
-                {isSaving ? 'Salvando...' : 'Salvar Alterações'}
-              </button>
-            </div>
+
+            {editingItem.isAutoIgnored && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <EyeOff className="w-3.5 h-3.5" /> Item Suspenso por Linha/Produto
+                </div>
+                <p>Este insumo foi suspenso automaticamente pois todos os produtos vinculados a ele estão em status ignorado.</p>
+                <p className="font-mono text-[10px] text-amber-900/80 leading-tight bg-white/50 p-2 rounded border border-amber-100/50 break-words">{editingItem.ignoredReason}</p>
+              </div>
+            )}
+
+            <label className="flex items-center gap-3 p-4 bg-zinc-50 rounded-xl border border-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editingItem.controlaEstoque ?? !editingItem.isIgnored}
+                onChange={e =>
+                  setEditingItem({
+                    ...editingItem,
+                    controlaEstoque: e.target.checked,
+                    isIgnored: !e.target.checked,
+                  })
+                }
+                disabled={editingItem.isAutoIgnored}
+                className="w-4 h-4 rounded border-zinc-300 accent-zinc-900 disabled:opacity-50"
+              />
+              <span className={`text-sm font-semibold text-zinc-800 ${editingItem.isAutoIgnored ? 'opacity-50' : ''}`}>
+                Controla estoque no simulador de compras {editingItem.isAutoIgnored && '(Suspenso Auto)'}
+              </span>
+            </label>
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
+      {previa && <PreviaAcaoDrawer previa={previa} onClose={() => setPrevia(null)} />}
 
       {/* Details Drawer */}
       <Drawer

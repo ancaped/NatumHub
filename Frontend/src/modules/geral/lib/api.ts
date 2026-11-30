@@ -52,6 +52,54 @@ export const api = {
   updateItemDetails(code: string, notes: string | null, isIgnored: boolean): Promise<void> {
     return hubJson('compras/items/details', { method: 'POST', body: JSON.stringify({ code, notes, isIgnored }) });
   },
+  createItemNexus(
+    data: {
+      code: string;
+      description: string;
+      unit: string;
+      categoryId?: string | null;
+      notes?: string | null;
+      controlaEstoque?: boolean;
+      larguraCm?: number | null;
+      alturaCm?: number | null;
+      comprimentoCm?: number | null;
+      pesoTaraKg?: number | null;
+      podeGirar?: boolean;
+    },
+    confirmar = false
+  ): Promise<any> {
+    return hubJson(`compras/items/nexus${confirmar ? '?confirmar=true' : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  updateItemE3(
+    code: string,
+    data: {
+      description?: string;
+      unit?: string;
+      categoryId?: string | null;
+      notes?: string | null;
+      controlaEstoque?: boolean;
+      larguraCm?: number | null;
+      alturaCm?: number | null;
+      comprimentoCm?: number | null;
+      pesoTaraKg?: number | null;
+      podeGirar?: boolean;
+    },
+    confirmar = false
+  ): Promise<any> {
+    return hubJson(`compras/items/${encodeURIComponent(code)}${confirmar ? '?confirmar=true' : ''}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+  deleteItemNexus(code: string, motivo: string, confirmar = false): Promise<any> {
+    return hubJson(
+      `compras/items/${encodeURIComponent(code)}${qs({ motivo, confirmar: confirmar ? 'true' : undefined })}`,
+      { method: 'DELETE' }
+    );
+  },
   getSimilarItems(code: string): Promise<Item[]> {
     return hubJson(`compras/items/similar${qs({ code })}`);
   },
@@ -189,6 +237,31 @@ export const api = {
   },
   saveSupplier(supplier: Supplier): Promise<void> {
     return hubJson('compras/suppliers', { method: 'POST', body: JSON.stringify(supplier) });
+  },
+  createSupplierNexus(
+    data: { name: string; cnpj?: string | null; contact?: string | null; email?: string | null; notes?: string | null; parentId?: string | null },
+    confirmar = false
+  ): Promise<any> {
+    return hubJson(`compras/suppliers/nexus${confirmar ? '?confirmar=true' : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  updateSupplierE3(
+    id: string,
+    data: { name: string; cnpj?: string | null; contact?: string | null; email?: string | null; notes?: string | null; parentId?: string | null },
+    confirmar = false
+  ): Promise<any> {
+    return hubJson(`compras/suppliers/${encodeURIComponent(id)}${confirmar ? '?confirmar=true' : ''}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+  deleteSupplierNexus(id: string, motivo: string, confirmar = false): Promise<any> {
+    return hubJson(
+      `compras/suppliers/${encodeURIComponent(id)}${qs({ motivo, confirmar: confirmar ? 'true' : undefined })}`,
+      { method: 'DELETE' }
+    );
   },
   /** Grava na hora (confirmar=true): a tela já pede a confirmação ao operador; o motivo vai para a auditoria. */
   unifySuppliers(parentId: string, childIds: string[], motivo = 'Unificação pela tela Fornecedores'): Promise<void> {

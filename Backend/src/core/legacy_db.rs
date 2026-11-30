@@ -2530,13 +2530,14 @@ WHERE {so2_date_filter};
         let end = (chunk_start + PROD_CHUNK).min(s_ids.len());
         sqlx::query(
             r#"
-            INSERT INTO suppliers (id, name, contact, email, notes)
-            SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+            INSERT INTO suppliers (id, name, contact, email, notes, origem)
+            SELECT u.*, 'erp' FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS u
             ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name,
                 contact = EXCLUDED.contact,
                 email = EXCLUDED.email,
                 notes = EXCLUDED.notes
+            WHERE COALESCE(suppliers.origem, 'erp') <> 'nexus'
             "#,
         )
         .bind(&s_ids[chunk_start..end])
@@ -2592,8 +2593,10 @@ WHERE {so2_date_filter};
         let end = (chunk_start + PROD_CHUNK).min(i_codes.len());
         sqlx::query(
             r#"
-            INSERT INTO items (code, description, unit, category_id, line, type, is_ignored)
-            SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int4[])
+            INSERT INTO items (code, description, unit, category_id, line, type, is_ignored, controla_estoque, origem)
+            SELECT u.code, u.description, u.unit, u.category_id, u.line, u.type, u.is_ignored, (u.is_ignored = 0), 'erp'
+            FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int4[])
+              AS u(code, description, unit, category_id, line, type, is_ignored)
             ON CONFLICT (code) DO UPDATE SET
                 description = EXCLUDED.description,
                 unit = EXCLUDED.unit,
@@ -2607,7 +2610,12 @@ WHERE {so2_date_filter};
                     WHEN EXCLUDED.is_ignored = 1 THEN 1
                     ELSE items.is_ignored
                 END,
+                controla_estoque = CASE
+                    WHEN EXCLUDED.is_ignored = 1 THEN FALSE
+                    ELSE COALESCE(items.controla_estoque, TRUE)
+                END,
                 updated_at = CURRENT_TIMESTAMP
+            WHERE COALESCE(items.origem, 'erp') <> 'nexus'
             "#,
         )
         .bind(&i_codes[chunk_start..end])

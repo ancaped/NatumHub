@@ -25,6 +25,9 @@ import {
 import { randomId } from '../../../geral/lib/utils';
 import { SugestoesFornecedores } from './SugestoesFornecedores';
 import { getAuthUser, isSupervisor } from '../../../geral/lib/auth';
+import Drawer from '../../../geral/components/ui/Drawer';
+import PreviaAcaoDrawer, { type PreviaAcao } from '../../../producao/gerenciamento/components/PreviaAcaoDrawer';
+import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
 
 interface SupplierManagerProps {
   mode?: string;
@@ -37,7 +40,8 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
   const [allSuppliersGlobal, setAllSuppliersGlobal] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<Supplier | null>(null);
+  const [editing, setEditing] = useState<(Supplier & { isNewNexus?: boolean }) | null>(null);
+  const [previa, setPrevia] = useState<PreviaAcao | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [history, setHistory] = useState<{ invoices: Invoice[]; pricePoints: PricePoint[] } | null>(null);
   const [sortKey, setSortKey] = useState<'name' | 'email'>('name');
@@ -82,14 +86,64 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
 
   const handleSave = async () => {
     if (!editing) return;
+    const payload = {
+      name: editing.name.trim(),
+      cnpj: editing.cnpj || null,
+      contact: editing.contact || null,
+      email: editing.email || null,
+      notes: editing.notes || null,
+      parentId: editing.parentId || null,
+    };
     try {
-      await api.saveSupplier(editing);
-      setEditing(null);
-      await loadSuppliers();
-    } catch (e) {
+      if (editing.isNewNexus) {
+        await api.createSupplierNexus(payload, false);
+        setPrevia({
+          titulo: `Cadastrar Fornecedor Nexus: ${payload.name}`,
+          confirmarRotulo: 'Cadastrar Fornecedor',
+          linhas: [
+            { titulo: 'Nome', detalhe: payload.name },
+            ...(payload.cnpj ? [{ titulo: 'CNPJ/CPF', detalhe: payload.cnpj }] : []),
+          ],
+          executar: async () => {
+            await api.createSupplierNexus(payload, true);
+            setEditing(null);
+            await loadSuppliers();
+          },
+        });
+      } else {
+        await api.updateSupplierE3(editing.id, payload, false);
+        setPrevia({
+          titulo: `Atualizar Fornecedor: ${editing.name}`,
+          confirmarRotulo: 'Salvar Alterações',
+          linhas: [
+            { titulo: 'Nome', detalhe: payload.name },
+            ...(payload.cnpj ? [{ titulo: 'CNPJ/CPF', detalhe: payload.cnpj }] : []),
+          ],
+          executar: async () => {
+            await api.updateSupplierE3(editing.id, payload, true);
+            setEditing(null);
+            await loadSuppliers();
+          },
+        });
+      }
+    } catch (e: any) {
       console.error(e);
-      alert('Erro ao salvar fornecedor');
+      alert(e?.message || 'Erro ao salvar fornecedor');
     }
+  };
+
+  const handleDeleteSupplierNexus = (s: Supplier) => {
+    pedirMotivoExclusao({
+      titulo: 'Excluir Fornecedor Nexus',
+      alvo: s.name,
+      avisos: ['Somente fornecedores criados no Nexus sem histórico de notas ou cotações podem ser excluídos.'],
+      executar: async (motivo) => {
+        await api.deleteSupplierNexus(s.id, motivo, true);
+        setEditing(null);
+        setDetailId(null);
+        await loadSuppliers();
+      },
+    });
   };
 
   const openDetail = async (id: string) => {
@@ -616,7 +670,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
         </div>
 
         {/* Ações */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canConfig && (
             <button
               onClick={() => setShowSugestoes(true)}
@@ -645,7 +699,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
 
           {canConfig && (
             <button
-              onClick={() => setEditing({ id: randomId(), name: '', contact: '', email: '', notes: '', cnpj: '' })}
+              onClick={() => setEditing({ id: randomId(), name: '', contact: '', email: '', notes: '', cnpj: '', origem: 'nexus', isNewNexus: true })}
               className="text-xs bg-zinc-900 text-white px-3.5 py-2 rounded-lg font-medium hover:bg-zinc-800 flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
             >
               <Plus className="h-4 w-4" /> Novo Fornecedor
@@ -668,9 +722,16 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-zinc-900 group-hover:text-blue-600 transition-colors truncate text-sm" title={s.name}>
-                    {s.name}
-                  </h3>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h3 className="font-bold text-zinc-900 group-hover:text-blue-600 transition-colors truncate text-sm" title={s.name}>
+                      {s.name}
+                    </h3>
+                    {s.origem === 'nexus' && (
+                      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        Nexus
+                      </span>
+                    )}
+                  </div>
                   {hasLinked && (
                     <span className="text-[11px] font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full border border-blue-200 shrink-0 flex items-center gap-1">
                       <Layers className="h-3 w-3 text-blue-600" />
@@ -889,106 +950,125 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
         </div>
       )}
 
-      {/* Edit Modal */}
-      {editing && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200">
-              <h3 className="font-bold text-lg text-zinc-900">{editing.name ? 'Editar Fornecedor' : 'Novo Fornecedor'}</h3>
-              <button onClick={() => setEditing(null)}>
-                <X className="h-5 w-5 text-zinc-400 hover:text-zinc-900 cursor-pointer" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
+      {/* Edit / Create Drawer */}
+      <Drawer
+        isOpen={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        badge={editing?.isNewNexus ? 'Novo Fornecedor Nexus' : editing?.origem === 'nexus' ? 'Cadastro Nexus' : 'Fornecedor ERP'}
+        title={editing?.name || 'Novo Fornecedor'}
+        size="md"
+        footer={
+          editing && (
+            <div className="flex items-center justify-between w-full gap-2">
               <div>
-                <label className="text-xs font-bold text-zinc-700 mb-1 block">Nome do Fornecedor *</label>
+                {editing.origem === 'nexus' && !editing.isNewNexus && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSupplierNexus(editing)}
+                    className="text-xs px-3 py-2 border border-rose-200 text-rose-700 rounded-xl hover:bg-rose-50 font-bold cursor-pointer"
+                  >
+                    Excluir
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="text-xs px-4 py-2 border border-zinc-200 rounded-xl hover:bg-zinc-100 font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={!editing.name.trim()}
+                  className="text-xs bg-zinc-900 text-white px-5 py-2 rounded-xl font-bold hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+                >
+                  Salvar (Prévia)
+                </button>
+              </div>
+            </div>
+          )
+        }
+      >
+        {editing && (
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs font-bold text-zinc-700 mb-1 block">Nome do Fornecedor *</label>
+              <input
+                type="text"
+                value={editing.name}
+                disabled={!editing.isNewNexus && editing.origem !== 'nexus'}
+                onChange={e => setEditing({ ...editing, name: e.target.value })}
+                className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm disabled:bg-zinc-100 focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-zinc-700 mb-1 block">CNPJ / CPF</label>
+              <input
+                type="text"
+                value={editing.cnpj || ''}
+                onChange={e => setEditing({ ...editing, cnpj: e.target.value })}
+                placeholder="00.000.000/0000-00"
+                className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm font-mono focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-zinc-700 mb-1 block">Contato / Telefone</label>
                 <input
                   type="text"
-                  value={editing.name}
-                  onChange={e => setEditing({ ...editing, name: e.target.value })}
+                  value={editing.contact || ''}
+                  onChange={e => setEditing({ ...editing, contact: e.target.value })}
+                  placeholder="(xx) xxxxx-xxxx"
                   className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
                 />
               </div>
-
               <div>
-                <label className="text-xs font-bold text-zinc-700 mb-1 block">CNPJ / CPF</label>
+                <label className="text-xs font-bold text-zinc-700 mb-1 block">Email</label>
                 <input
-                  type="text"
-                  value={editing.cnpj || ''}
-                  onChange={e => setEditing({ ...editing, cnpj: e.target.value })}
-                  placeholder="00.000.000/0000-00"
-                  className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm font-mono focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-zinc-700 mb-1 block">Contato / Telefone</label>
-                  <input
-                    type="text"
-                    value={editing.contact || ''}
-                    onChange={e => setEditing({ ...editing, contact: e.target.value })}
-                    placeholder="(xx) xxxxx-xxxx"
-                    className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-zinc-700 mb-1 block">Email</label>
-                  <input
-                    type="email"
-                    value={editing.email || ''}
-                    onChange={e => setEditing({ ...editing, email: e.target.value })}
-                    className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-zinc-700 mb-1 block">Vincular a um Fornecedor Principal (Opcional)</label>
-                <select
-                  value={editing.parentId || ''}
-                  onChange={e => setEditing({ ...editing, parentId: e.target.value || null })}
-                  className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                >
-                  <option value="">Nenhum (Fornecedor Independente / Matriz)</option>
-                  {allSuppliersGlobal
-                    .filter(s => s.id !== editing.id && !s.parentId)
-                    .map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} {s.cnpj ? `(CNPJ: ${s.cnpj})` : ''}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-zinc-700 mb-1 block">Observações</label>
-                <textarea
-                  value={editing.notes || ''}
-                  onChange={e => setEditing({ ...editing, notes: e.target.value })}
-                  rows={3}
-                  className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none resize-none"
+                  type="email"
+                  value={editing.email || ''}
+                  onChange={e => setEditing({ ...editing, email: e.target.value })}
+                  className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-3 px-6 py-4 border-t border-zinc-200 bg-zinc-50 rounded-b-xl">
-              <button
-                onClick={() => setEditing(null)}
-                className="text-sm px-4 py-2 border border-zinc-300 rounded-lg hover:bg-zinc-100 font-medium cursor-pointer"
+
+            <div>
+              <label className="text-xs font-bold text-zinc-700 mb-1 block">Vincular a um Fornecedor Principal (Opcional)</label>
+              <select
+                value={editing.parentId || ''}
+                onChange={e => setEditing({ ...editing, parentId: e.target.value || null })}
+                className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none"
               >
-                Cancelar
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={!editing.name.trim()}
-                className="text-sm bg-zinc-900 text-white px-5 py-2 rounded-lg font-medium hover:bg-zinc-800 disabled:opacity-50 cursor-pointer shadow-xs"
-              >
-                Salvar
-              </button>
+                <option value="">Nenhum (Fornecedor Independente / Matriz)</option>
+                {allSuppliersGlobal
+                  .filter(s => s.id !== editing.id && !s.parentId)
+                  .map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} {s.cnpj ? `(CNPJ: ${s.cnpj})` : ''}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-zinc-700 mb-1 block">Observações</label>
+              <textarea
+                value={editing.notes || ''}
+                onChange={e => setEditing({ ...editing, notes: e.target.value })}
+                rows={3}
+                className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none resize-none"
+              />
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
+      {previa && <PreviaAcaoDrawer previa={previa} onClose={() => setPrevia(null)} />}
     </div>
   );
 }

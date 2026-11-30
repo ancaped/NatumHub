@@ -625,10 +625,11 @@ pub async fn alterar_status_item(
         .await?;
     } else {
         sqlx::query(
-            "UPDATE items SET is_ignored = $2, status_compra = $3, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
+            "UPDATE items SET is_ignored = $2, controla_estoque = $3, status_compra = $4, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
         )
         .bind(code)
         .bind(if fora { 1 } else { 0 })
+        .bind(!fora)
         .bind(status)
         .execute(&mut *conn)
         .await?;
@@ -1070,7 +1071,7 @@ pub async fn listar_propostas(pool: &sqlx::PgPool, status: &str) -> Result<Vec<V
 pub async fn resumo_subcategorias(pool: &sqlx::PgPool) -> Result<Vec<Value>, ErroApi> {
     let rows = sqlx::query(
         "SELECT c.id, c.name, c.parent_id,
-                (SELECT COUNT(*) FROM items i WHERE i.category_id = c.id AND COALESCE(i.is_ignored, 0) = 0) AS itens,
+                (SELECT COUNT(*) FROM items i WHERE i.category_id = c.id AND COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE) AS itens,
                 (SELECT COUNT(*) FROM overrides_produtos o WHERE o.categoria_produto = c.id) AS produtos
          FROM categories c WHERE c.arquivada_em IS NULL ORDER BY c.name",
     )
