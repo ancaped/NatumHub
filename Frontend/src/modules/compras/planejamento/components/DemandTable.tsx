@@ -103,6 +103,9 @@ interface InsumoDetalhes {
   simulation?: {
     totalInsumoQty: number;
     productCount: number;
+    totalOrdemQty?: number;
+    totalFilaManualQty?: number;
+    totalSugestaoQty?: number;
     products: {
       productCode: string;
       description: string;
@@ -111,6 +114,10 @@ interface InsumoDetalhes {
       productionQty: number;
       qtyPerUnit: number;
       insumoQty: number;
+      camada?: string;
+      firme?: boolean;
+      dia?: string | null;
+      unidadeProducao?: string;
     }[];
     trocas?: { insumoPara: string; descricaoPara: string; quantidade: number }[];
   };
@@ -1028,7 +1035,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                 {lastErpStockSync.count > 0 && ` (${lastErpStockSync.count.toLocaleString('pt-BR')} itens)`}
               </span>
               <span className="text-zinc-400 hidden sm:inline">
-                · Estoque = nQtdeEstoque do ERP · R = nqtdeReserva · P = pedidos de compra abertos (não confundir com a tela). Se o estoque divergir, use Verificar estoque / Sync em Configurações.
+                · Estoque = nQtdeEstoque do ERP (D1) · R = reserva calculada dos lotes abertos · P = pedidos de compra abertos. Se o estoque divergir, use Verificar estoque / Sync em Configurações.
               </span>
             </div>
           )}
@@ -1241,7 +1248,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         <div
                           className="text-xs text-zinc-500"
                           title={
-                            'R = nqtdeReserva do ERP (espelho). P = pedidos de compra abertos no Hub (não é nQtdePedidos do cadastro). Prev. Futura = estoque + pedidos − sim. produção — não comparar com estoque da tela.'
+                            'R = reserva calculada pelos lotes abertos do ERP (D1 já desconta do estoque). P = pedidos de compra abertos no Hub. Prev. Futura = estoque + pedidos + manuais − sim. produção.'
                           }
                         >
                           −
@@ -1261,7 +1268,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       </td>
                       <td
                         className="px-4 py-3 text-right font-medium"
-                        title="Consumo se produzir produtos em Produzir Urgente / Abrir Ordem (qtd recomendada)"
+                        title="Consumo previsto pela Produção Prevista (ordens do quadro sem lote, fila manual e sugestão automática)"
                       >
                         {(demand.simProducao ?? 0) > 0 ? (
                           <span className="text-violet-700">
@@ -1845,9 +1852,9 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                 {drawerTab === 'simulacao' && (
                   <>
                     <div className="space-y-3">
-                      <div className="flex items-center gap-2 border-b border-zinc-105 pb-2">
+                      <div className="flex items-center gap-2 border-b border-zinc-150 pb-2">
                         <Calculator className="h-4 w-4 text-zinc-650" />
-                        <h4 className="font-extrabold text-sm text-zinc-900">Simulação Automática (Produzir Urgente / Abrir Ordem)</h4>
+                        <h4 className="font-extrabold text-sm text-zinc-900">Produção Prevista (Ordens, Fila e Sugestão)</h4>
                       </div>
                       {(details.simulation?.trocas ?? []).map((t) => (
                         <p
@@ -1863,60 +1870,129 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         <div className="flex flex-col items-center justify-center py-12 text-zinc-400">
                           <Calculator className="h-8 w-8 text-zinc-300 mb-2" />
                           <p className="text-sm font-medium text-center px-4">
-                            Nenhum produto em Produzir Urgente / Abrir Ordem usa este insumo na simulação.
+                            Nenhuma ordem planejada, item na fila ou sugestão de produção usa este insumo.
                           </p>
                         </div>
                       ) : (
                         <>
-                          <div className="grid grid-cols-2 gap-2.5 mb-3">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
                             <div className="bg-amber-50/40 border border-amber-100 p-2.5 rounded-xl text-left">
                               <span className="text-[9px] text-amber-600 font-bold uppercase tracking-wider block">Total Insumo</span>
-                              <p className="text-lg font-extrabold text-amber-700 mt-0.5">
+                              <p className="text-base font-extrabold text-amber-700 mt-0.5">
                                 {details.simulation.totalInsumoQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
                                 <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
                               </p>
                             </div>
                             <div className="bg-zinc-50 border border-zinc-150 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Produtos</span>
-                              <p className="text-lg font-extrabold text-zinc-800 mt-0.5">{details.simulation.productCount}</p>
+                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Ordens Quadro</span>
+                              <p className="text-base font-extrabold text-zinc-800 mt-0.5">
+                                {(details.simulation.totalOrdemQty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                              </p>
+                            </div>
+                            <div className="bg-zinc-50 border border-zinc-150 p-2.5 rounded-xl text-left">
+                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Fila Manual</span>
+                              <p className="text-base font-extrabold text-zinc-800 mt-0.5">
+                                {(details.simulation.totalFilaManualQty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                              </p>
+                            </div>
+                            <div className="bg-zinc-50 border border-zinc-150 p-2.5 rounded-xl text-left">
+                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Sugestão ({details.simulation.productCount} itens)</span>
+                              <p className="text-base font-extrabold text-zinc-800 mt-0.5">
+                                {(details.simulation.totalSugestaoQty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                              </p>
                             </div>
                           </div>
-                          <div className="bg-white border border-zinc-150 rounded-xl overflow-hidden shadow-sm">
-                            <table className="w-full text-left text-xs whitespace-nowrap">
-                              <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-150">
+                          {/* Cartões compactos no celular */}
+                          <div className="md:hidden space-y-2">
+                            {details.simulation.products.map((p) => {
+                              const unProd = p.unidadeProducao || 'un';
+                              const diaFmt = p.dia && p.dia.length >= 10
+                                ? `${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)}`
+                                : null;
+                              return (
+                                <div key={`m-${p.camada || 'auto'}-${p.status}-${p.productCode}`} className="bg-white border border-zinc-150 rounded-xl p-3 space-y-1.5 shadow-2xs">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-mono font-bold text-xs text-zinc-800">{p.productCode}</span>
+                                        <span className={cn(
+                                          "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide",
+                                          p.status === 'ordem_aprovada' && "bg-emerald-50 text-emerald-700",
+                                          p.status === 'ordem_planejada' && "bg-sky-50 text-sky-700",
+                                          p.status === 'fila_manual' && "bg-violet-50 text-violet-700",
+                                          p.status === 'critico' && "bg-red-50 text-red-700",
+                                          p.status === 'ordem' && "bg-amber-50 text-amber-700",
+                                          p.status === 'saindo_de_linha' && "bg-orange-50 text-orange-700",
+                                          !['ordem_aprovada', 'ordem_planejada', 'fila_manual', 'critico', 'ordem', 'saindo_de_linha'].includes(p.status) && "bg-zinc-100 text-zinc-600",
+                                        )}>
+                                          {p.statusLabel || p.status}{diaFmt ? ` · ${diaFmt}` : ''}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs font-semibold text-zinc-800 truncate mt-0.5">{p.description || '-'}</p>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                      <span className="text-[9px] text-zinc-400 font-bold uppercase block">Total</span>
+                                      <span className="text-xs font-extrabold text-zinc-900">
+                                        {p.insumoQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {details.unit}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1 border-t border-zinc-100">
+                                    <span>Produzir: <strong className="text-zinc-700">{p.productionQty.toLocaleString('pt-BR', { maximumFractionDigits: unProd === 'kg' ? 1 : 0 })} {unProd}</strong></span>
+                                    <span>Uso: <span className="font-mono text-zinc-700">{p.qtyPerUnit.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</span></span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Tabela enxuta no desktop */}
+                          <div className="hidden md:block bg-white border border-zinc-150 rounded-xl overflow-x-auto shadow-sm">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-150 whitespace-nowrap">
                                 <tr>
-                                  <th className="px-3 py-2.5">Código</th>
-                                  <th className="px-3 py-2.5">Produto / componente</th>
-                                  <th className="px-3 py-2.5 text-center">Origem</th>
-                                  <th className="px-3 py-2.5 text-right">Qtd produzir</th>
-                                  <th className="px-3 py-2.5 text-right">Uso/un</th>
-                                  <th className="px-3 py-2.5 text-right">Total insumo</th>
+                                  <th className="px-2.5 py-2.5">Produto / componente</th>
+                                  <th className="px-2 py-2.5 text-center">Camada / Origem</th>
+                                  <th className="px-2 py-2.5 text-right">Qtd produzir</th>
+                                  <th className="px-2 py-2.5 text-right">Uso/base</th>
+                                  <th className="px-2.5 py-2.5 text-right">Total insumo</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-zinc-100 text-[11px]">
-                                {details.simulation.products.map((p) => (
-                                  <tr key={p.productCode} className="hover:bg-zinc-50/50 transition-colors">
-                                    <td className="px-3 py-2.5 font-mono font-bold text-zinc-700">{p.productCode}</td>
-                                    <td className="px-3 py-2.5 font-semibold text-zinc-800 max-w-[160px] truncate" title={p.description}>
-                                      {p.description || '-'}
+                                {details.simulation.products.map((p) => {
+                                  const unProd = p.unidadeProducao || 'un';
+                                  const diaFmt = p.dia && p.dia.length >= 10
+                                    ? `${p.dia.slice(8, 10)}/${p.dia.slice(5, 7)}`
+                                    : null;
+                                  return (
+                                  <tr key={`${p.camada || 'auto'}-${p.status}-${p.productCode}`} className="hover:bg-zinc-50/50 transition-colors">
+                                    <td className="px-2.5 py-2 max-w-[175px]" title={`${p.productCode} — ${p.description}`}>
+                                      <span className="font-mono font-bold text-zinc-700 block leading-tight">{p.productCode}</span>
+                                      <span className="font-semibold text-zinc-800 truncate block">{p.description || '-'}</span>
                                     </td>
-                                    <td className="px-3 py-2.5 text-center">
+                                    <td className="px-2 py-2 text-center whitespace-nowrap">
                                       <span className={cn(
                                         "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide",
+                                        p.status === 'ordem_aprovada' && "bg-emerald-50 text-emerald-700",
+                                        p.status === 'ordem_planejada' && "bg-sky-50 text-sky-700",
+                                        p.status === 'fila_manual' && "bg-violet-50 text-violet-700",
                                         p.status === 'critico' && "bg-red-50 text-red-700",
                                         p.status === 'ordem' && "bg-amber-50 text-amber-700",
                                         p.status === 'saindo_de_linha' && "bg-orange-50 text-orange-700",
-                                        !['critico', 'ordem', 'saindo_de_linha'].includes(p.status) && "bg-zinc-100 text-zinc-600",
+                                        !['ordem_aprovada', 'ordem_planejada', 'fila_manual', 'critico', 'ordem', 'saindo_de_linha'].includes(p.status) && "bg-zinc-100 text-zinc-600",
                                       )}>
-                                        {p.statusLabel || p.status}
+                                        {p.statusLabel || p.status}{diaFmt ? ` · ${diaFmt}` : ''}
                                       </span>
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-zinc-800">
-                                      {p.productionQty.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                                    <td className="px-2 py-2 text-right text-zinc-800 whitespace-nowrap">
+                                      {p.productionQty.toLocaleString('pt-BR', { maximumFractionDigits: unProd === 'kg' ? 1 : 0 })} {unProd}
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-zinc-600">
+                                    <td className="px-2 py-2 text-right text-zinc-600 whitespace-nowrap">
                                       <span className="font-mono">{p.qtyPerUnit.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</span>
-                                      {p.qtyPerUnit > 0 && p.qtyPerUnit < 0.999 && (() => {
+                                      {p.qtyPerUnit > 0 && p.qtyPerUnit < 0.999 && unProd !== 'kg' && (() => {
                                         const inv = 1 / p.qtyPerUnit;
                                         const r = Math.round(inv);
                                         if (Math.abs(r - inv) < 0.05 && r >= 2) {
@@ -1929,11 +2005,12 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                         return null;
                                       })()}
                                     </td>
-                                    <td className="px-3 py-2.5 text-right font-bold text-zinc-900">
-                                      {p.insumoQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                                    <td className="px-2.5 py-2 text-right font-bold text-zinc-900 whitespace-nowrap">
+                                      {p.insumoQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {details.unit}
                                     </td>
                                   </tr>
-                                ))}
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>

@@ -644,6 +644,12 @@ pub struct InsumoSimulationBreakdown {
     /// Quanto da previsão deste insumo foi trocado para outro por decisão do Edson.
     #[serde(default)]
     pub trocas: Vec<InsumoSimulationTroca>,
+    #[serde(default)]
+    pub total_ordem_qty: f64,
+    #[serde(default)]
+    pub total_fila_manual_qty: f64,
+    #[serde(default)]
+    pub total_sugestao_qty: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -664,6 +670,14 @@ pub struct InsumoSimulationProduct {
     pub production_qty: f64,
     pub qty_per_unit: f64,
     pub insumo_qty: f64,
+    #[serde(default)]
+    pub camada: String,
+    #[serde(default)]
+    pub firme: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dia: Option<String>,
+    #[serde(default)]
+    pub unidade_producao: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

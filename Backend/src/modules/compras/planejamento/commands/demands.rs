@@ -105,17 +105,17 @@ fn resolve_periodo_media(
     12
 }
 
-fn avg_from_faturamento_map(
+fn avg_from_faturamento_at(
     fat_map: &HashMap<String, [i64; 12]>,
     code: &str,
     months: i32,
+    current_mes: i32,
 ) -> Option<f64> {
-    use chrono::Datelike;
     let months = months.clamp(1, 12);
     let month_qty = fat_map.get(code)?;
-    let current_mes = chrono::Local::now().date_naive().month() as i32;
     let mut sum = 0i64;
-    for i in 0..months {
+    // Meses fechados apenas (exclui o mês corrente).
+    for i in 1..=months {
         let idx = ((current_mes - 1 - i).rem_euclid(12)) as usize;
         sum += month_qty[idx];
     }
@@ -126,12 +126,25 @@ fn avg_from_faturamento_map(
     }
 }
 
-fn last_n_year_month_keys(n: i32) -> Vec<String> {
+fn avg_from_faturamento_map(
+    fat_map: &HashMap<String, [i64; 12]>,
+    code: &str,
+    months: i32,
+) -> Option<f64> {
     use chrono::Datelike;
-    let today = chrono::Local::now().date_naive();
+    let current_mes = chrono::Local::now().date_naive().month() as i32;
+    avg_from_faturamento_at(fat_map, code, months, current_mes)
+}
+
+fn last_n_closed_year_month_keys_from(today: chrono::NaiveDate, n: i32) -> Vec<String> {
+    use chrono::Datelike;
     let mut y = today.year();
-    let mut m = today.month() as i32;
-    let mut out = Vec::with_capacity(n as usize);
+    let mut m = (today.month() as i32) - 1;
+    if m == 0 {
+        m = 12;
+        y -= 1;
+    }
+    let mut out = Vec::with_capacity(n.max(1) as usize);
     for _ in 0..n.max(1) {
         out.push(format!("{:04}-{:02}", y, m));
         m -= 1;
@@ -141,6 +154,10 @@ fn last_n_year_month_keys(n: i32) -> Vec<String> {
         }
     }
     out
+}
+
+fn last_n_year_month_keys(n: i32) -> Vec<String> {
+    last_n_closed_year_month_keys_from(chrono::Local::now().date_naive(), n)
 }
 
 fn sum_movements_for_period(
@@ -275,6 +292,11 @@ pub struct SimProducaoContribution {
     pub product_desc: String,
     pub status: String,
     pub status_label: String,
+    pub camada: String,
+    pub firme: bool,
+    pub dia: Option<String>,
+    pub unidade_producao: String,
+    pub origem_idx: usize,
     pub production_qty: f64,
     pub qty_per_unit: f64,
     pub insumo_qty: f64,
@@ -282,23 +304,35 @@ pub struct SimProducaoContribution {
     pub trocado_de: Option<String>,
 }
 
-/// Contribuições por produto×insumo da simulação automática (Produzir Urgente / Abrir Ordem).
-/// O consumo vem do motor da Cobertura (Produção): `Formulas::necessidades_previstas` sobre a sugestão automática
-/// (`prevista::sugestao_automatica`). Aqui só se adapta o resultado ao formato do MRP (produto × insumo, com a
-/// quantidade produzida e as trocas de insumo marcadas).
+/// Contribuições por produto×insumo da Produção Prevista (Etapa A3):
+/// 1) `ordem`: ordens do quadro sem `lote_erp` (planejadas ou aprovadas/firmes);
+/// 2) `fila_manual`: fila manual de demandas;
+/// 3) `fila_automatica`: sugestão da Demanda para o que não tem ordem no horizonte, item manual nem descarte.
+/// O consumo vem do motor da Cobertura (`Formulas::necessidades_previstas`).
 pub async fn collect_sim_producao_contributions(pool: &PgPool) -> Vec<SimProducaoContribution> {
-    use crate::modules::producao::cobertura::calc::BaseFonte;
     use crate::modules::producao::cobertura::store::{canon, carregar_formulas_previstas, Quantidade};
+    use crate::modules::producao::prevista::{self, Camada};
     use std::collections::HashSet;
 
     let db = crate::core::db::Db::new(pool.clone());
-    let Ok(sugestao) = crate::modules::producao::prevista::sugestao_automatica(&db).await else {
+    let Ok(prev) = prevista::listar(&db).await else {
         return Vec::new();
     };
-    if sugestao.is_empty() {
+    if prev.itens.is_empty() {
         return Vec::new();
     }
-    let codigos: Vec<String> = sugestao.iter().map(|s| s.codigo.clone()).collect();
+
+    let tem_auto = prev.itens.iter().any(|i| i.camada == Camada::FilaAutomatica);
+    let mut sugestao_status: HashMap<String, (String, String)> = HashMap::new();
+    if tem_auto {
+        if let Ok(sugestao) = prevista::sugestao_automatica(&db).await {
+            for s in sugestao {
+                sugestao_status.insert(canon(&s.codigo), (s.status, s.status_label));
+            }
+        }
+    }
+
+    let codigos: Vec<String> = prev.itens.iter().map(|i| i.codigo.clone()).collect();
     let Ok(mut formulas) = carregar_formulas_previstas(pool, &codigos).await else {
         return Vec::new();
     };
@@ -306,8 +340,12 @@ pub async fn collect_sim_producao_contributions(pool: &PgPool) -> Vec<SimProduca
     let trocas = std::mem::take(&mut formulas.trocas);
     let produzidos: HashSet<String> = codigos.iter().map(|c| canon(c)).collect();
 
-    // Descrição dos componentes de kit (produto ou item).
-    let mut descs: HashMap<String, String> = sugestao.iter().map(|s| (canon(&s.codigo), s.descricao.clone())).collect();
+    // Descrição dos itens previstos e componentes de kit (produto ou item).
+    let mut descs: HashMap<String, String> = prev
+        .itens
+        .iter()
+        .map(|i| (canon(&i.codigo), i.descricao.clone()))
+        .collect();
     let faltam: Vec<String> = formulas
         .kits
         .iter()
@@ -329,32 +367,76 @@ pub async fn collect_sim_producao_contributions(pool: &PgPool) -> Vec<SimProduca
     }
 
     let mut out = Vec::new();
-    for s in &sugestao {
-        let chave = canon(&s.codigo);
-        let q = if s.e_base { Quantidade::Kg(s.unidades) } else { Quantidade::Unidades(s.unidades) };
-        let Some(contribuicoes) = formulas.necessidades_previstas(&s.codigo, q, BaseFonte::Explodir, &produzidos) else {
+    for (idx, item) in prev.itens.iter().enumerate() {
+        let chave = canon(&item.codigo);
+        let e_kg = item.unidade.trim().eq_ignore_ascii_case("kg");
+        let (q, qtd_item, unidade_producao) = if e_kg {
+            let Some(kg) = item.kg.filter(|k| *k > 0.0) else { continue };
+            (Quantidade::Kg(kg), kg, "kg".to_string())
+        } else {
+            if item.quantidade <= 0.0 {
+                continue;
+            }
+            (Quantidade::Unidades(item.quantidade), item.quantidade, "un".to_string())
+        };
+        let Some(contribuicoes) = formulas.necessidades_previstas(&item.codigo, q, item.base_fonte, &produzidos) else {
             continue;
         };
-        let e_kit = formulas.kits.contains_key(&chave);
-        let via_label = format!("via {chave} · {}", s.status_label);
+
+        let camada = match item.camada {
+            Camada::Ordem => "ordem",
+            Camada::FilaManual => "fila_manual",
+            Camada::FilaAutomatica => "fila_automatica",
+        };
+        let (base_status, base_label) = match item.camada {
+            Camada::Ordem => {
+                if item.firme {
+                    ("ordem_aprovada".to_string(), "Ordem Aprovada".to_string())
+                } else {
+                    ("ordem_planejada".to_string(), "Ordem Planejada".to_string())
+                }
+            }
+            Camada::FilaManual => ("fila_manual".to_string(), "Fila Manual".to_string()),
+            Camada::FilaAutomatica => sugestao_status
+                .get(&chave)
+                .cloned()
+                .unwrap_or_else(|| ("fila_automatica".to_string(), "Sugestão Automática".to_string())),
+        };
+        let dia = item.dia.map(|d| d.format("%Y-%m-%d").to_string());
+        let e_kit = !e_kg && formulas.kits.contains_key(&chave);
+        let via_label = format!("via {chave} · {base_label}");
+
         for c in contribuicoes {
             let direto = c.produto == chave;
             let (product_desc, status_label, production_qty) = if !e_kit {
-                (s.descricao.clone(), s.status_label.clone(), s.unidades)
+                (item.descricao.clone(), base_label.clone(), qtd_item)
             } else if direto {
                 // item direto do kit (caixa, embalagem sem fórmula)
-                (format!("{} (kit)", s.descricao), via_label.clone(), s.unidades)
+                (format!("{} (kit)", item.descricao), via_label.clone(), qtd_item)
             } else {
-                let por_kit = formulas.kits.get(&chave).and_then(|cs| cs.iter().find(|(k, _)| canon(k) == c.produto)).map_or(1.0, |(_, q)| *q);
-                (descs.get(&c.produto).cloned().unwrap_or_else(|| c.produto.clone()), via_label.clone(), s.unidades * por_kit)
+                let por_kit = formulas
+                    .kits
+                    .get(&chave)
+                    .and_then(|cs| cs.iter().find(|(k, _)| canon(k) == c.produto))
+                    .map_or(1.0, |(_, q)| *q);
+                (
+                    descs.get(&c.produto).cloned().unwrap_or_else(|| c.produto.clone()),
+                    via_label.clone(),
+                    qtd_item * por_kit,
+                )
             };
             for n in c.necessidades {
                 out.push(SimProducaoContribution {
                     ingredient_code: n.codigo,
                     product_code: c.produto.clone(),
                     product_desc: product_desc.clone(),
-                    status: s.status.clone(),
+                    status: base_status.clone(),
                     status_label: status_label.clone(),
+                    camada: camada.to_string(),
+                    firme: item.firme,
+                    dia: dia.clone(),
+                    unidade_producao: unidade_producao.clone(),
+                    origem_idx: idx,
                     production_qty,
                     qty_per_unit: if production_qty > 0.0 { n.quantidade / production_qty } else { 0.0 },
                     insumo_qty: n.quantidade,
@@ -382,7 +464,7 @@ pub fn aplicar_trocas_contribuicoes(
     }
 }
 
-/// Demanda de insumos se produzir produtos critico/ordem (e saindo_de_linha com qty > 0).
+/// Demanda de insumos prevista (Produção Prevista: ordens sem lote, fila manual e sugestão automática).
 async fn compute_sim_producao_map(pool: &PgPool) -> HashMap<String, f64> {
     let mut map: HashMap<String, f64> = HashMap::new();
     for c in collect_sim_producao_contributions(pool).await {
@@ -391,15 +473,25 @@ async fn compute_sim_producao_map(pool: &PgPool) -> HashMap<String, f64> {
     map
 }
 
-/// Breakdown da simulação automática filtrado por código do insumo (match trimado).
+/// Breakdown da simulação da Produção Prevista filtrado por código do insumo (match trimado).
 pub async fn get_insumo_simulation_breakdown(
     pool: &PgPool,
     ingredient_code: &str,
 ) -> crate::models::InsumoSimulationBreakdown {
+    use std::collections::HashSet;
+
     let target = ingredient_code.trim();
-    let mut by_product: HashMap<String, crate::models::InsumoSimulationProduct> = HashMap::new();
+    struct Acc {
+        prod: crate::models::InsumoSimulationProduct,
+        origens: HashSet<usize>,
+    }
+    let mut by_key: HashMap<(String, String, String), Acc> = HashMap::new();
 
     let mut trocados: HashMap<String, f64> = HashMap::new();
+    let mut total_ordem_qty = 0.0;
+    let mut total_fila_manual_qty = 0.0;
+    let mut total_sugestao_qty = 0.0;
+
     for c in collect_sim_producao_contributions(pool).await {
         // o que saiu deste insumo por troca (o consumo aparece no substituto)
         if c.trocado_de.as_deref() == Some(target) {
@@ -408,29 +500,56 @@ pub async fn get_insumo_simulation_breakdown(
         if c.ingredient_code.trim() != target {
             continue;
         }
-        by_product
-            .entry(c.product_code.clone())
-            .and_modify(|existing| {
-                existing.insumo_qty += c.insumo_qty;
-                existing.production_qty = existing.production_qty.max(c.production_qty);
-                if existing.production_qty > 0.0 {
-                    existing.qty_per_unit = existing.insumo_qty / existing.production_qty;
-                } else {
-                    existing.qty_per_unit += c.qty_per_unit;
+        match c.camada.as_str() {
+            "ordem" => total_ordem_qty += c.insumo_qty,
+            "fila_manual" => total_fila_manual_qty += c.insumo_qty,
+            _ => total_sugestao_qty += c.insumo_qty,
+        }
+        let key = (c.camada.clone(), c.product_code.clone(), c.status.clone());
+        match by_key.get_mut(&key) {
+            Some(existing) => {
+                existing.prod.insumo_qty += c.insumo_qty;
+                if existing.origens.insert(c.origem_idx) {
+                    existing.prod.production_qty += c.production_qty;
                 }
-            })
-            .or_insert(crate::models::InsumoSimulationProduct {
-                product_code: c.product_code,
-                description: c.product_desc,
-                status: c.status,
-                status_label: c.status_label,
-                production_qty: c.production_qty,
-                qty_per_unit: c.qty_per_unit,
-                insumo_qty: c.insumo_qty,
-            });
+                if existing.prod.production_qty > 0.0 {
+                    existing.prod.qty_per_unit = existing.prod.insumo_qty / existing.prod.production_qty;
+                } else {
+                    existing.prod.qty_per_unit += c.qty_per_unit;
+                }
+                if let (Some(d_novo), d_atual) = (&c.dia, &existing.prod.dia) {
+                    if d_atual.as_ref().map_or(true, |a| d_novo < a) {
+                        existing.prod.dia = Some(d_novo.clone());
+                    }
+                }
+            }
+            None => {
+                let mut origens = HashSet::new();
+                origens.insert(c.origem_idx);
+                by_key.insert(
+                    key,
+                    Acc {
+                        prod: crate::models::InsumoSimulationProduct {
+                            product_code: c.product_code,
+                            description: c.product_desc,
+                            status: c.status,
+                            status_label: c.status_label,
+                            production_qty: c.production_qty,
+                            qty_per_unit: c.qty_per_unit,
+                            insumo_qty: c.insumo_qty,
+                            camada: c.camada,
+                            firme: c.firme,
+                            dia: c.dia,
+                            unidade_producao: c.unidade_producao,
+                        },
+                        origens,
+                    },
+                );
+            }
+        }
     }
 
-    let mut products: Vec<_> = by_product.into_values().collect();
+    let mut products: Vec<_> = by_key.into_values().map(|a| a.prod).collect();
     products.sort_by(|a, b| {
         b.insumo_qty
             .partial_cmp(&a.insumo_qty)
@@ -465,6 +584,9 @@ pub async fn get_insumo_simulation_breakdown(
         product_count,
         products,
         trocas,
+        total_ordem_qty,
+        total_fila_manual_qty,
+        total_sugestao_qty,
     }
 }
 
@@ -497,6 +619,16 @@ async fn fornecedor_do_ultimo_pedido(pool: &PgPool) -> HashMap<String, (String, 
     out
 }
 
+fn calcular_previsao_futura(
+    current_stock: f64,
+    net_orders_raw: f64,
+    manual_in: f64,
+    manual_out: f64,
+    sim_producao: f64,
+) -> f64 {
+    current_stock + net_orders_raw + manual_in - manual_out - sim_producao
+}
+
 fn build_demand_result(
     row: sqlx::postgres::PgRow,
     target_days: i32,
@@ -522,7 +654,10 @@ fn build_demand_result(
     let erp_stock: f64 = row.get(5);
     let reserved_qty_imported: f64 = row.get(6);
     let in_production: f64 = row.get(7);
-    let in_orders: f64 = row.get::<f64, _>(8).max(0.0);
+    // Para Coloração/Apoio, a coluna 8 vem como (compras em aberto - faltas de venda em aberto).
+    // `in_orders` (+P) permanece >= 0 na exibição, mas o déficit líquido de vendas abate de `future_stock_forecast`.
+    let net_orders_raw: f64 = row.get(8);
+    let in_orders: f64 = net_orders_raw.max(0.0);
     let avg24: f64 = row.get(9);
     let avg25: f64 = row.get(10);
     let avg26: f64 = row.get(11);
@@ -624,8 +759,8 @@ fn build_demand_result(
     // Estoque = recálculo de movimentos (igual à tela do ERP; já desconta reservas abertas).
     // Reserva (−R) = reserva aberta recalculada, informativa. Lotes só se o recálculo vier zerado.
     // Não descontar a reserva de novo.
-    // pedidos (+P) = POs abertos (não nQtdePedidos do cadastro).
-    // Prev. Futura = estoque + pedidos + manuais − sim_producao (Produzir Urgente / Abrir Ordem).
+    // pedidos (+P) = POs abertos (em Coloração/Apoio, `net_orders_raw` já desconta faltas de venda em aberto).
+    // Prev. Futura = estoque + saldo pedidos/vendas + manuais − consumo da Produção Prevista.
     let (manual_in, manual_out) = manual_pending
         .get(&code)
         .copied()
@@ -636,7 +771,7 @@ fn build_demand_result(
         .unwrap_or(0.0)
         .max(0.0);
     let future_stock_forecast =
-        current_stock + in_orders + manual_in - manual_out - sim_producao;
+        calcular_previsao_futura(current_stock, net_orders_raw, manual_in, manual_out, sim_producao);
     let max_forecast = if future_stock_forecast > 0.0 {
         future_stock_forecast
     } else {
@@ -905,7 +1040,8 @@ pub async fn get_demands_query(
          FROM stock_movements
          WHERE movement_type = 'saida'
            AND item_type IN ('insumo', 'produto')
-           AND date >= to_char(CURRENT_DATE - INTERVAL '12 months', 'YYYY-MM-DD')
+           AND date >= to_char(date_trunc('month', CURRENT_DATE) - INTERVAL '24 months', 'YYYY-MM-DD')
+           AND date < to_char(date_trunc('month', CURRENT_DATE), 'YYYY-MM-DD')
          GROUP BY item_code, ym",
     )
     .fetch_all(&pool)
@@ -1135,11 +1271,50 @@ mod testes_trocas {
             product_desc: String::new(),
             status: String::new(),
             status_label: String::new(),
+            camada: "fila_automatica".into(),
+            firme: false,
+            dia: None,
+            unidade_producao: "un".into(),
+            origem_idx: 0,
             production_qty: 1.0,
             qty_per_unit: qtd,
             insumo_qty: qtd,
             trocado_de: None,
         }
+    }
+
+    #[test]
+    fn meses_fechados_excluem_mes_corrente() {
+        let hoje = chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let chaves = last_n_closed_year_month_keys_from(hoje, 3);
+        assert_eq!(chaves, vec!["2025-12", "2025-11", "2025-10"]);
+
+        let nov = chrono::NaiveDate::from_ymd_opt(2026, 11, 27).unwrap();
+        let chaves12 = last_n_closed_year_month_keys_from(nov, 12);
+        assert_eq!(chaves12.len(), 12);
+        assert_eq!(chaves12[0], "2026-10");
+        assert_eq!(chaves12[11], "2025-11");
+        assert!(!chaves12.contains(&"2026-11".to_string()));
+    }
+
+    #[test]
+    fn faturamento_medio_exclui_mes_corrente() {
+        let mut fat = HashMap::new();
+        // jan..dez -> nov (índice 10) tem 999 (mês corrente em nov), out (9) = 30, set (8) = 60
+        let mut arr = [0i64; 12];
+        arr[8] = 60;
+        arr[9] = 30;
+        arr[10] = 999;
+        fat.insert("1.30.001".to_string(), arr);
+        let media = avg_from_faturamento_at(&fat, "1.30.001", 2, 11).unwrap();
+        assert!((media - 45.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn previsao_futura_abate_deficit_de_vendas() {
+        // Estoque 100, compras em aberto 10, vendas em aberto 35 => net_orders_raw = -25
+        let prev = calcular_previsao_futura(100.0, -25.0, 5.0, 2.0, 10.0);
+        assert!((prev - 68.0).abs() < 1e-9);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! produção (Produzir Urgente / Abrir Ordem) puxam o consumo simulado do insumo, e o mesmo visto por produto.
 //! A simulação é recalculada agora (o lote só guarda o total simulado de cada item no dia em que foi gerado).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{json, Value};
 use sqlx::{PgPool, Row};
@@ -42,8 +42,18 @@ pub async fn simulacao_do_lote(pool: &PgPool, batch_id: &str) -> Result<Value, E
         codigo: String,
         descricao: String,
         status_label: String,
+        unidade_producao: String,
         producao: f64,
+        origens: HashSet<usize>,
         insumos: Vec<Value>,
+    }
+    struct ItemProdAcc {
+        descricao: String,
+        status_label: String,
+        unidade_producao: String,
+        insumo_qty: f64,
+        prod_por_origem: BTreeMap<usize, f64>,
+        trocado_de: Option<String>,
     }
     let mut produtos: BTreeMap<String, Prod> = BTreeMap::new();
     let mut itens_json: Vec<Value> = Vec::new();
@@ -53,25 +63,51 @@ pub async fn simulacao_do_lote(pool: &PgPool, batch_id: &str) -> Result<Value, E
         let desc: String = it.get::<Option<String>, _>("item_description").unwrap_or_default();
         let unidade: String = it.get("unit");
         let guardada: f64 = it.get("sim");
-        let mut prods_do_item: BTreeMap<String, (String, String, f64, f64, Option<String>)> = BTreeMap::new();
+        let mut prods_do_item: BTreeMap<String, ItemProdAcc> = BTreeMap::new();
         let mut agora = 0.0;
         for c in por_insumo.get(&canon(&codigo)).into_iter().flatten() {
             agora += c.insumo_qty;
-            let e = prods_do_item
-                .entry(c.product_code.clone())
-                .or_insert((c.product_desc.clone(), c.status_label.clone(), 0.0, 0.0, c.trocado_de.clone()));
-            e.2 += c.insumo_qty;
-            e.3 = e.3.max(c.production_qty);
+            let e = prods_do_item.entry(c.product_code.clone()).or_insert_with(|| ItemProdAcc {
+                descricao: c.product_desc.clone(),
+                status_label: c.status_label.clone(),
+                unidade_producao: c.unidade_producao.clone(),
+                insumo_qty: 0.0,
+                prod_por_origem: BTreeMap::new(),
+                trocado_de: c.trocado_de.clone(),
+            });
+            e.insumo_qty += c.insumo_qty;
+            e.prod_por_origem.entry(c.origem_idx).or_insert(c.production_qty);
         }
         if !prods_do_item.is_empty() {
             com_simulacao += 1;
         }
         let mut lista: Vec<Value> = Vec::new();
-        for (pc, (pd, st, qtd, prod_qtd, troc)) in &prods_do_item {
-            lista.push(json!({ "codigo": pc, "descricao": pd, "situacao": st, "producaoQtd": arred(*prod_qtd), "insumoQtd": arred(*qtd), "trocadoDe": troc }));
-            let p = produtos.entry(canon(pc)).or_insert_with(|| Prod { codigo: pc.clone(), descricao: pd.clone(), status_label: st.clone(), producao: 0.0, insumos: vec![] });
-            p.producao = p.producao.max(*prod_qtd);
-            p.insumos.push(json!({ "codigo": codigo, "descricao": desc, "unidade": unidade, "qtd": arred(*qtd), "trocadoDe": troc }));
+        for (pc, acc) in &prods_do_item {
+            let prod_total: f64 = acc.prod_por_origem.values().sum();
+            lista.push(json!({
+                "codigo": pc,
+                "descricao": acc.descricao,
+                "situacao": acc.status_label,
+                "unidadeProducao": acc.unidade_producao,
+                "producaoQtd": arred(prod_total),
+                "insumoQtd": arred(acc.insumo_qty),
+                "trocadoDe": acc.trocado_de
+            }));
+            let p = produtos.entry(canon(pc)).or_insert_with(|| Prod {
+                codigo: pc.clone(),
+                descricao: acc.descricao.clone(),
+                status_label: acc.status_label.clone(),
+                unidade_producao: acc.unidade_producao.clone(),
+                producao: 0.0,
+                origens: HashSet::new(),
+                insumos: vec![],
+            });
+            for (&idx, &qtd) in &acc.prod_por_origem {
+                if p.origens.insert(idx) {
+                    p.producao += qtd;
+                }
+            }
+            p.insumos.push(json!({ "codigo": codigo, "descricao": desc, "unidade": unidade, "qtd": arred(acc.insumo_qty), "trocadoDe": acc.trocado_de }));
         }
         lista.sort_by(|a, b| b["insumoQtd"].as_f64().partial_cmp(&a["insumoQtd"].as_f64()).unwrap_or(std::cmp::Ordering::Equal));
         itens_json.push(json!({
@@ -81,7 +117,14 @@ pub async fn simulacao_do_lote(pool: &PgPool, batch_id: &str) -> Result<Value, E
     }
     let mut produtos_json: Vec<Value> = produtos
         .into_values()
-        .map(|p| json!({ "codigo": p.codigo, "descricao": p.descricao, "situacao": p.status_label, "producaoQtd": arred(p.producao), "insumos": p.insumos }))
+        .map(|p| json!({
+            "codigo": p.codigo,
+            "descricao": p.descricao,
+            "situacao": p.status_label,
+            "unidadeProducao": p.unidade_producao,
+            "producaoQtd": arred(p.producao),
+            "insumos": p.insumos
+        }))
         .collect();
     produtos_json.sort_by(|a, b| {
         let (na, nb) = (a["insumos"].as_array().map_or(0, |v| v.len()), b["insumos"].as_array().map_or(0, |v| v.len()));
@@ -89,7 +132,7 @@ pub async fn simulacao_do_lote(pool: &PgPool, batch_id: &str) -> Result<Value, E
     });
     Ok(json!({
         "lote": { "id": lote.get::<String, _>("id"), "numero": lote.get::<String, _>("lote_numero"), "modulo": lote.get::<String, _>("modulo"), "titulo": lote.get::<String, _>("titulo"), "criadoEm": lote.get::<String, _>("criado") },
-        "aviso": "Simulação recalculada agora (Produzir Urgente e Abrir Ordem). O lote guardou o total simulado de cada item no dia em que foi gerado; se os números diferem, a produção planejada mudou desde então.",
+        "aviso": "Simulação recalculada agora pela Produção Prevista (ordens no quadro sem lote, fila manual e sugestão automática). O lote guardou o total simulado de cada item no dia em que foi gerado; se os números diferem, a produção planejada mudou desde então.",
         "totais": { "itens": itens.len(), "itensComSimulacao": com_simulacao, "produtos": produtos_json.len() },
         "itens": itens_json,
         "produtos": produtos_json,

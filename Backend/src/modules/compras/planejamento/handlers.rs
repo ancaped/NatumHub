@@ -863,8 +863,10 @@ pub async fn get_insumo_detalhes(
     .flatten()
     .unwrap_or(0.0);
 
-    let (reserved_qty, in_production, in_orders) = match sqlx::query(
-        "SELECT reserved_qty, in_production, in_orders FROM stock_snapshots WHERE TRIM(item_code) = TRIM($1) ORDER BY snapshot_date DESC, id DESC LIMIT 1",
+    // Estoque recalculado (D1) já desconta as reservas abertas dos lotes; `reserved_qty` usa a reserva
+    // calculada pela regra 38A (nunca o cache inflado `stock_snapshots.reserved_qty`).
+    let (in_production, in_orders) = match sqlx::query(
+        "SELECT in_production, in_orders FROM stock_snapshots WHERE TRIM(item_code) = TRIM($1) ORDER BY snapshot_date DESC, id DESC LIMIT 1",
     )
     .bind(&code)
     .fetch_optional(&pool)
@@ -873,10 +875,14 @@ pub async fn get_insumo_detalhes(
         Ok(Some(row)) => (
             row.get::<f64, _>(0),
             row.get::<f64, _>(1),
-            row.get::<f64, _>(2),
         ),
-        _ => (0.0, 0.0, 0.0),
+        _ => (0.0, 0.0),
     };
+    let reserved_qty = crate::modules::producao::cobertura::reserva::calculada_por_insumo(&pool)
+        .await
+        .ok()
+        .and_then(|m| m.get(&crate::modules::producao::cobertura::store::canon(&code)).copied())
+        .unwrap_or(0.0);
     // Estoque calibrado manualmente vale como diferença sobre o ERP (igual à lista de Compras).
     let cal = sqlx::query("SELECT stock, erp_base FROM item_stock_calibrations WHERE TRIM(item_code) = TRIM($1)")
         .bind(&code)
@@ -889,7 +895,7 @@ pub async fn get_insumo_detalhes(
         cal.as_ref().map(|r| r.get::<f64, _>("stock")),
         cal.as_ref().and_then(|r| r.get::<Option<f64>, _>("erp_base")),
     );
-    let available_qty = current_stock - reserved_qty;
+    let available_qty = current_stock;
 
     let mut consumption_yoy = Vec::new();
     let code_clean = code.replace(".", "");
