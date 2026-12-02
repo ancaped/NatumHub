@@ -1245,11 +1245,11 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full min-h-0 h-[calc(100dvh-10.5rem)] md:h-[calc(100vh-6.25rem)]">
+    <div className="flex flex-col gap-3 w-full min-h-0 h-[calc(100dvh-9rem)] md:h-[calc(100vh-5.25rem)]">
       {/* Filters & Actions Bar */}
-      <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col w-full flex-1">
+      <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col w-full flex-1 min-h-0 min-w-0">
         {lastErpStockSync && (
-          <div className="px-4 py-1.5 border-b border-zinc-200 bg-zinc-50/80 text-[11px] text-zinc-600 flex items-center gap-2 shrink-0">
+          <div className="px-3 py-1 border-b border-zinc-200 bg-zinc-50/80 text-[11px] text-zinc-600 flex items-center gap-2 shrink-0">
             <Database className="h-3.5 w-3.5 text-zinc-400" />
             <span>
               Estoque ERP — último sync:{' '}
@@ -1257,32 +1257,32 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                 {new Date(lastErpStockSync.at.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00')).toLocaleString('pt-BR')}
               </strong>
             </span>
-            <span className="text-zinc-400 hidden sm:inline">
+            <span className="text-zinc-400 hidden 2xl:inline">
               · Se divergir do ERP, rode Sync em Configurações.
             </span>
           </div>
         )}
-        <div className="px-4 py-3 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between shrink-0 gap-4 flex-wrap">
-          <div className="flex items-center gap-4 flex-wrap">
+        <div className="px-3 py-1.5 2xl:px-4 2xl:py-2.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between shrink-0 gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full w-full xl:w-auto">
             {/* Search Input */}
-            <div className="flex items-center gap-2 bg-white border border-zinc-350 rounded-md px-3 py-1.5 shadow-sm">
-              <Search className="h-4 w-4 text-zinc-400" />
+            <div className="flex items-center gap-1.5 bg-white border border-zinc-350 rounded-md px-2.5 py-1 shadow-sm w-full sm:w-auto min-w-0 max-w-full">
+              <Search className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
               <input 
                 type="text" 
                 placeholder={`Buscar em ${title.toLowerCase()}...`} 
                 value={searchTerm} 
                 onChange={e => setSearchTerm(e.target.value)} 
-                className="text-xs bg-transparent border-none focus:outline-none w-48" 
+                className="text-xs bg-transparent border-none focus:outline-none min-w-0 w-full sm:w-36 xl:w-44 2xl:w-48" 
               />
             </div>
 
             {/* Product Line Filter */}
-            <div className="flex items-center gap-2">
-              <Tag className="h-4 w-4 text-zinc-500" />
+            <div className="flex items-center gap-1.5 min-w-0 max-w-full">
+              <Tag className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
               <select 
                 value={selectedLine} 
                 onChange={e => setSelectedLine(e.target.value)} 
-                className="text-xs border border-zinc-300 rounded-md px-2.5 py-1.5 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm"
+                className="text-xs border border-zinc-300 rounded-md px-2 py-1 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm min-w-0 max-w-[155px] 2xl:max-w-none"
               >
                 <option value="ALL">Todas as Linhas</option>
                 {opcoesComSublinhas(linhasCfg, availableLines, l => l.prefix).map(({ item: line, nivel }) => (
@@ -1297,7 +1297,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
             <select 
               value={urgencyFilter} 
               onChange={e => setUrgencyFilter(e.target.value)} 
-              className="text-xs border border-zinc-300 rounded-md px-2.5 py-1.5 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm"
+              className="text-xs border border-zinc-300 rounded-md px-2 py-1 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm min-w-0 max-w-full"
             >
               <option value="">Todos os Status</option>
               <option value="critical">🔴 Crítico (&lt; disparo)</option>
@@ -1305,7 +1305,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
               <option value="ok">🟢 OK (≥ meta)</option>
             </select>
 
-            <div className="flex items-center gap-2 border-l border-zinc-300 pl-4">
+            <div className="flex items-center gap-1.5 sm:border-l border-zinc-300 sm:pl-2 2xl:pl-3">
               <span className="text-xs text-zinc-650 font-semibold">Disparo:</span>
               <input 
                 type="number" 
@@ -1320,11 +1320,11 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                   }
                 }}
                 title={canConfig ? undefined : 'Apenas supervisor pode alterar Disp./Obj.'}
-                className="w-12 text-xs border border-zinc-300 rounded-md px-2 py-1.5 focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm text-center font-bold disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" 
+                className="w-12 text-xs border border-zinc-300 rounded-md px-1 py-1 focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm text-center font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" 
               />
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">dias</span>
+              <span className="text-[10px] text-zinc-400 font-bold uppercase">d</span>
             </div>
-            <div className="flex items-center gap-2 pl-2">
+            <div className="flex items-center gap-1.5 pl-1">
               <span className="text-xs text-zinc-650 font-semibold">Objetivo:</span>
               <input 
                 type="number" 
@@ -1339,18 +1339,18 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                   }
                 }}
                 title={canConfig ? undefined : 'Apenas supervisor pode alterar Disp./Obj.'}
-                className="w-12 text-xs border border-zinc-300 rounded-md px-2 py-1.5 focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm text-center font-bold disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" 
+                className="w-12 text-xs border border-zinc-300 rounded-md px-1 py-1 focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm text-center font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" 
               />
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">dias</span>
+              <span className="text-[10px] text-zinc-400 font-bold uppercase">d</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs text-zinc-500 font-semibold">{filteredProducts.length} itens</span>
             {selectedForQuote.size > 0 && (
               <button
                 onClick={handleAddSelectedToPrintList}
-                className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 2xl:px-3.5 2xl:py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
                 title="Adicionar produtos selecionados à aba Lista de Compra"
               >
                 <PlusCircle className="h-3.5 w-3.5" />
@@ -1359,7 +1359,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
             )}
             <button
               onClick={abrirPreviaLista}
-              className="text-xs bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200 px-3.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+              className="text-xs bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200 px-2.5 py-1 2xl:px-3.5 2xl:py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
               title="Revise os itens com sugestão de compra e confirme para colocá-los na aba Lista de Compra"
             >
               <PlusCircle className="h-3.5 w-3.5" />
@@ -1386,7 +1386,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                 setModalSearchTerm('');
                 setShowPrintModal(true);
               }} 
-              className="text-xs bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer border border-zinc-950"
+              className="text-xs bg-zinc-900 hover:bg-zinc-800 text-white px-2.5 py-1 2xl:px-3.5 2xl:py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer border border-zinc-950"
             >
               <Printer className="h-3.5 w-3.5" />
               Imprimir Relatório
@@ -1414,10 +1414,10 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
               <p className="text-sm">Nenhum produto encontrado nesta categoria.</p>
             </div>
           ) : (
-            <table className="w-full text-left text-xs whitespace-nowrap table-fixed">
+            <table className="w-full text-left text-xs whitespace-nowrap">
               <thead className="bg-zinc-100 sticky top-0 z-10 shadow-sm border-b border-zinc-250">
                 <tr>
-                  <th className="px-2 py-3 w-10 text-center">
+                  <th className="px-2 py-2 2xl:py-3 w-9 text-center">
                     <input
                       type="checkbox"
                       className="rounded border-zinc-300"
@@ -1438,25 +1438,25 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                       title="Selecionar página para cotação"
                     />
                   </th>
-                  <th className="px-4 py-3 font-semibold text-zinc-700 cursor-pointer hover:text-zinc-900 w-2/5" onClick={() => toggleSort('descricao')}>
+                  <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('descricao')}>
                     <span className="flex items-center gap-1">Ref / Item <SortIcon col="descricao" /></span>
                   </th>
-                  <th className="px-4 py-3 font-semibold text-zinc-700 text-right cursor-pointer hover:text-zinc-900 w-1/8" onClick={() => toggleSort('estoque')}>
+                  <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 text-right cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('estoque')}>
                     <span className="flex items-center justify-end gap-1">Estoque <SortIcon col="estoque" /></span>
                   </th>
-                  <th className="px-4 py-3 font-semibold text-zinc-700 text-right cursor-pointer hover:text-zinc-900 w-1/8" onClick={() => toggleSort('media_vendas')}>
+                  <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 text-right cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('media_vendas')}>
                     <span className="flex items-center justify-end gap-1">Média Mês <SortIcon col="media_vendas" /></span>
                   </th>
-                  <th className="px-4 py-3 font-semibold text-zinc-700 text-right cursor-pointer hover:text-zinc-900 w-1/8" onClick={() => toggleSort('future_stock')}>
+                  <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 text-right cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('future_stock')}>
                     <span className="flex items-center justify-end gap-1">Prev. Futura <SortIcon col="future_stock" /></span>
                   </th>
-                  <th className="px-4 py-3 font-semibold text-zinc-700 text-center cursor-pointer hover:text-zinc-900 w-1/8" onClick={() => toggleSort('cobertura_dias')}>
+                  <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 text-center cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('cobertura_dias')}>
                     <span className="flex items-center justify-center gap-1">Cobertura <SortIcon col="cobertura_dias" /></span>
                   </th>
-                  <th className="px-4 py-3 font-semibold text-zinc-900 text-right cursor-pointer hover:text-zinc-900 w-1/8" onClick={() => toggleSort('sugestao_compra')}>
+                  <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-900 text-right cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('sugestao_compra')}>
                     <span className="flex items-center justify-end gap-1">Sugestão <SortIcon col="sugestao_compra" /></span>
                   </th>
-                  <th className="px-2 py-3 font-semibold text-zinc-700 text-center w-12">Lista</th>
+                  <th className="px-2 py-2 2xl:py-3 font-semibold text-zinc-700 text-center w-11">Lista</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -1471,12 +1471,12 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                     <tr 
                       onClick={() => setSelectedProductCode(p.codigo)} 
                       className={cn(
-                        "hover:bg-zinc-50/70 transition-colors cursor-pointer text-[13px] font-medium text-zinc-700",
+                        "hover:bg-zinc-50/70 transition-colors cursor-pointer text-xs 2xl:text-[13px] font-medium text-zinc-700",
                         isSelected && "bg-zinc-100/90",
                         hasSugestao && "bg-amber-50/40 hover:bg-amber-50/60"
                       )}
                     >
-                      <td className="px-2 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-2 py-2 2xl:py-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           className="rounded border-zinc-300"
@@ -1489,7 +1489,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           }}
                         />
                       </td>
-                      <td className="px-4 py-3 truncate">
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 max-w-[210px] xl:max-w-[260px] 2xl:max-w-sm truncate">
                         <div className="font-mono text-[10px] font-bold text-zinc-400">{p.codigo}</div>
                         <div className="font-bold text-zinc-900 truncate" title={p.descricao}>{p.descricao}</div>
                         {fornecedorDe(p.codigo) && <div className="text-[11px] text-zinc-500 truncate" title="Fornecedor do último pedido">{fornecedorDe(p.codigo)}</div>}
@@ -1526,21 +1526,21 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           <div className="text-[10px] text-zinc-400 italic mt-0.5 truncate max-w-xs">Obs: {p.observacao}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right">
                         <div className="font-semibold text-zinc-800"><MarcaCalibrado calibracao={p.calibracao} unit="un" />{p.estoque.toLocaleString('pt-BR')} un</div>
                         <div className="text-[10px] text-zinc-450 font-bold">
                           -{p.faltas_ativas || 0} F / +{p.pedidos_compra_aberto || 0} T
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right text-zinc-650">
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right text-zinc-650">
                         {p.media_vendas ? Math.round(p.media_vendas).toLocaleString('pt-BR') : '0'} un
                       </td>
-                      <td className="px-4 py-3 text-right text-zinc-800 font-semibold">
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right text-zinc-800 font-semibold">
                         {p.future_stock_computed.toLocaleString('pt-BR')} un
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-center">
                         <span className={cn(
-                          "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold",
+                          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] 2xl:text-xs font-extrabold",
                           p.urgency_computed === 'critical' && "bg-red-100 text-red-800 border border-red-200",
                           p.urgency_computed === 'warning' && "bg-amber-100 text-amber-800 border border-amber-200",
                           p.urgency_computed === 'ok' && "bg-emerald-100 text-emerald-800 border border-emerald-250"
@@ -1548,16 +1548,16 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           {p.cobertura_dias_computed === 9999 ? '∞' : `${p.cobertura_dias_computed} dias`}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-extrabold">
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-extrabold">
                         {hasSugestao ? (
-                          <span className="text-amber-800 bg-amber-100 border border-amber-250/50 px-2 py-1 rounded-lg text-sm shadow-sm animate-pulse">
+                          <span className="text-amber-800 bg-amber-100 border border-amber-250/50 px-1.5 py-0.5 2xl:px-2 2xl:py-1 rounded-lg text-xs 2xl:text-sm shadow-sm animate-pulse">
                             {p.sugestao_compra_computed.toLocaleString('pt-BR')} un
                           </span>
                         ) : (
                           <span className="text-zinc-400 font-medium">-</span>
                         )}
                       </td>
-                      <td className="px-2 py-3 text-center" onClick={e => e.stopPropagation()}>
+                      <td className="px-2 py-2 2xl:py-3 text-center" onClick={e => e.stopPropagation()}>
                         <button
                           onClick={() => handleTogglePrintList(p.codigo)}
                           className={cn(
@@ -1586,7 +1586,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
         {/* Local Pagination Footer */}
         {totalPages > 1 && (
-          <div className="px-6 py-4 border-t border-zinc-200 bg-zinc-50/50 flex items-center justify-between shrink-0">
+          <div className="px-3 sm:px-4 2xl:px-6 py-2 2xl:py-3 border-t border-zinc-200 bg-zinc-50/50 flex items-center justify-between shrink-0 flex-wrap gap-2">
             <span className="text-xs text-zinc-500 font-semibold">
               Mostrando {Math.min(filteredProducts.length, (currentPage - 1) * itemsPerPage + 1)} a {Math.min(filteredProducts.length, currentPage * itemsPerPage)} de {filteredProducts.length} itens
             </span>

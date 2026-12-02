@@ -44,12 +44,12 @@ export function FiltroFornecedor({
   onAgrupar: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <Users className="h-4 w-4 text-zinc-500" />
+    <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
+      <Users className="h-4 w-4 text-zinc-500 shrink-0" />
       <select
         value={valor}
         onChange={(e) => onValor(e.target.value)}
-        className="text-sm border border-zinc-300 rounded-md px-2 py-1.5 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none max-w-[220px]"
+        className="text-xs border border-zinc-300 rounded-md px-2 py-1 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none min-w-0 max-w-[165px] 2xl:max-w-[220px]"
         title="Fornecedor do último pedido de cada item"
       >
         <option value="">Todos os fornecedores</option>
