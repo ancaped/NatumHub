@@ -30,7 +30,7 @@ export async function handleEncaixarLoteAcao({ currentUser, envaseSelectedDate, 
     const finalKg = Number(lote.quantityKg) || 0;
     let finalUn = Number(lote.quantity) || 0;
     if (finalUn <= 0 && finalKg > 0) {
-      const uWeight = parseProductUnitWeightKg(lote.productDescription, ehBaseProduto({ codigo: lote.productCode, descricao: lote.productDescription }));
+      const uWeight = parseProductUnitWeightKg({ tipo: lote.tipo, conteudo_valor: lote.conteudoValor, conteudo_unidade: lote.conteudoUnidade }, ehBaseProduto({ tipo: lote.tipo }));
       if (uWeight) finalUn = Math.round(finalKg / uWeight); // sem medida na descrição: unidades desconhecidas (0)
     }
 

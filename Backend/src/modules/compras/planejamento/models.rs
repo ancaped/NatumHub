@@ -37,6 +37,16 @@ pub struct Supplier {
     pub parent_name: Option<String>,
     pub linked_suppliers: Option<Vec<SupplierSummary>>,
     pub linked_count: Option<i64>,
+    #[serde(default = "default_origem_erp")]
+    pub origem: String,
+}
+
+fn default_origem_erp() -> String {
+    "erp".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -68,6 +78,16 @@ pub struct Item {
     pub type_code: Option<String>,
     pub notes: Option<String>,
     pub is_ignored: bool,
+    #[serde(default = "default_true")]
+    pub controla_estoque: bool,
+    pub largura_cm: Option<f64>,
+    pub altura_cm: Option<f64>,
+    pub comprimento_cm: Option<f64>,
+    pub peso_tara_kg: Option<f64>,
+    #[serde(default)]
+    pub pode_girar: bool,
+    #[serde(default = "default_origem_erp")]
+    pub origem: String,
     pub is_auto_ignored: Option<bool>,
     pub ignored_reason: Option<String>,
     /// `Some(true)` só nos produtos de Apoio/Coloração (vindos de `produtos`); insumos de `items` não trazem o campo.

@@ -6,8 +6,7 @@
 
 use serde::Serialize;
 
-use crate::core::regras_produto::e_base;
-use crate::modules::producao::fila::medida_kg;
+use crate::core::regras_produto::{e_base, peso_kg_de_conteudo};
 
 /// Produção quente na bombona com água quente da caldeira: até 150 kg (regra do Edson, 2026-11-03).
 pub const LIMITE_BOMBONA_QUENTE_KG: f64 = 150.0;
@@ -21,8 +20,11 @@ pub struct EntradaProcesso<'a> {
     pub descricao: &'a str,
     /// Nome da base cadastrada no produto.
     pub base: &'a str,
+    pub tipo: Option<&'a str>,
     pub categoria_produto: &'a str,
     pub status_produto: &'a str,
+    pub conteudo_valor: Option<f64>,
+    pub conteudo_unidade: Option<&'a str>,
     /// Quantidade recomendada (unidades; kg se for base). 0 = sem recomendação.
     pub producao_recomendada: f64,
     pub estoque_ideal_manual: f64,
@@ -90,7 +92,7 @@ fn inferir(p: &EntradaProcesso) -> ProcessoProduto {
     let base = p.base.to_uppercase();
     let tem = |termos: &[&str]| termos.iter().any(|t| desc.contains(t));
 
-    if e_base(p.codigo, p.categoria_produto, p.status_produto) {
+    if e_base(p.tipo, p.categoria_produto, p.status_produto) {
         let shampoo = tem(&["SH", "SHAMPOO", "LAURIL"]);
         let quente = !shampoo && tem(&["MASC", "COND", "CREME", "AOX", "RELAX", "TIOGLICOLATO"]);
         let rec = if p.producao_recomendada > 0.0 {
@@ -121,8 +123,8 @@ fn inferir(p: &EntradaProcesso) -> ProcessoProduto {
         };
     }
 
-    // Sem medida na descrição o peso é desconhecido; para o porte do recipiente vale 1 kg por unidade.
-    let unit_weight_kg = medida_kg(p.descricao);
+    // Sem conteúdo cadastrado o peso é desconhecido; para o porte do recipiente vale 1 kg por unidade.
+    let unit_weight_kg = peso_kg_de_conteudo(p.conteudo_valor, p.conteudo_unidade);
     let req_units = ou(ou(ou(p.producao_recomendada, p.estoque_ideal_manual), p.lote_minimo), 100.0);
     let req_kg = (arredonda1(req_units * unit_weight_kg.unwrap_or(1.0))).max(1.0);
     let feito = |is_quente: bool, is_shampoo: bool, can_bombona: bool, motivo: &str, label: &str, recipiente: &'static str| ProcessoProduto {
@@ -262,13 +264,24 @@ fn inferir(p: &EntradaProcesso) -> ProcessoProduto {
 mod tests {
     use super::*;
 
-    fn produto<'a>(descricao: &'a str, recomendada: f64) -> EntradaProcesso<'a> {
-        EntradaProcesso { descricao, producao_recomendada: recomendada, ..Default::default() }
+    fn produto<'a>(
+        descricao: &'a str,
+        conteudo_valor: Option<f64>,
+        conteudo_unidade: Option<&'a str>,
+        recomendada: f64,
+    ) -> EntradaProcesso<'a> {
+        EntradaProcesso {
+            descricao,
+            conteudo_valor,
+            conteudo_unidade,
+            producao_recomendada: recomendada,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn shampoo_e_processo_a_frio() {
-        let r = tipo_de_processo(&produto("SHAMPOO LISO 500ML", 100.0));
+        let r = tipo_de_processo(&produto("SHAMPOO LISO 500ML", Some(500.0), Some("ml"), 100.0));
         assert!(!r.is_quente);
         assert!(r.is_shampoo);
         assert_eq!(r.label, "A Frio (Shampoo)");
@@ -277,11 +290,11 @@ mod tests {
 
     #[test]
     fn mascara_e_quente_e_bombona_so_ate_150_kg() {
-        let pequena = tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", 150.0));
+        let pequena = tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 150.0));
         assert!(pequena.is_quente);
         assert!(pequena.can_bombona);
         assert_eq!(pequena.recipiente_sugerido, "BOMBONAS");
-        let grande = tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", 160.0));
+        let grande = tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 160.0));
         assert!(grande.is_quente);
         assert!(!grande.can_bombona);
         assert_eq!(grande.label, "Caldeira");
@@ -300,12 +313,12 @@ mod tests {
 
     #[test]
     fn processo_termico_do_produto_sobrepoe_o_automatico_e_marca_o_rotulo() {
-        let shampoo = EntradaProcesso { processo_termico: Some("quente"), ..produto("SHAMPOO LISO 500ML", 100.0) };
+        let shampoo = EntradaProcesso { processo_termico: Some("quente"), ..produto("SHAMPOO LISO 500ML", Some(500.0), Some("ml"), 100.0) };
         let quente = tipo_de_processo(&shampoo);
         assert!(quente.is_quente);
         assert_eq!(quente.label, "A Frio (Shampoo) (definido no produto)");
         assert!(quente.motivo.contains("a quente (definido no produto)"));
-        let mascara = EntradaProcesso { processo_termico: Some("frio"), ..produto("MASCARA HIDRATANTE 1KG", 150.0) };
+        let mascara = EntradaProcesso { processo_termico: Some("frio"), ..produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 150.0) };
         let frio = tipo_de_processo(&mascara);
         assert!(!frio.is_quente);
         assert!(frio.label.contains("(definido no produto)"));
@@ -313,7 +326,7 @@ mod tests {
 
     #[test]
     fn permite_bombona_false_forca_can_bombona_false() {
-        let p = EntradaProcesso { permite_bombona: Some(false), ..produto("MASCARA HIDRATANTE 1KG", 150.0) };
+        let p = EntradaProcesso { permite_bombona: Some(false), ..produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 150.0) };
         let r = tipo_de_processo(&p);
         assert!(!r.can_bombona);
         assert!(r.is_quente);
@@ -322,7 +335,7 @@ mod tests {
 
     #[test]
     fn sem_regra_do_cadastro_o_resultado_e_o_automatico() {
-        let p = produto("MASCARA HIDRATANTE 1KG", 150.0);
+        let p = produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 150.0);
         let com_nulos = EntradaProcesso { processo_termico: None, permite_bombona: None, ..p.clone() };
         assert_eq!(tipo_de_processo(&com_nulos), tipo_de_processo(&p));
         assert!(tipo_de_processo(&p).can_bombona);
@@ -331,23 +344,23 @@ mod tests {
     #[test]
     fn limite_da_bombona_quente_e_150_kg_e_a_frio_200() {
         assert_eq!(LIMITE_BOMBONA_QUENTE_KG, 150.0);
-        assert!(tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", 150.0)).can_bombona);
-        assert!(!tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", 151.0)).can_bombona);
-        assert!(tipo_de_processo(&produto("SHAMPOO LISO 1KG", 200.0)).can_bombona);
+        assert!(tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 150.0)).can_bombona);
+        assert!(!tipo_de_processo(&produto("MASCARA HIDRATANTE 1KG", Some(1.0), Some("kg"), 151.0)).can_bombona);
+        assert!(tipo_de_processo(&produto("SHAMPOO LISO 1KG", Some(1.0), Some("kg"), 200.0)).can_bombona);
     }
 
     #[test]
     fn quantidade_cai_no_estoque_ideal_lote_minimo_e_100() {
-        let a = EntradaProcesso { estoque_ideal_manual: 40.0, ..produto("CREME 1KG", 0.0) };
+        let a = EntradaProcesso { estoque_ideal_manual: 40.0, ..produto("CREME 1KG", Some(1.0), Some("kg"), 0.0) };
         assert_eq!(tipo_de_processo(&a).req_units, 40.0);
-        let b = EntradaProcesso { lote_minimo: 70.0, ..produto("CREME 1KG", 0.0) };
+        let b = EntradaProcesso { lote_minimo: 70.0, ..produto("CREME 1KG", Some(1.0), Some("kg"), 0.0) };
         assert_eq!(tipo_de_processo(&b).req_units, 70.0);
-        assert_eq!(tipo_de_processo(&produto("CREME 1KG", 0.0)).req_units, 100.0);
+        assert_eq!(tipo_de_processo(&produto("CREME 1KG", Some(1.0), Some("kg"), 0.0)).req_units, 100.0);
     }
 
     #[test]
-    fn sem_medida_na_descricao_o_peso_e_desconhecido() {
-        let r = tipo_de_processo(&produto("PRODUTO SEM MEDIDA", 10.0));
+    fn sem_conteudo_cadastrado_o_peso_e_desconhecido() {
+        let r = tipo_de_processo(&produto("PRODUTO SEM MEDIDA", None, None, 10.0));
         assert_eq!(r.unit_weight_kg, None);
         assert_eq!(r.req_qty_kg, 10.0, "para o porte vale 1 kg por unidade");
     }

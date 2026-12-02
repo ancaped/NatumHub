@@ -211,6 +211,9 @@ pub async fn execute_erp_sync(
     mode: crate::core::legacy_db::SyncMode,
 ) -> Result<crate::core::legacy_db::SyncResult, String> {
     let pool = state.db.pool();
+    if !crate::modules::ponte_dgi::leitura_habilitada(pool).await {
+        return Err("Ponte DGI: leitura do DGI está desligada nas Configurações Gerais.".to_string());
+    }
     let sync_lock_acquired = match crate::core::pg_db::try_acquire_daily_sync(pool).await {
         Ok(true) => true,
         Ok(false) => return Err(crate::core::pg_db::SYNC_ALREADY_RUNNING.to_string()),
@@ -397,7 +400,7 @@ pub async fn trigger_db_sync(
         )
             .into_response(),
         Err(error_msg) => {
-            let status = if error_msg == crate::core::pg_db::SYNC_ALREADY_RUNNING {
+            let status = if error_msg == crate::core::pg_db::SYNC_ALREADY_RUNNING || error_msg.contains("desligada nas Configurações") {
                 StatusCode::CONFLICT
             } else if error_msg.contains("apenas no PC master") {
                 StatusCode::FORBIDDEN
@@ -451,6 +454,9 @@ pub async fn execute_lotes_sync(
     state: &Arc<AppState>,
 ) -> Result<crate::core::legacy_db::LotesSyncResult, String> {
     let pool = state.db.pool();
+    if !crate::modules::ponte_dgi::leitura_habilitada(pool).await {
+        return Err("Ponte DGI: leitura do DGI está desligada nas Configurações Gerais.".to_string());
+    }
     match crate::core::pg_db::try_acquire_daily_sync(pool).await {
         Ok(true) => {}
         Ok(false) => return Err(crate::core::pg_db::SYNC_ALREADY_RUNNING.to_string()),
@@ -490,6 +496,11 @@ pub async fn trigger_lotes_sync(State(state): State<Arc<AppState>>) -> impl Into
         Err(e) if e == crate::core::pg_db::SYNC_ALREADY_RUNNING => (
             StatusCode::CONFLICT,
             Json(json!({ "error": "Já há uma importação do ERP em andamento. Tente de novo em instantes." })),
+        )
+            .into_response(),
+        Err(e) if e.contains("desligada nas Configurações") => (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": e })),
         )
             .into_response(),
         Err(e) => (

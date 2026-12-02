@@ -3,8 +3,9 @@ import { Package, BookOpen, Plus, Trash2, Search, Info, RotateCcw } from 'lucide
 import { eBase } from '../../../../geral/lib/regrasProduto';
 import { getProductProcessType } from '../../../lib/processoProduto';
 import type { RetirarAlvo } from '../RetirarDaFilaDrawer';
+import { statusBadgeProdutoFila, type SolicitacaoTerceirizadoFila } from './lib/buscaAdicionarFila';
 
-export type AbaFila = 'disponiveis' | 'falta' | 'bases';
+export type AbaFila = 'disponiveis' | 'falta' | 'bases' | 'terceirizados';
 
 export interface DadosFila {
   filaCardRef: React.RefObject<HTMLDivElement | null>;
@@ -19,6 +20,9 @@ export interface DadosFila {
   restaurandoAutomaticos: boolean;
   basesResumo: any[];
   basesVisiveis: any[];
+  terceirizadosAbertasCount: number;
+  terceirizadosVisiveis: SolicitacaoTerceirizadoFila[];
+  codigosNaFila: Set<string>;
   produtoPorCodigo: Map<string, any>;
 }
 
@@ -29,11 +33,13 @@ export interface BuscaFila {
   setDemandSearch: (v: string) => void;
   basesBusca: string;
   setBasesBusca: (v: string) => void;
+  terceirizadosBusca: string;
+  setTerceirizadosBusca: (v: string) => void;
 }
 
 export interface AcoesFila {
   setRegrasAberto: (v: boolean) => void;
-  setAdicionarFila: (v: { codigo?: string; qtdKg?: number } | null) => void;
+  setAdicionarFila: (v: { codigo?: string; qtdKg?: number; solicitacao?: SolicitacaoTerceirizadoFila } | null) => void;
   setLimparFilaAberto: (v: boolean) => void;
   handleRestaurarAutomaticos: () => void;
   setRetirarAlvo: (alvo: RetirarAlvo | null) => void;
@@ -55,9 +61,9 @@ interface GavetaFilaProps {
 /** Gaveta lateral: Banco de Demandas (fila do PCP, itens aguardando insumos e bases). */
 export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) {
   const {
-    filaCardRef, filaAltura, demandCandidates, demandVisiveis, qtdDisponiveis, qtdAguardandoInsumo, filaDemandas, automaticaOculta, automaticosOcultos, restaurandoAutomaticos, basesResumo, basesVisiveis, produtoPorCodigo,
+    filaCardRef, filaAltura, demandCandidates, demandVisiveis, qtdDisponiveis, qtdAguardandoInsumo, filaDemandas, automaticaOculta, automaticosOcultos, restaurandoAutomaticos, basesResumo, basesVisiveis, terceirizadosAbertasCount, terceirizadosVisiveis, codigosNaFila, produtoPorCodigo,
   } = fila;
-  const { filaAba, setFilaAba, demandSearch, setDemandSearch, basesBusca, setBasesBusca } = busca;
+  const { filaAba, setFilaAba, demandSearch, setDemandSearch, basesBusca, setBasesBusca, terceirizadosBusca, setTerceirizadosBusca } = busca;
   const {
     setRegrasAberto, setAdicionarFila, setLimparFilaAberto, handleRestaurarAutomaticos, setRetirarAlvo, setCoberturaAberta, setDraggedDrawerProduct, setDragOverCell,
     handleShowProductDetails, handleOpenScheduleModal, handleFixarNaFila,
@@ -131,7 +137,12 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
 
         {/* Abas */}
         <div className="flex flex-wrap items-center gap-1">
-          {([['disponiveis', 'Disponíveis', String(qtdDisponiveis)], ['falta', 'Aguardando insumos', String(qtdAguardandoInsumo)], ['bases', 'Bases', basesResumo.length > 0 ? String(basesResumo.length) : '']] as const).map(([id, rotulo, n]) => (
+          {([
+            ['disponiveis', 'Disponíveis', String(qtdDisponiveis)],
+            ['falta', 'Aguardando insumos', String(qtdAguardandoInsumo)],
+            ['bases', 'Bases', basesResumo.length > 0 ? String(basesResumo.length) : ''],
+            ['terceirizados', 'Terceirizados', terceirizadosAbertasCount > 0 ? String(terceirizadosAbertasCount) : ''],
+          ] as const).map(([id, rotulo, n]) => (
             <button
               key={id}
               type="button"
@@ -148,9 +159,19 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
           <Search size={13} className="absolute left-2.5 top-2.5 max-md:top-3.5 text-zinc-400" />
           <input
             type="text"
-            placeholder={filaAba === 'bases' ? 'Buscar base por REF ou descrição...' : 'Buscar REF, descrição ou lote na fila...'}
-            value={filaAba === 'bases' ? basesBusca : demandSearch}
-            onChange={(e) => (filaAba === 'bases' ? setBasesBusca(e.target.value) : setDemandSearch(e.target.value))}
+            placeholder={
+              filaAba === 'bases'
+                ? 'Buscar base por REF ou descrição...'
+                : filaAba === 'terceirizados'
+                  ? 'Buscar solicitação, produto ou fornecedor...'
+                  : 'Buscar REF, descrição ou lote na fila...'
+            }
+            value={filaAba === 'bases' ? basesBusca : filaAba === 'terceirizados' ? terceirizadosBusca : demandSearch}
+            onChange={(e) => {
+              if (filaAba === 'bases') setBasesBusca(e.target.value);
+              else if (filaAba === 'terceirizados') setTerceirizadosBusca(e.target.value);
+              else setDemandSearch(e.target.value);
+            }}
             className="w-full pl-8 pr-3 py-1.5 max-md:min-h-11 bg-white border border-zinc-200 rounded-lg text-xs focus:outline-hidden focus:ring-1 focus:ring-zinc-400"
           />
         </div>
@@ -158,7 +179,82 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
 
       {/* Lista com Scroll e Dados Ricos de PCP */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2 divide-y divide-zinc-100">
-        {filaAba === 'bases' ? (
+        {filaAba === 'terceirizados' ? (
+          terceirizadosVisiveis.length === 0 ? (
+            <div className="py-8 text-center text-zinc-400 text-xs">Nenhuma solicitação de terceirizados em aberto.</div>
+          ) : (
+            terceirizadosVisiveis.map((sol) => {
+              const code = String(sol.productCode || '').trim();
+              const naFila = codigosNaFila.has(code);
+              const prod = produtoPorCodigo.get(code);
+              const badgeProd = prod ? statusBadgeProdutoFila(prod) : null;
+              return (
+                <div key={sol.id} className="py-2.5 px-2 flex flex-col gap-1.5 hover:bg-zinc-50 transition-colors">
+                  <div className="flex items-start justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleShowProductDetails(code)}
+                      className="font-bold text-zinc-900 text-xs leading-snug line-clamp-2 text-left hover:underline cursor-pointer bg-transparent border-none p-0"
+                    >
+                      {sol.productDescription || code}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShowProductDetails(code)}
+                      className="font-mono text-[11px] md:text-[10px] text-zinc-600 font-semibold bg-zinc-100 hover:bg-zinc-200 px-1 py-0.5 rounded shrink-0 cursor-pointer"
+                    >
+                      {code}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[10px]">
+                    <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-800 border border-zinc-200 font-bold">
+                      #{sol.id} · {sol.status || 'SOLICITADO'}
+                    </span>
+                    {badgeProd && (
+                      <span className={`px-1.5 py-0.2 rounded border font-semibold ${badgeProd.classe}`}>
+                        {badgeProd.rotulo}
+                      </span>
+                    )}
+                    {naFila && (
+                      <span className="px-1.5 py-0.2 rounded bg-zinc-900 text-white font-bold">
+                        Na fila
+                      </span>
+                    )}
+                    {sol.loteNumber && (
+                      <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono">
+                        Lote {sol.loteNumber}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-zinc-600">
+                    <span>
+                      Qtd: <strong className="text-zinc-900">{Number(sol.quantity || 0).toLocaleString('pt-BR')} {sol.unit || 'UN'}</strong>
+                      {sol.quantityKg ? ` (~${Number(sol.quantityKg).toLocaleString('pt-BR')} kg)` : ''}
+                    </span>
+                    {sol.fornecedor && <span className="truncate max-w-[180px]" title={sol.fornecedor}>{sol.fornecedor}</span>}
+                  </div>
+                  {(sol.previsaoEntrega || sol.observacoes) && (
+                    <div className="text-[10px] text-zinc-500 truncate">
+                      {[sol.previsaoEntrega ? `Prev.: ${sol.previsaoEntrega}` : '', sol.observacoes || ''].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  {podeEditar && (
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setAdicionarFila({ codigo: code, solicitacao: sol })}
+                        className="flex items-center gap-1 px-2.5 py-1 max-md:min-h-11 text-[11px] font-bold rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                      >
+                        <Plus size={12} />
+                        {naFila ? 'Ajustar na fila' : 'Enviar à fila'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )
+        ) : filaAba === 'bases' ? (
           basesVisiveis.length === 0 ? (
             <div className="py-8 text-center text-zinc-400 text-xs">Nenhuma base encontrada.</div>
           ) : (
@@ -234,7 +330,8 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
             const efp = prod.estoque_futuro_com_producao ?? prod.estoque_futuro ?? 0;
             const isCritico = efp < 0 || prod.status === 'critico';
             const isProgramada = prod.is_producao_programada === 1 || prod.is_producao_programada === true;
-            const isBase = eBase(prod.codigo, prod.categoria_produto, prod.status_produto);
+            const isBase = eBase(prod.tipo, prod.categoria_produto, prod.status_produto);
+            const statusBadge = !isBase ? statusBadgeProdutoFila(prod) : null;
             const procInfo = getProductProcessType(prod);
             const mediaVendas = prod.media_vendas || prod.media_manual || 0;
             const qtdRecomendada = prod.producao_recomendada || 0;
@@ -289,8 +386,8 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                   </button>
                 </div>
 
-                {/* 2. Badges Relevantes (Batelada Conjunta, Base de Fabricação, Programada) */}
-                {((Array.isArray((prod as any)._batchSiblings) && (prod as any)._batchSiblings.length > 1) || isBase || isProgramada || prod.base) && (
+                {/* 2. Badges Relevantes (Batelada Conjunta, Base de Fabricação, Programada, Status/Terceirizado) */}
+                {((Array.isArray((prod as any)._batchSiblings) && (prod as any)._batchSiblings.length > 1) || isBase || isProgramada || Boolean(statusBadge) || prod.base) && (
                   <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[10px]">
                     {Array.isArray((prod as any)._batchSiblings) && (prod as any)._batchSiblings.length > 1 && (
                       <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-[11px] md:text-[9px] font-bold rounded">
@@ -307,6 +404,12 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                     {isProgramada && (
                       <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-200 text-[11px] md:text-[9px] font-bold rounded">
                         Programada
+                      </span>
+                    )}
+
+                    {statusBadge && (
+                      <span className={`px-1.5 py-0.2 border text-[11px] md:text-[9px] font-bold rounded ${statusBadge.classe}`}>
+                        {statusBadge.rotulo}
                       </span>
                     )}
 

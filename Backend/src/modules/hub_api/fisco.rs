@@ -80,7 +80,8 @@ async fn delete_agent_handler(
 async fn get_all_fisco_products_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let pool = state.db.pool();
     let rows = sqlx::query(
-        "SELECT codigo, COALESCE(descricao, '') FROM produtos ORDER BY codigo ASC"
+        "SELECT codigo, COALESCE(descricao, ''), tipo, familia, conteudo_valor::float8, conteudo_unidade, validade_meses \
+         FROM produtos ORDER BY codigo ASC"
     )
     .fetch_all(pool)
     .await;
@@ -93,9 +94,19 @@ async fn get_all_fisco_products_handler(State(state): State<Arc<AppState>>) -> i
                 .map(|row| {
                     let codigo: String = row.get(0);
                     let descricao: String = row.get(1);
+                    let tipo: Option<String> = row.get(2);
+                    let familia: Option<String> = row.get(3);
+                    let cv: Option<f64> = row.get(4);
+                    let cu: Option<String> = row.get(5);
+                    let vm: Option<i32> = row.get(6);
                     serde_json::json!({
                         "codigo": codigo,
-                        "descricao": descricao
+                        "descricao": descricao,
+                        "tipo": tipo,
+                        "familia": familia,
+                        "conteudoValor": cv,
+                        "conteudoUnidade": cu,
+                        "validadeMeses": vm,
                     })
                 })
                 .collect();
@@ -345,9 +356,11 @@ async fn get_erp_lotes_handler(
         SELECT COUNT(*)
         FROM erp_lotes_laudos el
         LEFT JOIN produtos p ON el.product_code = p.codigo
-        -- no máximo um laudo (o mais recente) por lote: sem isso o lote repetia e a contagem inflava
         LEFT JOIN LATERAL (
-            SELECT * FROM fisco_quimica_analyses WHERE batch = el.lote ORDER BY created_at DESC NULLS LAST LIMIT 1
+            SELECT * FROM fisco_quimica_analyses
+            WHERE batch = el.lote OR batch = TRIM(el.lote)
+            ORDER BY (TRIM(product_code) = TRIM(el.product_code)) DESC, created_at DESC NULLS LAST
+            LIMIT 1
         ) fqa ON true
         WHERE 1=1
         "#
@@ -434,9 +447,11 @@ async fn get_erp_lotes_handler(
             COALESCE(p.qtde_cx, 0) AS qtde_cx
         FROM erp_lotes_laudos el
         LEFT JOIN produtos p ON el.product_code = p.codigo
-        -- no máximo um laudo (o mais recente) por lote: sem isso o lote repetia e a contagem inflava
         LEFT JOIN LATERAL (
-            SELECT * FROM fisco_quimica_analyses WHERE batch = el.lote ORDER BY created_at DESC NULLS LAST LIMIT 1
+            SELECT * FROM fisco_quimica_analyses
+            WHERE batch = el.lote OR batch = TRIM(el.lote)
+            ORDER BY (TRIM(product_code) = TRIM(el.product_code)) DESC, created_at DESC NULLS LAST
+            LIMIT 1
         ) fqa ON true
         WHERE 1=1
         "#
@@ -694,7 +709,6 @@ pub async fn lancar_laudos_no_erp(
     ids: Option<Vec<String>>,
     confirmar: bool,
 ) -> Result<serde_json::Value, crate::core::acao::ErroApi> {
-    use crate::core::acao::ErroApi;
     use sqlx::Row;
 
     let rows = if let Some(ids) = ids.filter(|ids| !ids.is_empty()) {
@@ -719,6 +733,7 @@ pub async fn lancar_laudos_no_erp(
 
     let lotes: Vec<String> = rows.iter().map(|r| r.get::<String, _>(2)).collect();
     if rows.is_empty() || !confirmar {
+        let ponte_ativa = crate::modules::ponte_dgi::escrita_fisco_habilitada(pool).await;
         return Ok(serde_json::json!({
             "success": true,
             "previa": !confirmar,
@@ -726,83 +741,29 @@ pub async fn lancar_laudos_no_erp(
             "qtd": rows.len(),
             "lotes": lotes,
             "updated_count": 0,
+            "ponteDgiAtiva": ponte_ativa,
             "message": if rows.is_empty() { "Nenhum laudo pendente para lançar no ERP." } else { "Prévia: nada foi gravado no ERP." },
             "confirmar": if rows.is_empty() { serde_json::Value::Null } else { serde_json::json!("repita com confirmar=true para gravar") },
         }));
     }
 
-    let mut client = crate::core::legacy_db::connect_sql_server(pool)
-        .await
-        .map_err(|e| ErroApi::interno(format!("Falha ao conectar no SQL Server do ERP: {e}")))?;
+    let laudos: Vec<crate::modules::ponte_dgi::LaudoLoteDgi> = rows
+        .into_iter()
+        .map(|row| crate::modules::ponte_dgi::LaudoLoteDgi {
+            analysis_id: row.get(0),
+            batch: row.get(2),
+            ph: row.get(3),
+            viscosidade: row.get(4),
+            densidade: row.get(5),
+            fabricado_por: row.get::<Option<String>, _>(6).unwrap_or_default(),
+            autorizado_por: row.get::<Option<String>, _>(7).unwrap_or_default(),
+            responsavel: row.get::<Option<String>, _>(8).unwrap_or_default(),
+        })
+        .collect();
 
-    let mut updated_count = 0;
-    let mut error_messages = Vec::new();
-
-    for row in rows {
-        let analysis_id: String = row.get(0);
-        let _prod_code: String = row.get(1);
-        let batch: String = row.get(2);
-        let ph: f64 = row.get(3);
-        let visc: f64 = row.get(4);
-        let dens: f64 = row.get(5);
-        let fab: Option<String> = row.get(6);
-        let aut: Option<String> = row.get(7);
-        let tech: Option<String> = row.get(8);
-
-        let fab_val = fab.unwrap_or_default();
-        let aut_val = aut.unwrap_or_default();
-        let tech_val = tech.unwrap_or_default();
-
-        let sql_update = format!(
-            "UPDATE Lotes SET \
-             nPH = {ph:.2}, \
-             nviscosidade = {visc:.2}, \
-             ndensidade = {dens:.4}, \
-             cFabricadopor = CASE WHEN '{fab_esc}' <> '' THEN '{fab_esc}' ELSE cFabricadopor END, \
-             cAutorizadopor = CASE WHEN '{aut_esc}' <> '' THEN '{aut_esc}' ELSE cAutorizadopor END, \
-             cResponsavel1 = CASE WHEN '{tech_esc}' <> '' THEN '{tech_esc}' ELSE cResponsavel1 END, \
-             cResultado1 = 'AP', \
-             dinspecao1 = GETDATE(), \
-             cStatus = CASE WHEN cStatus = 'EA' THEN 'EA' ELSE 'EN' END \
-             WHERE nLote = TRY_CAST('{batch_esc}' AS INT) OR CAST(nLote AS VARCHAR(50)) = '{batch_esc}'",
-            ph = ph,
-            visc = visc,
-            dens = dens,
-            fab_esc = fab_val.replace('\'', "''"),
-            aut_esc = aut_val.replace('\'', "''"),
-            tech_esc = tech_val.replace('\'', "''"),
-            batch_esc = batch.replace('\'', "''")
-        );
-
-        match client.simple_query(&sql_update).await {
-            Ok(_) => {
-                let _ = sqlx::query(
-                    "UPDATE fisco_quimica_analyses SET synced_to_erp = TRUE, erp_synced_at = NOW() WHERE id = $1"
-                )
-                .bind(&analysis_id)
-                .execute(pool)
-                .await;
-
-                let _ = sqlx::query(
-                    "UPDATE erp_lotes_laudos SET ph = $1, viscosidade = $2, densidade = $3, fabricado_por = COALESCE(NULLIF($4, ''), fabricado_por), autorizado_por = COALESCE(NULLIF($5, ''), autorizado_por), responsavel = COALESCE(NULLIF($6, ''), responsavel), resultado = 'AP', updated_at = NOW() WHERE lote = $7"
-                )
-                .bind(ph)
-                .bind(visc)
-                .bind(dens)
-                .bind(&fab_val)
-                .bind(&aut_val)
-                .bind(&tech_val)
-                .bind(&batch)
-                .execute(pool)
-                .await;
-
-                updated_count += 1;
-            }
-            Err(e) => {
-                error_messages.push(format!("Lote {}: {}", batch, e));
-            }
-        }
-    }
+    let res = crate::modules::ponte_dgi::lancar_laudos_lotes(pool, &laudos).await?;
+    let updated_count = res.updated_count;
+    let error_messages = res.errors;
 
     crate::modules::geral::audit::record_domain(
         pool,
@@ -1066,6 +1027,7 @@ pub async fn alternar_baixa_corretivos(
         }));
     }
 
+    let mut tx = pool.begin().await?;
     sqlx::query(
         r#"
         INSERT INTO fisco_quimica_corrective_weeks (week_key, year, week_num, is_baixa_realizada, baixa_data, baixa_usuario, observacoes, updated_at)
@@ -1084,8 +1046,63 @@ pub async fn alternar_baixa_corretivos(
     .bind(is_baixa)
     .bind(&ctx.display_name)
     .bind(observacoes)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+
+    let prefixo_corr = format!("CORR:{week_key}:%");
+    if is_baixa {
+        use sqlx::Row;
+        let corr_rows = sqlx::query(
+            r#"
+            SELECT
+                COALESCE(
+                    NULLIF(TRIM(ag.item_code), ''),
+                    (SELECT i.code FROM items i WHERE LOWER(TRIM(i.description)) = LOWER(TRIM(ag.name)) LIMIT 1)
+                ) AS item_code,
+                COALESCE(SUM(COALESCE(fa.total_agent_required, 0.0)), 0.0)::float8 AS total_kg
+            FROM fisco_quimica_analyses fa
+            LEFT JOIN fisco_quimica_corrective_agents ag ON fa.corrective_agent_id = ag.id
+            WHERE (fa.has_adjustment = 1 OR fa.corrective_agent_id IS NOT NULL OR fa.total_agent_required > 0)
+              AND fa.analysis_date ~ '^\d{4}-\d{2}-\d{2}'
+              AND to_char(LEFT(fa.analysis_date, 10)::date, 'IYYY-"W"IW') = $1
+            GROUP BY 1
+            "#,
+        )
+        .bind(week_key)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+        for cr in corr_rows {
+            let item_code: Option<String> = cr.get(0);
+            let total_kg: f64 = cr.get(1);
+            if let Some(code) = item_code.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                if total_kg > 0.0 {
+                    let _ = crate::modules::estoque::movimento_nexus::aplicar_movimento_tx(
+                        &mut *tx,
+                        &crate::modules::estoque::movimento_nexus::MovimentoNexusInput {
+                            referencia_chave: format!("CORR:{week_key}:{code}"),
+                            item_code: code,
+                            item_type: Some("insumo".into()),
+                            movement_type: "saida".into(),
+                            quantity: total_kg,
+                            date: hoje.clone(),
+                            document_number: week_key.to_string(),
+                            details: format!("Baixa de corretivos {week_key} | {}", ctx.display_name),
+                        },
+                    )
+                    .await?;
+                }
+            }
+        }
+    } else {
+        crate::modules::estoque::movimento_nexus::reverter_movimentos_pendentes_tx(
+            &mut *tx,
+            &prefixo_corr,
+        )
+        .await?;
+    }
+    tx.commit().await?;
 
     crate::modules::geral::audit::record_domain(
         pool,

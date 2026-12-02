@@ -204,7 +204,7 @@ const DEMANDS_SQL_ITEMS: &str = "
              LEFT JOIN consumption c2025 ON i.code = c2025.item_code AND c2025.year = 2025
              LEFT JOIN consumption c2026 ON i.code = c2026.item_code AND c2026.year = 2026
              LEFT JOIN item_stock_calibrations cal ON TRIM(cal.item_code) = TRIM(i.code)
-             WHERE i.is_ignored = 0 
+             WHERE COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE
                AND (i.code NOT IN (SELECT codigo FROM produtos) AND (i.code LIKE '9.%' OR i.code LIKE '08.%'))
 ";
 

@@ -50,7 +50,24 @@ export interface SalesOrderItem {
 /** Quanto do estoque atual cobre o pedido aberto (servidor: `core::vendas_atendimento`). */
 export type AtendimentoPedido = 'completo' | 'parcial' | 'sem_estoque';
 
+export type StatusNexus =
+  | 'aberto'
+  | 'em_separacao'
+  | 'faturado'
+  | 'despachado'
+  | 'cancelado';
+
 export interface SalesOrder {
+  id?: number;
+  origem?: 'erp' | 'nexus' | 'ecommerce' | string;
+  status_nexus?: StatusNexus | string;
+  cliente_codigo?: string | null;
+  transportadora?: string | null;
+  codigo_rastreio?: string | null;
+  volumes?: number | null;
+  separado_por?: string | null;
+  despachado_em?: string | null;
+  despachado_por?: string | null;
   n_pedido: number;
   d_pedido: string;
   n_codigo: number | null;
@@ -121,12 +138,45 @@ export interface PendingPurchaseOrderItem {
   n_pendente: number;
 }
 
+export type ClientePerfil = 'padrao' | 'atacadista' | 'distribuidor' | 'ecommerce';
+
 export interface SalesCliente {
-  n_codigo: number;
+  codigo: string;
+  n_codigo: number | null;
   c_nome: string | null;
+  nome?: string;
+  nomeFantasia?: string | null;
+  cpfCnpj?: string | null;
+  parentId?: string | null;
+  parentNome?: string | null;
+  perfil?: ClientePerfil;
+  cidade?: string | null;
+  uf?: string | null;
+  contato?: string | null;
+  ativo?: boolean;
+  origem?: 'erp' | 'nexus';
   pedidos_total: number;
   pedidos_abertos: number;
   valor_abertos: number;
 }
 
-export type VendasTab = 'pedidos' | 'faltas' | 'clientes' | 'produtos';
+export interface Transportadora {
+  id: string;
+  nome: string;
+  cnpj: string | null;
+  contato: string | null;
+  ativo: boolean;
+  origem: 'erp' | 'nexus';
+  createdAt?: string;
+}
+
+export interface CanalVenda {
+  id: string;
+  nome: string;
+  url: string | null;
+  notes: string | null;
+  ativo: boolean;
+  createdAt?: string;
+}
+
+export type VendasTab = 'pedidos' | 'faltas' | 'clientes' | 'produtos' | 'cadastros';

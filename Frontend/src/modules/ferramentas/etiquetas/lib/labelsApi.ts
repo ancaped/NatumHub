@@ -23,6 +23,7 @@ export interface CatalogProduct {
   quantidade_caixa?: number | null;
   linha?: string | null;
   categoria?: string | null;
+  validade_meses?: number | null;
 }
 
 export interface ProductionLot {

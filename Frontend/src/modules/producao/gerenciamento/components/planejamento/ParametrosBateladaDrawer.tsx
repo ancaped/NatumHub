@@ -306,8 +306,8 @@ export function ParametrosBateladaDrawer({
           <div>
             <label className="font-bold text-zinc-800 block mb-1">Qtd. Esperada (~un):</label>
             {(() => {
-              const uW = parseProductUnitWeightKg(technicalModalItem.item.descricao, ehBaseProduto({ codigo: technicalModalItem.item.codigo_produto, descricao: technicalModalItem.item.descricao }));
-              const expectedUnits = unidadesDeKg(technicalModalItem.quantidadeKg || 0, technicalModalItem.item.descricao, ehBaseProduto({ codigo: technicalModalItem.item.codigo_produto, descricao: technicalModalItem.item.descricao }));
+              const uW = parseProductUnitWeightKg(technicalModalItem.item, ehBaseProduto(technicalModalItem.item));
+              const expectedUnits = unidadesDeKg(technicalModalItem.quantidadeKg || 0, technicalModalItem.item, ehBaseProduto(technicalModalItem.item));
               return (
                 <div className="p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs font-bold text-zinc-700 flex items-center justify-between">
                   <span>{expectedUnits == null ? '— un (sem peso na descrição)' : `~${expectedUnits.toLocaleString('pt-BR')} un`}</span>

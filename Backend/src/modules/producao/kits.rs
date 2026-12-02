@@ -278,15 +278,19 @@ pub async fn list_kits(
             Some(c) => c.clone(),
             None => {
                 let cleaned_code = clean_product_code(&kit_code);
-                let kit_desc = sqlx::query_scalar::<_, String>(
-                    "SELECT descricao FROM produtos WHERE TRIM(REPLACE(codigo, '\"', '')) = $1",
+                let prod_info: Option<(String, Option<String>, Option<String>, Option<f64>, Option<String>)> = sqlx::query_as(
+                    "SELECT descricao, tipo, familia, conteudo_valor::float8, conteudo_unidade \
+                     FROM produtos WHERE TRIM(REPLACE(codigo, '\"', '')) = $1",
                 )
                 .bind(&cleaned_code)
                 .fetch_optional(pool)
                 .await
                 .ok()
-                .flatten()
-                .unwrap_or_else(|| format!("Kit: {}", kit_code));
+                .flatten();
+                let (kit_desc, kit_tipo, kit_familia, kit_cv, kit_cu) = match prod_info {
+                    Some((d, t, f, cv, cu)) => (d, t, f, cv, cu),
+                    None => (format!("Kit: {}", kit_code), Some("kit".to_string()), None, None, None),
+                };
 
                 let kit_stock = stocks.iter().find(|s| clean_product_code(&s.codigo) == kit_code);
                 let estoque_val = kit_stock.map(|s| s.estoque).unwrap_or(0);
@@ -315,6 +319,10 @@ pub async fn list_kits(
                     base: None,
                     base_codigo: None,
                     fase: None,
+                    tipo: kit_tipo,
+                    familia: kit_familia,
+                    conteudo_valor: kit_cv,
+                    conteudo_unidade: kit_cu,
                     estoque: estoque_val,
                     producao: prod_val,
                     pedidos_aberto: pedidos_val,

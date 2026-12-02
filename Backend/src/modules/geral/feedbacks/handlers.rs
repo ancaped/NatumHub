@@ -290,10 +290,10 @@ pub fn router() -> axum::Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::geral::auth::models::{Origem, OperatorRole};
+    use crate::modules::geral::auth::models::{Origem, NivelAcesso};
     use std::collections::HashMap;
 
-    fn ctx(role: OperatorRole, origem: Origem, nivel: Option<&str>) -> Option<Extension<AuthContext>> {
+    fn ctx(role: NivelAcesso, origem: Origem, nivel: Option<&str>) -> Option<Extension<AuthContext>> {
         let (modules, permissions) = match nivel {
             Some(n) => (vec![MODULE_CONFIGURACOES.to_string()], HashMap::from([(MODULE_CONFIGURACOES.to_string(), n.to_string())])),
             None => (vec![], HashMap::new()),
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn operador_de_tela_envia_ve_e_comenta_mas_nao_decide() {
-        let c = ctx(OperatorRole::Operador, Origem::Tela, None);
+        let c = ctx(NivelAcesso::Operador, Origem::Tela, None);
         for n in [Nivel::Logado, Nivel::Leitura, Nivel::Nota] {
             assert!(exigir(&c, n).is_ok());
         }
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn agente_sem_configuracoes_nao_ve_nada_da_fila() {
-        let c = ctx(OperatorRole::Operador, Origem::Agente, None);
+        let c = ctx(NivelAcesso::Agente, Origem::Agente, None);
         assert!(exigir(&c, Nivel::Logado).is_ok());
         for n in [Nivel::Leitura, Nivel::Nota, Nivel::Entrega, Nivel::Supervisor] {
             assert!(exigir(&c, n).is_err());
@@ -332,10 +332,10 @@ mod tests {
 
     #[test]
     fn agente_le_ou_entrega_conforme_o_nivel_e_nunca_decide() {
-        let ver = ctx(OperatorRole::Operador, Origem::Agente, Some("view"));
+        let ver = ctx(NivelAcesso::Agente, Origem::Agente, Some("view"));
         assert!(exigir(&ver, Nivel::Leitura).is_ok());
         assert!(exigir(&ver, Nivel::Entrega).is_err());
-        let editar = ctx(OperatorRole::Operador, Origem::Agente, Some("edit"));
+        let editar = ctx(NivelAcesso::Agente, Origem::Agente, Some("edit"));
         assert!(exigir(&editar, Nivel::Entrega).is_ok());
         assert!(exigir(&editar, Nivel::Nota).is_ok());
         assert!(exigir(&editar, Nivel::Supervisor).is_err());
@@ -343,7 +343,7 @@ mod tests {
 
     #[test]
     fn supervisor_faz_tudo() {
-        let c = ctx(OperatorRole::Supervisor, Origem::Tela, None);
+        let c = ctx(NivelAcesso::Supervisor, Origem::Tela, None);
         for n in TODOS {
             assert!(exigir(&c, n).is_ok());
         }

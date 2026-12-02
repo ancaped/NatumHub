@@ -7,6 +7,9 @@ pub struct OperatorProfile {
     pub display_name: String,
     pub role: String,
     pub active: bool,
+    pub pode_logar: bool,
+    pub setor_principal_id: Option<String>,
+    pub setores_atuacao: Vec<String>,
     pub full_name: String,
     pub cpf: Option<String>,
     pub phone: Option<String>,
@@ -30,6 +33,10 @@ pub struct OperatorProfile {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileInput {
+    pub display_name: Option<String>,
+    pub pode_logar: Option<bool>,
+    pub setor_principal_id: Option<String>,
+    pub setores_atuacao: Option<Vec<String>>,
     pub full_name: Option<String>,
     pub cpf: Option<String>,
     pub phone: Option<String>,
@@ -43,6 +50,20 @@ pub struct ProfileInput {
     pub address_city: Option<String>,
     pub address_state: Option<String>,
     pub address_zip: Option<String>,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateColaboradorInput {
+    pub display_name: String,
+    pub pode_logar: Option<bool>,
+    pub setor_principal_id: Option<String>,
+    pub setores_atuacao: Option<Vec<String>>,
+    pub full_name: Option<String>,
+    pub cpf: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
     pub notes: Option<String>,
 }
 

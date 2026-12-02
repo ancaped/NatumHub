@@ -13,8 +13,161 @@ use crate::core::acao::{executar_em_2_passos, exigir_motivo, Confirmar, ErroApi,
 use crate::core::catalogo::{param, Acao};
 use crate::handlers::AppState;
 use crate::models::NewKitComposicao;
+use crate::modules::estoque::movimento_nexus::{
+    aplicar_movimento_tx, reverter_movimentos_pendentes_tx, MovimentoNexusInput,
+};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
+use crate::modules::producao::kits_erp::{montar_lancamento as montar_kit_lancamento, Componente as KitCompErp, Tipo as KitTipoErp};
+use crate::modules::producao::vira_erp::{montar_lancamento as montar_vira_lancamento, Embalagem as ViraEmbErp, Tipo as ViraTipoErp};
+
+async fn movimentar_kit_concluido_tx(
+    tx: &mut sqlx::PgConnection,
+    id: i64,
+    responsavel: &str,
+) -> Result<(), sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT order_number, kit_product_code, quantity::float8, quantity_assembled::float8
+         FROM kit_assembly_orders WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let numero: String = row.get(0);
+    let kit_cod: String = row.get(1);
+    let pedida: f64 = row.get(2);
+    let montada: Option<f64> = row.get(3);
+    let kits = montada.filter(|m| *m > 0.0).unwrap_or(pedida).round() as i64;
+    if kits <= 0 {
+        return Ok(());
+    }
+
+    let comp_rows = sqlx::query(
+        "SELECT componente_codigo, quantidade::float8, fator_proporcao_qtd::float8, fator_proporcao_kits
+         FROM kit_composicao WHERE kit_codigo = $1 ORDER BY componente_codigo",
+    )
+    .bind(&kit_cod)
+    .fetch_all(&mut *tx)
+    .await?;
+    let comps: Vec<KitCompErp> = comp_rows
+        .into_iter()
+        .map(|r| KitCompErp {
+            codigo: r.get(0),
+            qtd_por_kit: r.get(1),
+            fator_qtd: r.get(2),
+            fator_kits: r.get(3),
+        })
+        .collect();
+
+    let lanc = montar_kit_lancamento(KitTipoErp::Montagem, &kit_cod, kits, &comps, &numero);
+    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let doc = format!("OM {numero}");
+    for l in &lanc.linhas {
+        if l.quantidade <= 0 {
+            continue;
+        }
+        let mtype = if l.tipo_es == "E" { "entrada" } else { "saida" };
+        let itype = if l.tabela == "ENTDEV" { "produto" } else { "insumo" };
+        aplicar_movimento_tx(
+            tx,
+            &MovimentoNexusInput {
+                referencia_chave: format!("KIT:{}:{}:{}", id, l.tipo_es, l.codigo.trim()),
+                item_code: l.codigo.clone(),
+                item_type: Some(itype.into()),
+                movement_type: mtype.into(),
+                quantity: l.quantidade as f64,
+                date: hoje.clone(),
+                document_number: doc.clone(),
+                details: format!("{} | {}", lanc.observacao, responsavel),
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn movimentar_vira_concluido_tx(
+    tx: &mut sqlx::PgConnection,
+    id: i64,
+    responsavel: &str,
+) -> Result<(), sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT order_number, de_produto_codigo, para_produto_codigo, quantity::float8, quantity_assembled::float8,
+                COALESCE(packaging_deductions, '')
+         FROM vira_ordens WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let limpo = |c: String| c.trim().trim_matches('"').to_string();
+    let numero: String = row.get(0);
+    let de = limpo(row.get(1));
+    let para = limpo(row.get(2));
+    let pedida: f64 = row.get(3);
+    let montada: Option<f64> = row.get(4);
+    let bruto: String = row.get(5);
+    let real = montada.filter(|m| *m > 0.0).unwrap_or(pedida);
+
+    let (qtd_de, qtd_para, embalagens) = match serde_json::from_str::<ViraPackagingDeductions>(&bruto)
+        .ok()
+        .and_then(|d| {
+            let meta = d.meta.as_ref().filter(|m| m.qty_para > 0.0 && m.qty_de > 0.0)?;
+            let razao = real / meta.qty_para;
+            let embs: Vec<ViraEmbErp> = d
+                .items
+                .iter()
+                .filter_map(|l| {
+                    let consumida = l.role.trim().eq_ignore_ascii_case("consume");
+                    if !consumida && l.returned == Some(false) {
+                        return None;
+                    }
+                    let q = l.qty * razao;
+                    let quantidade = if consumida { q.ceil() } else { q.round() } as i64;
+                    Some(ViraEmbErp {
+                        codigo: l.code.trim().to_string(),
+                        quantidade,
+                        consumida,
+                    })
+                })
+                .collect();
+            Some(((meta.qty_de * razao).round() as i64, real.round() as i64, embs))
+        }) {
+        Some(v) => v,
+        None => (pedida.round() as i64, real.round() as i64, Vec::new()),
+    };
+
+    let lanc = montar_vira_lancamento(ViraTipoErp::Conversao, &de, &para, qtd_de, qtd_para, &embalagens, &numero);
+    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let doc = format!("OV {numero}");
+    for l in &lanc.linhas {
+        if l.quantidade <= 0 {
+            continue;
+        }
+        let mtype = if l.tipo_es == "E" { "entrada" } else { "saida" };
+        let itype = if l.tabela == "ENTDEV" { "produto" } else { "insumo" };
+        aplicar_movimento_tx(
+            tx,
+            &MovimentoNexusInput {
+                referencia_chave: format!("VIRA:{}:{}:{}", id, l.tipo_es, l.codigo.trim()),
+                item_code: l.codigo.clone(),
+                item_type: Some(itype.into()),
+                movement_type: mtype.into(),
+                quantity: l.quantidade as f64,
+                date: hoje.clone(),
+                document_number: doc.clone(),
+                details: format!("{} | {}", lanc.observacao, responsavel),
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
 
 /// Ações de composição de kits descritas para agentes (ver `core::catalogo`).
 pub fn acoes_kits_composicao() -> Vec<Acao> {
@@ -47,36 +200,6 @@ pub fn acoes_kits_composicao() -> Vec<Acao> {
             "Para um produto de origem, lista os produtos com a MESMA formulação de matéria-prima (mesma proporção de cada ingrediente 9.15.*, tolerância de 0,5 ponto), com o conteúdo de cada um em kg (soma das quantidades de matéria-prima por unidade da formulação) e o fator de conversão (conteúdo da origem ÷ conteúdo do destino). `base_codigo` do produto não é usado: está vazio nos produtos acabados.",
             "/api/turnovers/variacoes",
             vec![param("de", "query", "texto", true, "Código do produto de origem.")],
-        ),
-        Acao::leitura(
-            "listar_pessoas_kits",
-            M,
-            "Lista os nomes de quem monta e confere ordens de kits e de conversão (lista compartilhada, usada nos campos \"Quem montou\" e \"Quem conferiu\").",
-            "/api/kits/pessoas",
-            vec![],
-        ),
-        Acao::gravacao(
-            "adicionar_pessoa_kits",
-            M,
-            "Acrescenta um nome à lista de quem monta e confere (ignora repetidos, sem diferenciar maiúsculas). Sem `confirmar=true` só devolve a prévia (lista como ficaria); com `confirmar=true` grava e devolve a lista.",
-            "POST",
-            "/api/kits/pessoas",
-            true,
-            vec![
-                param("nome", "corpo", "texto", true, "Nome da pessoa."),
-                param("confirmar", "query", "booleano", false, "true grava; ausente só mostra a prévia."),
-            ],
-        ),
-        Acao::exclusao(
-            "remover_pessoa_kits",
-            M,
-            "Tira um nome da lista de quem monta e confere (ordens antigas mantêm o nome). Exige `motivo` ao confirmar; a lista anterior fica na auditoria; agentes não podem usar. Sem `confirmar=true` devolve só a prévia.",
-            "DELETE",
-            "/api/kits/pessoas",
-            vec![
-                param("nome", "query", "texto", true, "Nome exato como está na lista."),
-                param("confirmar", "query", "booleano", false, "true remove; ausente só mostra a prévia."),
-            ],
         ),
         Acao::leitura(
             "listar_composicao_kits",
@@ -682,32 +805,69 @@ pub async fn update_kit_order(
     qb.push(" WHERE id = ");
     qb.push_bind(id);
 
-    match qb.build().execute(pool).await {
-        Ok(_) => {
-            audit::record_domain(
-                pool,
-                Some(&ctx),
-                MODULO_KITS,
-                "atualizar_ordem_kit",
-                "kit_assembly_orders",
-                &id.to_string(),
-                &format!("Ordem de montagem {id} atualizada"),
-                antes,
-                instantaneo_ordem(pool, "kit_assembly_orders", id).await,
+    let mut tx = match pool.begin().await {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("Erro ao abrir transação: {e}") })),
             )
-            .await;
-            (
-                StatusCode::OK,
-                Json(json!({ "message": "Ordem de montagem atualizada" })),
-            )
-                .into_response()
+                .into_response();
         }
-        Err(e) => (
+    };
+
+    if let Err(e) = qb.build().execute(&mut *tx).await {
+        return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": format!("Erro ao atualizar: {}", e) })),
         )
-            .into_response(),
+            .into_response();
     }
+
+    if let Some(ref st) = payload.status {
+        let mov_res = if st == "COMPLETED" {
+            movimentar_kit_concluido_tx(&mut *tx, id, &ctx.display_name).await
+        } else if st == "PENDING" {
+            reverter_movimentos_pendentes_tx(&mut *tx, &format!("KIT:{id}:%"))
+                .await
+                .map(|_| ())
+        } else {
+            Ok(())
+        };
+        if let Err(e) = mov_res {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("Erro ao movimentar estoque do kit: {e}") })),
+            )
+                .into_response();
+        }
+    }
+
+    if let Err(e) = tx.commit().await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Erro ao confirmar transação: {e}") })),
+        )
+            .into_response();
+    }
+
+    audit::record_domain(
+        pool,
+        Some(&ctx),
+        MODULO_KITS,
+        "atualizar_ordem_kit",
+        "kit_assembly_orders",
+        &id.to_string(),
+        &format!("Ordem de montagem {id} atualizada"),
+        antes,
+        instantaneo_ordem(pool, "kit_assembly_orders", id).await,
+    )
+    .await;
+    (
+        StatusCode::OK,
+        Json(json!({ "message": "Ordem de montagem atualizada" })),
+    )
+        .into_response()
 }
 
 pub async fn delete_kit_order(
@@ -1229,32 +1389,69 @@ pub async fn update_vira_order(
     qb.push(" WHERE id = ");
     qb.push_bind(id);
 
-    match qb.build().execute(pool).await {
-        Ok(_) => {
-            audit::record_domain(
-                pool,
-                Some(&ctx),
-                MODULO_KITS,
-                "atualizar_ordem_vira",
-                "vira_ordens",
-                &id.to_string(),
-                &format!("Ordem de conversão {id} atualizada"),
-                antes,
-                instantaneo_ordem(pool, "vira_ordens", id).await,
+    let mut tx = match pool.begin().await {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("Erro ao abrir transação: {e}") })),
             )
-            .await;
-            (
-                StatusCode::OK,
-                Json(json!({ "message": "Ordem de conversão atualizada" })),
-            )
-                .into_response()
+                .into_response();
         }
-        Err(e) => (
+    };
+
+    if let Err(e) = qb.build().execute(&mut *tx).await {
+        return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": format!("Erro ao atualizar: {}", e) })),
         )
-            .into_response(),
+            .into_response();
     }
+
+    if let Some(ref st) = payload.status {
+        let mov_res = if st == "COMPLETED" {
+            movimentar_vira_concluido_tx(&mut *tx, id, &ctx.display_name).await
+        } else if st == "PENDING" {
+            reverter_movimentos_pendentes_tx(&mut *tx, &format!("VIRA:{id}:%"))
+                .await
+                .map(|_| ())
+        } else {
+            Ok(())
+        };
+        if let Err(e) = mov_res {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": format!("Erro ao movimentar estoque da conversão: {e}") })),
+            )
+                .into_response();
+        }
+    }
+
+    if let Err(e) = tx.commit().await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Erro ao confirmar transação: {e}") })),
+        )
+            .into_response();
+    }
+
+    audit::record_domain(
+        pool,
+        Some(&ctx),
+        MODULO_KITS,
+        "atualizar_ordem_vira",
+        "vira_ordens",
+        &id.to_string(),
+        &format!("Ordem de conversão {id} atualizada"),
+        antes,
+        instantaneo_ordem(pool, "vira_ordens", id).await,
+    )
+    .await;
+    (
+        StatusCode::OK,
+        Json(json!({ "message": "Ordem de conversão atualizada" })),
+    )
+        .into_response()
 }
 
 pub async fn delete_vira_order(
@@ -1430,165 +1627,6 @@ mod testes_formula_mp {
     }
 }
 
-// ---- Lista de pessoas (quem monta / quem confere) ----
-const CHAVE_PESSOAS_KITS: &str = "kits_pessoas";
-
-/// Nome como será guardado: sem espaços sobrando, no máximo 60 caracteres.
-pub fn normalizar_nome_pessoa(bruto: &str) -> String {
-    bruto.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect()
-}
-
-/// Acrescenta `nome` (sem repetir, ignorando maiúsculas) e mantém a lista em ordem alfabética.
-pub fn incluir_pessoa(lista: &mut Vec<String>, nome: &str) -> bool {
-    let n = normalizar_nome_pessoa(nome);
-    if n.is_empty() || lista.iter().any(|x| x.to_lowercase() == n.to_lowercase()) {
-        return false;
-    }
-    lista.push(n);
-    lista.sort_by_key(|x| x.to_lowercase());
-    true
-}
-
-async fn ler_pessoas_kits(state: &AppState) -> Vec<String> {
-    state
-        .db
-        .get_setting(CHAVE_PESSOAS_KITS)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
-        .unwrap_or_default()
-}
-
-async fn gravar_pessoas_kits(state: &AppState, lista: &[String]) -> Result<(), String> {
-    state
-        .db
-        .save_setting(CHAVE_PESSOAS_KITS, &serde_json::to_string(lista).unwrap_or_else(|_| "[]".into()))
-        .await
-}
-
-#[derive(Deserialize)]
-pub struct NovaPessoaKits {
-    pub nome: String,
-}
-
-#[derive(Deserialize)]
-pub struct RemoverPessoaKits {
-    pub nome: String,
-    #[serde(default)]
-    pub confirmar: bool,
-    #[serde(default)]
-    pub motivo: Option<String>,
-}
-
-// GET /api/kits/pessoas
-pub async fn list_pessoas_kits(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    Json(ler_pessoas_kits(&state).await)
-}
-
-// POST /api/kits/pessoas { nome }
-pub async fn add_pessoa_kits(
-    State(state): State<Arc<AppState>>,
-    Extension(ctx): Extension<AuthContext>,
-    Query(c): Query<Confirmar>,
-    Json(body): Json<NovaPessoaKits>,
-) -> impl IntoResponse {
-    if let Err(r) = exigir_montagem(&ctx) {
-        return r;
-    }
-    if normalizar_nome_pessoa(&body.nome).is_empty() {
-        return ErroApi::invalido("Informe o nome da pessoa.").into_response();
-    }
-    let antes = ler_pessoas_kits(&state).await;
-    let mut lista = antes.clone();
-    if !c.confirmar {
-        incluir_pessoa(&mut lista, &body.nome);
-        return Json(json!({ "previa": true, "acao": "adicionar_pessoa_kits", "resultado": { "ficam": lista } })).into_response();
-    }
-    if incluir_pessoa(&mut lista, &body.nome) {
-        if let Err(e) = gravar_pessoas_kits(&state, &lista).await {
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response();
-        }
-        audit::record_domain(
-            state.db.pool(),
-            Some(&ctx),
-            MODULO_KITS,
-            "adicionar_pessoa_kits",
-            "settings",
-            CHAVE_PESSOAS_KITS,
-            &format!("Pessoa adicionada à lista de kits: {}", normalizar_nome_pessoa(&body.nome)),
-            Some(json!(antes)),
-            Some(json!(lista)),
-        )
-        .await;
-    }
-    (StatusCode::OK, Json(lista)).into_response()
-}
-
-// DELETE /api/kits/pessoas?nome=&confirmar=
-pub async fn remove_pessoa_kits(
-    State(state): State<Arc<AppState>>,
-    Extension(ctx): Extension<AuthContext>,
-    Query(q): Query<RemoverPessoaKits>,
-) -> impl IntoResponse {
-    if let Err(r) = exigir_montagem(&ctx) {
-        return r;
-    }
-    let antes = ler_pessoas_kits(&state).await;
-    let alvo = normalizar_nome_pessoa(&q.nome).to_lowercase();
-    if !antes.iter().any(|x| x.to_lowercase() == alvo) {
-        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Esse nome não está na lista." }))).into_response();
-    }
-    let lista: Vec<String> = antes.iter().filter(|x| x.to_lowercase() != alvo).cloned().collect();
-    if !q.confirmar {
-        return Json(json!({
-            "previa": true,
-            "acao": "remover_pessoa_kits",
-            "resultado": { "remove": q.nome, "ficam": lista },
-        }))
-        .into_response();
-    }
-    let motivo = match exigir_motivo(true, q.motivo.as_deref(), "o nome da lista") {
-        Ok(m) => m,
-        Err(e) => return e.into_response(),
-    };
-    if let Err(e) = gravar_pessoas_kits(&state, &lista).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response();
-    }
-    audit::record_domain(
-        state.db.pool(),
-        Some(&ctx),
-        MODULO_KITS,
-        "remover_pessoa_kits",
-        "settings",
-        CHAVE_PESSOAS_KITS,
-        &format!("Pessoa removida da lista de kits: {}", q.nome),
-        Some(json!({ "motivo": motivo, "copia": antes })),
-        Some(json!(lista)),
-    )
-    .await;
-    (StatusCode::OK, Json(lista)).into_response()
-}
-
-#[cfg(test)]
-mod testes_pessoas_kits {
-    use super::{incluir_pessoa, normalizar_nome_pessoa};
-
-    #[test]
-    fn nome_perde_espacos_sobrando() {
-        assert_eq!(normalizar_nome_pessoa("  Maria   da  Silva "), "Maria da Silva");
-    }
-
-    #[test]
-    fn inclui_sem_repetir_e_em_ordem() {
-        let mut l: Vec<String> = vec!["Zeca".into()];
-        assert!(incluir_pessoa(&mut l, "ana"));
-        assert!(!incluir_pessoa(&mut l, "ZECA"));
-        assert!(!incluir_pessoa(&mut l, "   "));
-        assert_eq!(l, vec!["ana".to_string(), "Zeca".to_string()]);
-    }
-}
-
 // ---- Variações com a mesma formulação (conversão) ----
 
 /// Conteúdo por unidade, em kg: soma das quantidades de matéria-prima (9.15.*) da formulação.
@@ -1650,13 +1688,25 @@ pub async fn listar_variacoes_conversao(
             todas.entry(produto).or_default().push((ingrediente, qtd));
         }
     }
-    let origem_conteudo = todas.get(&de).map(|f| conteudo_kg_por_unidade(f)).unwrap_or(0.0);
+    let origem_cadastro = sqlx::query_as::<_, (Option<f64>, Option<String>)>(
+        "SELECT conteudo_valor::float8, conteudo_unidade FROM produtos WHERE TRIM(REPLACE(codigo, '\"', '')) = $1 LIMIT 1",
+    )
+    .bind(&de)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .and_then(|(cv, cu)| crate::core::regras_produto::peso_kg_de_conteudo(cv, cu.as_deref()));
+
+    let origem_conteudo = origem_cadastro
+        .or_else(|| todas.get(&de).map(|f| conteudo_kg_por_unidade(f)))
+        .unwrap_or(0.0);
     let achadas = variacoes_mesma_formulacao(&de, &todas);
 
     let mut variacoes = Vec::new();
-    for (codigo, conteudo, fator) in achadas {
+    for (codigo, conteudo_mp, fator_mp) in achadas {
         let linha = sqlx::query(
-            "SELECT p.descricao, COALESCE(e.estoque, 0)
+            "SELECT p.descricao, COALESCE(e.estoque, 0), p.conteudo_valor::float8, p.conteudo_unidade
              FROM produtos p LEFT JOIN estoque_atual e ON e.codigo = p.codigo
              WHERE TRIM(REPLACE(p.codigo, '\"', '')) = $1 LIMIT 1",
         )
@@ -1667,6 +1717,14 @@ pub async fn listar_variacoes_conversao(
         .flatten();
         let Some(linha) = linha else { continue };
         let descricao: String = linha.get(0);
+        let cv: Option<f64> = linha.get(2);
+        let cu: Option<String> = linha.get(3);
+        let conteudo = crate::core::regras_produto::peso_kg_de_conteudo(cv, cu.as_deref()).unwrap_or(conteudo_mp);
+        let fator = if origem_conteudo > 0.0 && conteudo > 0.0 {
+            origem_conteudo / conteudo
+        } else {
+            fator_mp
+        };
         variacoes.push(json!({
             "codigo": codigo,
             "descricao": descricao,

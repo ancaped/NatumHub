@@ -571,6 +571,15 @@ pub struct FilaDemandaRow {
     pub prioridade: Option<i32>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
+    #[sqlx(default)]
+    #[serde(default)]
+    pub conteudo_valor: Option<f64>,
+    #[sqlx(default)]
+    #[serde(default)]
+    pub conteudo_unidade: Option<String>,
+    #[sqlx(default)]
+    #[serde(default)]
+    pub terceirizado_solicitacao_id: Option<i64>,
 }
 
 #[derive(Debug, serde::Deserialize, Clone)]
@@ -589,6 +598,8 @@ pub struct CreateFilaDemandaItem {
     pub base_nome: Option<String>,
     pub observacoes: Option<String>,
     pub prioridade: Option<i32>,
+    #[serde(default)]
+    pub terceirizado_solicitacao_id: Option<i64>,
     /// `somar` acumula na demanda existente do SKU. Ausente ou `substituir` troca a quantidade.
     #[serde(default)]
     pub modo: Option<String>,
@@ -755,14 +766,16 @@ async fn gravar_fila_demandas(
                         quantidade_kg = COALESCE(quantidade_kg, 0) + COALESCE($2, 0),
                         unidade = COALESCE(NULLIF($3, ''), unidade),
                         observacoes = COALESCE($4, observacoes),
+                        terceirizado_solicitacao_id = COALESCE($5, terceirizado_solicitacao_id),
                         updated_at = CURRENT_TIMESTAMP
-                    WHERE id = $5
+                    WHERE id = $6
                     "#,
                 )
                 .bind(it.quantidade)
                 .bind(it.quantidade_kg)
                 .bind(&it.unidade)
                 .bind(&it.observacoes)
+                .bind(it.terceirizado_solicitacao_id)
                 .bind(&eid)
                 .execute(&mut *conn)
                 .await?;
@@ -777,8 +790,9 @@ async fn gravar_fila_demandas(
                         base_codigo = COALESCE($5, base_codigo),
                         base_nome = COALESCE($6, base_nome),
                         observacoes = COALESCE($7, observacoes),
+                        terceirizado_solicitacao_id = COALESCE($8, terceirizado_solicitacao_id),
                         updated_at = CURRENT_TIMESTAMP
-                    WHERE id = $8
+                    WHERE id = $9
                     "#,
                 )
                 .bind(it.quantidade)
@@ -788,6 +802,7 @@ async fn gravar_fila_demandas(
                 .bind(&it.base_codigo)
                 .bind(&it.base_nome)
                 .bind(&it.observacoes)
+                .bind(it.terceirizado_solicitacao_id)
                 .bind(&eid)
                 .execute(&mut *conn)
                 .await?;
@@ -802,8 +817,8 @@ async fn gravar_fila_demandas(
             INSERT INTO producao_fila_demandas (
                 id, codigo_produto, descricao, quantidade, unidade,
                 quantidade_kg, origem_demanda, linha_envase, base_codigo,
-                base_nome, observacoes, prioridade
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                base_nome, observacoes, prioridade, terceirizado_solicitacao_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             "#,
         )
         .bind(&new_id)
@@ -818,6 +833,7 @@ async fn gravar_fila_demandas(
         .bind(&it.base_nome)
         .bind(&it.observacoes)
         .bind(it.prioridade.unwrap_or(1))
+        .bind(it.terceirizado_solicitacao_id)
         .execute(&mut *conn)
         .await?;
         ids.push(new_id);
@@ -976,28 +992,16 @@ pub enum ResultadoConsumo {
     NaoEncontrado,
 }
 
-/// Peso (kg) de uma unidade, lido da descrição ("500ML" -> 0.5). Porta fiel de `parseProductUnitWeightKg`
-/// do front. `None` (desconhecido) quando a descrição não traz uma medida válida: quem usa decide, nunca se presume 1 kg.
-pub fn medida_kg(descricao: &str) -> Option<f64> {
-    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| regex::Regex::new(r"(\d+(?:[.,]\d+)?)\s*(ML|L|GR|G|KG)\b").unwrap());
-    let desc = descricao.to_uppercase();
-    let m = re.captures(&desc)?;
-    let val: f64 = m[1].replace(',', ".").parse().ok()?;
-    if val <= 0.0 {
-        return None;
-    }
-    match &m[2] {
-        "KG" | "L" => Some(val),
-        "G" | "GR" | "ML" => Some(val / 1000.0),
-        _ => None,
-    }
-}
-
-/// Massa (kg) de uma quantidade de produto: o kg informado manda; senão a quantidade em kg; senão unidades × peso da
-/// descrição (`medida_kg`). `None` quando não dá para saber (peso desconhecido): quem usa avisa, nunca presume 1 kg.
+/// Massa (kg) de uma quantidade de produto: o kg informado manda; senão a quantidade em kg; senão unidades × conteúdo
+/// cadastrado em `produtos` (`peso_kg_de_conteudo`). `None` quando não dá para saber (peso desconhecido): quem usa avisa.
 /// É a única conversão unidade -> kg da produção prevista (fila, horizonte do Compras).
-pub fn kg_de_quantidade(quantidade_kg: Option<f64>, quantidade: f64, unidade: &str, descricao: &str) -> Option<f64> {
+pub fn kg_de_quantidade(
+    quantidade_kg: Option<f64>,
+    quantidade: f64,
+    unidade: &str,
+    conteudo_valor: Option<f64>,
+    conteudo_unidade: Option<&str>,
+) -> Option<f64> {
     if let Some(kg) = quantidade_kg.filter(|k| *k > 0.0) {
         return Some(kg);
     }
@@ -1007,7 +1011,8 @@ pub fn kg_de_quantidade(quantidade_kg: Option<f64>, quantidade: f64, unidade: &s
     if unidade.trim().eq_ignore_ascii_case("kg") {
         return Some(quantidade);
     }
-    medida_kg(descricao).map(|peso| quantidade * peso)
+    crate::core::regras_produto::peso_kg_de_conteudo(conteudo_valor, conteudo_unidade)
+        .map(|peso| quantidade * peso)
 }
 
 /// Remove um item da Fila de Demandas na transação de quem chama (mesmo quando agendado em quantidade menor;
@@ -1069,21 +1074,11 @@ mod tests {
 
     #[test]
     fn kg_de_quantidade_converte_ou_devolve_none() {
-        assert_eq!(kg_de_quantidade(Some(40.0), 100.0, "un", "SH 300ML"), Some(40.0), "o kg gravado manda");
-        assert_eq!(kg_de_quantidade(None, 25.0, "KG", "BASE X"), Some(25.0));
-        assert_eq!(kg_de_quantidade(Some(0.0), 100.0, "un", "SH 300ML"), Some(30.0));
-        assert_eq!(kg_de_quantidade(None, 100.0, "un", "SH SEM MEDIDA"), None, "peso desconhecido: avisa, não presume 1 kg");
-        assert_eq!(kg_de_quantidade(None, 0.0, "un", "SH 300ML"), None);
-    }
-
-    #[test]
-    fn peso_unitario_le_a_medida_da_descricao() {
-        assert_eq!(medida_kg("CREME 1,5KG"), Some(1.5));
-        assert_eq!(medida_kg("GEL 250 G"), Some(0.25));
-        assert_eq!(medida_kg("OLEO 1L"), Some(1.0));
-        assert_eq!(medida_kg("SHAMPOO 500ML"), Some(0.5));
-        assert_eq!(medida_kg("SEM MEDIDA"), None);
-        assert_eq!(medida_kg("X 0ML"), None);
+        assert_eq!(kg_de_quantidade(Some(40.0), 100.0, "un", Some(300.0), Some("ml")), Some(40.0), "o kg gravado manda");
+        assert_eq!(kg_de_quantidade(None, 25.0, "KG", None, None), Some(25.0));
+        assert_eq!(kg_de_quantidade(Some(0.0), 100.0, "un", Some(300.0), Some("ml")), Some(30.0));
+        assert_eq!(kg_de_quantidade(None, 100.0, "un", None, None), None, "peso desconhecido: avisa, não presume 1 kg");
+        assert_eq!(kg_de_quantidade(None, 0.0, "un", Some(300.0), Some("ml")), None);
     }
 
     #[test]
@@ -1247,6 +1242,7 @@ mod tests {
             base_nome: None,
             observacoes: None,
             prioridade: Some(1),
+            terceirizado_solicitacao_id: None,
             modo: None,
         };
         let contar = || async { sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM producao_fila_demandas WHERE codigo_produto = $1").bind(&cod).fetch_one(&pool).await.unwrap() };
@@ -1330,5 +1326,47 @@ mod tests {
         assert_eq!(dec.map(|(v, _)| v), Some("estoque_suficiente".to_string()));
 
         sqlx::query("DELETE FROM producao_decisoes WHERE tipo = 'fila_descartada' AND chave = $1").bind(cod).execute(&pool).await.unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn fila_grava_e_retorna_terceirizado_solicitacao_id_com_peso_fallback() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        let cod = format!("TERC.{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+        sqlx::query("INSERT INTO produtos (codigo, descricao, linha_prefix, conteudo_valor, conteudo_unidade) VALUES ($1, 'PRODUTO TERCEIRIZADO 500ML', '5', 500, 'ml') ON CONFLICT (codigo) DO NOTHING")
+            .bind(&cod)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let itens = vec![CreateFilaDemandaItem {
+            codigo_produto: cod.clone(),
+            descricao: "PRODUTO TERCEIRIZADO 500ML".into(),
+            quantidade: 200.0,
+            unidade: "un".into(),
+            quantidade_kg: None,
+            origem_demanda: "terceirizado".into(),
+            linha_envase: None,
+            base_codigo: None,
+            base_nome: None,
+            observacoes: Some("Solicitação #77".into()),
+            prioridade: Some(1),
+            terceirizado_solicitacao_id: Some(77),
+            modo: None,
+        }];
+        let mut conn = pool.acquire().await.unwrap();
+        let (ids, _, _) = gravar_fila_demandas(&mut conn, itens).await.unwrap();
+        assert_eq!(ids.len(), 1);
+        drop(conn);
+
+        let rows = crate::modules::producao::fila_auto::itens_manuais(&pool).await.unwrap();
+        let row = rows.iter().find(|r| r.codigo_produto == cod).expect("item manual salvo");
+        assert_eq!(row.terceirizado_solicitacao_id, Some(77));
+        assert_eq!(row.conteudo_valor, Some(500.0));
+        assert_eq!(row.conteudo_unidade.as_deref(), Some("ml"));
+
+        sqlx::query("DELETE FROM producao_fila_demandas WHERE codigo_produto = $1").bind(&cod).execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM produtos WHERE codigo = $1").bind(&cod).execute(&pool).await.unwrap();
     }
 }

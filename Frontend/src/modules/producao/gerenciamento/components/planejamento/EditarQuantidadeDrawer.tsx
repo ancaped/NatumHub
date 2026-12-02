@@ -58,7 +58,7 @@ export function EditarQuantidadeDrawer({
             <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
               {editQtyModalItem.batchItems.map(it => {
                 const currentVal = editQtyModalItem.batchMasses?.[it.id] ?? it.quantidade_planejada;
-                const estUn = unidadesDeKg(currentVal, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao }));
+                const estUn = unidadesDeKg(currentVal, it, ehBaseProduto(it));
                 return (
                   <div key={it.id} className="p-2.5 bg-zinc-50 rounded-lg border border-zinc-200 text-xs">
                     <div className="font-bold text-zinc-900 truncate mb-1" title={it.descricao}>
@@ -96,8 +96,8 @@ export function EditarQuantidadeDrawer({
             </div>
           </div>
         ) : (() => {
-          const isB = (editQtyModalItem.item.codigo_produto || '').includes('.36.') || (editQtyModalItem.item.descricao || '').toUpperCase().startsWith('BASE ');
-          const projectedUnits = unidadesDeKg(editQtyModalItem.newQty, editQtyModalItem.item.descricao, ehBaseProduto({ codigo: editQtyModalItem.item.codigo_produto, descricao: editQtyModalItem.item.descricao }));
+          const isB = ehBaseProduto(editQtyModalItem.item);
+          const projectedUnits = unidadesDeKg(editQtyModalItem.newQty, editQtyModalItem.item, isB);
 
           return (
             <div>

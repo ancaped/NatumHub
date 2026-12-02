@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 #[derive(Serialize, Deserialize, Debug, FromRow, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct EcommerceLookup {
-    pub id: uuid::Uuid,
+    pub id: String,
     pub nome: String,
     pub ativo: bool,
     pub created_at: Option<DateTime<Utc>>,

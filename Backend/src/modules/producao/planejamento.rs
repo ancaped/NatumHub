@@ -133,6 +133,12 @@ pub struct PlanejamentoItemDto {
     pub updated_at: Option<String>,
     #[serde(default)]
     pub batch_id: Option<String>,
+    #[serde(default)]
+    pub tipo: Option<String>,
+    #[serde(default)]
+    pub conteudo_valor: Option<f64>,
+    #[serde(default)]
+    pub conteudo_unidade: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -157,40 +163,46 @@ pub async fn list_planejamento_semanal(
     let pool = state.db.pool();
     let q = if let Some(ref w) = params.week {
         let sql = r#"
-            SELECT id, week_key, data_planejada::text, reator_id, codigo_produto, descricao,
-                   quantidade_planejada::float8, unidade, base_codigo, base_nome, linha_envase,
-                   observacoes, ordem_status, lote_erp, fisico_confirmado_massa,
-                   fisico_confirmado_embalagem, fisico_confirmado_rotulo,
-                   recipiente_detalhe, cor_tag, COALESCE(ordem_sequencia, 1), processo_termico,
-                   created_at::text, updated_at::text, batch_id
-            FROM producao_planejamento_semanal
-            WHERE week_key = $1
-            ORDER BY data_planejada ASC, COALESCE(ordem_sequencia, 1) ASC, reator_id ASC
+            SELECT pp.id, pp.week_key, pp.data_planejada::text, pp.reator_id, pp.codigo_produto, pp.descricao,
+                   pp.quantidade_planejada::float8, pp.unidade, pp.base_codigo, pp.base_nome, pp.linha_envase,
+                   pp.observacoes, pp.ordem_status, pp.lote_erp, pp.fisico_confirmado_massa,
+                   pp.fisico_confirmado_embalagem, pp.fisico_confirmado_rotulo,
+                   pp.recipiente_detalhe, pp.cor_tag, COALESCE(pp.ordem_sequencia, 1), pp.processo_termico,
+                   pp.created_at::text, pp.updated_at::text, pp.batch_id,
+                   p.tipo, p.conteudo_valor::float8, p.conteudo_unidade
+            FROM producao_planejamento_semanal pp
+            LEFT JOIN produtos p ON p.codigo = pp.codigo_produto
+            WHERE pp.week_key = $1
+            ORDER BY pp.data_planejada ASC, COALESCE(pp.ordem_sequencia, 1) ASC, pp.reator_id ASC
         "#;
         sqlx::query(sql).bind(w).fetch_all(pool).await
     } else if let (Some(ref s), Some(ref e)) = (params.start_date, params.end_date) {
         let sql = r#"
-            SELECT id, week_key, data_planejada::text, reator_id, codigo_produto, descricao,
-                   quantidade_planejada::float8, unidade, base_codigo, base_nome, linha_envase,
-                   observacoes, ordem_status, lote_erp, fisico_confirmado_massa,
-                   fisico_confirmado_embalagem, fisico_confirmado_rotulo,
-                   recipiente_detalhe, cor_tag, COALESCE(ordem_sequencia, 1), processo_termico,
-                   created_at::text, updated_at::text, batch_id
-            FROM producao_planejamento_semanal
-            WHERE data_planejada >= $1::date AND data_planejada <= $2::date
-            ORDER BY data_planejada ASC, COALESCE(ordem_sequencia, 1) ASC, reator_id ASC
+            SELECT pp.id, pp.week_key, pp.data_planejada::text, pp.reator_id, pp.codigo_produto, pp.descricao,
+                   pp.quantidade_planejada::float8, pp.unidade, pp.base_codigo, pp.base_nome, pp.linha_envase,
+                   pp.observacoes, pp.ordem_status, pp.lote_erp, pp.fisico_confirmado_massa,
+                   pp.fisico_confirmado_embalagem, pp.fisico_confirmado_rotulo,
+                   pp.recipiente_detalhe, pp.cor_tag, COALESCE(pp.ordem_sequencia, 1), pp.processo_termico,
+                   pp.created_at::text, pp.updated_at::text, pp.batch_id,
+                   p.tipo, p.conteudo_valor::float8, p.conteudo_unidade
+            FROM producao_planejamento_semanal pp
+            LEFT JOIN produtos p ON p.codigo = pp.codigo_produto
+            WHERE pp.data_planejada >= $1::date AND pp.data_planejada <= $2::date
+            ORDER BY pp.data_planejada ASC, COALESCE(pp.ordem_sequencia, 1) ASC, pp.reator_id ASC
         "#;
         sqlx::query(sql).bind(s).bind(e).fetch_all(pool).await
     } else {
         let sql = r#"
-            SELECT id, week_key, data_planejada::text, reator_id, codigo_produto, descricao,
-                   quantidade_planejada::float8, unidade, base_codigo, base_nome, linha_envase,
-                   observacoes, ordem_status, lote_erp, fisico_confirmado_massa,
-                   fisico_confirmado_embalagem, fisico_confirmado_rotulo,
-                   recipiente_detalhe, cor_tag, COALESCE(ordem_sequencia, 1), processo_termico,
-                   created_at::text, updated_at::text, batch_id
-            FROM producao_planejamento_semanal
-            ORDER BY data_planejada DESC LIMIT 200
+            SELECT pp.id, pp.week_key, pp.data_planejada::text, pp.reator_id, pp.codigo_produto, pp.descricao,
+                   pp.quantidade_planejada::float8, pp.unidade, pp.base_codigo, pp.base_nome, pp.linha_envase,
+                   pp.observacoes, pp.ordem_status, pp.lote_erp, pp.fisico_confirmado_massa,
+                   pp.fisico_confirmado_embalagem, pp.fisico_confirmado_rotulo,
+                   pp.recipiente_detalhe, pp.cor_tag, COALESCE(pp.ordem_sequencia, 1), pp.processo_termico,
+                   pp.created_at::text, pp.updated_at::text, pp.batch_id,
+                   p.tipo, p.conteudo_valor::float8, p.conteudo_unidade
+            FROM producao_planejamento_semanal pp
+            LEFT JOIN produtos p ON p.codigo = pp.codigo_produto
+            ORDER BY pp.data_planejada DESC LIMIT 200
         "#;
         sqlx::query(sql).fetch_all(pool).await
     };
@@ -223,6 +235,9 @@ pub async fn list_planejamento_semanal(
                     created_at: r.get(21),
                     updated_at: r.get(22),
                     batch_id: r.get(23),
+                    tipo: r.get(24),
+                    conteudo_valor: r.get(25),
+                    conteudo_unidade: r.get(26),
                 }
             }).collect();
             (StatusCode::OK, Json(json!(items))).into_response()
@@ -1126,6 +1141,9 @@ mod tests {
             created_at: None,
             updated_at: None,
             batch_id: None,
+            tipo: None,
+            conteudo_valor: None,
+            conteudo_unidade: None,
         }
     }
 

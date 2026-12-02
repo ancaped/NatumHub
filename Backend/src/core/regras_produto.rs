@@ -125,9 +125,11 @@ pub fn produto_ativo(status_efetivo: &str, visivel: Option<i32>, status_ignorado
     !status_ignorados.iter().any(|s| s == status_efetivo) && visivel.unwrap_or(1) != 0
 }
 
-/// Base de produção: categoria `cat_base`, status `bases` ou código com segmento ".36.".
-pub fn e_base(codigo: &str, categoria_produto: &str, status_produto: &str) -> bool {
-    categoria_produto == "cat_base" || status_produto == "bases" || codigo.contains(".36.")
+/// Base de produção: `produtos.tipo = 'base'`, categoria `cat_base` ou status `bases`.
+pub fn e_base(tipo: Option<&str>, categoria_produto: &str, status_produto: &str) -> bool {
+    matches!(tipo, Some(t) if t.trim().eq_ignore_ascii_case("base"))
+        || categoria_produto == "cat_base"
+        || status_produto == "bases"
 }
 
 /// Categoria raiz (sobe por `categories.parent_id`); `pais` = id -> parent_id.
@@ -148,26 +150,56 @@ pub async fn carregar_pais_categorias(pool: &sqlx::PgPool) -> Result<std::collec
     Ok(rows.into_iter().filter_map(|(id, pai)| pai.map(|p| (id, p))).collect())
 }
 
-/// Dos `codigos`, os que são base de produção (categoria raiz `cat_base`, status `bases` ou código ".36.").
+/// Dos `codigos`, os que são base de produção (`produtos.tipo = 'base'`, categoria raiz `cat_base` ou status `bases`).
 pub async fn codigos_de_base(pool: &sqlx::PgPool, codigos: &[String]) -> Result<std::collections::HashSet<String>, sqlx::Error> {
+    Ok(info_unidade_por_codigo(pool, codigos)
+        .await?
+        .into_iter()
+        .filter_map(|(c, (base, _))| base.then_some(c))
+        .collect())
+}
+
+/// Converte `produtos.conteudo_valor` e `produtos.conteudo_unidade` em massa unitária (kg).
+/// `None` quando não cadastrado ou <= 0 (peso desconhecido; nunca presume 1 kg).
+pub fn peso_kg_de_conteudo(conteudo_valor: Option<f64>, conteudo_unidade: Option<&str>) -> Option<f64> {
+    let val = conteudo_valor.filter(|v| v.is_finite() && *v > 0.0)?;
+    match conteudo_unidade.unwrap_or("").trim().to_ascii_uppercase().as_str() {
+        "KG" | "L" => Some(val),
+        "G" | "GR" | "ML" => Some(val / 1000.0),
+        _ => None,
+    }
+}
+
+/// Peso (kg) de uma unidade: base vale 1,0 (1 un = 1 kg); os demais vêm do conteúdo cadastrado (`None` = desconhecido).
+pub fn peso_unitario_kg(eh_base: bool, conteudo_valor: Option<f64>, conteudo_unidade: Option<&str>) -> Option<f64> {
+    if eh_base { Some(1.0) } else { peso_kg_de_conteudo(conteudo_valor, conteudo_unidade) }
+}
+
+/// Para cada código encontrado em `produtos`, devolve `(eh_base, peso_unitario_kg)`.
+pub async fn info_unidade_por_codigo(
+    pool: &sqlx::PgPool,
+    codigos: &[String],
+) -> Result<std::collections::HashMap<String, (bool, Option<f64>)>, sqlx::Error> {
+    if codigos.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
     let pais = carregar_pais_categorias(pool).await?;
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT p.codigo, COALESCE(o.categoria_produto, ''), COALESCE(o.status_produto, '') \
+    let rows: Vec<(String, Option<String>, Option<f64>, Option<String>, String, String)> = sqlx::query_as(
+        "SELECT p.codigo, p.tipo, p.conteudo_valor::float8, p.conteudo_unidade, \
+                COALESCE(o.categoria_produto, ''), COALESCE(o.status_produto, '') \
          FROM produtos p LEFT JOIN overrides_produtos o ON o.codigo = p.codigo WHERE p.codigo = ANY($1)",
     )
     .bind(codigos)
     .fetch_all(pool)
     .await?;
-    let mut bases: std::collections::HashSet<String> =
-        rows.into_iter().filter(|(c, cat, st)| e_base(c, &categoria_raiz(cat, &pais), st)).map(|(c, _, _)| c).collect();
-    // código fora do cadastro: ainda vale o segmento ".36."
-    bases.extend(codigos.iter().filter(|c| e_base(c, "", "")).cloned());
-    Ok(bases)
-}
-
-/// Peso (kg) de uma unidade: base vale 1,0 (1 un = 1 kg); os demais, a medida da descrição (`None` = desconhecido).
-pub fn peso_unitario_kg(descricao: &str, eh_base: bool) -> Option<f64> {
-    if eh_base { Some(1.0) } else { crate::modules::producao::fila::medida_kg(descricao) }
+    Ok(rows
+        .into_iter()
+        .map(|(c, tipo, cv, cu, cat, st)| {
+            let base = e_base(tipo.as_deref(), &categoria_raiz(&cat, &pais), &st);
+            let peso = peso_unitario_kg(base, cv, cu.as_deref());
+            (c, (base, peso))
+        })
+        .collect())
 }
 
 /// Unidades de um lote para exibição. O "Unidades:" dos detalhes vale quando passa de 1; senão `kg / peso unitário`
@@ -231,20 +263,23 @@ mod tests {
     }
 
     #[test]
-    fn base_por_categoria_status_ou_codigo() {
-        assert!(e_base("5.1.1", "cat_base", ""));
-        assert!(e_base("5.1.1", "", "bases"));
-        assert!(e_base("1.36.001", "", ""));
-        assert!(e_base("60.36.002", "", "ativo"));
-        assert!(!e_base("1.3.6", "", "ativo"));
-        assert!(!e_base("1.360.1", "", "ativo"));
+    fn base_por_tipo_categoria_ou_status() {
+        assert!(e_base(Some("base"), "", ""));
+        assert!(e_base(None, "cat_base", ""));
+        assert!(e_base(None, "", "bases"));
+        assert!(!e_base(Some("acabado"), "", "ativo"));
+        assert!(!e_base(None, "", "ativo"));
     }
 
     #[test]
-    fn peso_unitario_base_vale_1kg_e_sem_medida_e_desconhecido() {
-        assert_eq!(peso_unitario_kg("BASE SHAMPOO PEROLADO NH 11", true), Some(1.0));
-        assert_eq!(peso_unitario_kg("SHAMPOO 500ML", false), Some(0.5));
-        assert_eq!(peso_unitario_kg("KIT PRESENTE", false), None);
+    fn peso_unitario_base_vale_1kg_e_sem_conteudo_e_desconhecido() {
+        assert_eq!(peso_unitario_kg(true, None, None), Some(1.0));
+        assert_eq!(peso_unitario_kg(false, Some(500.0), Some("ml")), Some(0.5));
+        assert_eq!(peso_unitario_kg(false, Some(905.0), Some("g")), Some(0.905));
+        assert_eq!(peso_unitario_kg(false, Some(1.5), Some("kg")), Some(1.5));
+        assert_eq!(peso_unitario_kg(false, Some(1.0), Some("l")), Some(1.0));
+        assert_eq!(peso_unitario_kg(false, None, None), None);
+        assert_eq!(peso_unitario_kg(false, Some(0.0), Some("ml")), None);
     }
 
     #[test]

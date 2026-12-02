@@ -16,6 +16,7 @@ use crate::modules::geral::auth::modules_registry::{
 fn map_item_row(row: sqlx::postgres::PgRow, auto_ignored: &std::collections::HashMap<String, String>) -> Item {
     let code: String = row.get(0);
     let is_manually_ignored = row.get::<i32, _>(7) != 0;
+    let controla_estoque = row.try_get::<bool, _>(8).unwrap_or(!is_manually_ignored);
     let is_auto_ignored = auto_ignored.contains_key(&code);
     let ignored_reason = auto_ignored.get(&code).cloned();
     Item {
@@ -26,12 +27,34 @@ fn map_item_row(row: sqlx::postgres::PgRow, auto_ignored: &std::collections::Has
         line: row.get(4),
         type_code: row.get(5),
         notes: row.get(6),
-        is_ignored: is_manually_ignored || is_auto_ignored,
+        is_ignored: !controla_estoque || is_auto_ignored,
+        controla_estoque,
+        largura_cm: row.try_get::<Option<f64>, _>(9).ok().flatten(),
+        altura_cm: row.try_get::<Option<f64>, _>(10).ok().flatten(),
+        comprimento_cm: row.try_get::<Option<f64>, _>(11).ok().flatten(),
+        peso_tara_kg: row.try_get::<Option<f64>, _>(12).ok().flatten(),
+        pode_girar: row.try_get::<bool, _>(13).unwrap_or(false),
+        origem: row.try_get::<String, _>(14).unwrap_or_else(|_| "erp".to_string()),
         is_auto_ignored: Some(is_auto_ignored),
         ignored_reason,
-        // só a consulta combinada traz a coluna 8; nas demais o `try_get` falha e o campo some do JSON
-        is_product: row.try_get::<bool, _>(8).ok().filter(|b| *b),
+        // só a consulta combinada traz a coluna 15; nas demais o `try_get` falha e o campo some do JSON
+        is_product: row.try_get::<bool, _>(15).ok().filter(|b| *b),
     }
+}
+
+pub async fn ensure_e3_items_columns(pool: &PgPool) {
+    let _ = sqlx::query(
+        "ALTER TABLE items
+         ADD COLUMN IF NOT EXISTS controla_estoque BOOLEAN DEFAULT TRUE,
+         ADD COLUMN IF NOT EXISTS largura_cm DOUBLE PRECISION,
+         ADD COLUMN IF NOT EXISTS altura_cm DOUBLE PRECISION,
+         ADD COLUMN IF NOT EXISTS comprimento_cm DOUBLE PRECISION,
+         ADD COLUMN IF NOT EXISTS peso_tara_kg DOUBLE PRECISION,
+         ADD COLUMN IF NOT EXISTS pode_girar BOOLEAN NOT NULL DEFAULT FALSE,
+         ADD COLUMN IF NOT EXISTS origem TEXT NOT NULL DEFAULT 'erp'",
+    )
+    .execute(pool)
+    .await;
 }
 
 /// Categoria efetiva de um produto (alias `p` = produtos, `o` = overrides_produtos): o override, ou pelo prefixo do código.
@@ -64,6 +87,7 @@ pub fn padrao_busca(busca: &str) -> Option<String> {
 }
 
 pub async fn get_items_query(pool: PgPool, filtro: FiltroItens) -> Result<Vec<Item>, String> {
+    ensure_e3_items_columns(&pool).await;
     let auto_ignored = get_auto_ignored_ingredients_query(pool.clone()).await?;
 
     let categoria = filtro.category_id.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
@@ -71,7 +95,11 @@ pub async fn get_items_query(pool: PgPool, filtro: FiltroItens) -> Result<Vec<It
 
     let rows = if categoria.is_none() && busca.is_none() && !filtro.incluir_produtos {
         sqlx::query(
-            "SELECT code, description, unit, category_id, line, \"type\", notes, is_ignored FROM items ORDER BY description",
+            "SELECT code, description, unit, category_id, line, \"type\", notes, COALESCE(is_ignored, 0),
+                    COALESCE(controla_estoque, COALESCE(is_ignored, 0) = 0),
+                    largura_cm, altura_cm, comprimento_cm, peso_tara_kg,
+                    COALESCE(pode_girar, FALSE), COALESCE(origem, 'erp')
+             FROM items ORDER BY description",
         )
         .fetch_all(&pool)
         .await
@@ -83,8 +111,13 @@ pub async fn get_items_query(pool: PgPool, filtro: FiltroItens) -> Result<Vec<It
                arvore AS (SELECT id FROM raiz UNION SELECT c.id FROM categories c JOIN arvore a ON c.parent_id = a.id),
                raiz_produtos AS (SELECT id FROM categories WHERE id IN ('cat_apoio', 'cat_coloracao')),
                arvore_produtos AS (SELECT id FROM raiz_produtos UNION SELECT c.id FROM categories c JOIN arvore_produtos a ON c.parent_id = a.id)
-             SELECT code, description, unit, category_id, line, \"type\", notes, is_ignored, is_product FROM (
-               SELECT i.code, i.description, i.unit, i.category_id, i.line, i.\"type\" AS \"type\", i.notes, i.is_ignored, false AS is_product
+             SELECT code, description, unit, category_id, line, \"type\", notes, is_ignored,
+                    controla_estoque, largura_cm, altura_cm, comprimento_cm, peso_tara_kg, pode_girar, origem, is_product FROM (
+               SELECT i.code, i.description, i.unit, i.category_id, i.line, i.\"type\" AS \"type\", i.notes, COALESCE(i.is_ignored, 0) AS is_ignored,
+                      COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) AS controla_estoque,
+                      i.largura_cm, i.altura_cm, i.comprimento_cm, i.peso_tara_kg,
+                      COALESCE(i.pode_girar, FALSE) AS pode_girar, COALESCE(i.origem, 'erp') AS origem,
+                      false AS is_product
                  FROM items i
                 WHERE NOT EXISTS (
                         SELECT 1 FROM produtos p LEFT JOIN overrides_produtos o ON o.codigo = p.codigo
@@ -93,7 +126,10 @@ pub async fn get_items_query(pool: PgPool, filtro: FiltroItens) -> Result<Vec<It
                   AND ($2::text IS NULL OR i.code ILIKE $2 OR i.description ILIKE $2)
                UNION ALL
                SELECT p.codigo, p.descricao, 'UN'::text, {efetiva}, NULL::text, NULL::text, o.observacao,
-                      CASE WHEN o.visivel = 0 THEN 1 ELSE 0 END, true
+                      CASE WHEN o.visivel = 0 THEN 1 ELSE 0 END,
+                      CASE WHEN o.visivel = 0 THEN FALSE ELSE TRUE END,
+                      NULL::float8, NULL::float8, NULL::float8, NULL::float8, FALSE,
+                      COALESCE(p.origem, 'erp'), true
                  FROM produtos p
                  LEFT JOIN overrides_produtos o ON o.codigo = p.codigo
                 WHERE {efetiva} IN (SELECT id FROM arvore_produtos)
@@ -134,7 +170,10 @@ pub async fn get_similar_items_query(pool: PgPool, code: &str) -> Result<Vec<Ite
     let auto_ignored = get_auto_ignored_ingredients_query(pool.clone()).await?;
 
     let rows = sqlx::query(
-        "SELECT code, description, unit, category_id, line, \"type\", notes, is_ignored
+        "SELECT code, description, unit, category_id, line, \"type\", notes, COALESCE(is_ignored, 0),
+                COALESCE(controla_estoque, COALESCE(is_ignored, 0) = 0),
+                largura_cm, altura_cm, comprimento_cm, peso_tara_kg,
+                COALESCE(pode_girar, FALSE), COALESCE(origem, 'erp')
          FROM items
          WHERE code IN (
              SELECT item_code_b FROM similar_items WHERE item_code_a = $1
@@ -495,15 +534,275 @@ pub async fn update_item_details_query(
         .map_err(|e| e.to_string())?;
     } else {
         sqlx::query(
-            "UPDATE items SET notes = $2, is_ignored = $3, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
+            "UPDATE items SET notes = $2, is_ignored = $3, controla_estoque = $4, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
         )
         .bind(code)
         .bind(&notes)
         .bind(if is_ignored { 1 } else { 0 })
+        .bind(!is_ignored)
         .execute(&pool)
         .await
         .map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CriarItemNexusBody {
+    pub code: String,
+    pub description: String,
+    pub unit: String,
+    pub category_id: Option<String>,
+    pub line: Option<String>,
+    pub type_code: Option<String>,
+    pub notes: Option<String>,
+    pub controla_estoque: Option<bool>,
+    pub largura_cm: Option<f64>,
+    pub altura_cm: Option<f64>,
+    pub comprimento_cm: Option<f64>,
+    pub peso_tara_kg: Option<f64>,
+    pub pode_girar: Option<bool>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtualizarItemE3Body {
+    pub description: Option<String>,
+    pub unit: Option<String>,
+    pub category_id: Option<String>,
+    pub notes: Option<String>,
+    pub controla_estoque: Option<bool>,
+    pub largura_cm: Option<f64>,
+    pub altura_cm: Option<f64>,
+    pub comprimento_cm: Option<f64>,
+    pub peso_tara_kg: Option<f64>,
+    pub pode_girar: Option<bool>,
+}
+
+fn validar_medida_opcional(nome: &str, v: Option<f64>) -> Result<Option<f64>, ErroApi> {
+    match v {
+        Some(x) if !x.is_finite() || x <= 0.0 => Err(ErroApi::invalido(format!("{nome} deve ser maior que zero."))),
+        other => Ok(other),
+    }
+}
+
+pub async fn criar_item_nexus(
+    conn: &mut sqlx::PgConnection,
+    body: &CriarItemNexusBody,
+) -> Result<Value, ErroApi> {
+    let code = body.code.trim();
+    let desc = body.description.trim();
+    let unit = body.unit.trim().to_ascii_uppercase();
+    if code.is_empty() || desc.is_empty() || unit.is_empty() {
+        return Err(ErroApi::invalido("Código, descrição e unidade são obrigatórios."));
+    }
+    let existe: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM items WHERE TRIM(code) = TRIM($1))")
+        .bind(code)
+        .fetch_one(&mut *conn)
+        .await?;
+    if existe {
+        return Err(ErroApi::conflito(format!("Item '{code}' já existe.")));
+    }
+
+    let largura = validar_medida_opcional("Largura (cm)", body.largura_cm)?;
+    let altura = validar_medida_opcional("Altura (cm)", body.altura_cm)?;
+    let comprimento = validar_medida_opcional("Comprimento (cm)", body.comprimento_cm)?;
+    let peso_tara = validar_medida_opcional("Peso tara (kg)", body.peso_tara_kg)?;
+    let controla = body.controla_estoque.unwrap_or(true);
+    let pode_girar = body.pode_girar.unwrap_or(false);
+    let cat = body.category_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    sqlx::query(
+        "INSERT INTO items (
+            code, description, unit, category_id, line, \"type\", notes,
+            is_ignored, controla_estoque, largura_cm, altura_cm, comprimento_cm, peso_tara_kg, pode_girar, origem
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'nexus')",
+    )
+    .bind(code)
+    .bind(desc)
+    .bind(&unit)
+    .bind(cat)
+    .bind(body.line.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(body.type_code.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(body.notes.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(if controla { 0 } else { 1 })
+    .bind(controla)
+    .bind(largura)
+    .bind(altura)
+    .bind(comprimento)
+    .bind(peso_tara)
+    .bind(pode_girar)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(json!({
+        "antes": null,
+        "depois": {
+            "code": code,
+            "description": desc,
+            "unit": unit,
+            "categoryId": cat,
+            "controlaEstoque": controla,
+            "larguraCm": largura,
+            "alturaCm": altura,
+            "comprimentoCm": comprimento,
+            "pesoTaraKg": peso_tara,
+            "podeGirar": pode_girar,
+            "origem": "nexus"
+        }
+    }))
+}
+
+pub async fn atualizar_item_e3(
+    conn: &mut sqlx::PgConnection,
+    code: &str,
+    body: &AtualizarItemE3Body,
+) -> Result<Value, ErroApi> {
+    let row = sqlx::query(
+        "SELECT code, description, unit, category_id, notes,
+                COALESCE(controla_estoque, COALESCE(is_ignored, 0) = 0) AS controla_estoque,
+                largura_cm, altura_cm, comprimento_cm, peso_tara_kg,
+                COALESCE(pode_girar, FALSE) AS pode_girar,
+                COALESCE(origem, 'erp') AS origem
+         FROM items WHERE code = $1",
+    )
+    .bind(code)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(|| ErroApi::nao_encontrado(format!("Item '{code}' não encontrado.")))?;
+
+    let origem: String = row.get("origem");
+    let desc_atual: String = row.get("description");
+    let unit_atual: String = row.get("unit");
+    let cat_atual: Option<String> = row.get("category_id");
+    let notes_atual: Option<String> = row.get("notes");
+    let controla_atual: bool = row.get("controla_estoque");
+    let larg_atual: Option<f64> = row.get("largura_cm");
+    let alt_atual: Option<f64> = row.get("altura_cm");
+    let comp_atual: Option<f64> = row.get("comprimento_cm");
+    let tara_atual: Option<f64> = row.get("peso_tara_kg");
+    let girar_atual: bool = row.get("pode_girar");
+
+    let nova_desc = match body.description.as_deref() {
+        Some(d) => {
+            let trimmed = d.trim();
+            if trimmed.is_empty() {
+                return Err(ErroApi::invalido("Descrição não pode ser vazia."));
+            }
+            if origem != "nexus" && trimmed != desc_atual {
+                return Err(ErroApi::regra("Itens vindos do ERP mantêm descrição do ERP."));
+            }
+            trimmed.to_string()
+        }
+        None => desc_atual.clone(),
+    };
+    let nova_unit = match body.unit.as_deref() {
+        Some(u) => {
+            let up = u.trim().to_ascii_uppercase();
+            if up.is_empty() {
+                return Err(ErroApi::invalido("Unidade não pode ser vazia."));
+            }
+            if origem != "nexus" && up != unit_atual {
+                return Err(ErroApi::regra("Itens vindos do ERP mantêm unidade do ERP."));
+            }
+            up
+        }
+        None => unit_atual.clone(),
+    };
+
+    let nova_cat = match &body.category_id {
+        Some(c) => {
+            let t = c.trim();
+            if t.is_empty() { None } else { Some(t.to_string()) }
+        }
+        None => cat_atual.clone(),
+    };
+    let novas_notas = match &body.notes {
+        Some(n) => {
+            let t = n.trim();
+            if t.is_empty() { None } else { Some(t.to_string()) }
+        }
+        None => notes_atual.clone(),
+    };
+    let novo_controla = body.controla_estoque.unwrap_or(controla_atual);
+    let nova_larg = validar_medida_opcional("Largura (cm)", body.largura_cm.or(larg_atual))?;
+    let nova_alt = validar_medida_opcional("Altura (cm)", body.altura_cm.or(alt_atual))?;
+    let nova_comp = validar_medida_opcional("Comprimento (cm)", body.comprimento_cm.or(comp_atual))?;
+    let nova_tara = validar_medida_opcional("Peso tara (kg)", body.peso_tara_kg.or(tara_atual))?;
+    let novo_girar = body.pode_girar.unwrap_or(girar_atual);
+
+    sqlx::query(
+        "UPDATE items
+         SET description = $2, unit = $3, category_id = $4, notes = $5,
+             controla_estoque = $6, is_ignored = $7,
+             largura_cm = $8, altura_cm = $9, comprimento_cm = $10, peso_tara_kg = $11, pode_girar = $12,
+             updated_at = CURRENT_TIMESTAMP::TEXT
+         WHERE code = $1",
+    )
+    .bind(code)
+    .bind(&nova_desc)
+    .bind(&nova_unit)
+    .bind(&nova_cat)
+    .bind(&novas_notas)
+    .bind(novo_controla)
+    .bind(if novo_controla { 0 } else { 1 })
+    .bind(nova_larg)
+    .bind(nova_alt)
+    .bind(nova_comp)
+    .bind(nova_tara)
+    .bind(novo_girar)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(json!({
+        "antes": {
+            "code": code,
+            "description": desc_atual,
+            "unit": unit_atual,
+            "categoryId": cat_atual,
+            "controlaEstoque": controla_atual,
+            "larguraCm": larg_atual,
+            "alturaCm": alt_atual,
+            "comprimentoCm": comp_atual,
+            "pesoTaraKg": tara_atual,
+            "podeGirar": girar_atual,
+            "origem": origem,
+        },
+        "depois": {
+            "code": code,
+            "description": nova_desc,
+            "unit": nova_unit,
+            "categoryId": nova_cat,
+            "controlaEstoque": novo_controla,
+            "larguraCm": nova_larg,
+            "alturaCm": nova_alt,
+            "comprimentoCm": nova_comp,
+            "pesoTaraKg": nova_tara,
+            "podeGirar": novo_girar,
+            "origem": origem,
+        }
+    }))
+}
+
+pub async fn excluir_item_nexus(
+    conn: &mut sqlx::PgConnection,
+    code: &str,
+) -> Result<(), ErroApi> {
+    let origem: Option<String> = sqlx::query_scalar("SELECT COALESCE(origem, 'erp') FROM items WHERE code = $1")
+        .bind(code)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(origem) = origem else {
+        return Err(ErroApi::nao_encontrado(format!("Item '{code}' não encontrado.")));
+    };
+    if origem != "nexus" {
+        return Err(ErroApi::regra("Apenas itens criados no Nexus podem ser excluídos."));
+    }
+    sqlx::query("DELETE FROM items WHERE code = $1 AND origem = 'nexus'")
+        .bind(code)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 
@@ -715,7 +1014,7 @@ pub async fn import_item_observations_query(
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     for obs in observations {
         sqlx::query(
-            "UPDATE items SET notes = $2, is_ignored = 1, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
+            "UPDATE items SET notes = $2, is_ignored = 1, controla_estoque = FALSE, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
         )
         .bind(&obs.code)
         .bind(&obs.notes)
@@ -730,9 +1029,9 @@ pub async fn import_item_observations_query(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::geral::auth::models::{OperatorRole, Origem};
+    use crate::modules::geral::auth::models::{NivelAcesso, Origem};
 
-    fn ctx(origem: Origem, role: OperatorRole, modulos: &[(&str, &str)]) -> AuthContext {
+    fn ctx(origem: Origem, role: NivelAcesso, modulos: &[(&str, &str)]) -> AuthContext {
         AuthContext {
             operator_id: "a1".into(),
             display_name: "Teste".into(),
@@ -754,7 +1053,7 @@ mod tests {
 
     #[test]
     fn agente_so_troca_dentro_da_familia_que_edita() {
-        let agente = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let agente = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]);
         assert!(checar_permissao_troca(&agente, Some("cat_apoio"), "cat_apoio").is_ok());
         assert!(checar_permissao_troca(&agente, None, "cat_apoio").is_ok());
         let e = checar_permissao_troca(&agente, Some("cat_apoio"), "cat_coloracao").unwrap_err();
@@ -763,26 +1062,26 @@ mod tests {
         let e = checar_permissao_troca(&agente, Some("cat_coloracao"), "cat_apoio").unwrap_err();
         assert!(e.mensagem.contains("compras_coloracao"), "{}", e.mensagem);
         // só "ver" não basta
-        let leitor = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "view")]);
+        let leitor = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "view")]);
         assert!(checar_permissao_troca(&leitor, Some("cat_apoio"), "cat_apoio").is_err());
     }
 
     #[test]
     fn agente_nao_mexe_em_produto_fora_de_apoio_e_coloracao() {
-        let agente = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let agente = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]);
         assert!(checar_produto_do_agente(&agente, "produto", Some("cat_apoio")).is_ok());
         assert!(checar_produto_do_agente(&agente, "produto", None).is_err());
         assert!(checar_produto_do_agente(&agente, "produto", Some("cat_base")).is_err());
         assert!(checar_produto_do_agente(&agente, "insumo", None).is_ok());
-        let sup = ctx(Origem::Tela, OperatorRole::Supervisor, &[]);
+        let sup = ctx(Origem::Tela, NivelAcesso::Supervisor, &[]);
         assert!(checar_produto_do_agente(&sup, "produto", None).is_ok());
     }
 
     #[test]
     fn operador_comum_recusado_e_supervisor_aceito() {
-        let op = ctx(Origem::Tela, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let op = ctx(Origem::Tela, NivelAcesso::Operador, &[("compras_apoio", "edit")]);
         assert_eq!(checar_permissao_troca(&op, Some("cat_apoio"), "cat_apoio").unwrap_err().codigo, "sem_permissao");
-        let sup = ctx(Origem::Tela, OperatorRole::Supervisor, &[]);
+        let sup = ctx(Origem::Tela, NivelAcesso::Supervisor, &[]);
         assert!(checar_permissao_troca(&sup, Some("cat_apoio"), "cat_coloracao").is_ok());
     }
 
@@ -790,9 +1089,9 @@ mod tests {
     fn rota_da_troca_chega_ao_handler_so_com_editar_em_compras() {
         use crate::modules::geral::auth::store::has_write_access;
         let rota = "/api/hub/compras/items/1.30.001/categoria";
-        assert!(has_write_access(&ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]), rota, "POST"));
-        assert!(!has_write_access(&ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "view")]), rota, "POST"));
-        assert!(!has_write_access(&ctx(Origem::Agente, OperatorRole::Operador, &[("vendas", "edit")]), rota, "POST"));
+        assert!(has_write_access(&ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]), rota, "POST"));
+        assert!(!has_write_access(&ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "view")]), rota, "POST"));
+        assert!(!has_write_access(&ctx(Origem::Agente, NivelAcesso::Agente, &[("vendas", "edit")]), rota, "POST"));
     }
 
     #[test]
@@ -834,7 +1133,7 @@ mod tests {
         let por_busca = get_items_query(pool.clone(), FiltroItens { search: Some(format!("Produto teste {marca}")), ..Default::default() }).await.unwrap();
         assert_eq!(por_busca.len(), 1);
         // agente só com compras_apoio não mexe em produto fora de Apoio/Coloração
-        let agente = ctx(Origem::Agente, OperatorRole::Operador, &[("compras_apoio", "edit")]);
+        let agente = ctx(Origem::Agente, NivelAcesso::Agente, &[("compras_apoio", "edit")]);
         assert_eq!(trocar_categoria_item(&pool, &agente, &cod_misto, "cat_apoio", false).await.unwrap_err().codigo, "sem_permissao");
         assert!(trocar_categoria_item(&pool, &agente, &cod, "cat_apoio", false).await.unwrap().previa);
         // sem filtros: só insumos
@@ -844,7 +1143,7 @@ mod tests {
         let com = get_items_query(pool.clone(), FiltroItens { category_id: Some("cat_apoio".into()), ..Default::default() }).await.unwrap();
         assert_eq!(com.iter().find(|i| i.code == cod).and_then(|i| i.is_product), Some(true));
 
-        let mut sup = ctx(Origem::Tela, OperatorRole::Supervisor, &[]);
+        let mut sup = ctx(Origem::Tela, NivelAcesso::Supervisor, &[]);
         sup.display_name = format!("sup-{marca}");
         let cat_de = |pool: PgPool, cod: String| async move {
             sqlx::query_scalar::<_, Option<String>>("SELECT categoria_produto FROM overrides_produtos WHERE codigo = $1").bind(cod).fetch_one(&pool).await.unwrap()
@@ -868,5 +1167,96 @@ mod tests {
         sqlx::query("DELETE FROM overrides_produtos WHERE codigo = $1").bind(&cod).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM produtos WHERE codigo = $1").bind(&cod).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM categories WHERE id = $1").bind(&sub).execute(&pool).await.unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn e3_item_nexus_e_medidas_caixa_protege_erp() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        let marca = &Uuid::new_v4().to_string()[..8];
+        let cod_nx = format!("9.04.NX{marca}");
+        let cod_erp = format!("9.04.ER{marca}");
+
+        let mut tx = pool.begin().await.unwrap();
+        let criado = criar_item_nexus(
+            &mut tx,
+            &CriarItemNexusBody {
+                code: cod_nx.clone(),
+                description: format!("Caixa Teste Nexus {marca}"),
+                unit: "un".into(),
+                category_id: Some("cat_emb".into()),
+                line: None,
+                type_code: None,
+                notes: None,
+                controla_estoque: Some(true),
+                largura_cm: Some(40.0),
+                altura_cm: Some(30.0),
+                comprimento_cm: Some(25.0),
+                peso_tara_kg: Some(0.45),
+                pode_girar: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(criado["depois"]["origem"], "nexus");
+        assert_eq!(criado["depois"]["larguraCm"], 40.0);
+
+        sqlx::query(
+            "INSERT INTO items (code, description, unit, category_id, origem, controla_estoque, is_ignored)
+             VALUES ($1, 'Caixa ERP Original', 'UN', 'cat_emb', 'erp', TRUE, 0)",
+        )
+        .bind(&cod_erp)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        let err_desc = atualizar_item_e3(
+            &mut tx,
+            &cod_erp,
+            &AtualizarItemE3Body {
+                description: Some("Tentativa Alterar Desc ERP".into()),
+                unit: None,
+                category_id: None,
+                notes: None,
+                controla_estoque: None,
+                largura_cm: None,
+                altura_cm: None,
+                comprimento_cm: None,
+                peso_tara_kg: None,
+                pode_girar: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_desc.codigo, "regra_violada");
+
+        let atualizado = atualizar_item_e3(
+            &mut tx,
+            &cod_erp,
+            &AtualizarItemE3Body {
+                description: None,
+                unit: None,
+                category_id: None,
+                notes: Some("Medida aferida no recebimento".into()),
+                controla_estoque: Some(false),
+                largura_cm: Some(35.0),
+                altura_cm: Some(22.0),
+                comprimento_cm: Some(28.0),
+                peso_tara_kg: Some(0.32),
+                pode_girar: Some(false),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(atualizado["depois"]["controlaEstoque"], false);
+        assert_eq!(atualizado["depois"]["larguraCm"], 35.0);
+
+        assert_eq!(
+            excluir_item_nexus(&mut tx, &cod_erp).await.unwrap_err().codigo,
+            "regra_violada"
+        );
+        excluir_item_nexus(&mut tx, &cod_nx).await.unwrap();
+        tx.rollback().await.unwrap();
     }
 }

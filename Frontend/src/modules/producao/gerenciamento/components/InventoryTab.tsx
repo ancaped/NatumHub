@@ -265,7 +265,7 @@ export function InventoryTab({
     const qty = customQty && customQty > 0
       ? customQty
       : (p.producao_recomendada > 0 ? p.producao_recomendada : (p.estoque_ideal_qtd > 0 ? Math.round(p.estoque_ideal_qtd) : 100));
-    const kgBruto = unidadesParaKg(qty, p.descricao, ehBaseProduto(p));
+    const kgBruto = unidadesParaKg(qty, p, ehBaseProduto(p));
     const kg = kgBruto == null ? null : Math.round(kgBruto * 10) / 10;
     const origem = p.is_producao_programada === 1 ? 'programada' : (p.is_lancamento ? 'fixa' : 'sugestao_estoque');
 
@@ -301,7 +301,7 @@ export function InventoryTab({
   const handleUpdateQueueQty = async (p: any, newQty: number) => {
     const item = queuedMap.get(String(p.codigo).trim());
     if (!item?.id || !(newQty > 0)) return;
-    const kgBruto = unidadesParaKg(newQty, p.descricao, ehBaseProduto(p));
+    const kgBruto = unidadesParaKg(newQty, p, ehBaseProduto(p));
     const kg = kgBruto == null ? null : Math.round(kgBruto * 10) / 10;
 
     setSavingQueueCode(p.codigo);
@@ -392,7 +392,7 @@ export function InventoryTab({
     try {
       const payload = toEnqueue.map((p: any) => {
         const qty = p.producao_recomendada;
-        const kgBruto = unidadesParaKg(qty, p.descricao, ehBaseProduto(p));
+        const kgBruto = unidadesParaKg(qty, p, ehBaseProduto(p));
         const kg = kgBruto == null ? null : Math.round(kgBruto * 10) / 10;
         const origem = p.is_producao_programada === 1 ? 'programada' : (p.is_lancamento ? 'fixa' : 'sugestao_estoque');
         return {
@@ -873,7 +873,7 @@ export function InventoryTab({
                           <div>
                             <span className="text-zinc-900">{p.producao_recomendada} un</span>
                             <div className="text-[10px] text-zinc-500 font-normal font-mono">
-                              (~{formatUnitsToKg(p.producao_recomendada, p.descricao, ehBaseProduto(p))})
+                              (~{formatUnitsToKg(p.producao_recomendada, p, ehBaseProduto(p))})
                             </div>
                           </div>
                         ) : (
@@ -942,7 +942,7 @@ export function InventoryTab({
                                   </button>
                                 </div>
                                 <div className="text-[10px] text-zinc-500 font-mono mb-2">
-                                  Volume estimado: ~{formatUnitsToKg(parseFloat(editQueueQty) || 0, p.descricao, ehBaseProduto(p))}
+                                  Volume estimado: ~{formatUnitsToKg(parseFloat(editQueueQty) || 0, p, ehBaseProduto(p))}
                                 </div>
                                 <div className="flex flex-wrap gap-1 mb-2.5">
                                   {[100, 200, 500, p.producao_recomendada > 0 ? p.producao_recomendada : 1000].map((preset, idx) => (

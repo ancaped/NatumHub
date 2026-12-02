@@ -5,9 +5,17 @@ import { cn } from '../../geral/lib/utils';
 import Drawer from '../../geral/components/ui/Drawer';
 import { Category, GraduationCandidate } from '../../geral/lib/types';
 import { useAtendimentos } from './useAtendimentos';
-import { ATENDIMENTOS_UI, SITUACOES_UI } from './tipos';
+import { useAtributos } from './useAtributos';
+import {
+  ATENDIMENTOS_UI,
+  FAMILIAS_PRODUTO_UI,
+  SITUACOES_UI,
+  TIPOS_PRODUTO_UI,
+  UNIDADES_CONTEUDO_UI,
+} from './tipos';
 import { eBase } from '../../geral/lib/regrasProduto';
-import type { LineConfig, PedirBulkOpts, ProductOverride, ProductResult } from './tipos';
+import type { PreviaAcao } from '../../producao/gerenciamento/components/PreviaAcaoDrawer';
+import type { LineConfig, PedirBulkOpts, ProductOverride, ProductResult, TipoProduto } from './tipos';
 
 interface Props {
   products: ProductResult[];
@@ -19,6 +27,8 @@ interface Props {
   loading: boolean;
   /** Ação em lote em 2 passos: prévia no painel e só grava no OK. */
   pedirBulk: (opts: PedirBulkOpts) => Promise<void>;
+  /** Ação individual em 2 passos: prévia no painel e só grava no OK. */
+  pedirPrevia: (previa: PreviaAcao) => void;
   avisar: (mensagem: string, tipo?: 'sucesso' | 'erro' | 'info') => void;
   /** Recarrega os dados da tela depois de gravar. */
   onReload: () => Promise<void> | void;
@@ -44,7 +54,7 @@ const VISTAS: { id: Vista; label: string }[] = [
 ];
 
 /** Aba Produtos da Linha de Produtos: tabela com filtros, paginação, ações em lote e painel de edição do produto. */
-export default function StatusTab({ onIrParaLinhas, products, categories, configs, kitComposicao, graduationCandidates, loading, pedirBulk, avisar, onReload, onAbrirKits, codigosComAjuste }: Props) {
+export default function StatusTab({ onIrParaLinhas, products, categories, configs, kitComposicao, graduationCandidates, loading, pedirBulk, pedirPrevia, avisar, onReload, onAbrirKits, codigosComAjuste }: Props) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [lineFilter, setLineFilter] = useState('ALL');
@@ -63,11 +73,34 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
   const [atendimentoForm, setAtendimentoForm] = useState(''); // '' = herda da linha
   const [bulkAtendimento, setBulkAtendimento] = useState('');
   const atend = useAtendimentos(products);
+  const atrib = useAtributos(products);
   // Situação real: a guardada; sem registro, o status lido (o antigo "terceirizado" era situação ativa + atendimento).
   const situacaoDe = (codigo: string, status: string | null) =>
     atend.produtos[codigo]?.situacao || (status === 'terceirizado' || !status ? 'ativo' : status);
   const atendimentoEfetivoDe = (codigo: string, status: string | null) =>
     atend.produtos[codigo]?.atendimentoEfetivo || (status === 'terceirizado' ? 'terceirizado' : 'estoque');
+  const [tipoForm, setTipoForm] = useState<TipoProduto>('acabado');
+  const [familiaForm, setFamiliaForm] = useState('');
+  const [conteudoValorForm, setConteudoValorForm] = useState('');
+  const [conteudoUnidadeForm, setConteudoUnidadeForm] = useState('');
+  const [pesoBrutoForm, setPesoBrutoForm] = useState('');
+  const [validadeMesesForm, setValidadeMesesForm] = useState('');
+  const [initialOvrSnapshot, setInitialOvrSnapshot] = useState<{
+    situacao: string;
+    atendimento: string;
+    categoria: string;
+    baseCodigo: string;
+    lineOverride: string;
+    idealStock: string;
+    sales: string;
+    orders: string;
+    obs: string;
+    produzirApenasKit: number;
+    isLaunch: string;
+    visible: string;
+    lancamentoMeta: string;
+    lancamentoDataInicio: string;
+  } | null>(null);
   const [categoryForm, setCategoryForm] = useState('');
   const [lineOverride, setLineOverride] = useState('');
   const [idealStockOverride, setIdealStockOverride] = useState('');
@@ -107,19 +140,30 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
   }, [categories]);
 
   const ehKit = (p: ProductResult) =>
+    atrib.produtos[p.codigo]?.tipo === 'kit' ||
     Boolean(
       p.is_kit ||
       p.categoria_produto === 'kit' ||
       (p.categoria_produto && kitCategoryIds.includes(p.categoria_produto)) ||
       kitComposicao.some(kc => kc.kit_codigo === p.codigo)
     );
+  const tipoEfetivoDe = (p: ProductResult): TipoProduto =>
+    atrib.produtos[p.codigo]?.tipo ??
+    (ehKit(p) ? 'kit' : eBase(p.tipo, p.categoria_produto, p.status_produto) ? 'base' : 'acabado');
+  const rotuloFamilia = (fam: string | null | undefined) => {
+    if (!fam) return '';
+    return (
+      atrib.familiasPadrao.find(f => f.value === fam)?.label ||
+      FAMILIAS_PRODUTO_UI.find(f => f.value === fam)?.label ||
+      fam
+    );
+  };
   const pertenceVista = (p: ProductResult, v: Vista): boolean => {
-    const status = p.status_produto || 'ativo';
     switch (v) {
       case 'todos': return true;
       case 'ativos': return situacaoDe(p.codigo, p.status_produto) !== 'descontinuado' && p.visivel !== 0;
-      case 'kits': return ehKit(p);
-      case 'bases': return eBase(p.codigo, p.categoria_produto, p.status_produto);
+      case 'kits': return tipoEfetivoDe(p) === 'kit';
+      case 'bases': return tipoEfetivoDe(p) === 'base' || eBase(p.tipo, p.categoria_produto, p.status_produto);
       case 'terceirizados': return atendimentoEfetivoDe(p.codigo, p.status_produto) !== 'estoque';
       case 'semlinha': return (p.linha_prefix_manual || p.linha_prefix || 'DEFAULT') === 'DEFAULT';
       case 'ajuste': return codigosComAjuste.has(p.codigo);
@@ -130,7 +174,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
     for (const v of VISTAS) cont[v.id] = products.filter(p => pertenceVista(p, v.id)).length;
     return cont;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, categories, kitComposicao, codigosComAjuste, atend]);
+  }, [products, categories, kitComposicao, codigosComAjuste, atend, atrib]);
 
   const filteredProducts = useMemo(() => {
     return products.filter(p => {
@@ -210,25 +254,59 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
   const handleOpenEdit = (p: ProductResult) => {
     setSelectedProduct(p);
     setAbaProduto('geral');
-    
+
+    const a = atrib.produtos[p.codigo];
+    const tipoIni: TipoProduto = a?.tipo ?? tipoEfetivoDe(p);
+    setTipoForm(tipoIni);
+    setFamiliaForm(a?.familia || '');
+    setConteudoValorForm(a?.conteudo_valor != null ? String(a.conteudo_valor) : '');
+    setConteudoUnidadeForm(a?.conteudo_unidade || '');
+    setPesoBrutoForm(a?.peso_bruto_kg != null ? String(a.peso_bruto_kg) : '');
+    setValidadeMesesForm(a?.validade_meses != null ? String(a.validade_meses) : '');
+
     // Populate form states
-    setStatusForm(situacaoDe(p.codigo, p.status_produto));
-    setAtendimentoForm(atend.produtos[p.codigo]?.atendimento || '');
-    setCategoryForm(p.categoria_produto || '');
-    setBaseCodigoForm(p.base_codigo || '');
-    setLineOverride(p.linha_prefix_manual || 'AUTO');
-    setIdealStockOverride(p.estoque_ideal_manual != null ? p.estoque_ideal_manual.toString() : '');
-    setObsForm(p.observacao || '');
-    setProduzirApenasKitForm(p.produzir_apenas_kit === 1 ? 1 : 0);
-    
+    const sitIni = situacaoDe(p.codigo, p.status_produto);
+    const atdIni = atend.produtos[p.codigo]?.atendimento || '';
+    const catIni = p.categoria_produto || '';
+    const baseIni = p.base_codigo || '';
+    const lineIni = p.linha_prefix_manual || 'AUTO';
+    const idealIni = p.estoque_ideal_manual != null ? p.estoque_ideal_manual.toString() : '';
+    const obsIni = p.observacao || '';
+    const kitIni = p.produzir_apenas_kit === 1 ? 1 : 0;
+    const visIni = p.visivel === 0 ? '0' : '1';
+
+    setStatusForm(sitIni);
+    setAtendimentoForm(atdIni);
+    setCategoryForm(catIni);
+    setBaseCodigoForm(baseIni);
+    setLineOverride(lineIni);
+    setIdealStockOverride(idealIni);
+    setObsForm(obsIni);
+    setProduzirApenasKitForm(kitIni);
     setIsLaunchOverride('AUTO');
-    setVisibleOverride(p.visivel === 0 ? '0' : '1');
-    
+    setVisibleOverride(visIni);
+    setInitialOvrSnapshot({
+      situacao: sitIni,
+      atendimento: atdIni,
+      categoria: catIni,
+      baseCodigo: baseIni,
+      lineOverride: lineIni,
+      idealStock: idealIni,
+      sales: '',
+      orders: '',
+      obs: obsIni,
+      produzirApenasKit: kitIni,
+      isLaunch: 'AUTO',
+      visible: visIni,
+      lancamentoMeta: '6',
+      lancamentoDataInicio: '',
+    });
+
     // Fetch exact overrides for this product code to fill the form accurately
-    fetchProductOverride(p.codigo);
+    fetchProductOverride(p.codigo, sitIni, atdIni, baseIni);
   };
 
-  const fetchProductOverride = async (code: string) => {
+  const fetchProductOverride = async (code: string, sitFallback: string, atdIni: string, baseIni: string) => {
     setDrawerLoading(true);
     try {
       const res = await apiFetch(`/overrides`);
@@ -236,25 +314,53 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
         const overridesList: ProductOverride[] = await res.json();
         const override = overridesList.find(o => o.codigo === code);
         if (override) {
-          setStatusForm(situacaoDe(code, override.status_produto));
-          setCategoryForm(override.categoria_produto || '');
-          setLineOverride(override.linha_prefix_manual || 'AUTO');
-          setIdealStockOverride(override.estoque_ideal_manual?.toString() || '');
-          setSalesOverride(override.media_manual?.toString() || '');
-          setOrdersOverride(override.pedidos_manual?.toString() || '');
-          setObsForm(override.observacao || '');
-          setProduzirApenasKitForm(override.produzir_apenas_kit === 1 ? 1 : 0);
-          
-          if (override.is_lancamento_manual === 1) setIsLaunchOverride('YES');
-          else if (override.is_lancamento_manual === 0) setIsLaunchOverride('NO');
-          else setIsLaunchOverride('AUTO');
+          const sit = situacaoDe(code, override.status_produto) || sitFallback;
+          const cat = override.categoria_produto || '';
+          const line = override.linha_prefix_manual || 'AUTO';
+          const ideal = override.estoque_ideal_manual?.toString() || '';
+          const sales = override.media_manual?.toString() || '';
+          const orders = override.pedidos_manual?.toString() || '';
+          const obs = override.observacao || '';
+          const apenasKit = override.produzir_apenas_kit === 1 ? 1 : 0;
+          const launch =
+            override.is_lancamento_manual === 1
+              ? 'YES'
+              : override.is_lancamento_manual === 0
+              ? 'NO'
+              : 'AUTO';
+          const meta = override.lancamento_meta_meses?.toString() || '6';
+          const dataIni = override.lancamento_data_inicio || '';
+          const vis = override.visivel === 0 ? '0' : '1';
 
-          setLancamentoMetaForm(override.lancamento_meta_meses?.toString() || '6');
-          setLancamentoDataInicioForm(override.lancamento_data_inicio || '');
-          if (override.visivel === 0) setVisibleOverride('0');
-          else setVisibleOverride('1');
+          setStatusForm(sit);
+          setCategoryForm(cat);
+          setLineOverride(line);
+          setIdealStockOverride(ideal);
+          setSalesOverride(sales);
+          setOrdersOverride(orders);
+          setObsForm(obs);
+          setProduzirApenasKitForm(apenasKit);
+          setIsLaunchOverride(launch);
+          setLancamentoMetaForm(meta);
+          setLancamentoDataInicioForm(dataIni);
+          setVisibleOverride(vis);
+          setInitialOvrSnapshot({
+            situacao: sit,
+            atendimento: atdIni,
+            categoria: cat,
+            baseCodigo: baseIni,
+            lineOverride: line,
+            idealStock: ideal,
+            sales,
+            orders,
+            obs,
+            produzirApenasKit: apenasKit,
+            isLaunch: launch,
+            visible: vis,
+            lancamentoMeta: meta,
+            lancamentoDataInicio: dataIni,
+          });
         } else {
-          // Clear overrides inputs
           setIdealStockOverride('');
           setSalesOverride('');
           setOrdersOverride('');
@@ -276,55 +382,262 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
     e.preventDefault();
     if (!selectedProduct) return;
 
+    const valConteudoStr = conteudoValorForm.trim().replace(',', '.');
+    const unConteudo = conteudoUnidadeForm.trim();
+    if ((valConteudoStr !== '') !== (unConteudo !== '')) {
+      avisar('Informe valor e unidade do conteúdo juntos (ou limpe ambos).', 'erro');
+      return;
+    }
+    const conteudoValorNum = valConteudoStr ? Number(valConteudoStr) : null;
+    if (conteudoValorNum !== null && (!Number.isFinite(conteudoValorNum) || conteudoValorNum <= 0)) {
+      avisar('Conteúdo deve ser um número maior que zero.', 'erro');
+      return;
+    }
+    const pesoBrutoStr = pesoBrutoForm.trim().replace(',', '.');
+    const pesoBrutoNum = pesoBrutoStr ? Number(pesoBrutoStr) : null;
+    if (pesoBrutoNum !== null && (!Number.isFinite(pesoBrutoNum) || pesoBrutoNum <= 0)) {
+      avisar('Peso bruto deve ser um número maior que zero.', 'erro');
+      return;
+    }
+    const validadeStr = validadeMesesForm.trim();
+    const validadeNum = validadeStr ? Number(validadeStr) : null;
+    if (validadeNum !== null && (!Number.isInteger(validadeNum) || validadeNum < 1 || validadeNum > 120)) {
+      avisar('Validade deve ser um inteiro entre 1 e 120 meses.', 'erro');
+      return;
+    }
+
+    const atrAtual = atrib.produtos[selectedProduct.codigo];
+    const tipoIni: TipoProduto = atrAtual?.tipo ?? tipoEfetivoDe(selectedProduct);
+    const famIni = atrAtual?.familia || '';
+    const contValIni = atrAtual?.conteudo_valor ?? null;
+    const contUnIni = atrAtual?.conteudo_unidade || '';
+    const pesoIni = atrAtual?.peso_bruto_kg ?? null;
+    const valIni = atrAtual?.validade_meses ?? null;
+
+    const famNova = familiaForm.trim() || null;
+    const numMudou = (a: number | null, b: number | null) =>
+      (a === null) !== (b === null) || (a !== null && b !== null && Math.abs(a - b) > 1e-9);
+
+    const corpoAtributos: Record<string, unknown> = { codigo: selectedProduct.codigo };
+    if (tipoForm !== tipoIni) corpoAtributos.tipo = tipoForm;
+    if ((famNova ?? '') !== famIni) corpoAtributos.familia = famNova;
+    if (numMudou(conteudoValorNum, contValIni)) corpoAtributos.conteudo_valor = conteudoValorNum;
+    if (unConteudo !== contUnIni) corpoAtributos.conteudo_unidade = unConteudo || null;
+    if (numMudou(pesoBrutoNum, pesoIni)) corpoAtributos.peso_bruto_kg = pesoBrutoNum;
+    if (validadeNum !== valIni) corpoAtributos.validade_meses = validadeNum;
+    const atributosMudaram = Object.keys(corpoAtributos).length > 1;
+
+    const snap = initialOvrSnapshot;
+    const classifMudou =
+      !snap ||
+      (statusForm || 'ativo') !== snap.situacao ||
+      atendimentoForm !== snap.atendimento ||
+      categoryForm.trim() !== snap.categoria ||
+      baseCodigoForm.trim() !== snap.baseCodigo ||
+      lineOverride !== snap.lineOverride;
+
+    const corpoClassif = {
+      codigo: selectedProduct.codigo,
+      situacao: statusForm || 'ativo',
+      atendimento: atendimentoForm || null,
+      categoria_produto: categoryForm.trim() || null,
+      base_codigo: baseCodigoForm.trim() || null,
+      linha_prefix_manual: lineOverride === 'AUTO' ? null : lineOverride,
+    };
+
+    const ovrMudou =
+      !snap ||
+      idealStockOverride !== snap.idealStock ||
+      ordersOverride !== snap.orders ||
+      salesOverride !== snap.sales ||
+      isLaunchOverride !== snap.isLaunch ||
+      visibleOverride !== snap.visible ||
+      obsForm.trim() !== snap.obs.trim() ||
+      produzirApenasKitForm !== snap.produzirApenasKit ||
+      (statusForm === 'lancamento' &&
+        (lancamentoMetaForm !== snap.lancamentoMeta || lancamentoDataInicioForm.trim() !== snap.lancamentoDataInicio));
+
+    const ovrPayload = {
+      codigo: selectedProduct.codigo,
+      estoque_ideal_manual: idealStockOverride ? parseInt(idealStockOverride, 10) : null,
+      pedidos_manual: ordersOverride ? parseInt(ordersOverride, 10) : null,
+      media_manual: salesOverride ? parseFloat(salesOverride) : null,
+      is_lancamento_manual: isLaunchOverride === 'YES' ? 1 : isLaunchOverride === 'NO' ? 0 : null,
+      visivel: visibleOverride === '0' ? 0 : null,
+      observacao: obsForm.trim() || null,
+      lancamento_meta_meses: statusForm === 'lancamento' ? parseInt(lancamentoMetaForm, 10) || 6 : null,
+      lancamento_data_inicio:
+        statusForm === 'lancamento' ? lancamentoDataInicioForm.trim() || new Date().toISOString().split('T')[0] : null,
+      produzir_apenas_kit: produzirApenasKitForm,
+    };
+
+    const ROTULOS_ATTR: Record<string, string> = {
+      tipo: 'Tipo',
+      familia: 'Família',
+      conteudo_valor: 'Conteúdo (valor)',
+      conteudo_unidade: 'Conteúdo (unidade)',
+      peso_bruto_kg: 'Peso bruto (kg)',
+      validade_meses: 'Validade (meses)',
+      situacao: 'Situação',
+      atendimento: 'Atendimento',
+      categoria_produto: 'Categoria',
+      base_codigo: 'Produto base',
+      linha_prefix_manual: 'Linha',
+    };
+    const fmtVal = (campo: string, v: unknown): string => {
+      if (v === null || v === undefined || v === '') {
+        if (campo === 'atendimento') return 'Herda da linha';
+        if (campo === 'linha_prefix_manual') return 'Automática';
+        if (campo === 'categoria_produto') return 'Nenhuma';
+        return '(vazio)';
+      }
+      if (campo === 'tipo') return TIPOS_PRODUTO_UI.find(t => t.value === v)?.label || String(v);
+      if (campo === 'familia') return rotuloFamilia(String(v));
+      if (campo === 'conteudo_unidade') return UNIDADES_CONTEUDO_UI.find(u => u.value === v)?.label || String(v);
+      if (campo === 'situacao') return SITUACOES_UI.find(s => s.value === v)?.label || String(v);
+      if (campo === 'atendimento') return ATENDIMENTOS_UI.find(a => a.value === v)?.label || String(v);
+      if (campo === 'categoria_produto') return categories.find(c => c.id === v)?.name || String(v);
+      if (campo === 'linha_prefix_manual') return configs.find(c => c.linha_prefix === v)?.nome_linha || String(v);
+      return String(v);
+    };
+
     setDrawerLoading(true);
     try {
-      const ovr = {
-        codigo: selectedProduct.codigo,
-        estoque_ideal_manual: idealStockOverride ? parseInt(idealStockOverride, 10) : null,
-        pedidos_manual: ordersOverride ? parseInt(ordersOverride, 10) : null,
-        media_manual: salesOverride ? parseFloat(salesOverride) : null,
-        is_lancamento_manual: isLaunchOverride === 'YES' ? 1 : isLaunchOverride === 'NO' ? 0 : null,
-        visivel: visibleOverride === '0' ? 0 : null, // 0 = hidden, null/1 = visible
-        observacao: obsForm.trim() || null,
-        lancamento_meta_meses: statusForm === 'lancamento' ? parseInt(lancamentoMetaForm, 10) || 6 : null,
-        lancamento_data_inicio: statusForm === 'lancamento' ? (lancamentoDataInicioForm.trim() || new Date().toISOString().split('T')[0]) : null,
-        produzir_apenas_kit: produzirApenasKitForm,
-      };
+      const linhas: { titulo: string; detalhe: string }[] = [];
+      let temAtributosParaGravar = false;
+      let temClassifParaGravar = false;
 
-      // Classificação (status, categoria, base, linha) tem endpoint próprio: 2 passos + auditoria.
-      const classif = await apiFetch(`/admin/produtos-ativos/classificacao?confirmar=true`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          codigo: selectedProduct.codigo,
-          situacao: statusForm || 'ativo',
-          atendimento: atendimentoForm || null,
-          categoria_produto: categoryForm.trim() || null,
-          base_codigo: baseCodigoForm.trim() || null,
-          linha_prefix_manual: lineOverride === 'AUTO' ? null : lineOverride,
-        }),
-      });
-      if (!classif.ok) {
-        const corpo = await classif.json().catch(() => null);
-        avisar(corpo?.error || 'Erro ao salvar a classificação do produto.', 'erro');
+      if (atributosMudaram) {
+        const res = await apiFetch(`/admin/produtos-ativos/atributos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(corpoAtributos),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          avisar(data?.error || 'Erro ao preparar atributos do produto.', 'erro');
+          return;
+        }
+        const mudancas: { campo: string; de: unknown; para: unknown }[] = data?.resultado?.mudancas || [];
+        if (mudancas.length > 0) {
+          temAtributosParaGravar = true;
+          for (const m of mudancas) {
+            linhas.push({
+              titulo: ROTULOS_ATTR[m.campo] || m.campo,
+              detalhe: `${fmtVal(m.campo, m.de)} → ${fmtVal(m.campo, m.para)}`,
+            });
+          }
+        }
+      }
+
+      if (classifMudou) {
+        const res = await apiFetch(`/admin/produtos-ativos/classificacao`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(corpoClassif),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          avisar(data?.error || 'Erro ao preparar classificação do produto.', 'erro');
+          return;
+        }
+        const mudancas: { campo: string; de: unknown; para: unknown }[] = data?.resultado?.mudancas || [];
+        if (mudancas.length > 0) {
+          temClassifParaGravar = true;
+          for (const m of mudancas) {
+            linhas.push({
+              titulo: ROTULOS_ATTR[m.campo] || m.campo,
+              detalhe: `${fmtVal(m.campo, m.de)} → ${fmtVal(m.campo, m.para)}`,
+            });
+          }
+        }
+      }
+
+      if (ovrMudou && snap) {
+        if (idealStockOverride !== snap.idealStock) {
+          linhas.push({ titulo: 'Estoque ideal fixo', detalhe: `${snap.idealStock || 'variável'} → ${idealStockOverride || 'variável'}` });
+        }
+        if (salesOverride !== snap.sales) {
+          linhas.push({ titulo: 'Média manual', detalhe: `${snap.sales || 'auto'} → ${salesOverride || 'auto'}` });
+        }
+        if (ordersOverride !== snap.orders) {
+          linhas.push({ titulo: 'Pedidos manual', detalhe: `${snap.orders || 'auto'} → ${ordersOverride || 'auto'}` });
+        }
+        if (isLaunchOverride !== snap.isLaunch) {
+          linhas.push({ titulo: 'Lançamento forçado', detalhe: `${snap.isLaunch} → ${isLaunchOverride}` });
+        }
+        if (visibleOverride !== snap.visible) {
+          linhas.push({ titulo: 'Visibilidade', detalhe: `${snap.visible === '0' ? 'oculto' : 'visível'} → ${visibleOverride === '0' ? 'oculto' : 'visível'}` });
+        }
+        if (obsForm.trim() !== snap.obs.trim()) {
+          linhas.push({ titulo: 'Observação', detalhe: `${snap.obs.trim() || '(vazio)'} → ${obsForm.trim() || '(vazio)'}` });
+        }
+        if (produzirApenasKitForm !== snap.produzirApenasKit) {
+          linhas.push({
+            titulo: 'Modo de demanda',
+            detalhe: `${snap.produzirApenasKit === 1 ? 'Apenas Kit' : 'Individual'} → ${produzirApenasKitForm === 1 ? 'Apenas Kit' : 'Individual'}`,
+          });
+        }
+        if (
+          statusForm === 'lancamento' &&
+          (lancamentoMetaForm !== snap.lancamentoMeta || lancamentoDataInicioForm.trim() !== snap.lancamentoDataInicio)
+        ) {
+          linhas.push({ titulo: 'Configurações de lançamento', detalhe: `meta ${lancamentoMetaForm || 6} meses` });
+        }
+      }
+
+      if (linhas.length === 0) {
+        avisar('Nenhuma alteração para salvar.', 'info');
         return;
       }
 
-      const res = await apiFetch(`/overrides`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ovr),
+      const codigoProduto = selectedProduct.codigo;
+      pedirPrevia({
+        titulo: `Salvar ${codigoProduto}`,
+        linhas,
+        confirmarRotulo: 'Confirmar alterações',
+        executar: async () => {
+          if (temAtributosParaGravar) {
+            const r = await apiFetch(`/admin/produtos-ativos/atributos?confirmar=true`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(corpoAtributos),
+            });
+            if (!r.ok) {
+              const e = await r.json().catch(() => null);
+              throw new Error(e?.error || 'Erro ao salvar atributos base do produto.');
+            }
+          }
+          if (temClassifParaGravar) {
+            const r = await apiFetch(`/admin/produtos-ativos/classificacao?confirmar=true`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(corpoClassif),
+            });
+            if (!r.ok) {
+              const e = await r.json().catch(() => null);
+              throw new Error(e?.error || 'Erro ao salvar classificação do produto.');
+            }
+          }
+          if (ovrMudou) {
+            const r = await apiFetch(`/overrides`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(ovrPayload),
+            });
+            if (!r.ok) {
+              const e = await r.json().catch(() => null);
+              throw new Error(e?.error || 'Erro ao salvar ajustes do produto.');
+            }
+          }
+          setSelectedProduct(null);
+          await onReload();
+          avisar('Alterações salvas com sucesso.', 'sucesso');
+        },
       });
-
-      if (res.ok) {
-        setSelectedProduct(null);
-        await onReload();
-      } else {
-        avisar("Erro ao salvar configurações do produto.", 'erro');
-      }
-    } catch (e) {
-      console.error(e);
-      avisar("Erro de conexão ao salvar.", 'erro');
+    } catch (err) {
+      console.error(err);
+      avisar('Erro de conexão ao preparar alterações.', 'erro');
     } finally {
       setDrawerLoading(false);
     }
@@ -585,11 +898,25 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                                     </span>
                                   )}
                                 </div>
-                                <div className="font-mono text-[11px] font-medium text-zinc-500 mt-0.5">{p.codigo}</div>
+                                <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                                  <span className="font-mono text-[11px] font-medium text-zinc-500">{p.codigo}</span>
+                                  {(() => {
+                                    const a = atrib.produtos[p.codigo];
+                                    if (!a) return null;
+                                    const partes: string[] = [];
+                                    if (a.familia) partes.push(rotuloFamilia(a.familia));
+                                    if (a.conteudo_valor != null && a.conteudo_unidade) {
+                                      const un = UNIDADES_CONTEUDO_UI.find(u => u.value === a.conteudo_unidade)?.label || a.conteudo_unidade;
+                                      partes.push(`${a.conteudo_valor} ${un}`);
+                                    }
+                                    if (partes.length === 0) return null;
+                                    return <span className="text-[11px] text-zinc-400">· {partes.join(' · ')}</span>;
+                                  })()}
+                                </div>
                               </td>
                               <td className="px-4 py-2.5">
                                 <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-zinc-100 text-zinc-600 border border-zinc-200 rounded">
-                                  {isKit ? 'Kit' : eBase(p.codigo, p.categoria_produto, p.status_produto) ? 'Base' : 'Produto'}
+                                  {TIPOS_PRODUTO_UI.find(t => t.value === tipoEfetivoDe(p))?.badge || 'Acabado'}
                                 </span>
                               </td>
                               <td className="px-4 py-2.5 text-zinc-600">
@@ -740,6 +1067,13 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
           size="sm"
           title={selectedProduct.descricao}
           subtitle={`Código: ${selectedProduct.codigo}`}
+          badge={
+            atrib.produtos[selectedProduct.codigo] ? (
+              <span className="px-2 py-0.5 rounded-full border border-zinc-200 bg-zinc-100 text-[10px] font-bold uppercase text-zinc-600">
+                {atrib.produtos[selectedProduct.codigo].origem === 'nexus' ? 'Nexus' : 'ERP'}
+              </span>
+            ) : undefined
+          }
           tabs={[
             { id: 'geral', label: 'Geral' },
             { id: 'ajustes', label: 'Ajustes', badge: codigosComAjuste.has(selectedProduct.codigo) ? '•' : undefined },
@@ -785,6 +1119,105 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
             </div>
 
             <div className={abaProduto === 'geral' ? 'space-y-5' : 'hidden'}>
+            {/* Cadastro base (produtos - E2) */}
+            <div className="space-y-3 p-3.5 bg-zinc-50 border border-zinc-200 rounded-xl">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Cadastro base</span>
+                <span className="text-[10px] font-semibold text-zinc-400">Edição com prévia antes de gravar</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="prod-attr-tipo" className="text-xs font-bold text-zinc-700 block">Tipo</label>
+                  <select
+                    id="prod-attr-tipo"
+                    value={tipoForm}
+                    onChange={(e) => setTipoForm(e.target.value as TipoProduto)}
+                    className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium"
+                  >
+                    {TIPOS_PRODUTO_UI.map(t => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="prod-attr-familia" className="text-xs font-bold text-zinc-700 block">Família</label>
+                  <select
+                    id="prod-attr-familia"
+                    value={familiaForm}
+                    onChange={(e) => setFamiliaForm(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium"
+                  >
+                    <option value="">Não definida</option>
+                    {(atrib.familiasPadrao.length > 0 ? atrib.familiasPadrao : FAMILIAS_PRODUTO_UI).map(f => (
+                      <option key={f.value} value={f.value}>{f.label}</option>
+                    ))}
+                    {familiaForm &&
+                      !(atrib.familiasPadrao.length > 0 ? atrib.familiasPadrao : FAMILIAS_PRODUTO_UI).some(f => f.value === familiaForm) && (
+                        <option value={familiaForm}>{familiaForm}</option>
+                      )}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="prod-attr-conteudo-valor" className="text-xs font-bold text-zinc-700 block">Conteúdo</label>
+                  <input
+                    id="prod-attr-conteudo-valor"
+                    type="number"
+                    step="any"
+                    min="0.001"
+                    placeholder="Ex: 500"
+                    value={conteudoValorForm}
+                    onChange={(e) => setConteudoValorForm(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="prod-attr-conteudo-unidade" className="text-xs font-bold text-zinc-700 block">Unidade</label>
+                  <select
+                    id="prod-attr-conteudo-unidade"
+                    value={conteudoUnidadeForm}
+                    onChange={(e) => setConteudoUnidadeForm(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium"
+                  >
+                    <option value="">—</option>
+                    {UNIDADES_CONTEUDO_UI.map(u => (
+                      <option key={u.value} value={u.value}>{u.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="prod-attr-peso-bruto" className="text-xs font-bold text-zinc-700 block">Peso bruto (kg)</label>
+                  <input
+                    id="prod-attr-peso-bruto"
+                    type="number"
+                    step="0.001"
+                    min="0.001"
+                    placeholder="Opcional"
+                    value={pesoBrutoForm}
+                    onChange={(e) => setPesoBrutoForm(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="prod-attr-validade" className="text-xs font-bold text-zinc-700 block">Validade (meses)</label>
+                  <input
+                    id="prod-attr-validade"
+                    type="number"
+                    min="1"
+                    max="120"
+                    step="1"
+                    placeholder="Ex: 24"
+                    value={validadeMesesForm}
+                    onChange={(e) => setValidadeMesesForm(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Kit Fast Action Banner if it's a Kit */}
             {(selectedProduct?.is_kit || selectedProduct?.categoria_produto === 'kit' || kitComposicao.some(kc => kc.kit_codigo === selectedProduct?.codigo)) && (
               <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl space-y-2">
@@ -941,7 +1374,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                   className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium font-mono"
                 />
                 <datalist id="base-produtos-list">
-                  {products.filter((p) => eBase(p.codigo, p.categoria_produto, p.status_produto)).map((p) => (
+                  {products.filter((p) => eBase(p.tipo, p.categoria_produto, p.status_produto)).map((p) => (
                     <option key={p.codigo} value={p.codigo}>{p.descricao}</option>
                   ))}
                 </datalist>

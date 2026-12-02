@@ -61,32 +61,103 @@ pub async fn save_config_fisco_query(pool: PgPool, config: &serde_json::Value) -
     Ok(())
 }
 
+fn parse_validade_meses(validity: &str) -> Option<i32> {
+    let lower = validity.to_ascii_lowercase();
+    let num: i32 = lower
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|s| !s.is_empty())
+        .and_then(|s| s.parse::<i32>().ok())?;
+    let meses = if lower.contains("ano") { num * 12 } else { num };
+    (meses > 0).then(|| meses.clamp(1, 120))
+}
+
+fn format_validade_meses(meses: Option<i32>) -> String {
+    match meses {
+        Some(m) if m >= 12 && m % 12 == 0 => {
+            let anos = m / 12;
+            if anos == 1 { "1 ano".to_string() } else { format!("{anos} anos") }
+        }
+        Some(m) if m > 0 => format!("{m} meses"),
+        _ => "3 anos".to_string(),
+    }
+}
+
+fn normalizar_conteudo_unidade_sql(u: &str) -> Option<&'static str> {
+    match u.trim().to_ascii_lowercase().as_str() {
+        "ml" => Some("ml"),
+        "l" => Some("l"),
+        "g" | "gr" => Some("g"),
+        "kg" => Some("kg"),
+        "un" => Some("un"),
+        _ => None,
+    }
+}
+
+fn fisco_unit_label(u: Option<&str>) -> String {
+    match u.unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "ml" => "mL".to_string(),
+        "l" => "L".to_string(),
+        "g" | "gr" => "g".to_string(),
+        "kg" => "kg".to_string(),
+        _ => "mL".to_string(),
+    }
+}
+
 pub async fn get_products_query(pool: PgPool) -> Result<Vec<Product>, String> {
-    let rows = sqlx::query("SELECT code, name, packaging, validity FROM products")
-        .fetch_all(&pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    let rows = sqlx::query(
+        "SELECT codigo, COALESCE(descricao, ''), microbio_embalagem, conteudo_valor::float8, conteudo_unidade, validade_meses \
+         FROM produtos WHERE microbio_acompanhado = TRUE ORDER BY descricao ASC",
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|e| e.to_string())?;
 
     Ok(rows
         .into_iter()
-        .map(|row| Product {
-            code: row.get(0),
-            name: row.get(1),
-            packaging: row.get(2),
-            validity: row.get(3),
+        .map(|row| {
+            let emb: Option<String> = row.get(2);
+            let cv: Option<f64> = row.get(3);
+            let cu: Option<String> = row.get(4);
+            let val_meses: Option<i32> = row.get(5);
+            let packaging = emb
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| match (cv, cu.as_deref()) {
+                    (Some(v), Some(u)) if v > 0.0 => Some(format!("{v} {}", fisco_unit_label(Some(u)))),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "Pote".to_string());
+            Product {
+                code: row.get(0),
+                name: row.get(1),
+                packaging,
+                validity: format_validade_meses(val_meses),
+            }
         })
         .collect())
 }
 
 pub async fn save_product_query(pool: PgPool, product: &Product) -> Result<(), String> {
+    let validade_meses = parse_validade_meses(&product.validity);
+    let packaging = {
+        let t = product.packaging.trim();
+        if t.is_empty() { None } else { Some(t.to_string()) }
+    };
     sqlx::query(
-        "INSERT INTO products (code, name, packaging, validity) VALUES ($1, $2, $3, $4)
-         ON CONFLICT(code) DO UPDATE SET name = EXCLUDED.name, packaging = EXCLUDED.packaging, validity = EXCLUDED.validity",
+        "INSERT INTO produtos (codigo, descricao, linha_prefix, tipo, validade_meses, microbio_acompanhado, microbio_embalagem, origem)
+         VALUES ($1, $2, 'DEFAULT', 'acabado', $3, TRUE, $4, 'nexus')
+         ON CONFLICT (codigo) DO UPDATE SET
+             descricao = COALESCE(NULLIF(TRIM(produtos.descricao), ''), EXCLUDED.descricao),
+             validade_meses = COALESCE(EXCLUDED.validade_meses, produtos.validade_meses),
+             microbio_acompanhado = TRUE,
+             microbio_embalagem = COALESCE(EXCLUDED.microbio_embalagem, produtos.microbio_embalagem)",
     )
-    .bind(&product.code)
-    .bind(&product.name)
-    .bind(&product.packaging)
-    .bind(&product.validity)
+    .bind(product.code.trim())
+    .bind(product.name.trim())
+    .bind(validade_meses)
+    .bind(packaging)
     .execute(&pool)
     .await
     .map_err(|e| e.to_string())?;
@@ -94,7 +165,7 @@ pub async fn save_product_query(pool: PgPool, product: &Product) -> Result<(), S
 }
 
 pub async fn delete_product_query(pool: PgPool, code: &str) -> Result<(), String> {
-    sqlx::query("DELETE FROM products WHERE code = $1")
+    sqlx::query("UPDATE produtos SET microbio_acompanhado = FALSE WHERE codigo = $1")
         .bind(code)
         .execute(&pool)
         .await
@@ -147,10 +218,14 @@ pub async fn save_reports_query(pool: PgPool, reports: &[Report]) -> Result<(), 
     for report in reports {
         let is_printed = report.printed.unwrap_or(false);
         let batch_trimmed = report.batch.trim();
-        
+        let product_code_trimmed = report.product_code.trim();
+
+        if !batch_trimmed.is_empty() && !product_code_trimmed.is_empty() {
+            validar_produto_do_lote_erp(&pool, batch_trimmed, product_code_trimmed).await?;
+        }
+
         // Verifica se o lote + produto já foi registrado em outro relatório anteriormente
         if !batch_trimmed.is_empty() {
-            let product_code_trimmed = report.product_code.trim();
             let existing: Option<(String, String)> = if !product_code_trimmed.is_empty() {
                 sqlx::query_as(
                     r#"SELECT id, "reportId" FROM reports WHERE LOWER(TRIM(batch)) = LOWER($1) AND LOWER(TRIM("productCode")) = LOWER($2) AND id != $3 LIMIT 1"#
@@ -252,7 +327,7 @@ pub async fn delete_report_query(pool: PgPool, id: &str) -> Result<(), String> {
 }
 
 pub async fn delete_all_products_query(pool: PgPool) -> Result<(), String> {
-    sqlx::query("DELETE FROM products")
+    sqlx::query("UPDATE produtos SET microbio_acompanhado = FALSE WHERE microbio_acompanhado = TRUE")
         .execute(&pool)
         .await
         .map_err(|e| e.to_string())?;
@@ -266,7 +341,13 @@ pub async fn get_fisco_quimica_patterns_query(pool: PgPool) -> Result<Vec<FiscoQ
     let _ = sqlx::query("ALTER TABLE fisco_quimica_patterns ADD COLUMN IF NOT EXISTS image_url TEXT").execute(&pool).await;
 
     let rows = sqlx::query(
-        "SELECT product_code, ph_min, ph_max, viscosity_min, viscosity_max, density_target, density_tolerance, package_volume, package_unit, aspect, color, odor, image_url FROM fisco_quimica_patterns",
+        "SELECT fp.product_code, fp.ph_min, fp.ph_max, fp.viscosity_min, fp.viscosity_max,
+                fp.density_target, fp.density_tolerance,
+                COALESCE(p.conteudo_valor::float8, 0.0) AS conteudo_valor,
+                p.conteudo_unidade,
+                fp.aspect, fp.color, fp.odor, fp.image_url
+         FROM fisco_quimica_patterns fp
+         LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(fp.product_code)",
     )
     .fetch_all(&pool)
     .await
@@ -284,6 +365,7 @@ pub async fn get_fisco_quimica_patterns_query(pool: PgPool) -> Result<Vec<FiscoQ
         .map_err(|e| e.to_string())?;
 
         let allowed_agents: Vec<String> = agent_rows.into_iter().map(|r| r.get(0)).collect();
+        let cu: Option<String> = row.try_get(8).ok();
 
         patterns.push(FiscoQuimicaPattern {
             product_code: p_code,
@@ -294,7 +376,7 @@ pub async fn get_fisco_quimica_patterns_query(pool: PgPool) -> Result<Vec<FiscoQ
             density_target: row.get(5),
             density_tolerance: row.get(6),
             package_volume: row.get(7),
-            package_unit: row.get(8),
+            package_unit: fisco_unit_label(cu.as_deref()),
             allowed_agents: Some(allowed_agents),
             aspect: row.try_get(9).ok(),
             color: row.try_get(10).ok(),
@@ -312,8 +394,8 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
     let _ = sqlx::query("ALTER TABLE fisco_quimica_patterns ADD COLUMN IF NOT EXISTS image_url TEXT").execute(&pool).await;
 
     sqlx::query(
-        "INSERT INTO fisco_quimica_patterns (product_code, ph_min, ph_max, viscosity_min, viscosity_max, density_target, density_tolerance, package_volume, package_unit, aspect, color, odor, image_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        "INSERT INTO fisco_quimica_patterns (product_code, ph_min, ph_max, viscosity_min, viscosity_max, density_target, density_tolerance, aspect, color, odor, image_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT(product_code) DO UPDATE SET
             ph_min = EXCLUDED.ph_min,
             ph_max = EXCLUDED.ph_max,
@@ -321,8 +403,6 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
             viscosity_max = EXCLUDED.viscosity_max,
             density_target = EXCLUDED.density_target,
             density_tolerance = EXCLUDED.density_tolerance,
-            package_volume = EXCLUDED.package_volume,
-            package_unit = EXCLUDED.package_unit,
             aspect = EXCLUDED.aspect,
             color = EXCLUDED.color,
             odor = EXCLUDED.odor,
@@ -335,8 +415,6 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
     .bind(pattern.viscosity_max)
     .bind(pattern.density_target)
     .bind(pattern.density_tolerance)
-    .bind(pattern.package_volume)
-    .bind(&pattern.package_unit)
     .bind(&pattern.aspect)
     .bind(&pattern.color)
     .bind(&pattern.odor)
@@ -344,6 +422,20 @@ pub async fn save_fisco_quimica_pattern_query(pool: PgPool, pattern: &FiscoQuimi
     .execute(&pool)
     .await
     .map_err(|e| e.to_string())?;
+
+    if pattern.package_volume > 0.0 {
+        if let Some(un_norm) = normalizar_conteudo_unidade_sql(&pattern.package_unit) {
+            sqlx::query(
+                "UPDATE produtos SET conteudo_valor = $2, conteudo_unidade = $3 WHERE TRIM(codigo) = TRIM($1)",
+            )
+            .bind(&pattern.product_code)
+            .bind(pattern.package_volume)
+            .bind(un_norm)
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+    }
 
     if let Some(ref agents) = pattern.allowed_agents {
         sqlx::query("DELETE FROM fisco_quimica_product_agents WHERE product_code = $1")
@@ -618,6 +710,86 @@ pub enum ErroGravarAnalise {
     Banco(String),
 }
 
+/// Garante que um laudo com lote já conhecido no ERP (em `erp_lotes_laudos` ou `stock_movements`)
+/// não seja salvo com o código de outro lote (ex.: resposta atrasada de prefixo `1593` ao digitar `15938`).
+/// Quando o lote ainda não veio do ERP, permite salvar normalmente.
+async fn validar_produto_do_lote_erp(pool: &PgPool, lote: &str, product_code: &str) -> Result<(), String> {
+    let lote_trim = lote.trim();
+    let prod_trim = product_code.trim();
+    if lote_trim.is_empty() || prod_trim.is_empty() {
+        return Ok(());
+    }
+
+    let tem_erp_lotes: bool = sqlx::query_scalar("SELECT to_regclass('public.erp_lotes_laudos') IS NOT NULL")
+        .fetch_one(pool)
+        .await
+        .unwrap_or(false);
+
+    let mut produtos_lote: Vec<(String, String)> = if tem_erp_lotes {
+        sqlx::query_as(
+            "SELECT DISTINCT TRIM(el.product_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(el.product_code))
+             FROM erp_lotes_laudos el
+             LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(el.product_code)
+             WHERE TRIM(el.lote) = $1 AND TRIM(el.product_code) <> ''",
+        )
+        .bind(lote_trim)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?
+    } else {
+        Vec::new()
+    };
+
+    if produtos_lote.is_empty() {
+        let tem_mov: bool = sqlx::query_scalar("SELECT to_regclass('public.stock_movements') IS NOT NULL")
+            .fetch_one(pool)
+            .await
+            .unwrap_or(false);
+        if tem_mov {
+            produtos_lote = sqlx::query_as(
+                "SELECT DISTINCT TRIM(sm.item_code), COALESCE(NULLIF(TRIM(p.descricao), ''), TRIM(sm.item_code))
+                 FROM stock_movements sm
+                 LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(sm.item_code)
+                 WHERE TRIM(sm.document_number) = $1
+                   AND sm.item_type = 'produto'
+                   AND sm.movement_type = 'entrada'
+                   AND COALESCE(to_jsonb(sm)->>'origem', 'erp') = 'erp'
+                   AND TRIM(sm.item_code) <> ''",
+            )
+            .bind(lote_trim)
+            .fetch_all(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
+    if produtos_lote.is_empty() {
+        return Ok(());
+    }
+
+    let pertence = produtos_lote
+        .iter()
+        .any(|(cod, _)| cod.eq_ignore_ascii_case(prod_trim));
+    if pertence {
+        return Ok(());
+    }
+
+    let esperados = produtos_lote
+        .iter()
+        .map(|(cod, desc)| {
+            if desc.eq_ignore_ascii_case(cod) {
+                cod.clone()
+            } else {
+                format!("{cod} ({desc})")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" / ");
+    Err(format!(
+        "O lote {lote_trim} no ERP pertence a {esperados}, não a {prod_trim}. Busque o lote novamente antes de salvar."
+    ))
+}
+
 /// Grava uma análise. `editar = false` só cria (id repetido vira `Conflito`, o laudo existente
 /// não é tocado); `editar = true` só atualiza um laudo que já existe. Devolve a linha gravada.
 pub async fn save_fisco_quimica_analysis_query(
@@ -630,7 +802,14 @@ pub async fn save_fisco_quimica_analysis_query(
     if analysis.id.trim().is_empty() || analysis.batch.trim().is_empty() {
         return Err(ErroGravarAnalise::Invalida("Laudo sem identificador ou sem lote.".into()));
     }
+    if analysis.product_code.trim().is_empty() {
+        return Err(ErroGravarAnalise::Invalida("Laudo sem código de produto.".into()));
+    }
     let banco = |e: sqlx::Error| ErroGravarAnalise::Banco(e.to_string());
+
+    validar_produto_do_lote_erp(&pool, &analysis.batch, &analysis.product_code)
+        .await
+        .map_err(ErroGravarAnalise::Invalida)?;
 
     if editar {
         let existe: Option<String> = sqlx::query_scalar("SELECT id FROM fisco_quimica_analyses WHERE id = $1")
@@ -747,6 +926,124 @@ pub async fn save_fisco_quimica_analysis_query(
         ));
     }
 
+    // E9 Nexus-first: aprovação de laudo CQ credita produto acabado em `stock_movements` quando
+    // ainda não houver entrada vinda do DGI para o mesmo lote+produto.
+    let lote_trim = analysis.batch.trim();
+    let prod_trim = analysis.product_code.trim();
+    if !lote_trim.is_empty() && !prod_trim.is_empty() {
+        let aprovado = matches!(
+            status_val.trim().to_ascii_uppercase().as_str(),
+            "CONFORME" | "APROVADO" | "APPROVED" | "LIBERADO"
+        );
+        if let Ok(mut tx) = pool.begin().await {
+            let chave_prefixo = format!("CQ:{lote_trim}:%");
+            if !aprovado {
+                let _ = crate::modules::estoque::movimento_nexus::reverter_movimentos_pendentes_tx(
+                    &mut *tx,
+                    &chave_prefixo,
+                )
+                .await;
+            } else {
+                let ja_erp: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(
+                        SELECT 1 FROM stock_movements
+                        WHERE TRIM(document_number) = $1
+                          AND TRIM(item_code) = $2
+                          AND item_type = 'produto'
+                          AND movement_type = 'entrada'
+                          AND COALESCE(origem, 'erp') = 'erp'
+                    )",
+                )
+                .bind(lote_trim)
+                .bind(prod_trim)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap_or(true);
+
+                if !ja_erp {
+                    let prod_info = sqlx::query(
+                        "SELECT p.tipo, p.conteudo_valor::float8, p.conteudo_unidade
+                         FROM produtos p WHERE TRIM(p.codigo) = $1",
+                    )
+                    .bind(prod_trim)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .ok()
+                    .flatten();
+
+                    if let Some(pr) = prod_info {
+                        use sqlx::Row;
+                        let tipo: Option<String> = pr.get(0);
+                        let cv: Option<f64> = pr.get(1);
+                        let cu: Option<String> = pr.get(2);
+                        let eh_base = tipo.as_deref() == Some("base");
+                        if !eh_base {
+                            let tem_erp_lotes: bool = sqlx::query_scalar("SELECT to_regclass('public.erp_lotes_laudos') IS NOT NULL")
+                                .fetch_one(&mut *tx)
+                                .await
+                                .unwrap_or(false);
+                            let erp_un: Option<f64> = if tem_erp_lotes {
+                                sqlx::query_scalar(
+                                    "SELECT unidades::float8 FROM erp_lotes_laudos WHERE TRIM(lote) = $1 ORDER BY (TRIM(product_code) = $2) DESC LIMIT 1",
+                                )
+                                .bind(lote_trim)
+                                .bind(prod_trim)
+                                .fetch_optional(&mut *tx)
+                                .await
+                                .ok()
+                                .flatten()
+                            } else {
+                                None
+                            };
+
+                            let peso_u = crate::core::regras_produto::peso_unitario_kg(false, cv, cu.as_deref());
+                            let qtd_unidades = erp_un
+                                .filter(|v| v.is_finite() && *v > 0.0)
+                                .or_else(|| {
+                                    let bs = analysis.batch_size.filter(|v| v.is_finite() && *v > 0.0)?;
+                                    Some(match peso_u {
+                                        Some(pw) if pw > 0.0 => (bs / pw).round().max(1.0),
+                                        _ => bs,
+                                    })
+                                })
+                                .unwrap_or(0.0);
+
+                            if qtd_unidades > 0.0 {
+                                let data_mov = analysis
+                                    .analysis_date
+                                    .chars()
+                                    .take(10)
+                                    .collect::<String>();
+                                let _ = crate::modules::estoque::movimento_nexus::aplicar_movimento_tx(
+                                    &mut *tx,
+                                    &crate::modules::estoque::movimento_nexus::MovimentoNexusInput {
+                                        referencia_chave: format!("CQ:{lote_trim}:{prod_trim}"),
+                                        item_code: prod_trim.to_string(),
+                                        item_type: Some("produto".into()),
+                                        movement_type: "entrada".into(),
+                                        quantity: qtd_unidades,
+                                        date: if data_mov.len() == 10 {
+                                            data_mov
+                                        } else {
+                                            chrono::Local::now().format("%Y-%m-%d").to_string()
+                                        },
+                                        document_number: lote_trim.to_string(),
+                                        details: format!(
+                                            "Laudo CQ aprovado ({}) — lote {}",
+                                            analysis.technician, lote_trim
+                                        ),
+                                    },
+                                )
+                                .await;
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = tx.commit().await;
+        }
+    }
+
     let filtro = FiltroAnalisesFisco { id: Some(analysis.id.clone()), limite: Some(1), ..Default::default() };
     get_fisco_quimica_analyses_query(pool, &filtro)
         .await
@@ -782,7 +1079,14 @@ mod testes_fisco_analises {
     }
 
     async fn limpar(pool: &PgPool) {
-        sqlx::query("DELETE FROM fisco_quimica_analyses WHERE id LIKE 'zzt-%'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM fisco_quimica_analyses WHERE id LIKE 'zzt-%' AND id NOT LIKE 'zzt-15938-%'").execute(pool).await.unwrap();
+    }
+
+    async fn limpar_15938(pool: &PgPool) {
+        sqlx::query("DELETE FROM fisco_quimica_analyses WHERE id LIKE 'zzt-15938-%'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM reports WHERE id LIKE 'zzt-15938-%'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM erp_lotes_laudos WHERE lote = 'ZZL15938'").execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM produtos WHERE codigo IN ('ZZ.1L', 'ZZ.300ML')").execute(pool).await.unwrap();
     }
 
     #[tokio::test]
@@ -864,5 +1168,79 @@ mod testes_fisco_analises {
         assert!(e.contains("AAAA-MM-DD"));
 
         limpar(&pool).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn recusa_produto_divergente_do_lote_no_erp() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS erp_lotes_laudos (
+                lote TEXT NOT NULL,
+                product_code TEXT NOT NULL,
+                ph FLOAT8,
+                viscosidade FLOAT8,
+                densidade FLOAT8,
+                viscosidade_24h FLOAT8,
+                fabricado_por TEXT,
+                autorizado_por TEXT,
+                responsavel TEXT,
+                resultado TEXT,
+                data_inspecao TEXT,
+                data_lote TEXT,
+                data_pesado TEXT,
+                data_envase TEXT,
+                quantidade_kg FLOAT8,
+                unidades FLOAT8,
+                observacoes TEXT,
+                updated_at TIMESTAMPTZ DEFAULT NOW(),
+                PRIMARY KEY (lote, product_code)
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        limpar_15938(&pool).await;
+
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix) VALUES ('ZZ.1L', 'GLOSS BOTTOX PREMIUM 1 L', 'DEFAULT') ON CONFLICT (codigo) DO UPDATE SET descricao = EXCLUDED.descricao",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO erp_lotes_laudos (lote, product_code, quantidade_kg, unidades) VALUES ('ZZL15938', 'ZZ.1L', 100, 100) ON CONFLICT (lote, product_code) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let errado = analise("zzt-15938-err", "ZZL15938", "ZZ.300ML", "SH BOTTOX 300 ML", "2026-11-30");
+        let err = save_fisco_quimica_analysis_query(pool.clone(), &errado, false)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ErroGravarAnalise::Invalida(ref m) if m.contains("ZZ.1L") && m.contains("ZZL15938")));
+
+        let certo = analise("zzt-15938-ok", "ZZL15938", "ZZ.1L", "GLOSS BOTTOX PREMIUM 1 L", "2026-11-30");
+        let salvo = save_fisco_quimica_analysis_query(pool.clone(), &certo, false).await.unwrap();
+        assert_eq!(salvo.product_code, "ZZ.1L");
+
+        let rep_errado: crate::Report = serde_json::from_value(serde_json::json!({
+            "id": "zzt-15938-rep-err",
+            "reportId": "9999/26",
+            "reportRawNum": 9999,
+            "productCode": "ZZ.300ML",
+            "productName": "SH BOTTOX 300 ML",
+            "batch": "ZZL15938",
+            "collectionDate": "30/11/2026",
+            "technician": "teste",
+            "createdAt": "2026-11-30T00:00:00Z"
+        }))
+        .unwrap();
+        let err_rep = save_reports_query(pool.clone(), &[rep_errado]).await.unwrap_err();
+        assert!(err_rep.contains("ZZ.1L") && err_rep.contains("ZZL15938"));
+
+        limpar_15938(&pool).await;
     }
 }

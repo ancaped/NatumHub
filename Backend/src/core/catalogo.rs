@@ -181,9 +181,11 @@ pub fn todas() -> Vec<Acao> {
     v.extend(crate::modules::expedicao::acoes());
     v.extend(crate::modules::financeiro::acoes());
     v.extend(crate::modules::geral::agentes::acoes());
+    v.extend(crate::modules::geral::auth::acoes());
     v.extend(crate::modules::geral::feedbacks::acoes::acoes());
     v.extend(crate::modules::hub_api::microbio::acoes());
     v.extend(crate::modules::hub_api::fisco::acoes());
+    v.extend(crate::modules::ponte_dgi::acoes());
     v
 }
 
@@ -328,9 +330,11 @@ mod tests {
             include_str!("../modules/expedicao/alocacao/mod.rs"),
             include_str!("../modules/financeiro/mod.rs"),
             include_str!("../modules/geral/agentes/mod.rs"),
+            include_str!("../modules/geral/auth/mod.rs"),
             include_str!("../modules/geral/feedbacks/handlers.rs"),
             include_str!("../modules/hub_api/microbio.rs"),
             include_str!("../modules/hub_api/fisco.rs"),
+            include_str!("../modules/ponte_dgi/mod.rs"),
             include_str!("../handlers/vendas.rs"),
             include_str!("../server.rs"),
         ]

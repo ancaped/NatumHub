@@ -39,8 +39,7 @@ function inferirProcesso(p: any): {
 } {
   const desc = (p.descricao || '').toUpperCase();
   const base = (p.base || '').toUpperCase();
-  const code = (p.codigo || '');
-  const isBaseItem = eBase(code, p.categoria_produto, p.status_produto);
+  const isBaseItem = eBase(p.tipo, p.categoria_produto, p.status_produto);
 
   if (isBaseItem) {
     const isBaseShampoo = desc.includes('SH') || desc.includes('SHAMPOO') || desc.includes('LAURIL');
@@ -59,8 +58,8 @@ function inferirProcesso(p: any): {
     };
   }
 
-  // Sem medida na descrição o peso é desconhecido (`null`); para a sugestão de recipiente (heurística de porte) vale 1 kg por unidade.
-  const unitWeightKg = parseProductUnitWeightKg(p.descricao);
+  // Sem conteúdo cadastrado o peso é desconhecido (`null`); para a sugestão de recipiente (heurística de porte) vale 1 kg por unidade.
+  const unitWeightKg = parseProductUnitWeightKg(p);
   const reqUnits = Number(p.producao_recomendada || p.estoque_ideal_manual || p.lote_minimo || 100);
   // Converte unidades de envase para massa em kg de granel:
   const reqQtyKg = Math.max(1, Math.round(reqUnits * (unitWeightKg ?? 1.0) * 10) / 10);

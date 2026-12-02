@@ -1,8 +1,6 @@
 use sqlx::{PgPool, Row};
 use std::collections::HashMap;
-use tiberius::{Client, Config};
-use tokio::net::TcpStream;
-use tokio_util::compat::TokioAsyncWriteCompatExt;
+use tiberius::Client;
 use std::collections::HashSet;
 use uuid::Uuid;
 use chrono::{Duration, Local, NaiveDate, NaiveDateTime, Utc};
@@ -542,19 +540,22 @@ fn normalize_pedido_date(d: &str) -> String {
     }
 }
 
-/// Pedidos que o Hub ainda trata como abertos — reconsultar no ERP mesmo fora da janela incremental.
+/// Pedidos do ERP que o Hub ainda trata como abertos — reconsultar no ERP mesmo fora da janela incremental.
 async fn load_hub_open_sales_order_keys(pool: &PgPool) -> Vec<(i32, String)> {
     let rows = sqlx::query(
         r#"
         SELECT DISTINCT so.n_pedido, so.d_pedido::text
         FROM sales_orders so
-        WHERE TRIM(COALESCE(so.c_status, '')) IN ('PP', 'LB', 'EX', 'CF', 'AL')
-           OR EXISTS (
-                SELECT 1 FROM sales_order_items soi
-                WHERE soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
-                  AND soi.n_qtde > soi.n_qtde_fat
-                  AND TRIM(COALESCE(so.c_status, '')) NOT IN ('FT', 'CA')
-           )
+        WHERE COALESCE(so.origem, 'erp') = 'erp'
+          AND (
+              so.status_nexus IN ('aberto', 'em_separacao')
+              OR EXISTS (
+                  SELECT 1 FROM sales_order_items soi
+                  WHERE soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
+                    AND soi.n_qtde > soi.n_qtde_fat
+                    AND so.status_nexus NOT IN ('faturado', 'despachado', 'cancelado')
+              )
+          )
         "#,
     )
     .fetch_all(pool)
@@ -1128,7 +1129,7 @@ pub async fn sync_lotes_leve(pool: &PgPool) -> anyhow::Result<LotesSyncResult> {
     let since_dt = sql_datetime_since(&since);
     let hub_open_lotes = load_hub_open_lote_numbers(pool).await;
 
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
     let lotes_list = ler_lotes_erp(&mut client, &since_dt, &hub_open_lotes).await?;
     // Trava de segurança: se o Nexus tem lotes abertos e o ERP não devolveu nenhum, a consulta ou a
     // conexão veio errada. Apagar "órfãos" nesse caso esvaziaria as ordens abertas.
@@ -1424,96 +1425,6 @@ async fn flush_stock_movements(
 
 const MOV_BATCH: usize = 500;
 
-async fn env_or_setting(pool: &PgPool, env_key: &str, setting_key: &str, default: &str) -> String {
-    if let Ok(v) = std::env::var(env_key) {
-        if !v.is_empty() {
-            return v;
-        }
-    }
-    if let Some(v) = get_setting_from_pool(pool, setting_key).await {
-        if !v.is_empty() {
-            return v;
-        }
-    }
-    default.to_string()
-}
-
-async fn try_connect_tiberius(
-    host: &str,
-    port: u16,
-    user: &str,
-    password: &str,
-    database: &str,
-    timeout_secs: u64,
-) -> anyhow::Result<Client<tokio_util::compat::Compat<TcpStream>>> {
-    tokio::time::timeout(
-        std::time::Duration::from_secs(timeout_secs),
-        async {
-            let mut config = Config::new();
-            config.host(host);
-            config.port(port);
-            config.authentication(tiberius::AuthMethod::sql_server(user, password));
-            config.database(database);
-            config.trust_cert();
-
-            let tcp = TcpStream::connect(config.get_addr()).await?;
-            tcp.set_nodelay(true)?;
-
-            let client = Client::connect(config, tcp.compat_write()).await?;
-            Ok(client)
-        },
-    )
-    .await
-    .map_err(|_| anyhow::anyhow!("Timeout ({timeout_secs}s) ao conectar em {host}:{port}"))?
-}
-
-pub async fn connect_sql_server(pool: &PgPool) -> anyhow::Result<Client<tokio_util::compat::Compat<TcpStream>>> {
-    // Defaults neutros — nunca embutir senhas reais no binário.
-    // Credenciais devem vir de settings (UI) ou variáveis de ambiente NATUM_SQL_*.
-    let host = env_or_setting(pool, "NATUM_SQL_HOST", "sql_host", "127.0.0.1").await;
-    let port_str = env_or_setting(pool, "NATUM_SQL_PORT", "sql_port", "1433").await;
-    let user = env_or_setting(pool, "NATUM_SQL_USER", "sql_user", "").await;
-    let password = env_or_setting(pool, "NATUM_SQL_PASSWORD", "sql_password", "").await;
-    let database = env_or_setting(pool, "NATUM_SQL_DATABASE", "sql_database", "").await;
-    let fallback_host = env_or_setting(pool, "NATUM_SQL_FALLBACK_HOST", "sql_fallback_host", "100.120.161.52").await;
-
-    if host.trim().is_empty() || user.trim().is_empty() || password.is_empty() || database.trim().is_empty() {
-        anyhow::bail!(
-            "Credenciais SQL Server incompletas. Configure host, usuário, senha e banco em Configurações \
-             (ou via NATUM_SQL_HOST/USER/PASSWORD/DATABASE)."
-        );
-    }
-    
-    let port: u16 = port_str.parse().unwrap_or(1433);
-
-    // 1. Tenta host principal (rede local da fábrica) com timeout rápido de 3s
-    match try_connect_tiberius(&host, port, &user, &password, &database, 3).await {
-        Ok(client) => return Ok(client),
-        Err(e) => {
-            eprintln!("[ERP SQL Server] Host principal ({host}:{port}) inacessível: {e}");
-        }
-    }
-
-    // 2. Se falhar e fallback estiver configurado (ex: Tailscale PC Qualidade), tenta fallback
-    let trimmed_fallback = fallback_host.trim();
-    if !trimmed_fallback.is_empty() && trimmed_fallback != host.trim() {
-        eprintln!("[ERP SQL Server] Tentando host fallback ({trimmed_fallback}:{port})...");
-        match try_connect_tiberius(trimmed_fallback, port, &user, &password, &database, 5).await {
-            Ok(client) => {
-                eprintln!("[ERP SQL Server] Conectado com sucesso via host fallback ({trimmed_fallback}:{port})!");
-                return Ok(client);
-            }
-            Err(e) => {
-                eprintln!("[ERP SQL Server] Host fallback ({trimmed_fallback}:{port}) também falhou: {e}");
-            }
-        }
-    }
-
-    anyhow::bail!(
-        "Não foi possível conectar ao SQL Server do ERP ({host}:{port}). Verifique se está na rede da fábrica ou com ponte ativa."
-    );
-}
-
 pub async fn sync_from_sql_server(pool: &PgPool, requested: SyncMode) -> anyhow::Result<SyncResult> {
     // Garante que todas as migrações SQL (colunas e tabelas novas) estejam aplicadas antes de rodar o sync
     let _ = crate::modules::geral::postgres_bootstrap::commands::run_schema_migrations(pool).await;
@@ -1531,7 +1442,7 @@ pub async fn sync_from_sql_server(pool: &PgPool, requested: SyncMode) -> anyhow:
         history_floor
     );
 
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
 
     let hub_open_keys = load_hub_open_sales_order_keys(pool).await;
     if !hub_open_keys.is_empty() {
@@ -2289,7 +2200,9 @@ WHERE v2.dVenda >= '{since_dt}'
     // Cabeçalho que sumiu do ERP não volta nada aqui e fica como está.
     {
         let abertos_hub: Vec<i32> = sqlx::query_scalar(
-            "SELECT n_registro FROM purchase_orders WHERE COALESCE(c_status, '') <> 'T'",
+            "SELECT n_registro FROM purchase_orders \
+             WHERE COALESCE(origem, 'erp') = 'erp' \
+               AND COALESCE(status_nexus, 'aberto') IN ('aberto', 'em_separacao')",
         )
         .fetch_all(pool)
         .await
@@ -2504,50 +2417,24 @@ WHERE {so2_date_filter};
         synced_prod_codes.insert(p.codigo.clone());
     }
 
-    // Upsert produtos em chunks
+    // Upsert produtos em chunks (preservando registros cuja origem = 'nexus')
     const PROD_CHUNK: usize = 400;
     for chunk_start in (0..codigos.len()).step_by(PROD_CHUNK) {
         let end = (chunk_start + PROD_CHUNK).min(codigos.len());
-        sqlx::query(
-            r#"
-            INSERT INTO produtos (codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, qtde_cx)
-            SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::float8[], $6::text[], $7::int4[])
-            ON CONFLICT (codigo) DO UPDATE SET
-                descricao = EXCLUDED.descricao,
-                linha_prefix = EXCLUDED.linha_prefix,
-                base = EXCLUDED.base,
-                media_levantamento = EXCLUDED.media_levantamento,
-                codigo_barras = EXCLUDED.codigo_barras,
-                qtde_cx = EXCLUDED.qtde_cx
-            "#,
+        upsert_produtos_sync_chunk(
+            &mut tx,
+            &codigos[chunk_start..end],
+            &descricoes[chunk_start..end],
+            &prefixes[chunk_start..end],
+            &bases[chunk_start..end],
+            &medias[chunk_start..end],
+            &codigos_barras[chunk_start..end],
+            &qtde_cxs[chunk_start..end],
+            &estoques[chunk_start..end],
+            &producoes[chunk_start..end],
+            &pedidos[chunk_start..end],
+            &fases[chunk_start..end],
         )
-        .bind(&codigos[chunk_start..end])
-        .bind(&descricoes[chunk_start..end])
-        .bind(&prefixes[chunk_start..end])
-        .bind(&bases[chunk_start..end])
-        .bind(&medias[chunk_start..end])
-        .bind(&codigos_barras[chunk_start..end])
-        .bind(&qtde_cxs[chunk_start..end])
-        .execute(&mut *tx)
-        .await?;
-
-        sqlx::query(
-            r#"
-            INSERT INTO estoque_atual (codigo, estoque, producao, pedidos_aberto, fase)
-            SELECT * FROM UNNEST($1::text[], $2::float8[], $3::float8[], $4::float8[], $5::text[])
-            ON CONFLICT (codigo) DO UPDATE SET
-                estoque = EXCLUDED.estoque,
-                producao = EXCLUDED.producao,
-                pedidos_aberto = EXCLUDED.pedidos_aberto,
-                fase = EXCLUDED.fase
-            "#,
-        )
-        .bind(&codigos[chunk_start..end])
-        .bind(&estoques[chunk_start..end])
-        .bind(&producoes[chunk_start..end])
-        .bind(&pedidos[chunk_start..end])
-        .bind(&fases[chunk_start..end])
-        .execute(&mut *tx)
         .await?;
 
         eprintln!("[ERP Sync]   produtos upsert {}/{}", end, count_prod);
@@ -2579,15 +2466,9 @@ WHERE {so2_date_filter};
         hist_codigos.len()
     );
 
-    // Zera estoque de produtos que sumiram do ERP (1 query)
+    // Zera estoque de produtos que sumiram do ERP (preserva origem = 'nexus')
     let synced_vec: Vec<String> = synced_prod_codes.into_iter().collect();
-    sqlx::query(
-        "UPDATE estoque_atual SET estoque = 0, producao = 0, pedidos_aberto = 0
-         WHERE NOT (codigo = ANY($1))",
-    )
-    .bind(&synced_vec)
-    .execute(&mut *tx)
-    .await?;
+    zerar_estoque_produtos_ausentes(&mut tx, &synced_vec).await?;
 
     // Produto novo numa linha que não gera demanda (terceirizado) nasce já com o status espelho certo.
     crate::modules::administrativo::classificacao::atendimento::sincronizar_status(
@@ -2654,13 +2535,14 @@ WHERE {so2_date_filter};
         let end = (chunk_start + PROD_CHUNK).min(s_ids.len());
         sqlx::query(
             r#"
-            INSERT INTO suppliers (id, name, contact, email, notes)
-            SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+            INSERT INTO suppliers (id, name, contact, email, notes, origem)
+            SELECT u.*, 'erp' FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS u
             ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name,
                 contact = EXCLUDED.contact,
                 email = EXCLUDED.email,
                 notes = EXCLUDED.notes
+            WHERE COALESCE(suppliers.origem, 'erp') <> 'nexus'
             "#,
         )
         .bind(&s_ids[chunk_start..end])
@@ -2716,8 +2598,10 @@ WHERE {so2_date_filter};
         let end = (chunk_start + PROD_CHUNK).min(i_codes.len());
         sqlx::query(
             r#"
-            INSERT INTO items (code, description, unit, category_id, line, type, is_ignored)
-            SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int4[])
+            INSERT INTO items (code, description, unit, category_id, line, type, is_ignored, controla_estoque, origem)
+            SELECT u.code, u.description, u.unit, u.category_id, u.line, u.type, u.is_ignored, (u.is_ignored = 0), 'erp'
+            FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int4[])
+              AS u(code, description, unit, category_id, line, type, is_ignored)
             ON CONFLICT (code) DO UPDATE SET
                 description = EXCLUDED.description,
                 unit = EXCLUDED.unit,
@@ -2731,7 +2615,12 @@ WHERE {so2_date_filter};
                     WHEN EXCLUDED.is_ignored = 1 THEN 1
                     ELSE items.is_ignored
                 END,
+                controla_estoque = CASE
+                    WHEN EXCLUDED.is_ignored = 1 THEN FALSE
+                    ELSE COALESCE(items.controla_estoque, TRUE)
+                END,
                 updated_at = CURRENT_TIMESTAMP
+            WHERE COALESCE(items.origem, 'erp') <> 'nexus'
             "#,
         )
         .bind(&i_codes[chunk_start..end])
@@ -2798,6 +2687,10 @@ WHERE {so2_date_filter};
         .await?;
 
         let all_stock_codes: Vec<String> = merged_list.iter().map(|s| s.code.clone()).collect();
+        let deltas_ins =
+            crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(&mut *tx, "insumo")
+                .await
+                .unwrap_or_default();
         // TRIM: remove órfãos com whitespace que o join da grade de Compras ignoraria.
         sqlx::query("DELETE FROM stock_snapshots WHERE TRIM(item_code) = ANY($1)")
             .bind(&all_stock_codes)
@@ -2813,10 +2706,11 @@ WHERE {so2_date_filter};
         let mut snap_orders: Vec<f64> = Vec::new();
 
         for stk in &merged_list {
+            let delta_nx = deltas_ins.get(stk.code.trim()).copied().unwrap_or(0.0);
             snap_ids.push(Uuid::new_v4().to_string());
             snap_imports.push(stock_import_id.clone());
             snap_codes.push(stk.code.clone());
-            snap_stock.push(stk.stock_qty);
+            snap_stock.push(stk.stock_qty + delta_nx);
             snap_reserved.push(stk.reserved_qty);
             snap_prod.push(stk.in_prod);
             snap_orders.push(stk.in_orders);
@@ -3142,6 +3036,7 @@ WHERE {so2_date_filter};
                     fator_proporcao_qtd = EXCLUDED.fator_proporcao_qtd,
                     fator_proporcao_kits = EXCLUDED.fator_proporcao_kits,
                     origem = 'erp'
+                WHERE COALESCE(kit_composicao.origem, 'manual') = 'erp'
                 "#,
             )
             .bind(&k_kit[chunk_start..end])
@@ -3417,12 +3312,20 @@ WHERE {so2_date_filter};
                 r#"
                 INSERT INTO purchase_orders (
                     n_registro, n_pedido, d_pedido, n_cod_fornec, c_nome_f, c_usuario, c_status,
-                    c_prazo_pgto, c_prev_entrega, n_valor, d_previsao, c_email, m_observac
+                    c_prazo_pgto, c_prev_entrega, n_valor, d_previsao, c_email, m_observac,
+                    origem, status_nexus
                 )
-                SELECT * FROM UNNEST(
+                SELECT v.*, 'erp',
+                       CASE
+                           WHEN TRIM(COALESCE(v.c_status, '')) IN ('T', 'F', 'FECHADO', 'CONCLUIDO') THEN 'despachado'
+                           WHEN TRIM(COALESCE(v.c_status, '')) IN ('C', 'CA', 'CANCELADO') THEN 'cancelado'
+                           ELSE 'aberto'
+                       END
+                FROM UNNEST(
                     $1::int4[], $2::int4[], $3::text[], $4::int4[], $5::text[], $6::text[], $7::text[],
                     $8::text[], $9::text[], $10::float8[], $11::text[], $12::text[], $13::text[]
-                )
+                ) AS v(n_registro, n_pedido, d_pedido, n_cod_fornec, c_nome_f, c_usuario, c_status,
+                       c_prazo_pgto, c_prev_entrega, n_valor, d_previsao, c_email, m_observac)
                 ON CONFLICT (n_registro) DO UPDATE SET
                     n_pedido = EXCLUDED.n_pedido,
                     d_pedido = EXCLUDED.d_pedido,
@@ -3435,7 +3338,12 @@ WHERE {so2_date_filter};
                     n_valor = EXCLUDED.n_valor,
                     d_previsao = EXCLUDED.d_previsao,
                     c_email = EXCLUDED.c_email,
-                    m_observac = EXCLUDED.m_observac
+                    m_observac = EXCLUDED.m_observac,
+                    status_nexus = CASE
+                        WHEN purchase_orders.status_nexus = 'despachado' THEN 'despachado'
+                        ELSE EXCLUDED.status_nexus
+                    END
+                WHERE COALESCE(purchase_orders.origem, 'erp') = 'erp'
                 "#,
             )
             .bind(&po_reg[chunk_start..end])
@@ -3468,8 +3376,10 @@ WHERE {so2_date_filter};
         let closed = sqlx::query(
             r#"
             UPDATE purchase_orders
-            SET c_status = 'T'
-            WHERE COALESCE(c_status, '') <> 'T'
+            SET c_status = 'T',
+                status_nexus = 'despachado'
+            WHERE COALESCE(origem, 'erp') = 'erp'
+              AND COALESCE(status_nexus, 'aberto') IN ('aberto', 'em_separacao')
               AND NOT (n_registro = ANY($1))
             "#,
         )
@@ -3561,6 +3471,12 @@ WHERE {so2_date_filter};
             DELETE FROM sales_order_items soi
             USING UNNEST($1::int4[], $2::text[]) AS v(n_pedido, d_pedido)
             WHERE soi.n_pedido = v.n_pedido AND soi.d_pedido = v.d_pedido
+              AND EXISTS (
+                  SELECT 1 FROM sales_orders so
+                  WHERE so.n_pedido = soi.n_pedido
+                    AND so.d_pedido = soi.d_pedido
+                    AND COALESCE(so.origem, 'erp') = 'erp'
+              )
             "#,
         )
         .bind(&so_ped)
@@ -3600,12 +3516,23 @@ WHERE {so2_date_filter};
                 r#"
                 INSERT INTO sales_orders (
                     n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status,
-                    n_nota_fiscal, d_previsao, d_entrega, m_observac
+                    n_nota_fiscal, d_previsao, d_entrega, m_observac,
+                    origem, status_nexus, cliente_codigo
                 )
-                SELECT * FROM UNNEST(
+                SELECT v.*,
+                       'erp',
+                       CASE
+                           WHEN TRIM(COALESCE(v.c_status, '')) = 'CA' THEN 'cancelado'
+                           WHEN TRIM(COALESCE(v.c_status, '')) = 'FT' THEN 'faturado'
+                           WHEN TRIM(COALESCE(v.c_status, '')) IN ('EX', 'CF') THEN 'em_separacao'
+                           ELSE 'aberto'
+                       END,
+                       v.n_codigo::TEXT
+                FROM UNNEST(
                     $1::int4[], $2::text[], $3::int4[], $4::text[], $5::float8[], $6::text[],
                     $7::int4[], $8::text[], $9::text[], $10::text[]
-                )
+                ) AS v(n_pedido, d_pedido, n_codigo, c_nome, n_valor_tot, c_status,
+                       n_nota_fiscal, d_previsao, d_entrega, m_observac)
                 ON CONFLICT (n_pedido, d_pedido) DO UPDATE SET
                     n_codigo = EXCLUDED.n_codigo,
                     c_nome = EXCLUDED.c_nome,
@@ -3614,7 +3541,13 @@ WHERE {so2_date_filter};
                     n_nota_fiscal = EXCLUDED.n_nota_fiscal,
                     d_previsao = EXCLUDED.d_previsao,
                     d_entrega = EXCLUDED.d_entrega,
-                    m_observac = EXCLUDED.m_observac
+                    m_observac = EXCLUDED.m_observac,
+                    cliente_codigo = COALESCE(sales_orders.cliente_codigo, EXCLUDED.cliente_codigo),
+                    status_nexus = CASE
+                        WHEN sales_orders.status_nexus = 'despachado' THEN 'despachado'
+                        ELSE EXCLUDED.status_nexus
+                    END
+                WHERE COALESCE(sales_orders.origem, 'erp') = 'erp'
                 "#,
             )
             .bind(&so_ped[chunk_start..end])
@@ -3633,6 +3566,29 @@ WHERE {so2_date_filter};
                 eprintln!("[ERP Sync]   sales_orders {end}/{}", so_ped.len());
             }
         }
+        // Mantém `clientes` sincronizada a partir dos pedidos do ERP sem sobrescrever clientes `'nexus'` nem campos enriquecidos.
+        sqlx::query(
+            r#"
+            INSERT INTO clientes (codigo, nome, perfil, ativo, origem)
+            SELECT DISTINCT ON (n_codigo)
+                n_codigo::TEXT,
+                COALESCE(NULLIF(TRIM(c_nome), ''), 'Cliente ' || n_codigo::TEXT),
+                'padrao',
+                TRUE,
+                'erp'
+            FROM UNNEST($1::int4[], $2::text[]) AS v(n_codigo, c_nome)
+            WHERE n_codigo IS NOT NULL
+            ORDER BY n_codigo
+            ON CONFLICT (codigo) DO UPDATE SET
+                nome = COALESCE(NULLIF(TRIM(EXCLUDED.nome), ''), clientes.nome),
+                updated_at = NOW()
+            WHERE COALESCE(clientes.origem, 'erp') <> 'nexus'
+            "#,
+        )
+        .bind(&so_cod)
+        .bind(&so_nome)
+        .execute(&mut *tx)
+        .await?;
     }
 
     if !orphan_so_keys.is_empty() {
@@ -3641,11 +3597,13 @@ WHERE {so2_date_filter};
         let closed = sqlx::query(
             r#"
             UPDATE sales_orders so
-            SET c_status = 'CA'
+            SET c_status = 'CA',
+                status_nexus = 'cancelado'
             FROM UNNEST($1::int4[], $2::text[]) AS v(n_pedido, d_ymd)
             WHERE so.n_pedido = v.n_pedido
               AND so.d_pedido::date = v.d_ymd::date
-              AND TRIM(COALESCE(so.c_status, '')) NOT IN ('FT', 'CA')
+              AND COALESCE(so.origem, 'erp') = 'erp'
+              AND so.status_nexus IN ('aberto', 'em_separacao')
             "#,
         )
         .bind(&orphan_ped)
@@ -3828,7 +3786,7 @@ impl ProductRow {
 // ==========================================
 pub async fn create_database_dump(pool: &PgPool) -> anyhow::Result<crate::models::DbDumpResult> {
     let start_time = std::time::Instant::now();
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
 
     let table_queries: &[(&str, &str)] = &[
         ("Insumos", "SELECT COUNT(*) FROM Insumos WITH (NOLOCK)"),
@@ -3891,7 +3849,7 @@ pub async fn fetch_erp_stock_live(pool: &PgPool, code: &str) -> anyhow::Result<O
     if code.is_empty() {
         return Ok(None);
     }
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
 
     // Coluna 1 = nQtdeEstoque da tela. Coluna 5 repete o cache. Coluna 6 = nQtdeEstoqueA.
     let query_insumo = d1_insumos_stock_sql(true);
@@ -4157,7 +4115,7 @@ pub async fn verify_and_repair_all_stocks(
         }
     }
 
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
 
     let query_d1 = d1_insumos_stock_sql(false);
     let stream = client.query(query_d1.as_str(), &[]).await?;
@@ -4286,15 +4244,23 @@ pub async fn verify_and_repair_all_stocks(
         );
     }
 
+    let deltas_ins = crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(pool, "insumo")
+        .await
+        .unwrap_or_default();
+    let deltas_prod = crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(pool, "produto")
+        .await
+        .unwrap_or_default();
+
     let progress_every = if total < 200 { 1 } else { 25 };
 
     // --- Insumos ---
     for erp in insumos_map.values() {
         processed += 1;
         let hub = hub_snap.get(&erp.code).copied();
+        let expected_qty = erp.stock_qty + deltas_ins.get(erp.code.trim()).copied().unwrap_or(0.0);
         let needs = stock_fields_diverge(
             hub,
-            erp.stock_qty,
+            expected_qty,
             erp.reserved_qty,
             erp.in_prod,
             erp.in_orders,
@@ -4321,7 +4287,7 @@ pub async fn verify_and_repair_all_stocks(
             replace_item_stock_snapshot(
                 pool,
                 &write_code,
-                erp.stock_qty,
+                expected_qty,
                 erp.reserved_qty,
                 erp.in_prod,
                 erp.in_orders,
@@ -4449,11 +4415,12 @@ pub async fn verify_and_repair_all_stocks(
                 });
             }
         }
+        let expected_stock = *stock + deltas_prod.get(code.trim()).copied().unwrap_or(0.0);
         let hub = hub_prod.get(code).copied();
         let needs = match hub {
             None => true,
             Some((h_s, h_p, h_ped)) => {
-                (h_s - stock).abs() > STOCK_VERIFY_EPS
+                (h_s - expected_stock).abs() > STOCK_VERIFY_EPS
                     || (h_p - prod).abs() > STOCK_VERIFY_EPS
                     || (h_ped - ped).abs() > STOCK_VERIFY_EPS
             }
@@ -4469,7 +4436,8 @@ pub async fn verify_and_repair_all_stocks(
                 INSERT INTO estoque_atual (codigo, estoque, producao, pedidos_aberto)
                 SELECT p.codigo, $2, $3, $4
                 FROM produtos p
-                WHERE p.codigo = $1 OR TRIM(p.codigo) = TRIM($1)
+                WHERE (p.codigo = $1 OR TRIM(p.codigo) = TRIM($1))
+                  AND COALESCE(p.origem, 'erp') <> 'nexus'
                 ON CONFLICT (codigo) DO UPDATE SET
                     estoque = EXCLUDED.estoque,
                     producao = EXCLUDED.producao,
@@ -4477,7 +4445,7 @@ pub async fn verify_and_repair_all_stocks(
                 "#,
             )
             .bind(&write_code)
-            .bind(stock)
+            .bind(expected_stock)
             .bind(prod)
             .bind(ped)
             .execute(pool)
@@ -4528,7 +4496,7 @@ pub async fn verify_and_repair_all_stocks(
 
 /// Regrava todos os snapshots de insumos a partir do recálculo D1.
 pub async fn resync_all_insumo_snapshots_from_erp(pool: &PgPool) -> anyhow::Result<usize> {
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
     let query = d1_insumos_stock_sql(false);
     let stream = client.query(query.as_str(), &[]).await?;
     let rows = stream.into_first_result().await?;
@@ -4552,6 +4520,10 @@ pub async fn resync_all_insumo_snapshots_from_erp(pool: &PgPool) -> anyhow::Resu
     .await?;
 
     let codes: Vec<String> = list.iter().map(|s| s.code.clone()).collect();
+    let deltas_ins =
+        crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(&mut *tx, "insumo")
+            .await
+            .unwrap_or_default();
     sqlx::query("DELETE FROM stock_snapshots WHERE TRIM(item_code) = ANY($1)")
         .bind(&codes)
         .execute(&mut *tx)
@@ -4566,10 +4538,11 @@ pub async fn resync_all_insumo_snapshots_from_erp(pool: &PgPool) -> anyhow::Resu
     let mut prods = Vec::new();
     let mut orders = Vec::new();
     for stk in &list {
+        let delta_nx = deltas_ins.get(stk.code.trim()).copied().unwrap_or(0.0);
         ids.push(Uuid::new_v4().to_string());
         imports.push(import_id.clone());
         snap_codes.push(stk.code.clone());
-        stocks.push(stk.stock_qty);
+        stocks.push(stk.stock_qty + delta_nx);
         reserved.push(stk.reserved_qty);
         prods.push(stk.in_prod);
         orders.push(stk.in_orders);
@@ -4609,7 +4582,7 @@ pub struct ProdutoStockResyncResult {
 pub async fn resync_all_produto_stocks_from_erp(
     pool: &PgPool,
 ) -> anyhow::Result<ProdutoStockResyncResult> {
-    let mut client = connect_sql_server(pool).await?;
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool).await?;
     let query = d7_produtos_stock_sql(false);
     let stream = client.query(query.as_str(), &[]).await?;
     let rows = stream.into_first_result().await?;
@@ -4680,6 +4653,13 @@ pub async fn resync_all_produto_stocks_from_erp(
     }
 
     let mut tx = pool.begin().await?;
+    let deltas_prod =
+        crate::modules::estoque::movimento_nexus::deltas_pendentes_por_tipo(&mut *tx, "produto")
+            .await
+            .unwrap_or_default();
+    for i in 0..codes.len() {
+        stocks[i] += deltas_prod.get(codes[i].trim()).copied().unwrap_or(0.0);
+    }
     const CHUNK: usize = 400;
     for start in (0..codes.len()).step_by(CHUNK) {
         let end = (start + CHUNK).min(codes.len());
@@ -4692,6 +4672,10 @@ pub async fn resync_all_produto_stocks_from_erp(
                 producao = EXCLUDED.producao,
                 pedidos_aberto = EXCLUDED.pedidos_aberto,
                 fase = COALESCE(EXCLUDED.fase, estoque_atual.fase)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM produtos p
+                WHERE p.codigo = estoque_atual.codigo AND COALESCE(p.origem, 'erp') = 'nexus'
+            )
             "#,
         )
         .bind(&codes[start..end])
@@ -4729,7 +4713,7 @@ fn filtro_recebimentos(max_reg: i32, abertos: &[i32]) -> String {
 
 /// Passo Q: Sincronização de Recebimento de Insumos / Matéria-Prima (Recebe_Insumos)
 pub async fn sync_recebe_insumos(pool: &PgPool, force_full: bool) -> Result<(usize, usize), String> {
-    let mut client = connect_sql_server(pool)
+    let mut client = crate::modules::ponte_dgi::conectar_leitura(pool)
         .await
         .map_err(|e| format!("Erro conectando ao SQL Server: {e}"))?;
 
@@ -5135,5 +5119,186 @@ mod itens_repetidos_e_recebimentos_tests {
         assert!(f.contains("Registro > 15650") && f.contains("-90") && !f.contains(" IN ("));
         let f = filtro_recebimentos(15700, &[15137, 15139]);
         assert!(f.contains("OR Registro IN (15137,15139)"));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn upsert_produtos_sync_chunk(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    codigos: &[String],
+    descricoes: &[String],
+    prefixes: &[String],
+    bases: &[Option<String>],
+    medias: &[f64],
+    codigos_barras: &[Option<String>],
+    qtde_cxs: &[i32],
+    estoques: &[f64],
+    producoes: &[f64],
+    pedidos: &[f64],
+    fases: &[Option<String>],
+) -> anyhow::Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO produtos (codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, qtde_cx, origem)
+        SELECT v.codigo, v.descricao, v.linha_prefix, v.base, v.media_levantamento, v.codigo_barras, v.qtde_cx, 'erp'
+        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::float8[], $6::text[], $7::int4[])
+            AS v(codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, qtde_cx)
+        ON CONFLICT (codigo) DO UPDATE SET
+            descricao = EXCLUDED.descricao,
+            linha_prefix = EXCLUDED.linha_prefix,
+            base = EXCLUDED.base,
+            media_levantamento = EXCLUDED.media_levantamento,
+            codigo_barras = EXCLUDED.codigo_barras,
+            qtde_cx = EXCLUDED.qtde_cx
+        WHERE COALESCE(produtos.origem, 'erp') <> 'nexus'
+        "#,
+    )
+    .bind(codigos)
+    .bind(descricoes)
+    .bind(prefixes)
+    .bind(bases)
+    .bind(medias)
+    .bind(codigos_barras)
+    .bind(qtde_cxs)
+    .execute(&mut **tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        WITH pnd AS (
+            SELECT TRIM(item_code) AS code,
+                   COALESCE(SUM(CASE WHEN movement_type = 'entrada' THEN quantity ELSE -quantity END), 0.0)::float8 AS delta
+            FROM stock_movements
+            WHERE origem = 'nexus'
+              AND sincronizado_erp = FALSE
+              AND item_type = 'produto'
+            GROUP BY TRIM(item_code)
+        )
+        INSERT INTO estoque_atual (codigo, estoque, producao, pedidos_aberto, fase)
+        SELECT v.codigo,
+               v.estoque + COALESCE(pnd.delta, 0.0),
+               v.producao,
+               v.pedidos,
+               v.fase
+        FROM UNNEST($1::text[], $2::float8[], $3::float8[], $4::float8[], $5::text[]) AS v(codigo, estoque, producao, pedidos, fase)
+        LEFT JOIN pnd ON pnd.code = TRIM(v.codigo)
+        ON CONFLICT (codigo) DO UPDATE SET
+            estoque = EXCLUDED.estoque,
+            producao = EXCLUDED.producao,
+            pedidos_aberto = EXCLUDED.pedidos_aberto,
+            fase = EXCLUDED.fase
+        WHERE NOT EXISTS (
+            SELECT 1 FROM produtos p
+            WHERE p.codigo = estoque_atual.codigo AND COALESCE(p.origem, 'erp') = 'nexus'
+        )
+        "#,
+    )
+    .bind(codigos)
+    .bind(estoques)
+    .bind(producoes)
+    .bind(pedidos)
+    .bind(fases)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(())
+}
+
+async fn zerar_estoque_produtos_ausentes(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    synced_codes: &[String],
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE estoque_atual SET estoque = 0, producao = 0, pedidos_aberto = 0
+         WHERE NOT (codigo = ANY($1))
+           AND NOT EXISTS (
+               SELECT 1 FROM produtos p
+               WHERE p.codigo = estoque_atual.codigo AND COALESCE(p.origem, 'erp') = 'nexus'
+           )",
+    )
+    .bind(synced_codes)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod ponte_dgi_sync_tests {
+    use super::{upsert_produtos_sync_chunk, zerar_estoque_produtos_ausentes};
+    use sqlx::Row;
+
+    /// Garante que o sync DGI preserva produtos com `origem = 'nexus'` (cadastro e estoque).
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn sync_preserva_produtos_origem_nexus() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = sqlx::PgPool::connect(&url).await.unwrap();
+        crate::modules::geral::postgres_bootstrap::commands::run_schema_migrations(&pool)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix, origem) VALUES
+             ('TEST.NEX.01', 'Produto Proprio Nexus', 'DEFAULT', 'nexus'),
+             ('TEST.ERP.01', 'Produto ERP Antigo', 'DEFAULT', 'erp')
+             ON CONFLICT (codigo) DO UPDATE SET descricao = EXCLUDED.descricao, origem = EXCLUDED.origem",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO estoque_atual (codigo, estoque, producao, pedidos_aberto) VALUES
+             ('TEST.NEX.01', 42, 5, 2),
+             ('TEST.ERP.01', 10, 0, 0)
+             ON CONFLICT (codigo) DO UPDATE SET estoque = EXCLUDED.estoque",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        upsert_produtos_sync_chunk(
+            &mut tx,
+            &["TEST.NEX.01".into(), "TEST.ERP.01".into()],
+            &["Sobrescrito ERP".into(), "Produto ERP Atualizado".into()],
+            &["DEFAULT".into(), "DEFAULT".into()],
+            &[None, None],
+            &[0.0, 0.0],
+            &[None, None],
+            &[1, 1],
+            &[999.0, 77.0],
+            &[0.0, 0.0],
+            &[0.0, 0.0],
+            &[None, None],
+        )
+        .await
+        .unwrap();
+
+        // Mesmo quando um produto 'nexus' não vem do ERP, o zeramento não o toca.
+        zerar_estoque_produtos_ausentes(&mut tx, &["TEST.ERP.01".into()])
+            .await
+            .unwrap();
+
+        let row_nex = sqlx::query(
+            "SELECT p.descricao, p.origem, e.estoque::float8 FROM produtos p JOIN estoque_atual e ON e.codigo = p.codigo WHERE p.codigo = 'TEST.NEX.01'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(row_nex.get::<String, _>(0), "Produto Proprio Nexus");
+        assert_eq!(row_nex.get::<String, _>(1), "nexus");
+        assert_eq!(row_nex.get::<f64, _>(2), 42.0);
+
+        let row_erp = sqlx::query(
+            "SELECT p.descricao, p.origem, e.estoque::float8 FROM produtos p JOIN estoque_atual e ON e.codigo = p.codigo WHERE p.codigo = 'TEST.ERP.01'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(row_erp.get::<String, _>(0), "Produto ERP Atualizado");
+        assert_eq!(row_erp.get::<String, _>(1), "erp");
+        assert_eq!(row_erp.get::<f64, _>(2), 77.0);
+
+        tx.rollback().await.unwrap();
     }
 }

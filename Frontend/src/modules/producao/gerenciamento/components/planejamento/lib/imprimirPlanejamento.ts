@@ -29,9 +29,9 @@ export async function imprimirPlanejamentoSemanal({ currentWeekKey, weekDays, pl
     // Unidades totais estimadas
     let totalEstimatedUnits = 0;
     for (const item of plannedItems) {
-      const isBase = item.codigo_produto.includes('.36.') || (item.descricao || '').toUpperCase().startsWith('BASE ');
+      const isBase = ehBaseProduto(item);
       if (!isBase) {
-        totalEstimatedUnits += unidadesDeKg(item.quantidade_planejada, item.descricao, ehBaseProduto({ codigo: item.codigo_produto, descricao: item.descricao })) ?? 0;
+        totalEstimatedUnits += unidadesDeKg(item.quantidade_planejada, item, false) ?? 0;
       }
     }
 
@@ -52,8 +52,8 @@ export async function imprimirPlanejamentoSemanal({ currentWeekKey, weekDays, pl
       const dayTotalKg = dayItems.reduce((acc, it) => acc + Number(it.quantidade_planejada || 0), 0);
 
       const itemsRows = dayItems.map(item => {
-        const isBase = item.codigo_produto.includes('.36.') || (item.descricao || '').toUpperCase().startsWith('BASE ');
-        const rendimento = unidadesDeKg(item.quantidade_planejada, item.descricao, ehBaseProduto({ codigo: item.codigo_produto, descricao: item.descricao }));
+        const isBase = ehBaseProduto(item);
+        const rendimento = unidadesDeKg(item.quantidade_planejada, item, isBase);
         const yieldText = isBase ? 'Granel' : (rendimento == null ? '—' : `${rendimento.toLocaleString('pt-BR')} un`);
         const rawLote = item.lote_erp ? String(item.lote_erp).trim() : '';
         const loteErpDisplay = (rawLote && rawLote !== '-' && rawLote !== '—') ? rawLote : '';

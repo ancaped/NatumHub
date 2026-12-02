@@ -483,8 +483,10 @@ pub struct ItemSaude {
     /// Estoque futuro (negativo conta como 0) − ideal, em unidades. Negativo = falta.
     pub distancia: i64,
     pub faixa: Faixa,
-    /// O estoque (atual ou futuro) está negativo no ERP; a tela mostra 0 com uma nota.
+    /// O estoque físico atual no ERP está negativo (`estoque < 0`).
     pub estoque_negativo: bool,
+    /// O estoque futuro/projetado (`estoque_demanda`) está negativo (`efp < 0`).
+    pub estoque_projetado_negativo: bool,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -557,7 +559,8 @@ async fn carregar_movimento(db: &Db, hoje: NaiveDate) -> Result<Movimento, Strin
         "SELECT soi.c_cod_prod, MAX(so.d_pedido::date) \
          FROM sales_order_items soi \
          JOIN sales_orders so ON soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido \
-         WHERE TRIM(COALESCE(so.c_status, '')) NOT IN ('CA', '') AND soi.n_qtde > 0 \
+         WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
+           AND soi.n_qtde > 0 \
          GROUP BY soi.c_cod_prod",
     )
     .fetch_all(pool)
@@ -686,7 +689,7 @@ pub async fn classificar_saude(db: &Db, filtro: &Filtro, hoje: NaiveDate) -> Res
         let status_produto = p.status_produto.as_deref().unwrap_or("ativo");
         // Fora do escopo: base e o que já saiu do catálogo ou está escondido. Coloração e apoio (comprados prontos) entram.
         if retirados.contains_key(&clean_product_code(&p.codigo))
-            || e_base(&p.codigo, &categoria, status_produto)
+            || e_base(p.tipo.as_deref(), &categoria, status_produto)
             || p.status == "descontinuado"
             || status_produto == "descontinuado"
             || p.visivel == Some(0)
@@ -810,7 +813,8 @@ pub async fn classificar_saude(db: &Db, filtro: &Filtro, hoje: NaiveDate) -> Res
             pct_objetivo: pct_objetivo(efp, ideal),
             distancia: distancia(efp, ideal),
             faixa: faixa_item,
-            estoque_negativo: efp < 0.0 || p.estoque < 0,
+            estoque_negativo: p.estoque < 0,
+            estoque_projetado_negativo: efp < 0.0,
         });
     }
 

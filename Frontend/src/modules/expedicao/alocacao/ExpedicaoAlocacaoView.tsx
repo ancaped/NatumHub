@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Box,
   Building2,
   CalendarClock,
@@ -19,7 +20,7 @@ import { canEditView } from '../../geral/lib/modules/permissions';
 import { syncCurrentPageForView } from '../../geral/lib/viewLabels';
 import type { LinhaBase } from '../../geral/lib/linhas';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
-import { fetchPainelAlocacao, moverAlocacao } from './api';
+import { fetchPainelAlocacao } from './api';
 import { baixarPlanilhaAlocacao } from './exportarPlanilha';
 import { MapaEstantesTab } from './MapaEstantesTab';
 import { CurvaAbcTab } from './CurvaAbcTab';
@@ -31,6 +32,7 @@ import { SugestaoDrawer } from './SugestaoDrawer';
 import { ImportarPlanilhaDrawer } from './ImportarPlanilhaDrawer';
 import { OpsChegandoDrawer } from './OpsChegandoDrawer';
 import { OperacaoDiariaDrawer } from './OperacaoDiariaDrawer';
+import { AlertasAlocacaoDrawer } from './AlertasAlocacaoDrawer';
 import type { PainelAlocacaoResponse, ProdutoDimensao } from './types';
 
 type TabId = 'mapa' | 'abc' | 'caixas' | 'galpoes';
@@ -61,6 +63,7 @@ export default function ExpedicaoAlocacaoView({
   const [importarOpen, setImportarOpen] = useState<boolean>(false);
   const [opsDrawerOpen, setOpsDrawerOpen] = useState<boolean>(false);
   const [operacaoFefoOpen, setOperacaoFefoOpen] = useState<boolean>(false);
+  const [alertasOpen, setAlertasOpen] = useState<boolean>(false);
 
   const { avisar, aviso } = useAviso();
   const { pedir: pedirPrevia, elemento: elementoPrevia } = usePreviaServidor(avisar);
@@ -134,28 +137,54 @@ export default function ExpedicaoAlocacaoView({
 
   const executarMovimento = useCallback(
     async (alocacaoId: string, destinoPosicaoId: string, copiar = false) => {
-      try {
-        const res = (await moverAlocacao(
-          { alocacaoId, destinoPosicaoId, copiar },
-          true,
-        )) as {
-          produtoCodigo?: string;
-          origemPosicaoCodigo?: string;
-          destinoPosicaoCodigo?: string;
-        };
-        avisar(
-          `${res.produtoCodigo ?? 'Produto'} ${copiar ? 'duplicado' : 'movido'} de ${
-            res.origemPosicaoCodigo ?? 'origem'
-          } para ${res.destinoPosicaoCodigo ?? 'destino'}.`,
-          'sucesso',
-        );
-        await carregar();
-      } catch (e) {
-        avisar(e instanceof Error ? e.message : 'Erro ao mover alocação.', 'erro');
-      }
+      await pedirPrevia({
+        url: '/expedicao/alocacao/mover',
+        init: {
+          method: 'POST',
+          body: JSON.stringify({ alocacaoId, destinoPosicaoId, copiar }),
+        },
+        titulo: copiar ? 'Duplicar alocação para outro vão' : 'Mover alocação para outro vão',
+        confirmarRotulo: copiar ? 'Confirmar cópia' : 'Confirmar movimentação',
+        linhas: (d) => {
+          const r = d?.resultado ?? d ?? {};
+          return [
+            {
+              titulo: `${r.produtoCodigo ?? 'Produto'} — ${r.produtoDescricao ?? ''}`,
+              detalhe: `${r.origemPosicaoCodigo ?? 'Origem'} → ${r.destinoPosicaoCodigo ?? 'Destino'}`,
+            },
+            {
+              titulo: 'Geometria ajustada no destino',
+              detalhe: `${r.fileirasLargura ?? 1} fil. × ${r.camadasAltura ?? 1} cam. · orientação ${r.orientacaoModo ?? 'normal'}${r.somadoNoDestino ? ' (soma ao item já existente)' : ''}`,
+            },
+          ];
+        },
+        erroPadrao: 'Erro ao mover alocação.',
+        aoConcluir: async (d) => {
+          const r = d?.resultado ?? d ?? {};
+          avisar(
+            `${r.produtoCodigo ?? 'Produto'} ${copiar ? 'duplicado' : 'movido'} de ${
+              r.origemPosicaoCodigo ?? 'origem'
+            } para ${r.destinoPosicaoCodigo ?? 'destino'}.`,
+            'sucesso',
+          );
+          await carregar();
+        },
+      });
     },
-    [avisar, carregar],
+    [pedirPrevia, avisar, carregar],
   );
+
+  const totalAlertasHeader = painel
+    ? (painel.resumo.caixasIncompletasCount ?? 0) +
+      (painel.resumo.caixasErpNaoCadastradasCount ?? 0) +
+      (painel.resumo.semCaixaAcabadosKits ?? 0) +
+      (painel.resumo.produtosSemEstoqueAlocados ?? 0) +
+      (painel.resumo.linhaSemEstrutura ?? 0) +
+      (painel.resumo.opsComAlertaEspaco ?? 0) +
+      (painel.resumo.alertasFefoCount ?? 0) +
+      (painel.resumo.vaosAlturaNaoMedidaCount ?? 0)
+    : 0;
+  const emVisaoGeral = (painel?.estruturaAtivaId ?? estruturaId) === 'TODAS';
 
   const subtitulo = painel
     ? `${painel.resumo.alocados}/${painel.resumo.totalProdutos} alocados · ${painel.resumo.posicoesOcupadas}/${painel.resumo.totalPosicoes} vãos (${painel.resumo.ocupacaoMediaPct.toFixed(0)}%)`
@@ -206,10 +235,38 @@ export default function ExpedicaoAlocacaoView({
                 )}
               </BotaoAcao>
             )}
+            {painel && (
+              <BotaoAcao
+                onClick={() => setAlertasOpen(true)}
+                title="Abrir central única de alertas operacionais (vãos, caixas, OPs, FEFO e linhas)"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Alertas
+                {totalAlertasHeader > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[10px] font-bold">
+                    {totalAlertasHeader}
+                  </span>
+                )}
+              </BotaoAcao>
+            )}
             {canEdit && painel && (
               <BotaoAcao
-                onClick={() => setSugestaoOpen(true)}
-                title="Simular e aplicar organização automática nos vãos"
+                onClick={() => {
+                  if (emVisaoGeral) {
+                    avisar(
+                      'Selecione uma prateleira específica (não "Visão Geral") para simular e aplicar a organização.',
+                      'info',
+                    );
+                    return;
+                  }
+                  setSugestaoOpen(true);
+                }}
+                disabled={emVisaoGeral}
+                title={
+                  emVisaoGeral
+                    ? 'Selecione uma prateleira específica (fora da Visão Geral) para organizar'
+                    : 'Simular e aplicar organização automática nos vãos'
+                }
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Organizar
@@ -241,6 +298,7 @@ export default function ExpedicaoAlocacaoView({
               posicoes={painel.posicoes}
               produtos={painel.produtos}
               caixas={painel.caixas}
+              linhasConfigs={linhasConfigs}
               onSelectPosicao={(pos) => setPosicaoIdSelecionada(pos.id)}
               onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
             />
@@ -392,6 +450,8 @@ export default function ExpedicaoAlocacaoView({
       <OperacaoDiariaDrawer
         open={operacaoFefoOpen}
         estruturaId={painel?.estruturaAtivaId ?? ''}
+        posicoes={painel?.posicoes ?? []}
+        produtos={painel?.produtos ?? []}
         canEdit={canEdit}
         onClose={() => setOperacaoFefoOpen(false)}
         onSaved={carregar}
@@ -404,6 +464,22 @@ export default function ExpedicaoAlocacaoView({
           setOperacaoFefoOpen(false);
           setProdutoCodigoSelecionado(codigo);
         }}
+        avisar={avisar}
+      />
+
+      <AlertasAlocacaoDrawer
+        open={alertasOpen}
+        estruturaId={painel?.estruturaAtivaId ?? 'TODAS'}
+        onClose={() => setAlertasOpen(false)}
+        onAbrirPosicaoId={(posId) => {
+          setAba('mapa');
+          setPosicaoIdSelecionada(posId);
+        }}
+        onAbrirProdutoCodigo={(codigo) => {
+          setProdutoCodigoSelecionado(codigo);
+        }}
+        onIrParaCaixas={() => setAba('caixas')}
+        onIrParaGalpoes={() => setAba('galpoes')}
         avisar={avisar}
       />
     </AppLayout>

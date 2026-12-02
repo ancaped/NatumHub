@@ -43,6 +43,53 @@ interface SyncLockStatus {
   status?: string | null;
 }
 
+interface ChavesPonteDgi {
+  leituraDgi: boolean;
+  escritaKits: boolean;
+  escritaConversao: boolean;
+  escritaFisco: boolean;
+}
+
+interface PonteDgiPrevia {
+  alterado: boolean;
+  antes: ChavesPonteDgi;
+  depois: ChavesPonteDgi;
+}
+
+const CHAVES_PONTE_META: {
+  key: keyof ChavesPonteDgi;
+  titulo: string;
+  descricao: string;
+}[] = [
+  {
+    key: 'leituraDgi',
+    titulo: 'Leitura do DGI (Sync e Auditoria)',
+    descricao: 'Controla sync completo/incremental, lotes leves, recebimentos MP e auto-auditoria.',
+  },
+  {
+    key: 'escritaKits',
+    titulo: 'Escrita de Kits (ENTDEV)',
+    descricao: 'Permite gravar montagem e desmontagem de kits no DGI.',
+  },
+  {
+    key: 'escritaConversao',
+    titulo: 'Escrita de Conversão (Vira)',
+    descricao: 'Permite gravar ordens de conversão/reembalagem no DGI.',
+  },
+  {
+    key: 'escritaFisco',
+    titulo: 'Escrita do Físico-Químico (Lotes)',
+    descricao: 'Permite gravar laudos físico-químicos aprovados na tabela Lotes do DGI.',
+  },
+];
+
+const CHAVES_DEFAULT: ChavesPonteDgi = {
+  leituraDgi: true,
+  escritaKits: true,
+  escritaConversao: true,
+  escritaFisco: true,
+};
+
 interface EntityDoc {
   id: string;
   name: string;
@@ -139,6 +186,13 @@ export default function ImportacoesServidorPanel({
   const [salesDays, setSalesDays] = useState<number>(90);
   const [savingSalesDays, setSavingSalesDays] = useState(false);
 
+  // Ponte DGI (chaves liga/desliga)
+  const [ponteSaved, setPonteSaved] = useState<ChavesPonteDgi>(CHAVES_DEFAULT);
+  const [ponteDraft, setPonteDraft] = useState<ChavesPonteDgi>(CHAVES_DEFAULT);
+  const [ponteConfigurada, setPonteConfigurada] = useState<boolean>(false);
+  const [pontePreview, setPontePreview] = useState<PonteDgiPrevia | null>(null);
+  const [savingPonte, setSavingPonte] = useState(false);
+
   // Carrega histórico de importações
   const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
@@ -171,16 +225,24 @@ export default function ImportacoesServidorPanel({
     void fetchLock();
     void loadHistory();
 
-    // Carrega settings iniciais
+    // Carrega settings iniciais e chaves Ponte DGI
     (async () => {
       try {
-        const [floor, days] = await Promise.all([
+        const [floor, days, ponte] = await Promise.all([
           getSetting('erp_sync_history_floor'),
           getSetting('sales_faltas_days_limit'),
+          apiJson<{ chaves?: ChavesPonteDgi; conexaoConfigurada?: boolean }>('/import/ponte-dgi').catch(() => null),
         ]);
         if (!cancelled) {
           if (floor) setHistoryFloor(floor);
           if (days) setSalesDays(Number(days) || 90);
+          if (ponte?.chaves) {
+            setPonteSaved(ponte.chaves);
+            setPonteDraft(ponte.chaves);
+          }
+          if (typeof ponte?.conexaoConfigurada === 'boolean') {
+            setPonteConfigurada(ponte.conexaoConfigurada);
+          }
         }
       } catch {
         /* ignore */
@@ -224,6 +286,48 @@ export default function ImportacoesServidorPanel({
       setMessage({ text: e instanceof Error ? e.message : 'Erro ao salvar janela de vendas', type: 'error' });
     } finally {
       setSavingSalesDays(false);
+      setTimeout(() => setMessage(null), 4000);
+    }
+  };
+
+  const ponteDirty =
+    ponteDraft.leituraDgi !== ponteSaved.leituraDgi ||
+    ponteDraft.escritaKits !== ponteSaved.escritaKits ||
+    ponteDraft.escritaConversao !== ponteSaved.escritaConversao ||
+    ponteDraft.escritaFisco !== ponteSaved.escritaFisco;
+
+  const handlePreviewPonte = async () => {
+    setSavingPonte(true);
+    try {
+      const res = await apiJson<PonteDgiPrevia>('/import/ponte-dgi', {
+        method: 'POST',
+        body: JSON.stringify(ponteDraft),
+      });
+      setPontePreview(res);
+    } catch (e: unknown) {
+      setMessage({ text: e instanceof Error ? e.message : 'Erro ao pré-visualizar Ponte DGI', type: 'error' });
+    } finally {
+      setSavingPonte(false);
+    }
+  };
+
+  const handleConfirmPonte = async () => {
+    setSavingPonte(true);
+    try {
+      const res = await apiJson<{ gravado?: boolean; chaves?: ChavesPonteDgi }>('/import/ponte-dgi?confirmar=true', {
+        method: 'POST',
+        body: JSON.stringify(ponteDraft),
+      });
+      if (res.chaves) {
+        setPonteSaved(res.chaves);
+        setPonteDraft(res.chaves);
+      }
+      setPontePreview(null);
+      setMessage({ text: 'Chaves da Ponte DGI atualizadas com sucesso.', type: 'success' });
+    } catch (e: unknown) {
+      setMessage({ text: e instanceof Error ? e.message : 'Erro ao salvar Ponte DGI', type: 'error' });
+    } finally {
+      setSavingPonte(false);
       setTimeout(() => setMessage(null), 4000);
     }
   };
@@ -281,13 +385,13 @@ export default function ImportacoesServidorPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => handleSyncSqlDatabase('incremental')}
-              disabled={syncingSql || (syncLock?.running ?? false)}
-              className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border border-zinc-200 rounded-xl text-xs font-bold transition-all shadow-2xs disabled:opacity-50 flex items-center gap-2 cursor-pointer"
-              title="Importa apenas os registros alterados desde a última sincronização"
+              disabled={syncingSql || (syncLock?.running ?? false) || !ponteSaved.leituraDgi}
+              className="min-h-11 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border border-zinc-200 rounded-xl text-xs font-bold transition-all shadow-2xs disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+              title={!ponteSaved.leituraDgi ? 'Leitura do DGI desligada nas chaves abaixo' : 'Importa apenas os registros alterados desde a última sincronização'}
             >
               {syncingSql ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               <span>Sync Incremental (Delta)</span>
@@ -296,15 +400,24 @@ export default function ImportacoesServidorPanel({
             <button
               type="button"
               onClick={() => handleSyncSqlDatabase('full')}
-              disabled={syncingSql || (syncLock?.running ?? false)}
-              className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all shadow-2xs disabled:opacity-50 flex items-center gap-2 cursor-pointer"
-              title="Reprocessa todo o período configurado na janela histórica"
+              disabled={syncingSql || (syncLock?.running ?? false) || !ponteSaved.leituraDgi}
+              className="min-h-11 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all shadow-2xs disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+              title={!ponteSaved.leituraDgi ? 'Leitura do DGI desligada nas chaves abaixo' : 'Reprocessa todo o período configurado na janela histórica'}
             >
               {syncingSql ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               <span>Sync Completo</span>
             </button>
           </div>
         </div>
+
+        {!ponteSaved.leituraDgi && (
+          <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 text-amber-900 text-xs font-medium flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>Leitura do DGI desligada:</strong> o sync automático, o sync leve de lotes e a auto-auditoria não acessam o SQL Server enquanto a chave estiver desligada.
+            </span>
+          </div>
+        )}
 
         {/* Lock ativo em andamento */}
         {(syncingSql || syncLock?.running) && (
@@ -336,6 +449,127 @@ export default function ImportacoesServidorPanel({
             )}
           </div>
         )}
+
+        {/* Chaves Liga/Desliga da Ponte DGI */}
+        <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold text-zinc-900 block">
+                Chaves Liga/Desliga da Ponte DGI
+              </span>
+              <span className="text-[11px] text-zinc-500">
+                Controle centralizado de leitura e gravação no SQL Server (preserva cadastros com origem Nexus).
+              </span>
+            </div>
+            <span
+              className={cn(
+                'text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border',
+                ponteConfigurada
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-zinc-100 text-zinc-600 border-zinc-200',
+              )}
+            >
+              {ponteConfigurada ? 'Credenciais configuradas' : 'Sem credenciais SQL'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {CHAVES_PONTE_META.map((item) => {
+              const ativo = ponteDraft[item.key];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="switch"
+                  aria-checked={ativo}
+                  onClick={() => {
+                    setPonteDraft((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                    setPontePreview(null);
+                  }}
+                  className={cn(
+                    'min-h-11 text-left p-3 rounded-xl border transition-colors flex items-start justify-between gap-3 cursor-pointer',
+                    ativo ? 'bg-white border-zinc-300 hover:border-zinc-400' : 'bg-zinc-100/80 border-zinc-200 opacity-85',
+                  )}
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-xs font-bold text-zinc-900">{item.titulo}</div>
+                    <div className="text-[11px] text-zinc-500 leading-snug">{item.descricao}</div>
+                  </div>
+                  <span
+                    className={cn(
+                      'shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide border',
+                      ativo
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-zinc-200 text-zinc-600 border-zinc-300',
+                    )}
+                  >
+                    {ativo ? 'Ativa' : 'Desligada'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {ponteDirty && !pontePreview && (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPonteDraft(ponteSaved)}
+                disabled={savingPonte}
+                className="min-h-11 px-4 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                onClick={handlePreviewPonte}
+                disabled={savingPonte}
+                className="min-h-11 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {savingPonte ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                <span>Pré-visualizar alterações</span>
+              </button>
+            </div>
+          )}
+
+          {pontePreview && (
+            <div className="p-3.5 rounded-xl border border-zinc-300 bg-white space-y-3">
+              <p className="text-xs font-bold text-zinc-900">
+                Prévia das alterações da Ponte DGI (confirme para gravar):
+              </p>
+              <div className="space-y-1.5 text-[11px]">
+                {CHAVES_PONTE_META.filter((m) => pontePreview.antes[m.key] !== pontePreview.depois[m.key]).map((m) => (
+                  <div key={m.key} className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-zinc-100 last:border-none">
+                    <span className="font-semibold text-zinc-800">{m.titulo}</span>
+                    <span className="font-mono text-zinc-600">
+                      {pontePreview.antes[m.key] ? 'Ativa' : 'Desligada'} →{' '}
+                      <strong className="text-zinc-900">{pontePreview.depois[m.key] ? 'Ativa' : 'Desligada'}</strong>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPontePreview(null)}
+                  disabled={savingPonte}
+                  className="min-h-11 px-4 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPonte}
+                  disabled={savingPonte || !pontePreview.alterado}
+                  className="min-h-11 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {savingPonte ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  <span>Confirmar gravação</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Credenciais e Parâmetros da Conexão */}
         <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-4">

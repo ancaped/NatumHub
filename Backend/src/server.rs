@@ -134,12 +134,6 @@ fn build_router(state: Arc<handlers::AppState>) -> Router {
             get(handlers::get_next_kit_order_number),
         )
         .route(
-            "/api/kits/pessoas",
-            get(handlers::list_pessoas_kits)
-                .post(handlers::add_pessoa_kits)
-                .delete(handlers::remove_pessoa_kits),
-        )
-        .route(
             "/api/turnovers/composicao",
             get(handlers::list_vira_composicao).post(handlers::add_vira_composicao),
         )
@@ -262,6 +256,7 @@ fn build_router(state: Arc<handlers::AppState>) -> Router {
         .route("/api/server-manager/open-browser", post(handlers::open_browser_handler))
         .route("/api/server-manager/open-saves", post(handlers::open_saves_handler))
         .merge(modules::geral::router())
+        .merge(modules::ponte_dgi::router())
         .merge(modules::hub_api::router())
         .route("/api/*resto", axum::routing::any(api_rota_inexistente))
         .layer(middleware::from_fn_with_state(

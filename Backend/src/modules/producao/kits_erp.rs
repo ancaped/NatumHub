@@ -16,7 +16,9 @@ use sqlx::Row;
 use std::sync::Arc;
 use sqlx::PgPool;
 
-use crate::core::legacy_db::connect_sql_server;
+use crate::modules::ponte_dgi::{
+    escrita_kits_habilitada, gravar_lancamento_entdev, AlvoEscritaEntdev, ErroGravacaoDgi,
+};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
 use axum::Extension;
@@ -177,10 +179,12 @@ async fn previa_lancamento_erp(
         Err(e) => return e.into_response(),
     };
     let lanc = montar_lancamento(q.tipo.unwrap_or(Tipo::Montagem), &o.kit, o.kits, &o.componentes, &o.numero);
+    let ponte_ativa = escrita_kits_habilitada(state.db.pool()).await;
     Json(json!({
         "ordem": { "id": id, "numero": o.numero, "kit": o.kit, "kits": o.kits, "jaLancadaNoErp": o.ja_lancada },
         "lancamento": lanc,
         "gravaNoErp": false,
+        "ponteDgiAtiva": ponte_ativa,
     }))
     .into_response()
 }
@@ -216,10 +220,12 @@ async fn lancar_no_erp(
         return ErroApi::invalido("Há código de item fora do padrão; o lançamento foi recusado.").into_response();
     }
     if !q.confirmar.unwrap_or(false) {
+        let ponte_ativa = escrita_kits_habilitada(pool).await;
         return Json(json!({
             "previa": true,
             "ordem": { "id": id, "numero": o.numero, "kit": o.kit, "kits": o.kits, "jaLancadaNoErp": o.ja_lancada },
             "lancamento": lanc,
+            "ponteDgiAtiva": ponte_ativa,
             "confirmar": "repita com confirmar=true para gravar no ERP",
         }))
         .into_response();
@@ -236,7 +242,19 @@ async fn lancar_no_erp(
         return ErroApi::conflito(format!("A ordem {} já foi lançada no ERP como {}.", o.numero, texto_tipo(tipo)))
             .into_response();
     }
-    match gravar_no_erp(pool, &lanc, texto_tipo(tipo), id, &o.numero, &o.kit, "kit_assembly_orders", &ctx.display_name).await {
+    match gravar_lancamento_entdev(
+        pool,
+        AlvoEscritaEntdev::Kits,
+        &lanc,
+        texto_tipo(tipo),
+        id,
+        &o.numero,
+        &o.kit,
+        "kit_assembly_orders",
+        &ctx.display_name,
+    )
+    .await
+    {
         Ok(res) => {
             audit::record_domain(
                 pool,
@@ -252,155 +270,8 @@ async fn lancar_no_erp(
             .await;
             Json(json!({ "gravado": true, "lancamentoId": res.lancamento_id, "dataRegistro": res.data_registro, "nRegistro": res.n_registro, "lancamento": lanc })).into_response()
         }
-        Err(msg) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response(),
-    }
-}
-
-pub(crate) struct GravacaoErp {
-    pub lancamento_id: i64,
-    pub data_registro: String,
-    pub n_registro: i32,
-}
-
-/// Grava as linhas no SQL Server numa transação. Antes guarda no Postgres o saldo em cache dos itens
-/// tocados e as linhas (`kit_erp_lancamentos`); só depois toca o ERP. Qualquer erro desfaz o ERP.
-/// Não altera Produtos/Insumos.nQtdeEstoque: o ERP recalcula pelos movimentos.
-/// `tabela_ordem` é uma constante dos chamadores (`kit_assembly_orders` ou `vira_ordens`), nunca texto de usuário.
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn gravar_no_erp(
-    pool: &PgPool,
-    lanc: &Lancamento,
-    tipo_txt: &str,
-    ordem_id: i64,
-    numero: &str,
-    produto: &str,
-    tabela_ordem: &str,
-    operador: &str,
-) -> Result<GravacaoErp, String> {
-    let mut sql = connect_sql_server(pool).await.map_err(|e| format!("Sem conexão com o ERP: {e}"))?;
-    let hoje = chrono::Local::now().format("%Y%m%d").to_string();
-    let hora = chrono::Local::now().format("%H:%M:%S").to_string();
-    let oper: String = operador.to_uppercase().chars().take(20).collect();
-
-    // Backup do saldo em cache dos itens que vão mudar (leitura).
-    let lista = |prod: bool| -> String {
-        lanc.linhas
-            .iter()
-            .filter(|l| (l.tabela == "ENTDEV") == prod)
-            .map(|l| format!("'{}'", l.codigo))
-            .collect::<Vec<_>>()
-            .join(",")
-    };
-    let mut backup = serde_json::Map::new();
-    for (prod, tabela, col) in [(true, "Produtos", "cCodProd"), (false, "Insumos", "cReferencia")] {
-        let itens = lista(prod);
-        if itens.is_empty() {
-            continue;
-        }
-        let q = format!("SELECT {col}, CAST(nQtdeEstoque AS FLOAT) FROM {tabela} WITH (NOLOCK) WHERE {col} IN ({itens})");
-        let rows = sql
-            .simple_query(q)
-            .await
-            .map_err(|e| format!("Erro ao ler o saldo atual: {e}"))?
-            .into_first_result()
-            .await
-            .map_err(|e| format!("Erro ao ler o saldo atual: {e}"))?;
-        for r in rows {
-            let cod: &str = r.get(0).unwrap_or("");
-            let saldo: f64 = r.get(1).unwrap_or(0.0);
-            backup.insert(format!("{tabela}:{}", cod.trim()), json!(saldo));
-        }
-    }
-    let lanc_id: i64 = sqlx::query_scalar(
-        "INSERT INTO kit_erp_lancamentos (ordem_id, ordem_numero, tipo, kit_codigo, observacao, linhas, backup_antes, criado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-    )
-    .bind(ordem_id)
-    .bind(numero)
-    .bind(tipo_txt)
-    .bind(produto)
-    .bind(&lanc.observacao)
-    .bind(json!(lanc.linhas))
-    .bind(serde_json::Value::Object(backup))
-    .bind(operador)
-    .fetch_one(pool)
-    .await
-    .map_err(|e| format!("Não consegui guardar o backup: {e}"))?;
-
-    let resultado = escrever_no_sql_server(&mut sql, lanc, &hoje, &hora, &oper).await;
-    match resultado {
-        Ok(n) => {
-            let _ = sqlx::query("UPDATE kit_erp_lancamentos SET status='gravado', data_registro=$2, n_registro=$3 WHERE id=$1")
-                .bind(lanc_id).bind(&hoje).bind(n).execute(pool).await;
-            // Desmontagem/reversão desfazem o lançamento: a ordem volta a "não lançada".
-            let lancada = if matches!(tipo_txt, "desmontagem" | "reversao") { 0 } else { 1 };
-            let _ = sqlx::query(&format!("UPDATE {tabela_ordem} SET erp_launched = {lancada} WHERE id = $1")).bind(ordem_id).execute(pool).await;
-            Ok(GravacaoErp { lancamento_id: lanc_id, data_registro: hoje, n_registro: n })
-        }
-        Err(e) => {
-            let _ = sqlx::query("UPDATE kit_erp_lancamentos SET status='erro', erro=$2 WHERE id=$1")
-                .bind(lanc_id).bind(&e).execute(pool).await;
-            Err(e)
-        }
-    }
-}
-
-async fn escrever_no_sql_server(
-    sql: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
-    lanc: &Lancamento,
-    hoje: &str,
-    hora: &str,
-    oper: &str,
-) -> Result<i32, String> {
-    async fn exec(sql: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>, q: &str) -> Result<(), String> {
-        sql.simple_query(q.to_string()).await.map_err(|e| e.to_string())?.into_results().await.map_err(|e| e.to_string())?;
-        Ok(())
-    }
-    exec(sql, "SET XACT_ABORT ON; BEGIN TRANSACTION").await?;
-    let r: Result<i32, String> = async {
-        // já existe o mesmo lançamento (mesma observação com nº da ordem)? então não grava de novo
-        let dup = sql
-            .query("SELECT COUNT(*) FROM ENTDEV WITH (UPDLOCK, HOLDLOCK) WHERE CAST(mObservac AS NVARCHAR(400)) = @P1", &[&lanc.observacao])
-            .await.map_err(|e| e.to_string())?
-            .into_first_result().await.map_err(|e| e.to_string())?;
-        if dup.first().and_then(|r| r.get::<i32, _>(0)).unwrap_or(0) > 0 {
-            return Err("O ERP já tem um lançamento com esta observação; nada foi gravado.".into());
-        }
-        let mut n_max = 0;
-        for t in ["ENTDEV", "ENTDEVINS"] {
-            let rows = sql
-                .query(format!("SELECT ISNULL(MAX(nRegistro),0) FROM {t} WITH (UPDLOCK, HOLDLOCK) WHERE dRegistro = @P1"), &[&hoje])
-                .await.map_err(|e| e.to_string())?
-                .into_first_result().await.map_err(|e| e.to_string())?;
-            n_max = n_max.max(rows.first().and_then(|r| r.get::<i32, _>(0)).unwrap_or(0));
-        }
-        let n = n_max + 1;
-        for l in &lanc.linhas {
-            if l.tabela == "ENTDEV" {
-                let qtd = l.quantidade as i32;
-                sql.execute(
-                    "INSERT INTO ENTDEV (dRegistro, nRegistro, nCodFornec, nCodProd, nQtde, cTipoES, CHORA, COPERADOR, mObservac) VALUES (@P1,@P2,1,@P3,@P4,@P5,@P6,@P7,@P8)",
-                    &[&hoje, &n, &l.codigo.as_str(), &qtd, &l.tipo_es, &hora, &oper, &lanc.observacao.as_str()],
-                ).await.map_err(|e| e.to_string())?;
-            } else {
-                let qtd = l.quantidade as f64;
-                sql.execute(
-                    "INSERT INTO ENTDEVINS (dRegistro, nRegistro, cReferencia, nQtde, cTipoES, cHora, cOperador, mObservac) VALUES (@P1,@P2,@P3,@P4,@P5,@P6,@P7,@P8)",
-                    &[&hoje, &n, &l.codigo.as_str(), &qtd, &l.tipo_es, &hora, &oper, &lanc.observacao.as_str()],
-                ).await.map_err(|e| e.to_string())?;
-            }
-        }
-        Ok(n)
-    }.await;
-    match r {
-        Ok(n) => {
-            exec(sql, "COMMIT TRANSACTION").await?;
-            Ok(n)
-        }
-        Err(e) => {
-            let _ = exec(sql, "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION").await;
-            Err(e)
-        }
+        Err(ErroGravacaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
+        Err(ErroGravacaoDgi::Falha(msg)) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response(),
     }
 }
 

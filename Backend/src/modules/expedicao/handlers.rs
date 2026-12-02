@@ -9,7 +9,58 @@ use calamine::{open_workbook_from_rs, Data, Reader, Xlsx};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use crate::handlers::AppState;
-use super::models::{EcommerceOrder, CreateEcommerceOrderInput, UpdateEcommerceOrderInput};
+use super::models::{
+    CreateEcommerceOrderInput, EcommerceOrder, EcommerceOrderItem, UpdateEcommerceOrderInput,
+};
+use crate::modules::estoque::movimento_nexus::{
+    aplicar_movimento_tx, reverter_movimentos_pendentes_tx, MovimentoNexusInput,
+};
+
+async fn sincronizar_despacho_estoque_tx(
+    tx: &mut sqlx::PgConnection,
+    order: &EcommerceOrder,
+) -> Result<(), sqlx::Error> {
+    let prefixo = format!("EXP:{}:%", order.id);
+    if order.status != "Enviado" {
+        reverter_movimentos_pendentes_tx(tx, &prefixo).await?;
+        return Ok(());
+    }
+    let itens: Vec<EcommerceOrderItem> = order
+        .itens_json
+        .as_ref()
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    if itens.is_empty() {
+        return Ok(());
+    }
+    let data = order
+        .data_envio
+        .unwrap_or_else(Utc::now)
+        .format("%Y-%m-%d")
+        .to_string();
+    let doc = format!("NF {}", order.numero_nf);
+    for it in itens {
+        let cod = it.codigo.trim();
+        if cod.is_empty() || !it.quantidade.is_finite() || it.quantidade <= 0.0 {
+            continue;
+        }
+        aplicar_movimento_tx(
+            tx,
+            &MovimentoNexusInput {
+                referencia_chave: format!("EXP:{}:{cod}", order.id),
+                item_code: cod.to_string(),
+                item_type: Some("produto".into()),
+                movement_type: "saida".into(),
+                quantity: it.quantidade,
+                date: data.clone(),
+                document_number: doc.clone(),
+                details: format!("Despacho Expedição NF {} — {}", order.numero_nf, order.nome_cliente),
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
 
 // Helper to convert cell to string safely
 fn cell_to_string(cell: &Data) -> String {
@@ -176,11 +227,19 @@ pub async fn create_ecommerce_order(
         None
     };
 
-    let res = sqlx::query_as::<_, EcommerceOrder>(
+    let itens_json = serde_json::to_value(input.itens.unwrap_or_default())
+        .unwrap_or_else(|_| serde_json::json!([]));
+
+    let mut tx = match pool.begin().await {
+        Ok(t) => t,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
+
+    let order = match sqlx::query_as::<_, EcommerceOrder>(
         "INSERT INTO ecommerce_orders (
             data_emissao, numero_nf, nome_cliente, observacoes, plataforma, 
-            plataforma_envio, status, quem_separou, pagamento_ok, frete_ok, data_envio
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            plataforma_envio, status, quem_separou, pagamento_ok, frete_ok, data_envio, itens_json
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         RETURNING *"
     )
     .bind(input.data_emissao)
@@ -194,13 +253,22 @@ pub async fn create_ecommerce_order(
     .bind(input.pagamento_ok)
     .bind(input.frete_ok)
     .bind(data_envio)
-    .fetch_one(pool)
-    .await;
+    .bind(itens_json)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(o) => o,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
 
-    match res {
-        Ok(order) => (StatusCode::CREATED, Json(order)).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    if let Err(e) = sincronizar_despacho_estoque_tx(&mut *tx, &order).await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
     }
+    if let Err(e) = tx.commit().await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+    }
+
+    (StatusCode::CREATED, Json(order)).into_response()
 }
 
 // PUT /api/expedicao/ecommerce/:id
@@ -214,12 +282,17 @@ pub async fn update_ecommerce_order(
         return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
     }
 
+    let mut tx = match pool.begin().await {
+        Ok(t) => t,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
+
     // Get current order status
     let current_order: Option<EcommerceOrder> = sqlx::query_as(
-        "SELECT * FROM ecommerce_orders WHERE id = $1"
+        "SELECT * FROM ecommerce_orders WHERE id = $1 FOR UPDATE"
     )
     .bind(id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await
     .unwrap_or(None);
 
@@ -229,6 +302,9 @@ pub async fn update_ecommerce_order(
     let current = current_order.unwrap();
 
     let new_status = input.status.unwrap_or_else(|| current.status.clone());
+    let new_itens_json = input
+        .itens
+        .map(|its| serde_json::to_value(its).unwrap_or_else(|_| serde_json::json!([])));
     
     // Automatically set data_envio if transitioning to "Enviado"
     let new_data_envio = if new_status == "Enviado" {
@@ -241,7 +317,7 @@ pub async fn update_ecommerce_order(
         None
     };
 
-    let res = sqlx::query_as::<_, EcommerceOrder>(
+    let order = match sqlx::query_as::<_, EcommerceOrder>(
         "UPDATE ecommerce_orders SET
             data_emissao = COALESCE($1, data_emissao),
             numero_nf = COALESCE($2, numero_nf),
@@ -254,8 +330,9 @@ pub async fn update_ecommerce_order(
             pagamento_ok = COALESCE($9, pagamento_ok),
             frete_ok = COALESCE($10, frete_ok),
             data_envio = $11,
+            itens_json = COALESCE($12, itens_json),
             updated_at = NOW()
-        WHERE id = $12
+        WHERE id = $13
         RETURNING *"
     )
     .bind(input.data_emissao)
@@ -269,14 +346,23 @@ pub async fn update_ecommerce_order(
     .bind(input.pagamento_ok)
     .bind(input.frete_ok)
     .bind(new_data_envio)
+    .bind(new_itens_json)
     .bind(id)
-    .fetch_one(pool)
-    .await;
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(o) => o,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
 
-    match res {
-        Ok(order) => (StatusCode::OK, Json(order)).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    if let Err(e) = sincronizar_despacho_estoque_tx(&mut *tx, &order).await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
     }
+    if let Err(e) = tx.commit().await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response();
+    }
+
+    (StatusCode::OK, Json(order)).into_response()
 }
 
 // DELETE /api/expedicao/ecommerce/:id

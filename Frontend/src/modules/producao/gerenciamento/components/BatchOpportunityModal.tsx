@@ -68,7 +68,7 @@ export function BatchOpportunityModal({
   // Calculations for batch mass
   const primaryQty = product.producao_recomendada > 0 ? product.producao_recomendada : 100;
   // kg desconhecido (descrição sem medida) conta 0 nos totais e vai sem kg para a fila
-  const primaryKgOuNull = unidadesParaKg(primaryQty, product.descricao, ehBaseProduto(product));
+  const primaryKgOuNull = unidadesParaKg(primaryQty, product, ehBaseProduto(product));
   const primaryKg = primaryKgOuNull ?? 0;
 
   let totalSelectedKg = primaryKg;
@@ -77,7 +77,7 @@ export function BatchOpportunityModal({
   siblings.forEach((s) => {
     const sel = selectedSiblings[s.codigo];
     if (sel?.selected) {
-      totalSelectedKg += unidadesParaKg(sel.qty, s.descricao, ehBaseProduto(s)) ?? 0;
+      totalSelectedKg += unidadesParaKg(sel.qty, s, ehBaseProduto(s)) ?? 0;
       totalSelectedUnits += sel.qty;
     }
   });
@@ -125,7 +125,7 @@ export function BatchOpportunityModal({
       siblings.forEach((s) => {
         const sel = selectedSiblings[s.codigo];
         if (sel?.selected) {
-          const sKgBruto = unidadesParaKg(sel.qty, s.descricao, ehBaseProduto(s));
+          const sKgBruto = unidadesParaKg(sel.qty, s, ehBaseProduto(s));
           const sKg = sKgBruto == null ? null : Math.round(sKgBruto * 10) / 10;
           itemsToEnqueue.push({
             codigoProduto: s.codigo,
@@ -273,7 +273,7 @@ export function BatchOpportunityModal({
                     {siblings.map((sib) => {
                       const sel = selectedSiblings[sib.codigo];
                       const isSelected = Boolean(sel?.selected);
-                      const sibKgOuNull = unidadesParaKg(sel?.qty || 100, sib.descricao, ehBaseProduto(sib));
+                      const sibKgOuNull = unidadesParaKg(sel?.qty || 100, sib, ehBaseProduto(sib));
                       const sibKg = sibKgOuNull ?? 0;
 
                       return (

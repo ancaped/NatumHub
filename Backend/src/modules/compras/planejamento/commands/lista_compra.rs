@@ -269,13 +269,13 @@ mod tests {
     use super::*;
     use crate::modules::compras::planejamento::commands::create_purchase_request_batch_query;
     use crate::modules::compras::planejamento::models::{CreatePurchaseRequestBatchInput, CreatePurchaseRequestItemInput};
-    use crate::modules::geral::auth::models::{OperatorRole, Origem};
+    use crate::modules::geral::auth::models::{NivelAcesso, Origem};
 
     fn ctx(modulos: &[&str]) -> AuthContext {
         AuthContext {
             operator_id: "a1".into(),
             display_name: "Teste".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Agente,
             modules: modulos.iter().map(|m| m.to_string()).collect(),
             permissions: modulos.iter().map(|m| (m.to_string(), "edit".to_string())).collect(),
             origem: Origem::Agente,

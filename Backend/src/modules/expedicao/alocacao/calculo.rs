@@ -225,29 +225,64 @@ fn verificar_apoio_camada(base: &[Rect2d], topo: &[Rect2d], min_apoio: f64) -> b
     true
 }
 
-fn espelhar_eixo_rect(rects: &[Rect2d], max_x: f64, max_y: f64, mirror_x: bool, mirror_y: bool) -> Vec<Rect2d> {
+fn espelhar_eixo_rect(
+    rects: &[Rect2d],
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+    mirror_x: bool,
+    mirror_y: bool,
+) -> Vec<Rect2d> {
     rects
         .iter()
         .map(|r| Rect2d {
-            x: if mirror_x { (max_x - (r.x + r.w)).max(0.0) } else { r.x },
-            y: if mirror_y { (max_y - (r.y + r.h)).max(0.0) } else { r.y },
+            x: if mirror_x {
+                (min_x + max_x - (r.x + r.w)).max(0.0)
+            } else {
+                r.x
+            },
+            y: if mirror_y {
+                (min_y + max_y - (r.y + r.h)).max(0.0)
+            } else {
+                r.y
+            },
             w: r.w,
             h: r.h,
         })
         .collect()
 }
 
+fn retangulos_sobrepostos(rects: &[Rect2d]) -> bool {
+    for i in 0..rects.len() {
+        let a = &rects[i];
+        for b in &rects[i + 1..] {
+            let ix = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
+            if ix <= 0.05 {
+                continue;
+            }
+            let iy = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
+            if iy > 0.05 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn apoio_espelhado_retangulos(rects: &[Rect2d]) -> bool {
     if rects.is_empty() {
         return false;
     }
+    let min_x = rects.iter().map(|r| r.x).fold(f64::INFINITY, f64::min);
     let max_x = rects.iter().map(|r| r.x + r.w).fold(0.0_f64, f64::max);
+    let min_y = rects.iter().map(|r| r.y).fold(f64::INFINITY, f64::min);
     let max_y = rects.iter().map(|r| r.y + r.h).fold(0.0_f64, f64::max);
-    if max_x <= EPS || max_y <= EPS {
+    if max_x - min_x <= EPS || max_y - min_y <= EPS {
         return false;
     }
-    for &(mx, my) in &[(true, true), (true, false), (false, true)] {
-        let par = espelhar_eixo_rect(rects, max_x, max_y, mx, my);
+    for &(mx, my) in &[(true, false), (false, true), (true, true)] {
+        let par = espelhar_eixo_rect(rects, min_x, max_x, min_y, max_y, mx, my);
         if layouts_diferentes(rects, &par)
             && verificar_apoio_camada(rects, &par, 0.75)
             && verificar_apoio_camada(&par, rects, 0.75)
@@ -456,6 +491,82 @@ pub fn calcular_melhor_lastro_faixa(
                 }
             }
         }
+
+        // 4) Amarração por Transpasse / Tijolinho (brick-bond) quando rotação 90° não gerou amarração
+        // (cobre caixa quadrada como Cx 132 26,4×26,4 no E12 e blocos estreitos de 2 fileiras no G1)
+        if best_amar_qtd == 0 && cx.largura_cm > EPS && cx.comprimento_cm > EPS {
+            let max_nx = ((largura_disponivel_cm + EPS) / cx.largura_cm).floor() as i32;
+            let max_ny = ((profundidade_vao_cm + EPS) / cx.comprimento_cm).floor() as i32;
+            let cap_norm_box = (max_nx * max_ny).max(cap_norm).max(1);
+            let min_qtd = ((cap_norm_box as f64) * 0.75).floor().max(2.0);
+            let candidatos_grade = [
+                (max_nx, max_ny),
+                (max_nx, (max_ny - 1).max(1)),
+                ((max_nx - 1).max(1), max_ny),
+            ];
+            for &(nx_use, ny_use) in &candidatos_grade {
+                if nx_use < 1 || ny_use < 1 || (nx_use < 2 && ny_use < 2) {
+                    continue;
+                }
+                if ((nx_use * ny_use) as f64) < min_qtd {
+                    continue;
+                }
+                let slack_x = largura_disponivel_cm - (nx_use as f64) * cx.largura_cm;
+                let slack_y = profundidade_vao_cm - (ny_use as f64) * cx.comprimento_cm;
+                let dy_opt = if nx_use >= 2 && slack_y >= 3.0 - EPS {
+                    Some(slack_y.min(cx.comprimento_cm * 0.22))
+                } else {
+                    None
+                };
+                let dx_opt = if ny_use >= 2 && slack_x >= 3.0 - EPS {
+                    Some(slack_x.min(cx.largura_cm * 0.22))
+                } else {
+                    None
+                };
+                let variantes = [
+                    (None, dy_opt),
+                    (dx_opt, None),
+                    (dx_opt, dy_opt),
+                ];
+                for &(dx_v, dy_v) in &variantes {
+                    if dx_v.is_none() && dy_v.is_none() {
+                        continue;
+                    }
+                    let dx = dx_v.unwrap_or(0.0);
+                    let dy = dy_v.unwrap_or(0.0);
+                    let mut rects = Vec::with_capacity((nx_use * ny_use) as usize);
+                    for ix in 0..nx_use {
+                        for iy in 0..ny_use {
+                            let ox = if iy % 2 == 1 { dx } else { 0.0 };
+                            let oy = if ix % 2 == 1 { dy } else { 0.0 };
+                            rects.push(Rect2d {
+                                x: (ix as f64) * cx.largura_cm + ox,
+                                y: (iy as f64) * cx.comprimento_cm + oy,
+                                w: cx.largura_cm,
+                                h: cx.comprimento_cm,
+                            });
+                        }
+                    }
+                    let cabe = rects.iter().all(|r| {
+                        r.x >= -EPS
+                            && r.x + r.w <= largura_disponivel_cm + EPS
+                            && r.y >= -EPS
+                            && r.y + r.h <= profundidade_vao_cm + EPS
+                    });
+                    if cabe
+                        && !retangulos_sobrepostos(&rects)
+                        && apoio_espelhado_retangulos(&rects)
+                    {
+                        let q = rects.len() as i32;
+                        if q > best_amar_qtd {
+                            best_amar_qtd = q;
+                            best_amar_mista = true;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     let escolhido = match modo.as_str() {
@@ -511,6 +622,9 @@ pub struct GeometriaAlocacao {
     pub estouro_altura: bool,
     pub cobertura_meses: Option<f64>,
     pub orientacao_efetiva: String,
+    pub modo_pedido: String,
+    pub modo_aplicado: String,
+    pub motivo_aplicacao: String,
     pub amarrado: bool,
     pub volume_ocupado_m3: f64,
 }
@@ -560,6 +674,9 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
             estouro_altura: false,
             cobertura_meses: None,
             orientacao_efetiva: "normal".into(),
+            modo_pedido: normalizar_orientacao_modo(Some(orientacao_modo)),
+            modo_aplicado: "normal".into(),
+            motivo_aplicacao: "Produto sem caixa vinculada".into(),
             amarrado: false,
             volume_ocupado_m3: 0.0,
         };
@@ -568,22 +685,82 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
     let max_cam = max_camadas(pos.altura_cm, cx.altura_cm, cx.empilhamento_max);
     let camadas_eff = camadas_altura.max(1);
     let modo_norm = normalizar_orientacao_modo(Some(orientacao_modo));
-    let largura_util = largura_util_vao(pos.largura_cm, folga_largura_cm);
-    let largura_para_lastro = if !palete_inteiro && modo_norm == "amarracao" {
-        ((fileiras_eff as f64) * cx.largura_cm).min(pos.largura_cm)
-    } else if palete_inteiro && (modo_norm == "amarracao" || modo_norm == "auto") {
-        largura_util
+    let modo_efetivo_entrada = if !cx.pode_girar && (modo_norm == "amarracao" || modo_norm == "rotacionado") {
+        "normal"
     } else {
-        pos.largura_cm
+        modo_norm.as_str()
     };
-    let lastro = calcular_melhor_lastro_faixa(
-        largura_para_lastro,
-        pos.comprimento_cm,
-        cx,
-        fileiras_eff,
-        orientacao_modo,
-        palete_inteiro,
-    );
+    let largura_util = largura_util_vao(pos.largura_cm, folga_largura_cm);
+    let tentar_amarracao = cx.pode_girar
+        && camadas_eff >= 2
+        && (palete_inteiro || fileiras_eff >= 2)
+        && (modo_efetivo_entrada == "amarracao" || modo_efetivo_entrada == "auto");
+
+    let (largura_para_lastro, lastro) = if tentar_amarracao {
+        if palete_inteiro {
+            let l = calcular_melhor_lastro_faixa(
+                largura_util,
+                pos.comprimento_cm,
+                cx,
+                fileiras_eff,
+                "amarracao",
+                true,
+            );
+            (largura_util, l)
+        } else {
+            let larg_exata = ((fileiras_eff as f64) * cx.largura_cm).min(largura_util);
+            let l_ex = calcular_melhor_lastro_faixa(
+                larg_exata,
+                pos.comprimento_cm,
+                cx,
+                fileiras_eff,
+                "amarracao",
+                false,
+            );
+            if l_ex.amarrado && l_ex.caixas_por_lastro > 0 {
+                (larg_exata, l_ex)
+            } else {
+                let larg_folga =
+                    ((fileiras_eff.max(2) as f64) * cx.largura_cm + 6.0).min(largura_util);
+                let l_fol = calcular_melhor_lastro_faixa(
+                    larg_folga,
+                    pos.comprimento_cm,
+                    cx,
+                    fileiras_eff,
+                    "amarracao",
+                    false,
+                );
+                if l_fol.amarrado && l_fol.caixas_por_lastro > 0 {
+                    (larg_folga, l_fol)
+                } else {
+                    let l_norm = calcular_melhor_lastro_faixa(
+                        pos.largura_cm,
+                        pos.comprimento_cm,
+                        cx,
+                        fileiras_eff,
+                        "normal",
+                        false,
+                    );
+                    (larg_exata, l_norm)
+                }
+            }
+        }
+    } else {
+        let modo_fallback = if modo_efetivo_entrada == "amarracao" {
+            "normal"
+        } else {
+            modo_efetivo_entrada
+        };
+        let l = calcular_melhor_lastro_faixa(
+            pos.largura_cm,
+            pos.comprimento_cm,
+            cx,
+            fileiras_eff,
+            modo_fallback,
+            palete_inteiro,
+        );
+        (pos.largura_cm, l)
+    };
     let total_caixas = if lastro.orientacao_efetiva == "amarracao" {
         lastro.caixas_por_lastro * camadas_eff
     } else {
@@ -591,11 +768,7 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
     };
     let total_unidades = qtde_cx.filter(|&q| q > 0).map(|q| total_caixas * q).unwrap_or(0);
     let largura_ocupada_cm = if lastro.orientacao_efetiva == "amarracao" {
-        if palete_inteiro {
-            arred2(largura_util)
-        } else {
-            ((fileiras_eff as f64) * cx.largura_cm).min(pos.largura_cm)
-        }
+        arred2(largura_para_lastro)
     } else {
         (fileiras_eff as f64) * lastro.largura_caixa_efetiva_cm
     };
@@ -609,6 +782,34 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
     let volume_unitario_m3 = (cx.altura_cm * cx.comprimento_cm * cx.largura_cm) / 1_000_000.0;
     let volume_ocupado_m3 = arred4((total_caixas.max(0) as f64) * volume_unitario_m3);
 
+    let amarrado_real = lastro.amarrado && camadas_eff >= 2;
+    let modo_aplicado = if amarrado_real && lastro.orientacao_efetiva == "amarracao" {
+        "amarracao".to_string()
+    } else if lastro.orientacao_efetiva == "rotacionado" && cx.pode_girar {
+        "rotacionado".to_string()
+    } else {
+        "normal".to_string()
+    };
+    let motivo_aplicacao = if !cx.pode_girar && (modo_norm == "amarracao" || modo_norm == "rotacionado") {
+        format!(
+            "Solicitado {modo_norm}, mas caixa tem podeGirar=false; aplicado alinhado (normal)"
+        )
+    } else if modo_norm == "amarracao" && modo_aplicado != "amarracao" {
+        if camadas_eff < 2 {
+            "Solicitada amarração, mas pilha tem menos de 2 camadas; aplicado normal".into()
+        } else {
+            "Amarração sem ganho/apoio espelhado seguro neste vão; aplicado normal".into()
+        }
+    } else if !cx.pode_girar {
+        "Caixa com podeGirar=false; alinhado normal".into()
+    } else if modo_aplicado == "amarracao" {
+        "Amarração espelhada ativa entre camadas".into()
+    } else if modo_aplicado == "rotacionado" {
+        "Caixa girada 90° no estrado".into()
+    } else {
+        "Alinhado normal".into()
+    };
+
     GeometriaAlocacao {
         caixas_comp: lastro.caixas_comp,
         max_cam,
@@ -619,7 +820,10 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
         estouro_altura,
         cobertura_meses,
         orientacao_efetiva: lastro.orientacao_efetiva,
-        amarrado: lastro.amarrado && camadas_eff >= 2,
+        modo_pedido: modo_norm,
+        modo_aplicado,
+        motivo_aplicacao,
+        amarrado: amarrado_real,
         volume_ocupado_m3,
     }
 }
@@ -905,12 +1109,24 @@ pub fn calcular_peso_caixa_estimado_kg(
     peso_unitario_kg: Option<f64>,
     qtde_cx: Option<i32>,
 ) -> Option<f64> {
+    calcular_peso_caixa_com_tara_kg(peso_bruto_manual_kg, peso_unitario_kg, qtde_cx, None)
+}
+
+pub fn calcular_peso_caixa_com_tara_kg(
+    peso_bruto_manual_kg: Option<f64>,
+    peso_unitario_kg: Option<f64>,
+    qtde_cx: Option<i32>,
+    peso_tara_kg: Option<f64>,
+) -> Option<f64> {
     if let Some(v) = peso_bruto_manual_kg.filter(|v| v.is_finite() && *v > 0.0) {
         return Some(arred2(v));
     }
     let u = peso_unitario_kg.filter(|v| v.is_finite() && *v > 0.0)?;
     let q = qtde_cx.filter(|&q| q > 0)?;
-    Some(arred2(u * (q as f64) + TARA_CAIXA_PADRAO_KG))
+    let tara = peso_tara_kg
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(TARA_CAIXA_PADRAO_KG);
+    Some(arred2(u * (q as f64) + tara))
 }
 
 pub fn classificar_empilhamento(
@@ -949,48 +1165,11 @@ pub fn calcular_cotas_base_andares(posicoes: &[Posicao]) -> HashMap<i32, f64> {
     cotas
 }
 
-const TERMOS_APOIO_BRINDE: &[&str] = &[
-    "SACOLA",
-    "SACOLAS",
-    "BRINDE",
-    "BRINDES",
-    "AMOSTRA",
-    "AMOSTRAS",
-    "DISPLAY",
-    "DISPLAYS",
-    "CATALOGO",
-    "CATALOGOS",
-    "FOLDER",
-    "FOLDERS",
-    "PANFLETO",
-    "PANFLETOS",
-    "TESTER",
-    "TESTERS",
-    "PROVADOR",
-    "PROVADORES",
-    "EXPOSITOR",
-    "EXPOSITORES",
-    "CARTAZ",
-    "CARTAZES",
-    "BANNER",
-    "BANNERS",
-    "NECESSAIRE",
-    "NECESSAIRES",
-    "BOLSA",
-    "BOLSAS",
-];
-
-/// Identifica itens de apoio, material promocional ou brindes que não devem poluir a Curva ABC.
-pub fn eh_item_apoio_ou_brinde(descricao: &str) -> bool {
-    TERMOS_APOIO_BRINDE
-        .iter()
-        .any(|t| contem_palavra_inteira(descricao, t))
-}
-
-/// Determina a elegibilidade efetiva do produto para entrar no cálculo da Curva ABC.
+/// Determina a elegibilidade efetiva do produto para entrar no cálculo da Curva ABC,
+/// lendo diretamente `produtos.tipo` (`apoio` fica fora por padrão; sem heurística por descrição).
 pub fn elegibilidade_abc_efetiva(
     incluir_override: Option<bool>,
-    descricao: &str,
+    prod_tipo: &str,
     vendas_total: f64,
     situacao: &str,
 ) -> (bool, Option<String>) {
@@ -998,8 +1177,8 @@ pub fn elegibilidade_abc_efetiva(
         Some(true) => (true, None),
         Some(false) => (false, Some("Excluído manualmente da ABC".into())),
         None => {
-            if eh_item_apoio_ou_brinde(descricao) {
-                (false, Some("Item de apoio / brinde".into()))
+            if prod_tipo.trim() == "apoio" {
+                (false, Some("Item de apoio (catálogo)".into()))
             } else if vendas_total <= 0.0 {
                 (false, Some("Sem vendas no período".into()))
             } else if situacao == "descontinuado" {
@@ -1011,18 +1190,18 @@ pub fn elegibilidade_abc_efetiva(
     }
 }
 
-/// Define o grupo de Curva ABC e dedicação de prateleira:
-/// - Coloração (`cat_coloracao`) fica isolada no grupo `"coloracao"`.
-/// - Kits ficam separados em `"kits:<linha_base>"` (próximos à sua linha principal).
+/// Define o grupo de Curva ABC e dedicação de prateleira a partir dos atributos canônicos de `produtos`:
+/// - `familia = "coloracao"` fica isolada no grupo `"coloracao"`.
+/// - `tipo = "kit"` (ou `eh_kit`) fica separado em `"kits:<linha_base>"` (próximo à sua linha principal).
 /// - Demais produtos usam sua linha principal (`linha_principal ?? linha_prefix`).
 pub fn definir_grupo_alocacao(
-    eh_coloracao: bool,
+    familia: Option<&str>,
     eh_kit: bool,
     linha_prefix: &str,
     linha_principal: Option<&str>,
     nome_linha_principal: &str,
 ) -> (String, String) {
-    if eh_coloracao {
+    if familia.map(str::trim) == Some("coloracao") {
         return ("coloracao".to_string(), "Coloração".to_string());
     }
     let base = linha_principal
@@ -1161,6 +1340,72 @@ pub fn calcular_necessidades_caixas(
         0
     };
     (picking, pulmao, picking + pulmao)
+}
+
+/// Dimensionamento real por estoque físico + OPs chegando − vendas em aberto (com teto por SKU).
+pub fn calcular_alvo_estoque_caixas(
+    estoque_atual: f64,
+    op_pendente_unidades: i32,
+    vendas_abertas_unidades: i32,
+    considerar_ops: bool,
+    qtde_cx: Option<i32>,
+    teto_caixas_sku: i32,
+) -> i32 {
+    let Some(q) = qtde_cx.filter(|&q| q > 0) else {
+        return 0;
+    };
+    let est_fisico = estoque_atual.max(0.0);
+    let vendas_abertas = vendas_abertas_unidades.max(0) as f64;
+    let op_un = if considerar_ops {
+        op_pendente_unidades.max(0) as f64
+    } else {
+        0.0
+    };
+    let liq_un = if considerar_ops && op_un > 0.0 {
+        (est_fisico + op_un - vendas_abertas).max(op_un)
+    } else {
+        (est_fisico - vendas_abertas).max(0.0)
+    };
+    if liq_un <= EPS {
+        0
+    } else {
+        ((liq_un / (q as f64)).ceil() as i32).min(teto_caixas_sku.max(1))
+    }
+}
+
+/// Diagnóstico de completude cadastral de uma caixa (B1).
+pub fn diagnosticar_completude_caixa(cx: &Caixa) -> (bool, Vec<String>) {
+    let mut faltas: Vec<String> = Vec::new();
+    if cx.altura_cm <= 0.5 || cx.altura_cm > 250.0 {
+        faltas.push("Altura (cm)".into());
+    }
+    if cx.comprimento_cm <= 0.5 || cx.comprimento_cm > 250.0 {
+        faltas.push("Comprimento (cm)".into());
+    }
+    if cx.largura_cm <= 0.5 || cx.largura_cm > 250.0 {
+        faltas.push("Largura (cm)".into());
+    }
+    if cx.empilhamento_max <= 0 {
+        faltas.push("Empilhamento máx.".into());
+    }
+    if cx
+        .insumo_erp_codigo
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none()
+    {
+        faltas.push("Código ERP (9.04.xxx)".into());
+    }
+    if cx.peso_tara_kg.filter(|&v| v > 0.0).is_none() {
+        faltas.push("Tara da caixa (kg)".into());
+    }
+    if let (Some(tara), Some(bruto)) = (cx.peso_tara_kg, cx.peso_bruto_kg) {
+        if tara > 0.0 && bruto > 0.0 && tara >= bruto {
+            faltas.push("Tara maior ou igual ao peso bruto".into());
+        }
+    }
+    (!faltas.is_empty(), faltas)
 }
 
 #[derive(Debug, Clone)]
@@ -1362,6 +1607,7 @@ fn score_compartilhado(prod: &ProdutoDimensao, pos: &Posicao) -> i32 {
 struct BasePilhaSnapshot {
     produto_codigo: String,
     grupo_alocacao: String,
+    familia: &'static str,
     peso_caixa_kg: Option<f64>,
     classe_empilhamento: String,
     w_cm: f64,
@@ -1370,10 +1616,133 @@ struct BasePilhaSnapshot {
     ja_tem_topo: bool,
 }
 
+/// Lê a família operacional diretamente de `produtos.familia` / `produtos.tipo` (cadastro mestre E2)
+/// para agrupar itens semelhantes lado a lado no mesmo bloco, sem heurística por descrição.
+pub fn familia_produto_alocacao(prod: &ProdutoDimensao) -> &'static str {
+    if prod.eh_coloracao || prod.familia.as_deref() == Some("coloracao") {
+        return "coloracao";
+    }
+    if prod.eh_kit || prod.tipo == "kit" {
+        return "kit";
+    }
+    match prod.familia.as_deref().map(str::trim) {
+        Some("tonalizante") => "tonalizante",
+        Some("oxidante") | Some("po_descolorante") => "oxidante_po",
+        Some("sache") => "sache",
+        Some("oleo_reparador") => "oleo_reparador",
+        Some("shampoo") => "shampoo",
+        Some("condicionador") => "condicionador",
+        Some("mascara") => "mascara",
+        Some("bottox_alisante") => "bottox_alisante",
+        Some("finalizador") => "finalizador_leavein",
+        Some("corporal") => "corporal",
+        _ => "outros",
+    }
+}
+
+fn rotulo_familia_alocacao(fam: &str) -> &'static str {
+    match fam {
+        "coloracao" => "Coloração",
+        "tonalizante" => "Tonalizante",
+        "kit" => "Kit",
+        "sache" => "Sachê/Ampola",
+        "oxidante_po" => "AOX/Descolorante",
+        "oleo_reparador" => "Óleo/Reparador",
+        "shampoo" => "Shampoo",
+        "condicionador" => "Condicionador",
+        "mascara" => "Máscara",
+        "bottox_alisante" => "Bottox/Alisante",
+        "finalizador_leavein" => "Finalizador",
+        "corporal" => "Corporal",
+        _ => "",
+    }
+}
+
+fn score_vizinhanca_picking(coords: Option<&Vec<(i32, i32, i32)>>, pos: &Posicao) -> i32 {
+    let Some(lista) = coords else {
+        return 0;
+    };
+    if lista.is_empty() {
+        return 0;
+    }
+    let mut melhor = i32::MAX;
+    for &(a0, c0, _) in lista {
+        let da = (pos.andar - a0).abs();
+        let dc = (pos.coluna_ordem - c0).abs();
+        let s = if da == 0 && dc == 0 {
+            -5
+        } else if da == 0 && dc == 1 {
+            -3
+        } else if da == 1 && dc == 0 {
+            -2
+        } else {
+            (dc - 1).clamp(0, 4)
+        };
+        if s < melhor {
+            melhor = s;
+        }
+    }
+    melhor
+}
+
+fn tem_mesmo_par_vao(coords: Option<&Vec<(i32, i32, i32)>>, pos: &Posicao) -> bool {
+    coords.is_some_and(|lista| {
+        lista
+            .iter()
+            .any(|&(a0, c0, _)| a0 == pos.andar && c0 == pos.coluna_ordem)
+    })
+}
+
+fn score_contiguity_pulmao(
+    coords: Option<&Vec<(i32, i32, i32)>>,
+    pos: &Posicao,
+    peso_mesmo_par: i32,
+    peso_mesmo_andar_lado: i32,
+    peso_mesma_col_adj: i32,
+    penalidade_longe_max: i32,
+) -> (i32, bool) {
+    let Some(lista) = coords else {
+        return (0, false);
+    };
+    if lista.is_empty() {
+        return (0, false);
+    }
+    let mut melhor = i32::MAX;
+    let mut contiguo = false;
+    for &(a0, c0, _) in lista {
+        let da = (pos.andar - a0).abs();
+        let dc = (pos.coluna_ordem - c0).abs();
+        if (da == 0 && dc <= 1) || (dc == 0 && da <= 1) {
+            contiguo = true;
+        }
+        let s = if da == 0 && dc == 0 {
+            peso_mesmo_par
+        } else if da == 0 && dc == 1 {
+            peso_mesmo_andar_lado
+        } else if da == 1 && dc == 0 {
+            peso_mesma_col_adj
+        } else if penalidade_longe_max > 0 {
+            (dc * 3 + da * 2).min(penalidade_longe_max)
+        } else {
+            0
+        };
+        if s < melhor {
+            melhor = s;
+        }
+    }
+    (melhor, contiguo)
+}
+
 #[derive(Debug, Clone)]
 struct EscolhaLastroVao {
     orientacao_modo: String,
+    modo_pedido: String,
+    modo_aplicado: String,
+    motivo_aplicacao: String,
+    estabilidade_status: String,
+    apoio_pct: Option<f64>,
     fileiras: i32,
+    caixas_comp: i32,
     camadas: i32,
     total_caixas: i32,
     largura_ocupada_cm: f64,
@@ -1391,7 +1760,7 @@ fn escolher_melhor_encaixe_lastro(
     cx: &Caixa,
     camadas_override: Option<i32>,
     qtd_desejada: i32,
-    papel: &str,
+    _papel: &str,
 ) -> Option<EscolhaLastroVao> {
     let max_cam = max_camadas(pos.altura_cm, cx.altura_cm, cx.empilhamento_max);
     let cam = camadas_override
@@ -1409,109 +1778,276 @@ fn escolher_melhor_encaixe_lastro(
     };
     let vol_un = (cx.altura_cm * cx.comprimento_cm * cx.largura_cm) / 1_000_000.0;
 
-    for &ori in orientations {
-        let (w_cx, d_cx) = if ori == "rotacionado" {
-            (cx.comprimento_cm, cx.largura_cm)
-        } else {
-            (cx.largura_cm, cx.comprimento_cm)
-        };
-        if w_cx <= EPS || d_cx <= EPS || livre_cm + EPS < w_cx {
-            continue;
-        }
-        let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
-        if comp <= 0 {
-            continue;
-        }
-        let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
-        if max_fil <= 0 {
-            continue;
-        }
-        let cap_fil = comp * cam;
-        let desejadas = ((qtd_desejada.max(1) as f64) / (cap_fil as f64))
-            .ceil()
-            .max(1.0) as i32;
-        let mut fil = desejadas.min(max_fil).max(1);
-        let mut larg_add = (fil as f64) * w_cx;
+    if cx.pode_girar {
+        let mut tem_amarrado = false;
+        let mut chaves_amar_vistas: HashSet<(i32, i32, i32)> = HashSet::new();
 
-        // Amarração de palete inteiro (somente quando o vão está vazio na base e tem >= 2 camadas)
-        if ori == "normal" && usada_cm <= EPS && cam >= 2 && cx.pode_girar {
-            let max_fil_full = ((largura_util_cm + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-            let lastro_amar = calcular_melhor_lastro_faixa(
-                largura_util_cm,
-                pos.comprimento_cm,
-                cx,
-                max_fil_full.max(1),
-                "amarracao",
-                true,
-            );
-            let tot_amar = lastro_amar.caixas_por_lastro * cam;
-            let cap_norm_full = max_fil_full.max(1) * comp;
-            let min_lastro_aceitavel = ((cap_norm_full as f64) * 0.80).floor() as i32;
-            let vai_palete_inteiro = (larg_add >= largura_util_cm * 0.65)
-                || (papel == "pulmao" && desejadas >= max_fil)
-                || (qtd_desejada >= lastro_amar.caixas_por_lastro * 2
-                    && (larg_add >= largura_util_cm * 0.60 || papel == "pulmao"));
-
-            if vai_palete_inteiro
-                && lastro_amar.amarrado
-                && lastro_amar.caixas_por_lastro >= min_lastro_aceitavel.max(1)
-            {
-                opcoes.push(EscolhaLastroVao {
-                    orientacao_modo: "amarracao".into(),
-                    fileiras: max_fil_full.max(1),
-                    camadas: cam,
-                    total_caixas: tot_amar,
-                    // Palete amarrado ocupa toda a largura útil do vão para nenhum outro produto invadir e estourar a folga.
-                    largura_ocupada_cm: arred2(largura_util_cm),
-                    profundidade_ocupada_cm: pos.comprimento_cm,
-                    altura_ocupada_cm: arred2((cam as f64) * cx.altura_cm),
-                    amarrado: true,
-                    volume_ocupado_m3: arred4((tot_amar as f64) * vol_un),
-                });
+        for &ori in orientations {
+            let (w_cx, d_cx) = if ori == "rotacionado" {
+                (cx.comprimento_cm, cx.largura_cm)
+            } else {
+                (cx.largura_cm, cx.comprimento_cm)
+            };
+            if w_cx <= EPS || d_cx <= EPS || livre_cm + EPS < w_cx {
+                continue;
             }
-        }
+            let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
+            if comp <= 0 {
+                continue;
+            }
+            let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
+            if max_fil <= 0 {
+                continue;
+            }
+            let max_fil_full = ((largura_util_cm + EPS) / w_cx).floor() as i32;
 
-        // Previne alerta de esbeltez (cam >= 3 e altura / menor_lado > 2,3x sem amarração)
-        let d_occ = (comp as f64) * d_cx;
-        let mut cam_eff = cam;
-        if cam_eff >= 3 {
-            let menor_atual = larg_add.min(d_occ).max(1.0);
-            if ((cam_eff as f64) * cx.altura_cm) / menor_atual > 2.3 {
-                if let Some(f2) = (fil + 1..=max_fil).find(|&f| {
-                    let w2 = (f as f64) * w_cx;
-                    w2 <= livre_cm + EPS
-                        && ((cam_eff as f64) * cx.altura_cm) / w2.min(d_occ).max(1.0) <= 2.3
-                }) {
-                    fil = f2;
-                    larg_add = (fil as f64) * w_cx;
+            // 1) Camada única plana (qtd_desejada <= comp -> sem empilhamento vertical)
+            if qtd_desejada <= comp {
+                let d_occ = (comp as f64) * d_cx;
+                let modo_flat = if ori == "rotacionado" {
+                    "rotacionado"
                 } else {
-                    while cam_eff >= 3
-                        && ((cam_eff as f64) * cx.altura_cm) / larg_add.min(d_occ).max(1.0) > 2.3
-                    {
-                        cam_eff -= 1;
+                    "normal"
+                };
+                opcoes.push(EscolhaLastroVao {
+                    orientacao_modo: modo_flat.into(),
+                    modo_pedido: modo_flat.into(),
+                    modo_aplicado: modo_flat.into(),
+                    motivo_aplicacao: "Camada única plana (sem empilhamento vertical)".into(),
+                    estabilidade_status: "estavel".into(),
+                    apoio_pct: Some(100.0),
+                    fileiras: 1,
+                    caixas_comp: comp,
+                    camadas: 1,
+                    total_caixas: comp,
+                    largura_ocupada_cm: arred2(w_cx).min(livre_cm),
+                    profundidade_ocupada_cm: arred2(d_occ),
+                    altura_ocupada_cm: arred2(cx.altura_cm),
+                    amarrado: false,
+                    volume_ocupado_m3: arred4((comp as f64) * vol_un),
+                });
+                continue;
+            }
+
+            // 2) Sempre que qtd_desejada > comp e cam >= 2: tenta amarração em palete cheio ou bloco parcial (>= 2 fileiras)
+            if cam >= 2 && max_fil >= 2 {
+                let cap_fil = comp * cam;
+                let desejadas = ((qtd_desejada.max(1) as f64) / (cap_fil as f64))
+                    .ceil()
+                    .max(1.0) as i32;
+                let start_fil = desejadas.min(max_fil).max(2);
+
+                for fil_cand in start_fil..=max_fil {
+                    let pal_int_cand = usada_cm <= EPS && fil_cand >= max_fil_full;
+                    let candidatos_larg: Vec<f64> = if pal_int_cand {
+                        vec![largura_util_cm]
+                    } else {
+                        let larg_exata = ((fil_cand as f64) * w_cx).min(largura_util_cm);
+                        let larg_folga = ((fil_cand as f64) * w_cx + 6.0).min(largura_util_cm);
+                        if (larg_folga - larg_exata).abs() > 0.1 {
+                            vec![larg_exata, larg_folga]
+                        } else {
+                            vec![larg_exata]
+                        }
+                    };
+
+                    for larg_bloco in candidatos_larg {
+                        if larg_bloco > livre_cm + EPS {
+                            continue;
+                        }
+                        let lastro_amar = calcular_melhor_lastro_faixa(
+                            larg_bloco,
+                            pos.comprimento_cm,
+                            cx,
+                            fil_cand,
+                            "amarracao",
+                            pal_int_cand,
+                        );
+                        if !lastro_amar.amarrado || lastro_amar.caixas_por_lastro <= 0 {
+                            continue;
+                        }
+                        let fil_salvo = if pal_int_cand {
+                            ((largura_util_cm + EPS) / cx.largura_cm.max(EPS))
+                                .floor()
+                                .max(1.0) as i32
+                        } else if ori == "normal" {
+                            fil_cand
+                        } else {
+                            ((larg_bloco + EPS) / cx.largura_cm.max(EPS))
+                                .floor()
+                                .max(2.0) as i32
+                        };
+                        let cam_cand = (((qtd_desejada as f64)
+                            / (lastro_amar.caixas_por_lastro as f64))
+                            .ceil() as i32)
+                            .clamp(2, cam);
+                        let tot_amar = lastro_amar.caixas_por_lastro * cam_cand;
+                        let larg_arred = arred2(larg_bloco);
+                        if !chaves_amar_vistas.insert((
+                            fil_salvo,
+                            cam_cand,
+                            (larg_arred * 100.0).round() as i32,
+                        )) {
+                            break;
+                        }
+                        tem_amarrado = true;
+                        opcoes.push(EscolhaLastroVao {
+                            orientacao_modo: "amarracao".into(),
+                            modo_pedido: "amarracao".into(),
+                            modo_aplicado: "amarracao".into(),
+                            motivo_aplicacao: if pal_int_cand {
+                                "Amarração espelhada aplicada (apoio >= 75% entre camadas)".into()
+                            } else {
+                                "Amarração aplicada em bloco parcial (apoio >= 75% entre camadas)".into()
+                            },
+                            estabilidade_status: "amarrado".into(),
+                            apoio_pct: Some(100.0),
+                            fileiras: fil_salvo,
+                            caixas_comp: lastro_amar.caixas_comp.max(1),
+                            camadas: cam_cand,
+                            total_caixas: tot_amar,
+                            largura_ocupada_cm: larg_arred.min(livre_cm),
+                            profundidade_ocupada_cm: pos.comprimento_cm,
+                            altura_ocupada_cm: arred2((cam_cand as f64) * cx.altura_cm),
+                            amarrado: true,
+                            volume_ocupado_m3: arred4((tot_amar as f64) * vol_un),
+                        });
+                        break;
                     }
                 }
             }
         }
 
-        if larg_add > livre_cm + EPS {
-            continue;
+        // REGRA DURA: quando pode_girar == true, NUNCA emitir camadas >= 2 com amarrado == false.
+        // Se nenhum candidato amarrado foi encontrado e ainda não há camada única plana, limita a 1 camada plana.
+        if !tem_amarrado && opcoes.is_empty() {
+            for &ori in orientations {
+                let (w_cx, d_cx) = if ori == "rotacionado" {
+                    (cx.comprimento_cm, cx.largura_cm)
+                } else {
+                    (cx.largura_cm, cx.comprimento_cm)
+                };
+                if w_cx <= EPS || d_cx <= EPS || livre_cm + EPS < w_cx {
+                    continue;
+                }
+                let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
+                let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
+                if comp <= 0 || max_fil <= 0 {
+                    continue;
+                }
+                let fil = (((qtd_desejada.max(1) as f64) / (comp as f64))
+                    .ceil() as i32)
+                    .clamp(1, max_fil);
+                let larg_add = (fil as f64) * w_cx;
+                if larg_add > livre_cm + EPS {
+                    continue;
+                }
+                let d_occ = (comp as f64) * d_cx;
+                let tot = fil * comp;
+                let modo_efetivo = if ori == "rotacionado" {
+                    "rotacionado"
+                } else {
+                    "normal"
+                };
+                let motivo_apl = if cam < 2 {
+                    "Camada única plana (altura do vão limitada a 1 camada)".into()
+                } else {
+                    "Espaço residual estreito: limitado a 1 camada plana para evitar pilha sem amarração".into()
+                };
+                opcoes.push(EscolhaLastroVao {
+                    orientacao_modo: modo_efetivo.into(),
+                    modo_pedido: "amarracao".into(),
+                    modo_aplicado: modo_efetivo.into(),
+                    motivo_aplicacao: motivo_apl,
+                    estabilidade_status: "estavel".into(),
+                    apoio_pct: Some(100.0),
+                    fileiras: fil,
+                    caixas_comp: comp,
+                    camadas: 1,
+                    total_caixas: tot,
+                    largura_ocupada_cm: arred2(larg_add).min(livre_cm),
+                    profundidade_ocupada_cm: arred2(d_occ),
+                    altura_ocupada_cm: arred2(cx.altura_cm),
+                    amarrado: false,
+                    volume_ocupado_m3: arred4((tot as f64) * vol_un),
+                });
+            }
         }
-        let tot = fil * comp * cam_eff;
-        let modo_salvo = if ori == "normal" { "auto" } else { "rotacionado" };
-        opcoes.push(EscolhaLastroVao {
-            orientacao_modo: modo_salvo.into(),
-            fileiras: fil,
-            camadas: cam_eff,
-            total_caixas: tot,
-            largura_ocupada_cm: arred2(larg_add).min(livre_cm),
-            profundidade_ocupada_cm: arred2(d_occ),
-            altura_ocupada_cm: arred2((cam_eff as f64) * cx.altura_cm),
-            amarrado: false,
-            volume_ocupado_m3: arred4((tot as f64) * vol_un),
-        });
+    } else {
+        let w_cx = cx.largura_cm;
+        let d_cx = cx.comprimento_cm;
+        if w_cx > EPS && d_cx > EPS && livre_cm + EPS >= w_cx {
+            let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
+            let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
+            if comp > 0 && max_fil > 0 {
+                let cap_fil = comp * cam;
+                let desejadas = ((qtd_desejada.max(1) as f64) / (cap_fil as f64))
+                    .ceil()
+                    .max(1.0) as i32;
+                let mut fil = desejadas.min(max_fil).max(1);
+                let mut larg_add = (fil as f64) * w_cx;
+
+                let d_occ = (comp as f64) * d_cx;
+                let mut cam_eff = cam;
+                if cam_eff >= 3 {
+                    let menor_atual = larg_add.min(d_occ).max(1.0);
+                    if ((cam_eff as f64) * cx.altura_cm) / menor_atual > 2.3 {
+                        if let Some(f2) = (fil + 1..=max_fil).find(|&f| {
+                            let w2 = (f as f64) * w_cx;
+                            w2 <= livre_cm + EPS
+                                && ((cam_eff as f64) * cx.altura_cm) / w2.min(d_occ).max(1.0) <= 2.3
+                        }) {
+                            fil = f2;
+                            larg_add = (fil as f64) * w_cx;
+                        } else {
+                            while cam_eff >= 3
+                                && ((cam_eff as f64) * cx.altura_cm)
+                                    / larg_add.min(d_occ).max(1.0)
+                                    > 2.3
+                            {
+                                cam_eff -= 1;
+                            }
+                        }
+                    }
+                }
+
+                if larg_add <= livre_cm + EPS {
+                    let tot = fil * comp * cam_eff;
+                    let est_st = if cam_eff >= 3
+                        && ((cam_eff as f64) * cx.altura_cm) / larg_add.min(d_occ).max(1.0) > 2.3
+                    {
+                        "alerta".to_string()
+                    } else {
+                        "estavel".to_string()
+                    };
+                    opcoes.push(EscolhaLastroVao {
+                        orientacao_modo: "normal".into(),
+                        modo_pedido: "amarracao".into(),
+                        modo_aplicado: "normal".into(),
+                        motivo_aplicacao: "Caixa não permite giro 90° (podeGirar=false); aplicado normal".into(),
+                        estabilidade_status: est_st,
+                        apoio_pct: Some(100.0),
+                        fileiras: fil,
+                        caixas_comp: comp,
+                        camadas: cam_eff,
+                        total_caixas: tot,
+                        largura_ocupada_cm: arred2(larg_add).min(livre_cm),
+                        profundidade_ocupada_cm: arred2(d_occ),
+                        altura_ocupada_cm: arred2((cam_eff as f64) * cx.altura_cm),
+                        amarrado: false,
+                        volume_ocupado_m3: arred4((tot as f64) * vol_un),
+                    });
+                }
+            }
+        }
     }
 
+    // Ordem explícita: quem atende a necessidade > amarracao > rotacionado (se empatado ou menor largura) > normal
+    let rank_modo = |m: &str| match m {
+        "amarracao" => 2,
+        "rotacionado" => 1,
+        _ => 0,
+    };
     opcoes.into_iter().max_by(|a, b| {
         let a_atende = a.total_caixas >= qtd_desejada;
         let b_atende = b.total_caixas >= qtd_desejada;
@@ -1520,21 +2056,42 @@ fn escolher_melhor_encaixe_lastro(
             .then_with(|| a.amarrado.cmp(&b.amarrado))
             .then_with(|| {
                 if a_atende && b_atende {
-                    // Se ambos atendem, prefere ocupar menos largura para deixar espaço livre no palete
                     b.largura_ocupada_cm
                         .partial_cmp(&a.largura_ocupada_cm)
                         .unwrap_or(std::cmp::Ordering::Equal)
+                        .then_with(|| rank_modo(&a.modo_aplicado).cmp(&rank_modo(&b.modo_aplicado)))
                         .then_with(|| a.total_caixas.cmp(&b.total_caixas))
                 } else {
-                    a.total_caixas.cmp(&b.total_caixas)
+                    a.total_caixas
+                        .cmp(&b.total_caixas)
+                        .then_with(|| rank_modo(&a.modo_aplicado).cmp(&rank_modo(&b.modo_aplicado)))
                 }
             })
     })
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SugerirConfig {
+    pub folga_largura_palete_cm: f64,
+    pub picking_min_caixas: i32,
+    pub teto_caixas_sku: i32,
+    pub dimensionar_por_estoque: bool,
+}
+
+impl Default for SugerirConfig {
+    fn default() -> Self {
+        Self {
+            folga_largura_palete_cm: FOLGA_LARGURA_PALETE_PADRAO_CM,
+            picking_min_caixas: 1,
+            teto_caixas_sku: 240,
+            dimensionar_por_estoque: false,
+        }
+    }
+}
+
 /// Motor de sugestão híbrida: zona por linha (principal) + Curva ABC + Varejo (manuais) × Pulmão (atacadistas) +
 /// folga operacional de largura + abatimento da sobra do Picking + afinidade vertical + 4º andar p/ +1 camada +
-/// orientação/amarração + empilhamento misto seguro (Curva C no Picking) + OPs chegando.
+/// fallback explícito amarração→rotacionado→normal + empilhamento misto seguro (Curva C no Picking) + OPs chegando.
 pub fn sugerir_alocacao(
     estrutura_id: &str,
     posicoes: &[Posicao],
@@ -1572,19 +2129,61 @@ pub fn sugerir_alocacao_com_folga(
     considerar_ops_chegando: bool,
     folga_largura_palete_cm: f64,
 ) -> SugestaoResultado {
+    sugerir_alocacao_com_config(
+        estrutura_id,
+        posicoes,
+        caixas,
+        existentes,
+        produtos,
+        linhas_permitidas,
+        manter_fixados,
+        limpar_nao_fixados,
+        considerar_ops_chegando,
+        SugerirConfig {
+            folga_largura_palete_cm,
+            ..SugerirConfig::default()
+        },
+    )
+}
+
+pub fn sugerir_alocacao_com_config(
+    estrutura_id: &str,
+    posicoes: &[Posicao],
+    caixas: &[Caixa],
+    existentes: &[AlocacaoExistente],
+    produtos: &[ProdutoDimensao],
+    linhas_permitidas: &[String],
+    manter_fixados: bool,
+    limpar_nao_fixados: bool,
+    considerar_ops_chegando: bool,
+    cfg: SugerirConfig,
+) -> SugestaoResultado {
     let caixa_map: HashMap<&str, &Caixa> = caixas.iter().map(|c| (c.id.as_str(), c)).collect();
     let cotas_base = calcular_cotas_base_andares(posicoes);
-    let folga_efetiva_cm = folga_largura_palete_cm.clamp(0.0, 30.0);
+    let folga_efetiva_cm = cfg.folga_largura_palete_cm.clamp(0.0, 30.0);
+    let picking_min_cfg = cfg.picking_min_caixas.clamp(0, 50);
+    let teto_sku_cfg = cfg.teto_caixas_sku.clamp(1, 2000);
+    let mut itens_pulmao_zerados_sem_estoque = 0usize;
 
     let mut removidas_count = 0usize;
     let mut largura_usada: HashMap<String, f64> = HashMap::new();
     let mut volume_usado_pos: HashMap<String, f64> = HashMap::new();
     let mut linhas_na_posicao: HashMap<String, HashSet<String>> = HashMap::new();
     let mut caixas_na_posicao: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut familias_na_posicao: HashMap<String, HashSet<&'static str>> = HashMap::new();
     let mut pares_ocupados: HashSet<(String, String)> = HashSet::new();
     let mut picking_fixo_caixas: HashMap<String, i32> = HashMap::new();
     let mut pulmao_fixo_caixas: HashMap<String, i32> = HashMap::new();
     let mut picking_colunas_por_prod: HashMap<String, HashSet<i32>> = HashMap::new();
+    let mut picking_pos_por_familia: HashMap<(String, &'static str), Vec<(i32, i32, i32)>> =
+        HashMap::new();
+    let mut picking_pos_por_familia_caixa: HashMap<
+        (String, &'static str, String),
+        Vec<(i32, i32, i32)>,
+    > = HashMap::new();
+    let mut pulmao_pos_do_prod: HashMap<String, Vec<(i32, i32, i32)>> = HashMap::new();
+    let mut pulmao_pos_por_familia: HashMap<(String, &'static str), Vec<(i32, i32, i32)>> =
+        HashMap::new();
     let mut produtos_ja_alocados: HashSet<String> = HashSet::new();
     let mut bases_por_posicao: HashMap<String, Vec<BasePilhaSnapshot>> = HashMap::new();
 
@@ -1622,10 +2221,15 @@ pub fn sugerir_alocacao_com_folga(
                 .linha_principal
                 .clone()
                 .unwrap_or_else(|| prod.linha_prefix.clone());
+            let fam = familia_produto_alocacao(prod);
             linhas_na_posicao
                 .entry(ex.posicao_id.clone())
                 .or_default()
-                .insert(lg);
+                .insert(lg.clone());
+            familias_na_posicao
+                .entry(ex.posicao_id.clone())
+                .or_default()
+                .insert(fam);
             if let Some(cid) = &prod.caixa_id {
                 caixas_na_posicao
                     .entry(ex.posicao_id.clone())
@@ -1635,9 +2239,18 @@ pub fn sugerir_alocacao_com_folga(
             if let Some(pos) = pos_map.get(ex.posicao_id.as_str()) {
                 if let Some(cid) = &prod.caixa_id {
                     if let Some(cx) = caixa_map.get(cid.as_str()) {
+                        let max_fil_pos = if cx.largura_cm > EPS {
+                            ((pos.largura_cm + EPS) / cx.largura_cm).floor() as i32
+                        } else {
+                            1
+                        };
                         let unico_ex = ex.empilhado_sobre.is_none()
                             && base_count_ex.get(&ex.posicao_id).copied().unwrap_or(0) == 1
-                            && ex.orientacao_modo == "amarracao";
+                            && (ex.orientacao_modo == "amarracao"
+                                || ex.orientacao_modo == "auto"
+                                || ex.orientacao_modo == "normal")
+                            && ((ex.fileiras_largura as f64) * cx.largura_cm >= pos.largura_cm * 0.65
+                                || ex.fileiras_largura >= max_fil_pos);
                         let g = calcular_geometria_alocacao_com_modo_e_folga(
                             pos,
                             Some(cx),
@@ -1658,10 +2271,26 @@ pub fn sugerir_alocacao_com_folga(
                                 .entry(prod.codigo.clone())
                                 .or_default()
                                 .insert(pos.coluna_ordem);
+                            picking_pos_por_familia
+                                .entry((lg.clone(), fam))
+                                .or_default()
+                                .push((pos.andar, pos.coluna_ordem, pos.nivel));
+                            picking_pos_por_familia_caixa
+                                .entry((lg, fam, cid.clone()))
+                                .or_default()
+                                .push((pos.andar, pos.coluna_ordem, pos.nivel));
                         } else {
                             *pulmao_fixo_caixas
                                 .entry(prod.codigo.clone())
                                 .or_insert(0) += g.total_caixas;
+                            pulmao_pos_do_prod
+                                .entry(prod.codigo.clone())
+                                .or_default()
+                                .push((pos.andar, pos.coluna_ordem, pos.nivel));
+                            pulmao_pos_por_familia
+                                .entry((lg, fam))
+                                .or_default()
+                                .push((pos.andar, pos.coluna_ordem, pos.nivel));
                         }
                         if ex.empilhado_sobre.is_none() {
                             let prof_cx = if g.orientacao_efetiva == "rotacionado" {
@@ -1677,6 +2306,7 @@ pub fn sugerir_alocacao_com_folga(
                             bases_por_posicao.entry(pos.id.clone()).or_default().push(BasePilhaSnapshot {
                                 produto_codigo: prod.codigo.clone(),
                                 grupo_alocacao: prod.grupo_alocacao.clone(),
+                                familia: fam,
                                 peso_caixa_kg: prod.peso_caixa_estimado_kg,
                                 classe_empilhamento: prod.classe_empilhamento.clone(),
                                 w_cm: g.largura_ocupada_cm.min(pos.largura_cm),
@@ -1763,6 +2393,28 @@ pub fn sugerir_alocacao_com_folga(
         _ => 2,
     };
 
+    let mut demanda_familia: HashMap<(String, bool, &'static str), f64> = HashMap::new();
+    let mut demanda_familia_caixa: HashMap<(String, bool, &'static str, String), f64> =
+        HashMap::new();
+    for p in &candidatos {
+        let base = if p.eh_coloracao {
+            "coloracao".to_string()
+        } else {
+            p.linha_principal
+                .as_deref()
+                .unwrap_or(&p.linha_prefix)
+                .to_string()
+        };
+        let fam = familia_produto_alocacao(p);
+        let dem = p.media_total.max(0.0);
+        *demanda_familia.entry((base.clone(), p.eh_kit, fam)).or_insert(0.0) += dem;
+        if let Some(ref cid) = p.caixa_id {
+            *demanda_familia_caixa
+                .entry((base, p.eh_kit, fam, cid.clone()))
+                .or_insert(0.0) += dem;
+        }
+    }
+
     candidatos.sort_by(|a, b| {
         let base_a = if a.eh_coloracao {
             "coloracao"
@@ -1774,23 +2426,50 @@ pub fn sugerir_alocacao_com_folga(
         } else {
             b.linha_principal.as_deref().unwrap_or(&b.linha_prefix)
         };
+        let fam_a = familia_produto_alocacao(a);
+        let fam_b = familia_produto_alocacao(b);
+        let cid_a = a.caixa_id.as_deref().unwrap_or("");
+        let cid_b = b.caixa_id.as_deref().unwrap_or("");
         let da = demanda_linha.get(base_a).copied().unwrap_or(0.0);
         let db = demanda_linha.get(base_b).copied().unwrap_or(0.0);
+        let df_a = demanda_familia
+            .get(&(base_a.to_string(), a.eh_kit, fam_a))
+            .copied()
+            .unwrap_or(0.0);
+        let df_b = demanda_familia
+            .get(&(base_b.to_string(), b.eh_kit, fam_b))
+            .copied()
+            .unwrap_or(0.0);
+        let dfc_a = demanda_familia_caixa
+            .get(&(base_a.to_string(), a.eh_kit, fam_a, cid_a.to_string()))
+            .copied()
+            .unwrap_or(0.0);
+        let dfc_b = demanda_familia_caixa
+            .get(&(base_b.to_string(), b.eh_kit, fam_b, cid_b.to_string()))
+            .copied()
+            .unwrap_or(0.0);
         db.partial_cmp(&da)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| base_a.cmp(base_b))
             // Linha principal vem primeiro; Kits da mesma linha vêm logo em seguida (próximos)
             .then_with(|| a.eh_kit.cmp(&b.eh_kit))
+            // Bloco por família operacional (shampoos, óleos 45/60/90ml, máscaras, etc.)
+            .then_with(|| {
+                df_b.partial_cmp(&df_a)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| fam_a.cmp(fam_b))
+            // Sub-bloco por mesma caixa/cubagem dentro da família
+            .then_with(|| {
+                dfc_b
+                    .partial_cmp(&dfc_a)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| cid_a.cmp(cid_b))
             .then_with(|| abc_rank(&a.curva_abc).cmp(&abc_rank(&b.curva_abc)))
             .then_with(|| {
                 b.media_total
                     .partial_cmp(&a.media_total)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .then_with(|| {
-                b.caixa_altura_cm
-                    .unwrap_or(0.0)
-                    .partial_cmp(&a.caixa_altura_cm.unwrap_or(0.0))
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
             .then_with(|| a.codigo.cmp(&b.codigo))
@@ -1840,19 +2519,57 @@ pub fn sugerir_alocacao_com_folga(
         let fix_pick = picking_fixo_caixas.get(&prod.codigo).copied().unwrap_or(0);
         let fix_pulm = pulmao_fixo_caixas.get(&prod.codigo).copied().unwrap_or(0);
 
-        // Se caixas_necessarias_picking == 0 (100% atacado), não ocupa andares manuais de varejo
-        let precisa_varejo = prod.caixas_necessarias_picking > 0 || prod.media_atacado <= 0.0;
-        let min_pick = if precisa_varejo {
-            prod.caixas_necessarias_picking.max(1)
+        let op_cons_un = if considerar_ops_chegando {
+            prod.op_pendente_unidades
         } else {
             0
         };
+        let alvo_cx = calcular_alvo_estoque_caixas(
+            prod.estoque_atual,
+            prod.op_pendente_unidades,
+            prod.vendas_abertas_unidades,
+            considerar_ops_chegando,
+            Some(qtde_cx),
+            teto_sku_cfg,
+        );
+        let sem_estoque_nem_op = prod.estoque_atual <= 0.0 && op_cons_un <= 0;
+
+        // Se caixas_necessarias_picking == 0 (100% atacado), não ocupa andares manuais de varejo
+        let precisa_varejo_base =
+            prod.caixas_necessarias_picking > 0 || prod.media_atacado <= 0.0;
+        let (precisa_varejo, min_pick) = if cfg.dimensionar_por_estoque {
+            if !precisa_varejo_base {
+                (false, 0)
+            } else if sem_estoque_nem_op {
+                (picking_min_cfg > 0, picking_min_cfg)
+            } else {
+                let alvo_pick = prod
+                    .caixas_necessarias_picking
+                    .max(picking_min_cfg.max(1))
+                    .min(alvo_cx.max(picking_min_cfg));
+                (alvo_pick > 0, alvo_pick)
+            }
+        } else {
+            let mp = if precisa_varejo_base {
+                prod.caixas_necessarias_picking.max(1)
+            } else {
+                0
+            };
+            (precisa_varejo_base, mp)
+        };
         let mut cap_pick_total = fix_pick;
         let rest_pick = (min_pick - fix_pick).max(0);
-        let mut precisa_picking = precisa_varejo && (fix_pick == 0 || rest_pick > 0);
+        // 1 único vão por SKU no Picking: se já existe posição travada no Picking, não duplica em outro vão
+        let mut precisa_picking = precisa_varejo && fix_pick == 0;
+        let fam = familia_produto_alocacao(prod);
+        let fam_rotulo = rotulo_familia_alocacao(fam);
 
-        // 1) Picking (Varejo / andares manuais): 1 vão por SKU com folga útil; empilhamento misto no Picking só p/ giro baixo (Curva C)
+        // 1) Picking (Varejo / andares manuais): 1 vão por SKU agrupado por família/cubagem; empilhamento misto no Picking só p/ giro baixo (Curva C)
         if precisa_picking && !picking_pos.is_empty() {
+            let key_fam = (lg.clone(), fam);
+            let key_fam_cx = (lg.clone(), fam, cid.clone());
+            let coords_fam_pick = picking_pos_por_familia.get(&key_fam);
+            let coords_fam_cx_pick = picking_pos_por_familia_caixa.get(&key_fam_cx);
             let mut melhor_lastro: Option<(i32, usize, EscolhaLastroVao)> = None;
             for (idx, pos) in picking_pos.iter().enumerate() {
                 if pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone())) {
@@ -1876,19 +2593,35 @@ pub fn sugerir_alocacao_com_folga(
                 let max_fil_v = ((livre + EPS) / cx.largura_cm.min(cx.comprimento_cm).max(1.0)).floor() as i32;
                 let cabe_tudo = encaixe.total_caixas >= rest_pick.max(1) || max_fil_v >= encaixe.fileiras;
                 let mesma_linha = linhas_na_posicao.get(&pos.id).is_some_and(|s| s.contains(&lg));
+                let mesma_familia = familias_na_posicao.get(&pos.id).is_some_and(|s| s.contains(&fam));
                 let mesma_caixa = caixas_na_posicao.get(&pos.id).is_some_and(|s| s.contains(cid));
                 let vazio = usada <= EPS;
                 let cota = cotas_base.get(&pos.andar).copied().unwrap_or(0.0);
 
-                let base_prio = if mesma_linha && mesma_caixa {
+                let score_conteudo = if mesma_linha && mesma_familia && mesma_caixa {
+                    -8
+                } else if mesma_linha && mesma_familia {
+                    -4
+                } else if vazio {
                     0
-                } else if mesma_linha {
-                    1
-                } else if vazio || mesma_caixa {
-                    2
-                } else {
+                } else if mesma_linha && mesma_caixa {
                     3
-                } + score_compartilhado(prod, pos)
+                } else if mesma_linha {
+                    7
+                } else {
+                    10
+                };
+                let bonus_cx_mesma_col = if tem_mesmo_par_vao(coords_fam_cx_pick, pos) {
+                    -2
+                } else {
+                    0
+                };
+                let score_vizinhanca =
+                    score_vizinhanca_picking(coords_fam_pick, pos) + bonus_cx_mesma_col;
+
+                let base_prio = score_conteudo
+                    + score_vizinhanca
+                    + score_compartilhado(prod, pos)
                     + score_ergonomia_paleteira(prod, cota, "picking");
                 let prio = if cabe_tudo { base_prio } else { base_prio + 10 };
                 let melhor = melhor_lastro
@@ -1905,14 +2638,24 @@ pub fn sugerir_alocacao_com_folga(
                 *volume_usado_pos.entry(pos.id.clone()).or_insert(0.0) += enc.volume_ocupado_m3;
                 linhas_na_posicao.entry(pos.id.clone()).or_default().insert(lg.clone());
                 caixas_na_posicao.entry(pos.id.clone()).or_default().insert(cid.clone());
+                familias_na_posicao.entry(pos.id.clone()).or_default().insert(fam);
                 pares_ocupados.insert((pos.id.clone(), prod.codigo.clone()));
                 picking_colunas_por_prod
                     .entry(prod.codigo.clone())
                     .or_default()
                     .insert(pos.coluna_ordem);
+                picking_pos_por_familia
+                    .entry((lg.clone(), fam))
+                    .or_default()
+                    .push((pos.andar, pos.coluna_ordem, pos.nivel));
+                picking_pos_por_familia_caixa
+                    .entry((lg.clone(), fam, cid.clone()))
+                    .or_default()
+                    .push((pos.andar, pos.coluna_ordem, pos.nivel));
                 bases_por_posicao.entry(pos.id.clone()).or_default().push(BasePilhaSnapshot {
                     produto_codigo: prod.codigo.clone(),
                     grupo_alocacao: prod.grupo_alocacao.clone(),
+                    familia: fam,
                     peso_caixa_kg: prod.peso_caixa_estimado_kg,
                     classe_empilhamento: prod.classe_empilhamento.clone(),
                     w_cm: enc.largura_ocupada_cm,
@@ -1927,6 +2670,9 @@ pub fn sugerir_alocacao_com_folga(
                 if enc.amarrado {
                     motivo = format!("{motivo} · amarrado");
                 }
+                if !fam_rotulo.is_empty() {
+                    motivo = format!("{motivo} · {fam_rotulo}");
+                }
                 let tot_un = enc.total_caixas * qtde_cx;
                 cap_pick_total += enc.total_caixas;
                 propostas.push(SugestaoProposta {
@@ -1940,11 +2686,17 @@ pub fn sugerir_alocacao_com_folga(
                     acesso_equipamento: acesso,
                     motivo_escolha: motivo,
                     fileiras_largura: enc.fileiras,
+                    caixas_comprimento: enc.caixas_comp,
                     camadas_altura: enc.camadas,
                     total_caixas: enc.total_caixas,
                     total_unidades: tot_un,
                     largura_ocupada_cm: enc.largura_ocupada_cm,
                     orientacao_modo: enc.orientacao_modo,
+                    modo_pedido: enc.modo_pedido,
+                    modo_aplicado: enc.modo_aplicado,
+                    motivo_aplicacao: enc.motivo_aplicacao,
+                    estabilidade_status: enc.estabilidade_status,
+                    apoio_pct: enc.apoio_pct,
                     empilhado_sobre: None,
                     amarrado: enc.amarrado,
                     volume_ocupado_m3: enc.volume_ocupado_m3,
@@ -1969,7 +2721,8 @@ pub fn sugerir_alocacao_com_folga(
                         if h_livre + EPS < cx.altura_cm {
                             continue;
                         }
-                        let max_cam_top = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_bruto = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_top = if cx.pode_girar { max_cam_bruto.min(1) } else { max_cam_bruto };
                         if max_cam_top <= 0 {
                             continue;
                         }
@@ -1998,7 +2751,7 @@ pub fn sugerir_alocacao_com_folga(
                             if tw > base.w_cm + EPS || td > base.d_cm + EPS || base.h_ocupada_cm + th > pos.altura_cm - 0.01 {
                                 continue;
                             }
-                            let (ok, _apoio, _) = validar_empilhamento_misto(
+                            let (ok, apoio, _) = validar_empilhamento_misto(
                                 base.w_cm,
                                 base.d_cm,
                                 base.h_ocupada_cm,
@@ -2014,14 +2767,34 @@ pub fn sugerir_alocacao_com_folga(
                             if !ok {
                                 continue;
                             }
-                            let mesmo_grupo = if base.grupo_alocacao == prod.grupo_alocacao { 0 } else { 2 };
+                            let mesmo_grupo = if base.familia == fam {
+                                -3
+                            } else if base.grupo_alocacao == prod.grupo_alocacao {
+                                0
+                            } else {
+                                3
+                            };
                             let prio = mesmo_grupo + (pos_idx as i32);
                             let tot_cx = fil_top * comp_top * max_cam_top;
                             let vol_un = (cx.altura_cm * cx.comprimento_cm * cx.largura_cm) / 1_000_000.0;
-                            let modo_salvo = if ori == "normal" { "auto" } else { "rotacionado" };
+                            let modo_salvo = ori;
                             let enc = EscolhaLastroVao {
                                 orientacao_modo: modo_salvo.into(),
+                                modo_pedido: if cx.pode_girar {
+                                    ori.into()
+                                } else {
+                                    "normal".into()
+                                },
+                                modo_aplicado: ori.into(),
+                                motivo_aplicacao: if cx.pode_girar {
+                                    format!("Empilhamento misto no Picking com apoio {apoio:.0}%")
+                                } else {
+                                    "Caixa bloqueada (podeGirar=false): alinhamento normal sobre base".into()
+                                },
+                                estabilidade_status: "estavel".into(),
+                                apoio_pct: Some(arred2(apoio)),
                                 fileiras: fil_top,
+                                caixas_comp: comp_top,
                                 camadas: max_cam_top,
                                 total_caixas: tot_cx,
                                 largura_ocupada_cm: arred2(tw).min(base.w_cm),
@@ -2062,11 +2835,17 @@ pub fn sugerir_alocacao_com_folga(
                         acesso_equipamento: acesso,
                         motivo_escolha: format!("Empilhado sobre {base_cod} (manual)"),
                         fileiras_largura: enc.fileiras,
+                        caixas_comprimento: enc.caixas_comp,
                         camadas_altura: enc.camadas,
                         total_caixas: enc.total_caixas,
                         total_unidades: tot_un,
                         largura_ocupada_cm: enc.largura_ocupada_cm,
                         orientacao_modo: enc.orientacao_modo,
+                        modo_pedido: enc.modo_pedido,
+                        modo_aplicado: enc.modo_aplicado,
+                        motivo_aplicacao: enc.motivo_aplicacao,
+                        estabilidade_status: enc.estabilidade_status,
+                        apoio_pct: enc.apoio_pct,
                         empilhado_sobre: Some(base_cod),
                         amarrado: false,
                         volume_ocupado_m3: enc.volume_ocupado_m3,
@@ -2078,21 +2857,33 @@ pub fn sugerir_alocacao_com_folga(
         }
 
         // Dimensionamento do Pulmão após abater a capacidade real alocada no Picking
-        let sobra_pick = (cap_pick_total - min_pick).max(0);
-        let falta_pick = (min_pick - cap_pick_total).max(0);
-        let base_pulm = (prod.caixas_necessarias_pulmao + falta_pick - sobra_pick).max(0);
-        let mut rest_pulm = (base_pulm - fix_pulm).max(0);
-        if considerar_ops_chegando && prod.op_pendente_caixas > 0 {
-            let pico_total = prod.estoque_caixas.unwrap_or(0).max(0) + prod.op_pendente_caixas;
-            let cap_planejada = cap_pick_total + fix_pulm + rest_pulm;
-            let excedente_op = (pico_total - cap_planejada).max(0);
-            rest_pulm += excedente_op;
-        }
+        let rest_pulm = if cfg.dimensionar_por_estoque {
+            if alvo_cx <= 0 || sem_estoque_nem_op {
+                if prod.caixas_necessarias_pulmao > 0 || prod.media_total > 0.0 {
+                    itens_pulmao_zerados_sem_estoque += 1;
+                }
+                0
+            } else {
+                (alvo_cx - cap_pick_total - fix_pulm).max(0)
+            }
+        } else {
+            let sobra_pick = (cap_pick_total - min_pick).max(0);
+            let falta_pick = (min_pick - cap_pick_total).max(0);
+            let base_pulm = (prod.caixas_necessarias_pulmao + falta_pick - sobra_pick).max(0);
+            let mut rp = (base_pulm - fix_pulm).max(0);
+            if considerar_ops_chegando && prod.op_pendente_caixas > 0 {
+                let pico_total = prod.estoque_caixas.unwrap_or(0).max(0) + prod.op_pendente_caixas;
+                let cap_planejada = cap_pick_total + fix_pulm + rp;
+                let excedente_op = (pico_total - cap_planejada).max(0);
+                rp += excedente_op;
+            }
+            rp
+        };
         if !precisa_varejo && fix_pick == 0 && (rest_pulm > 0 || fix_pulm > 0) {
             itens_so_atacado_no_pulmao += 1;
         }
 
-        // 2) Pulmão (atacadistas, excedentes e OPs chegando): afinidade vertical + 4º andar p/ +1 camada + folga útil
+        // 2) Pulmão (atacadistas, excedentes e OPs chegando): anti-fragmentação + contiguidade + família + 4º andar seletivo
         let mut faltou_pulmao = false;
         if rest_pulm > 0 {
             let mut rem = rest_pulm;
@@ -2100,7 +2891,8 @@ pub fn sugerir_alocacao_com_folga(
                 .iter()
                 .any(|p| ganha_camada_no_vao_alto(cx, p.altura_cm, altura_padrao_pulmao));
             while rem > 0 {
-                let mut escolhido: Option<(i32, usize, EscolhaLastroVao)> = None;
+                let mut candidatos_pulm: Vec<(usize, &Posicao, EscolhaLastroVao, f64, f64)> =
+                    Vec::new();
                 for (idx, pos) in pulmao_pos.iter().enumerate() {
                     if pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone())) {
                         continue;
@@ -2120,11 +2912,55 @@ pub fn sugerir_alocacao_com_folga(
                     ) else {
                         continue;
                     };
+                    candidatos_pulm.push((idx, pos, encaixe, usada, larg_util));
+                }
+
+                let max_cap_vao = candidatos_pulm
+                    .iter()
+                    .map(|(_, _, e, _, _)| e.total_caixas)
+                    .max()
+                    .unwrap_or(0);
+                let existe_cabe_tudo = candidatos_pulm
+                    .iter()
+                    .any(|(_, _, e, _, _)| e.total_caixas >= rem);
+
+                let ja_tem_pulmao = pulmao_pos_do_prod
+                    .get(&prod.codigo)
+                    .is_some_and(|v| !v.is_empty());
+                let coords_sku_pulm = pulmao_pos_do_prod.get(&prod.codigo);
+                let coords_fam_pulm = pulmao_pos_por_familia.get(&(lg.clone(), fam));
+
+                let mut escolhido: Option<((i32, i32, usize), EscolhaLastroVao, bool)> = None;
+                for (idx, pos, encaixe, usada, larg_util) in candidatos_pulm {
                     let cabe_tudo = encaixe.total_caixas >= rem;
                     let mesma_linha = linhas_na_posicao.get(&pos.id).is_some_and(|s| s.contains(&lg));
+                    let mesma_familia = familias_na_posicao.get(&pos.id).is_some_and(|s| s.contains(&fam));
                     let mesma_caixa = caixas_na_posicao.get(&pos.id).is_some_and(|s| s.contains(cid));
                     let vazio = usada <= EPS;
                     let cota = cotas_base.get(&pos.andar).copied().unwrap_or(0.0);
+
+                    // Anti-fragmentação: nunca picota SKU que cabe num vão só nem belisca resto quando precisa de multi-palete
+                    let score_frag = if existe_cabe_tudo && !cabe_tudo {
+                        25
+                    } else if !cabe_tudo {
+                        let mut p = 0;
+                        if !vazio {
+                            p += 20;
+                        }
+                        if max_cap_vao > 0 && encaixe.total_caixas * 100 < max_cap_vao * 80 {
+                            p += 15;
+                        }
+                        p
+                    } else {
+                        0
+                    };
+
+                    // Contiguidade forte entre paletes do mesmo SKU no Pulmão
+                    let (score_contiguo_sku, contiguo_sku) = if ja_tem_pulmao {
+                        score_contiguity_pulmao(coords_sku_pulm, pos, -12, -8, -5, 12)
+                    } else {
+                        (0, false)
+                    };
 
                     let eh_vao_alto = pos.altura_cm > altura_padrao_pulmao + 5.0;
                     let score_vao_alto = if eh_vao_alto {
@@ -2132,14 +2968,15 @@ pub fn sugerir_alocacao_com_folga(
                             if prod.curva_abc == "C" { -3 } else { -5 }
                         } else {
                             // Não ganha camada em 100 cm -> preserva 4º andar para quem realmente ganha
-                            6
+                            8
                         }
                     } else {
                         0
                     };
-                    let score_afinidade = if let Some(cols) = picking_colunas_por_prod.get(&prod.codigo) {
+
+                    let score_afinidade_pick = if let Some(cols) = picking_colunas_por_prod.get(&prod.codigo) {
                         if cols.contains(&pos.coluna_ordem) {
-                            -3
+                            -4
                         } else if cols.iter().any(|&c| (c - pos.coluna_ordem).abs() == 1) {
                             -1
                         } else {
@@ -2149,39 +2986,74 @@ pub fn sugerir_alocacao_com_folga(
                         0
                     };
 
-                    // Curva A/B com grande volume prefere palete vazio fechado com amarração
-                    let pref_palete_fechado = (prod.curva_abc == "A" || prod.curva_abc == "B")
+                    // Curva A/B ou multi-palete prefere palete vazio fechado com amarração
+                    let pref_palete_fechado = ((prod.curva_abc == "A" || prod.curva_abc == "B") || !cabe_tudo)
                         && encaixe.largura_ocupada_cm >= larg_util * 0.65;
-                    let base_prio = if pref_palete_fechado {
-                        if vazio { 0 } else if mesma_linha { 2 } else { 4 }
-                    } else if mesma_linha && mesma_caixa {
+                    let score_conteudo_pulm = if pref_palete_fechado {
+                        if vazio {
+                            -2
+                        } else if mesma_linha && mesma_familia {
+                            2
+                        } else {
+                            6
+                        }
+                    } else if mesma_linha && mesma_familia && mesma_caixa {
+                        -6
+                    } else if mesma_linha && mesma_familia {
+                        -3
+                    } else if vazio {
                         0
-                    } else if mesma_linha {
-                        1
-                    } else if vazio || mesma_caixa {
+                    } else if mesma_linha && mesma_caixa {
                         2
+                    } else if mesma_linha {
+                        6
                     } else {
-                        3
-                    } + score_compartilhado(prod, pos)
-                        + score_ergonomia_paleteira(prod, cota, "pulmao")
+                        9
+                    };
+
+                    let score_viz_fam = if !ja_tem_pulmao {
+                        score_contiguity_pulmao(coords_fam_pulm, pos, -3, -2, -1, 0).0
+                    } else {
+                        0
+                    };
+
+                    let prio = score_frag
+                        + score_contiguo_sku
+                        + score_conteudo_pulm
+                        + score_viz_fam
+                        + score_afinidade_pick
                         + score_vao_alto
-                        + score_afinidade;
-                    let prio = if cabe_tudo { base_prio } else { base_prio + 10 };
-                    if escolhido.as_ref().map_or(true, |m| (prio, idx) < (m.0, m.1)) {
-                        escolhido = Some((prio, idx, encaixe));
+                        + score_compartilhado(prod, pos)
+                        + score_ergonomia_paleteira(prod, cota, "pulmao");
+
+                    // Quando precisa dividir em múltiplos vãos, desempata pela maior capacidade em caixas no vão
+                    let inv_cap = if cabe_tudo { 0 } else { -encaixe.total_caixas };
+                    let chave = (prio, inv_cap, idx);
+                    if escolhido.as_ref().map_or(true, |m| chave < m.0) {
+                        escolhido = Some((chave, encaixe, contiguo_sku));
                     }
                 }
 
-                if let Some((_, idx, enc)) = escolhido {
+                if let Some(((_, _, idx), enc, contiguo_sku)) = escolhido {
                     let pos = pulmao_pos[idx];
                     *largura_usada.entry(pos.id.clone()).or_insert(0.0) += enc.largura_ocupada_cm;
                     *volume_usado_pos.entry(pos.id.clone()).or_insert(0.0) += enc.volume_ocupado_m3;
                     linhas_na_posicao.entry(pos.id.clone()).or_default().insert(lg.clone());
                     caixas_na_posicao.entry(pos.id.clone()).or_default().insert(cid.clone());
+                    familias_na_posicao.entry(pos.id.clone()).or_default().insert(fam);
                     pares_ocupados.insert((pos.id.clone(), prod.codigo.clone()));
+                    pulmao_pos_do_prod
+                        .entry(prod.codigo.clone())
+                        .or_default()
+                        .push((pos.andar, pos.coluna_ordem, pos.nivel));
+                    pulmao_pos_por_familia
+                        .entry((lg.clone(), fam))
+                        .or_default()
+                        .push((pos.andar, pos.coluna_ordem, pos.nivel));
                     bases_por_posicao.entry(pos.id.clone()).or_default().push(BasePilhaSnapshot {
                         produto_codigo: prod.codigo.clone(),
                         grupo_alocacao: prod.grupo_alocacao.clone(),
+                        familia: fam,
                         peso_caixa_kg: prod.peso_caixa_estimado_kg,
                         classe_empilhamento: prod.classe_empilhamento.clone(),
                         w_cm: enc.largura_ocupada_cm,
@@ -2195,6 +3067,12 @@ pub fn sugerir_alocacao_com_folga(
                     let mut motivo = descrever_motivo_escolha(prod, pos, &acesso, "pulmao", considerar_ops_chegando);
                     if enc.amarrado {
                         motivo = format!("{motivo} · amarrado");
+                    }
+                    if contiguo_sku {
+                        motivo = format!("{motivo} · contíguo");
+                    }
+                    if !fam_rotulo.is_empty() {
+                        motivo = format!("{motivo} · {fam_rotulo}");
                     }
                     if picking_colunas_por_prod
                         .get(&prod.codigo)
@@ -2219,11 +3097,17 @@ pub fn sugerir_alocacao_com_folga(
                         acesso_equipamento: acesso,
                         motivo_escolha: motivo,
                         fileiras_largura: enc.fileiras,
+                        caixas_comprimento: enc.caixas_comp,
                         camadas_altura: enc.camadas,
                         total_caixas: enc.total_caixas,
                         total_unidades: tot_un,
                         largura_ocupada_cm: enc.largura_ocupada_cm,
                         orientacao_modo: enc.orientacao_modo,
+                        modo_pedido: enc.modo_pedido,
+                        modo_aplicado: enc.modo_aplicado,
+                        motivo_aplicacao: enc.motivo_aplicacao,
+                        estabilidade_status: enc.estabilidade_status,
+                        apoio_pct: enc.apoio_pct,
                         empilhado_sobre: None,
                         amarrado: enc.amarrado,
                         volume_ocupado_m3: enc.volume_ocupado_m3,
@@ -2250,7 +3134,8 @@ pub fn sugerir_alocacao_com_folga(
                         if h_livre + EPS < cx.altura_cm {
                             continue;
                         }
-                        let max_cam_top = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_bruto = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_top = if cx.pode_girar { max_cam_bruto.min(1) } else { max_cam_bruto };
                         if max_cam_top <= 0 {
                             continue;
                         }
@@ -2279,7 +3164,7 @@ pub fn sugerir_alocacao_com_folga(
                             if tw > base.w_cm + EPS || td > base.d_cm + EPS || base.h_ocupada_cm + th > pos.altura_cm - 0.01 {
                                 continue;
                             }
-                            let (ok, _apoio, _) = validar_empilhamento_misto(
+                            let (ok, apoio, _) = validar_empilhamento_misto(
                                 base.w_cm,
                                 base.d_cm,
                                 base.h_ocupada_cm,
@@ -2295,14 +3180,34 @@ pub fn sugerir_alocacao_com_folga(
                             if !ok {
                                 continue;
                             }
-                            let mesmo_grupo = if base.grupo_alocacao == prod.grupo_alocacao { 0 } else { 2 };
+                            let mesmo_grupo = if base.familia == fam {
+                                -3
+                            } else if base.grupo_alocacao == prod.grupo_alocacao {
+                                0
+                            } else {
+                                3
+                            };
                             let prio = mesmo_grupo + (pos_idx as i32);
                             let tot_cx = fil_top * comp_top * max_cam_top;
                             let vol_un = (cx.altura_cm * cx.comprimento_cm * cx.largura_cm) / 1_000_000.0;
-                            let modo_salvo = if ori == "normal" { "auto" } else { "rotacionado" };
+                            let modo_salvo = ori;
                             let enc = EscolhaLastroVao {
                                 orientacao_modo: modo_salvo.into(),
+                                modo_pedido: if cx.pode_girar {
+                                    ori.into()
+                                } else {
+                                    "normal".into()
+                                },
+                                modo_aplicado: ori.into(),
+                                motivo_aplicacao: if cx.pode_girar {
+                                    format!("Empilhamento misto no Pulmão com apoio {apoio:.0}%")
+                                } else {
+                                    "Caixa bloqueada (podeGirar=false): alinhamento normal sobre base".into()
+                                },
+                                estabilidade_status: "estavel".into(),
+                                apoio_pct: Some(arred2(apoio)),
                                 fileiras: fil_top,
+                                caixas_comp: comp_top,
                                 camadas: max_cam_top,
                                 total_caixas: tot_cx,
                                 largura_ocupada_cm: arred2(tw).min(base.w_cm),
@@ -2338,11 +3243,17 @@ pub fn sugerir_alocacao_com_folga(
                         acesso_equipamento: acesso,
                         motivo_escolha: format!("Pulmão · sobre {base_cod}"),
                         fileiras_largura: enc.fileiras,
+                        caixas_comprimento: enc.caixas_comp,
                         camadas_altura: enc.camadas,
                         total_caixas: enc.total_caixas,
                         total_unidades: tot_un,
                         largura_ocupada_cm: enc.largura_ocupada_cm,
                         orientacao_modo: enc.orientacao_modo,
+                        modo_pedido: enc.modo_pedido,
+                        modo_aplicado: enc.modo_aplicado,
+                        motivo_aplicacao: enc.motivo_aplicacao,
+                        estabilidade_status: enc.estabilidade_status,
+                        apoio_pct: enc.apoio_pct,
                         empilhado_sobre: Some(base_cod),
                         amarrado: false,
                         volume_ocupado_m3: enc.volume_ocupado_m3,
@@ -2415,6 +3326,25 @@ pub fn sugerir_alocacao_com_folga(
         .iter()
         .filter(|p| p.empilhado_sobre.is_some())
         .count();
+    let itens_amarrados_count = propostas
+        .iter()
+        .filter(|p| p.modo_aplicado == "amarracao")
+        .count();
+    let itens_girados_count = propostas
+        .iter()
+        .filter(|p| p.modo_aplicado == "rotacionado")
+        .count();
+    let itens_alinhados_count = propostas
+        .iter()
+        .filter(|p| p.modo_aplicado == "normal")
+        .count();
+    let mut motivos_orientacao: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for p in &propostas {
+        if !p.motivo_aplicacao.is_empty() {
+            *motivos_orientacao.entry(p.motivo_aplicacao.clone()).or_insert(0) += 1;
+        }
+    }
     let produtos_com_op_cobertos = produtos_com_proposta
         .iter()
         .filter(|cod| prod_map.get(cod.as_str()).is_some_and(|p| p.op_pendente_caixas > 0))
@@ -2436,6 +3366,13 @@ pub fn sugerir_alocacao_com_folga(
         itens_empilhados_mistos_count,
         itens_so_atacado_no_pulmao,
         folga_largura_palete_cm: folga_efetiva_cm,
+        picking_min_caixas: picking_min_cfg,
+        teto_caixas_sku: teto_sku_cfg,
+        itens_amarrados_count,
+        itens_girados_count,
+        itens_alinhados_count,
+        itens_pulmao_zerados_sem_estoque,
+        motivos_orientacao,
     };
 
     SugestaoResultado {
@@ -2445,7 +3382,7 @@ pub fn sugerir_alocacao_com_folga(
     }
 }
 
-/// Helper para classificar situação final de alocação de um produto.
+/// Helper para classificar situação final de alocação de um produto (escopo único legado).
 pub fn situacao_alocacao_produto(
     caixa_id: &Option<String>,
     qtde_cx: Option<i32>,
@@ -2471,6 +3408,48 @@ pub fn situacao_alocacao_produto(
         }
     }
     "ok".into()
+}
+
+/// Helper global (Bug A2/A4): considera todas as estruturas liberadas e separa
+/// "alocado_outra_estrutura" vs "linha_sem_estrutura" vs "sem_endereco".
+#[allow(clippy::too_many_arguments)]
+pub fn situacao_alocacao_produto_global(
+    caixa_id: &Option<String>,
+    qtde_cx: Option<i32>,
+    alocacoes_na_estrutura: &[AlocacaoItemView],
+    estruturas_alocadas: &[String],
+    tem_estrutura_liberada: bool,
+    estoque_caixas: Option<i32>,
+    total_caixas_alocadas_global: i32,
+    teto_caixas_sku: i32,
+) -> String {
+    if caixa_id.is_none() {
+        return "sem_caixa".into();
+    }
+    if qtde_cx.unwrap_or(0) <= 0 {
+        return "sem_qtde_cx".into();
+    }
+    if alocacoes_na_estrutura.iter().any(|a| a.estouro_altura) {
+        return "estouro_vao".into();
+    }
+    if !alocacoes_na_estrutura.is_empty() {
+        if let Some(est_cx) = estoque_caixas {
+            if est_cx > 0
+                && est_cx > total_caixas_alocadas_global
+                && total_caixas_alocadas_global < teto_caixas_sku.max(1)
+            {
+                return "estoque_acima_capacidade".into();
+            }
+        }
+        return "ok".into();
+    }
+    if !estruturas_alocadas.is_empty() {
+        return "alocado_outra_estrutura".into();
+    }
+    if !tem_estrutura_liberada {
+        return "linha_sem_estrutura".into();
+    }
+    "sem_endereco".into()
 }
 
 /// Agrupa sugestões de insumos tipo caixa por código para o painel de conferência ERP.
@@ -2687,8 +3666,11 @@ mod tests {
             insumo_erp_codigo: None,
             pode_girar: true,
             peso_bruto_kg: None,
+            peso_tara_kg: None,
             ativo: true,
             observacoes: None,
+            cadastro_incompleto: false,
+            campos_pendentes: vec![],
         }
     }
 
@@ -2706,6 +3688,7 @@ mod tests {
             largura_cm: 100.0,
             comprimento_cm: 120.0,
             altura_cm,
+            altura_medida: false,
             ativo: true,
             observacoes: None,
             tipo_ocupacao: "padrao".into(),
@@ -2767,6 +3750,8 @@ mod tests {
             nome_linha: "Hair".into(),
             linha_principal: None,
             situacao: "ativo".into(),
+            tipo: "acabado".into(),
+            familia: None,
             incluir_abc_override: None,
             incluir_abc_efetivo: true,
             motivo_fora_abc: None,
@@ -2818,6 +3803,20 @@ mod tests {
             op_pendente_caixas: 0,
             op_pendente_lotes: 0,
             op_proxima_etapa: None,
+            vendas_abertas_unidades: 0,
+            vendas_abertas_caixas: 0,
+            saldo_projetado_unidades: 0,
+            caixas_alvo_estoque: 0,
+            enderecos_picking_global: vec![],
+            enderecos_pulmao_global: vec![],
+            estruturas_alocadas: vec![],
+            total_caixas_alocadas_global: 0,
+            total_unidades_alocadas_global: 0,
+            tem_estrutura_liberada: true,
+            sugestao_caixa_id: None,
+            sugestao_caixa_codigo: None,
+            sugestao_insumo_erp: None,
+            motivo_sugestao_caixa: None,
         };
         let mut prods = vec![mk("p1", 700.0), mk("p2", 200.0), mk("p3", 100.0)];
         aplicar_curva_abc(&mut prods);
@@ -2854,6 +3853,8 @@ mod tests {
             nome_linha: "Hair".into(),
             linha_principal: None,
             situacao: "ativo".into(),
+            tipo: "acabado".into(),
+            familia: None,
             incluir_abc_override: None,
             incluir_abc_efetivo: true,
             motivo_fora_abc: None,
@@ -2905,6 +3906,20 @@ mod tests {
             op_pendente_caixas: 0,
             op_pendente_lotes: 0,
             op_proxima_etapa: None,
+            vendas_abertas_unidades: 0,
+            vendas_abertas_caixas: 0,
+            saldo_projetado_unidades: 100,
+            caixas_alvo_estoque: 9,
+            enderecos_picking_global: vec!["A1".into()],
+            enderecos_pulmao_global: vec![],
+            estruturas_alocadas: vec!["est".into()],
+            total_caixas_alocadas_global: 36,
+            total_unidades_alocadas_global: 432,
+            tem_estrutura_liberada: true,
+            sugestao_caixa_id: None,
+            sugestao_caixa_codigo: None,
+            sugestao_insumo_erp: None,
+            motivo_sugestao_caixa: None,
         };
         let p_kit = ProdutoDimensao {
             codigo: "2.12.052".into(),
@@ -2914,6 +3929,8 @@ mod tests {
             nome_linha: "Hair".into(),
             linha_principal: None,
             situacao: "ativo".into(),
+            tipo: "kit".into(),
+            familia: None,
             incluir_abc_override: None,
             incluir_abc_efetivo: true,
             motivo_fora_abc: None,
@@ -2965,6 +3982,20 @@ mod tests {
             op_pendente_caixas: 0,
             op_pendente_lotes: 0,
             op_proxima_etapa: None,
+            vendas_abertas_unidades: 0,
+            vendas_abertas_caixas: 0,
+            saldo_projetado_unidades: 300,
+            caixas_alvo_estoque: 100,
+            enderecos_picking_global: vec![],
+            enderecos_pulmao_global: vec![],
+            estruturas_alocadas: vec![],
+            total_caixas_alocadas_global: 0,
+            total_unidades_alocadas_global: 0,
+            tem_estrutura_liberada: true,
+            sugestao_caixa_id: None,
+            sugestao_caixa_codigo: None,
+            sugestao_insumo_erp: None,
+            motivo_sugestao_caixa: None,
         };
         let res = sugerir_alocacao(
             "est",
@@ -2996,8 +4027,11 @@ mod tests {
             insumo_erp_codigo: None,
             pode_girar: true,
             peso_bruto_kg: None,
+            peso_tara_kg: None,
             ativo: true,
             observacoes: None,
+            cadastro_incompleto: false,
+            campos_pendentes: vec![],
         };
         // De 100cm (4 camadas) para 74.0cm -> cabe apenas 2 (24.7*3=74.1 > 74.0)
         assert_eq!(calcular_camadas_compat_vao(74.0, Some(&cx24), None, 4), 2);
@@ -3022,9 +4056,9 @@ mod tests {
         vendas: f64,
         incluir_override: Option<bool>,
     ) -> ProdutoDimensao {
-        let (efetivo, motivo) = elegibilidade_abc_efetiva(incluir_override, descricao, vendas, "ativo");
+        let (efetivo, motivo) = elegibilidade_abc_efetiva(incluir_override, "acabado", vendas, "ativo");
         let (grupo_alocacao, grupo_alocacao_nome) =
-            definir_grupo_alocacao(false, false, linha_prefix, linha_principal, linha_prefix);
+            definir_grupo_alocacao(None, false, linha_prefix, linha_principal, linha_prefix);
         ProdutoDimensao {
             codigo: codigo.into(),
             descricao: descricao.into(),
@@ -3033,6 +4067,8 @@ mod tests {
             nome_linha: linha_prefix.into(),
             linha_principal: linha_principal.map(str::to_string),
             situacao: "ativo".into(),
+            tipo: "acabado".into(),
+            familia: None,
             incluir_abc_override: incluir_override,
             incluir_abc_efetivo: efetivo,
             motivo_fora_abc: motivo,
@@ -3084,15 +4120,33 @@ mod tests {
             op_pendente_caixas: 0,
             op_pendente_lotes: 0,
             op_proxima_etapa: None,
+            vendas_abertas_unidades: 0,
+            vendas_abertas_caixas: 0,
+            saldo_projetado_unidades: 50,
+            caixas_alvo_estoque: 5,
+            enderecos_picking_global: vec![],
+            enderecos_pulmao_global: vec![],
+            estruturas_alocadas: vec![],
+            total_caixas_alocadas_global: 0,
+            total_unidades_alocadas_global: 0,
+            tem_estrutura_liberada: true,
+            sugestao_caixa_id: None,
+            sugestao_caixa_codigo: None,
+            sugestao_insumo_erp: None,
+            motivo_sugestao_caixa: None,
         }
     }
 
     #[test]
     fn curva_abc_separa_hair_e_natum_e_exclui_itens_apoio() {
+        let mut sacola = prod_teste_abc("2.99.001", "Sacola Personalizada Hair", "2.15", Some("2"), 5000.0, None);
+        sacola.tipo = "apoio".into();
+        (sacola.incluir_abc_efetivo, sacola.motivo_fora_abc) =
+            elegibilidade_abc_efetiva(None, "apoio", 5000.0, "ativo");
         let mut prods = vec![
             prod_teste_abc("2.11.001", "Shampoo Hair", "2.11", Some("2"), 900.0, None),
             prod_teste_abc("2.11.002", "Condicionador Hair", "2.11", Some("2"), 100.0, None),
-            prod_teste_abc("2.99.001", "Sacola Personalizada Hair", "2.15", Some("2"), 5000.0, None),
+            sacola,
             prod_teste_abc("1.01.001", "Sabonete Natum", "1.01", Some("1"), 80.0, None),
             prod_teste_abc("1.01.002", "Oleo Natum Sem Giro", "1.01", Some("1"), 0.0, None),
         ];
@@ -3110,15 +4164,15 @@ mod tests {
 
     #[test]
     fn elegibilidade_abc_respeita_override_manual() {
-        let (ef_auto_sacola, mot1) = elegibilidade_abc_efetiva(None, "Brinde Necessaire", 500.0, "ativo");
-        assert!(!ef_auto_sacola);
+        let (ef_auto_apoio, mot1) = elegibilidade_abc_efetiva(None, "apoio", 500.0, "ativo");
+        assert!(!ef_auto_apoio);
         assert!(mot1.is_some());
 
-        let (ef_forcado, mot2) = elegibilidade_abc_efetiva(Some(true), "Brinde Necessaire", 0.0, "ativo");
+        let (ef_forcado, mot2) = elegibilidade_abc_efetiva(Some(true), "apoio", 0.0, "ativo");
         assert!(ef_forcado);
         assert!(mot2.is_none());
 
-        let (ef_removido, mot3) = elegibilidade_abc_efetiva(Some(false), "Shampoo Top", 1000.0, "ativo");
+        let (ef_removido, mot3) = elegibilidade_abc_efetiva(Some(false), "acabado", 1000.0, "ativo");
         assert!(!ef_removido);
         assert!(mot3.is_some());
     }
@@ -3150,16 +4204,18 @@ mod tests {
     #[test]
     fn coloracao_e_kits_tem_curva_abc_e_regra_de_prateleira_separados() {
         let mut t1 = prod_teste_abc("1.34.001", "TIN PRETO NATUM", "1", Some("1"), 800.0, None);
+        t1.familia = Some("coloracao".into());
         t1.eh_coloracao = true;
         (t1.grupo_alocacao, t1.grupo_alocacao_nome) =
-            definir_grupo_alocacao(true, false, "1", Some("1"), "Natum");
+            definir_grupo_alocacao(Some("coloracao"), false, "1", Some("1"), "Natum");
 
         let aox = prod_teste_abc("1.33.001", "AOX 20 VOL NATUM", "1", Some("1"), 200.0, None);
 
         let mut kit_hair = prod_teste_abc("2.12.052", "KIT MAIS LISO", "2.12", Some("2"), 500.0, None);
+        kit_hair.tipo = "kit".into();
         kit_hair.eh_kit = true;
         (kit_hair.grupo_alocacao, kit_hair.grupo_alocacao_nome) =
-            definir_grupo_alocacao(false, true, "2.12", Some("2"), "Hair Extrattus");
+            definir_grupo_alocacao(None, true, "2.12", Some("2"), "Hair Extrattus");
 
         let hair = prod_teste_abc("2.11.001", "SHAMPOO HAIR", "2.11", Some("2"), 1000.0, None);
 
@@ -3198,10 +4254,11 @@ mod tests {
         let mut hair = prod_teste_abc("2.11.001", "SHAMPOO HAIR", "2.11", Some("2"), 600.0, None);
         hair.media_total = 50.0;
         let mut kit_hair = prod_teste_abc("2.12.052", "KIT HAIR", "2.12", Some("2"), 900.0, None);
+        kit_hair.tipo = "kit".into();
         kit_hair.eh_kit = true;
         kit_hair.media_total = 75.0;
         (kit_hair.grupo_alocacao, kit_hair.grupo_alocacao_nome) =
-            definir_grupo_alocacao(false, true, "2.12", Some("2"), "Hair Extrattus");
+            definir_grupo_alocacao(None, true, "2.12", Some("2"), "Hair Extrattus");
 
         let mut prods = vec![hair, kit_hair];
         aplicar_curva_abc(&mut prods);
@@ -3492,8 +4549,12 @@ mod tests {
                 estouro_altura: false,
                 cobertura_meses: Some(1.0),
                 peso_estimado_kg: None,
-                orientacao_modo: "auto".into(),
+                orientacao_modo: "normal".into(),
                 orientacao_efetiva: "normal".into(),
+                modo_pedido: "normal".into(),
+                modo_aplicado: "normal".into(),
+                motivo_aplicacao: "Teste FEFO".into(),
+                estabilidade_status: "estavel".into(),
                 empilhado_sobre: None,
                 z_base_cm: 0.0,
                 volume_ocupado_m3: 0.1,
@@ -3525,6 +4586,7 @@ mod tests {
                 id: "l_pick".into(),
                 posicao_id: "pos_pick".into(),
                 posicao_codigo: "A1".into(),
+                estrutura_id: "est".into(),
                 papel: "picking".into(),
                 andar: 1,
                 produto_codigo: "2.13.036".into(),
@@ -3541,6 +4603,7 @@ mod tests {
                 id: "l_pulm".into(),
                 posicao_id: "pos_pulm".into(),
                 posicao_codigo: "A7".into(),
+                estrutura_id: "est".into(),
                 papel: "pulmao".into(),
                 andar: 4,
                 produto_codigo: "2.13.036".into(),
@@ -3725,8 +4788,9 @@ mod tests {
         let pos = pos_exemplo("A1", 1, 1, "picking", 74.1);
         let g1 = calcular_geometria_alocacao_com_modo(&pos, Some(&cx24), 3, 3, Some(12), 100.0, "auto", false);
         let g2 = calcular_geometria_alocacao_com_modo(&pos, Some(&cx24), 3, 3, Some(12), 100.0, "auto", false);
-        assert_eq!(g1.orientacao_efetiva, "normal");
-        assert_eq!(g2.orientacao_efetiva, "normal");
+        assert_ne!(g1.orientacao_efetiva, "rotacionado");
+        assert_ne!(g2.orientacao_efetiva, "rotacionado");
+        assert!(g1.amarrado && g2.amarrado);
         let soma_larg = g1.largura_ocupada_cm + g2.largura_ocupada_cm;
         assert!(soma_larg <= pos.largura_cm + EPS, "soma_larg={soma_larg}");
     }
@@ -3850,7 +4914,11 @@ mod tests {
                     cobertura_meses: g.cobertura_meses,
                     peso_estimado_kg: None,
                     orientacao_modo: pr.orientacao_modo.clone(),
-                    orientacao_efetiva: g.orientacao_efetiva,
+                    orientacao_efetiva: g.orientacao_efetiva.clone(),
+                    modo_pedido: pr.modo_pedido.clone(),
+                    modo_aplicado: g.modo_aplicado,
+                    motivo_aplicacao: g.motivo_aplicacao,
+                    estabilidade_status: if g.amarrado { "amarrado".into() } else { "estavel".into() },
                     empilhado_sobre: None,
                     z_base_cm: 0.0,
                     volume_ocupado_m3: g.volume_ocupado_m3,
@@ -3898,7 +4966,11 @@ mod tests {
                     cobertura_meses: g.cobertura_meses,
                     peso_estimado_kg: None,
                     orientacao_modo: pr.orientacao_modo.clone(),
-                    orientacao_efetiva: g.orientacao_efetiva,
+                    orientacao_efetiva: g.orientacao_efetiva.clone(),
+                    modo_pedido: pr.modo_pedido.clone(),
+                    modo_aplicado: g.modo_aplicado,
+                    motivo_aplicacao: g.motivo_aplicacao,
+                    estabilidade_status: "estavel".into(),
                     empilhado_sobre: pr.empilhado_sobre.clone(),
                     z_base_cm: 0.0,
                     volume_ocupado_m3: g.volume_ocupado_m3,
@@ -4213,5 +5285,563 @@ mod tests {
         );
         assert_eq!(res.resumo.itens_empilhados_mistos_count, 0);
         assert!(res.nao_alocados.iter().any(|n| n.produto_codigo == "2.11.301"));
+    }
+
+    #[test]
+    fn familia_produto_classifica_shampoo_oleos_mascara_kits() {
+        let mk = |cod: &str, desc: &str, fam: Option<&str>, kit: bool, col: bool| {
+            let mut p = prod_teste_abc(cod, desc, "2.11", Some("2"), 100.0, None);
+            p.familia = fam.map(str::to_string);
+            p.tipo = if kit { "kit" } else { "acabado" }.into();
+            p.eh_kit = kit;
+            p.eh_coloracao = col;
+            p
+        };
+        assert_eq!(familia_produto_alocacao(&mk("2.11.018", "SH ARGAN 300 ML", Some("shampoo"), false, false)), "shampoo");
+        assert_eq!(familia_produto_alocacao(&mk("2.14.008", "ARGAN OIL 45 ML", Some("oleo_reparador"), false, false)), "oleo_reparador");
+        assert_eq!(familia_produto_alocacao(&mk("2.13.059", "MASC BABOSA 250 GR", Some("mascara"), false, false)), "mascara");
+        assert_eq!(familia_produto_alocacao(&mk("2.13.012", "SACHE 10 GR", Some("sache"), false, false)), "sache");
+        assert_eq!(familia_produto_alocacao(&mk("2.13.036", "BOTTOX VINTAGE", Some("bottox_alisante"), false, false)), "bottox_alisante");
+        assert_eq!(familia_produto_alocacao(&mk("2.12.052", "KIT MAIS LISO", None, true, false)), "kit");
+        assert_eq!(familia_produto_alocacao(&mk("2.41.001", "COLORACAO LOURO", Some("coloracao"), false, true)), "coloracao");
+    }
+
+    #[test]
+    fn agrupa_shampoos_mesma_cubagem_e_oleos_45_60_90_no_picking() {
+        let mut cx9 = caixa_exemplo("cx9", 22.5, 19.5, 14.7, 4);
+        cx9.pode_girar = false;
+        let mut cx7 = caixa_exemplo("cx7", 17.7, 14.7, 13.0, 4);
+        cx7.pode_girar = false;
+        let mut cx29 = caixa_exemplo("cx29", 20.0, 23.0, 15.0, 4);
+        cx29.pode_girar = false;
+        let mut cx24 = caixa_exemplo("cx24", 24.7, 26.8, 15.8, 4);
+        cx24.pode_girar = false;
+        let caixas = vec![cx9.clone(), cx7.clone(), cx29.clone(), cx24.clone()];
+
+        let posicoes = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1),
+            pos_exemplo("A2", 1, 2, "picking", 74.1),
+            pos_exemplo("B1", 2, 1, "picking", 74.1),
+            pos_exemplo("B2", 2, 2, "picking", 74.1),
+            pos_exemplo("C1", 3, 1, "picking", 74.1),
+            pos_exemplo("C2", 3, 2, "picking", 74.1),
+        ];
+
+        let mk_pick = |cod: &str, desc: &str, fam: &str, cx: &Caixa, vendas: f64, pick_cx: i32| {
+            let mut p = prod_teste_abc(cod, desc, "2.11", Some("2"), vendas, None);
+            p.familia = Some(fam.into());
+            p.caixa_id = Some(cx.id.clone());
+            p.caixa_codigo = Some(cx.codigo.clone());
+            p.caixa_altura_cm = Some(cx.altura_cm);
+            p.caixa_comprimento_cm = Some(cx.comprimento_cm);
+            p.caixa_largura_cm = Some(cx.largura_cm);
+            p.empilhamento_max = Some(cx.empilhamento_max);
+            p.caixas_necessarias_picking = pick_cx;
+            p.caixas_necessarias_pulmao = 0;
+            p.caixas_necessarias_total = pick_cx;
+            p
+        };
+
+        // Mix intercalado em demanda ABC: óleos 45/60/90ml (Cx 7 e Cx 29), shampoos 300ml (Cx 9), máscaras 250g (Cx 24)
+        let mut prods = vec![
+            mk_pick("2.14.036", "REPARADOR DE PONTAS 60 ML", "oleo_reparador", &cx7, 1400.0, 16),
+            mk_pick("2.11.018", "SH ARGAN 300 ML", "shampoo", &cx9, 1300.0, 12),
+            mk_pick("2.13.034", "MASC PLATINUM 250 GR", "mascara", &cx24, 1250.0, 12),
+            mk_pick("2.14.007", "REPARADOR DE PONTAS 45 ML", "oleo_reparador", &cx7, 900.0, 16),
+            mk_pick("2.11.024", "SH POS PROGRESSIVA 300 ML", "shampoo", &cx9, 600.0, 12),
+            mk_pick("2.14.039", "ARGAN OIL 60 ML", "oleo_reparador", &cx7, 500.0, 12),
+            mk_pick("2.13.023", "MASC BLOND 250 GR", "mascara", &cx24, 300.0, 12),
+            mk_pick("2.14.040", "ARGAN OIL 90 ML", "oleo_reparador", &cx29, 200.0, 10),
+            mk_pick("2.11.017", "SH MANDIOCA 300 ML", "shampoo", &cx9, 100.0, 10),
+        ];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao("est", &posicoes, &caixas, &[], &prods, &[], false, true, false);
+        assert_eq!(res.propostas.len(), prods.len());
+
+        let mut fams_por_pos: HashMap<&str, HashSet<&'static str>> = HashMap::new();
+        let mut larg_por_pos: HashMap<&str, f64> = HashMap::new();
+        let prod_map: HashMap<&str, &ProdutoDimensao> =
+            prods.iter().map(|p| (p.codigo.as_str(), p)).collect();
+        for pr in &res.propostas {
+            let fam = familia_produto_alocacao(prod_map[pr.produto_codigo.as_str()]);
+            fams_por_pos.entry(pr.posicao_codigo.as_str()).or_default().insert(fam);
+            *larg_por_pos.entry(pr.posicao_codigo.as_str()).or_insert(0.0) += pr.largura_ocupada_cm;
+        }
+
+        // Nenhum vão estoura os 95 cm úteis e cada família ocupa blocos dedicados sem misturar shampoo/óleo/máscara
+        for (pos_cod, larg) in &larg_por_pos {
+            assert!(*larg <= 95.0 + 0.05, "estouro em {pos_cod}: {larg}");
+        }
+        for (pos_cod, fams) in &fams_por_pos {
+            assert_eq!(fams.len(), 1, "vão {pos_cod} misturou famílias diferentes: {fams:?}");
+        }
+    }
+
+    #[test]
+    fn pulmao_multi_palete_consolida_em_vaos_contiguos_sem_picotar() {
+        let mut cx12 = caixa_exemplo("cx12", 32.3, 30.3, 20.3, 4);
+        cx12.pode_girar = false;
+
+        // C5 e D5 já têm um item pequeno ocupando 70 cm (restam 25 cm livres cada = picote de 1 fileira = 8 cx).
+        // A7, A8, B7, B8 (4º andar, 100 cm) estão totalmente livres -> comportam 4 fileiras * 4 comp * 3 cam = 48 cx cada.
+        let mut pos_c5 = pos_exemplo("C5", 3, 5, "pulmao", 100.0);
+        pos_c5.andar = 3;
+        let mut pos_d5 = pos_exemplo("D5", 4, 5, "pulmao", 100.0);
+        pos_d5.andar = 3;
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 3;
+        let mut a8 = pos_exemplo("A8", 1, 8, "pulmao", 100.0);
+        a8.andar = 3;
+        let mut b7 = pos_exemplo("B7", 2, 7, "pulmao", 100.0);
+        b7.andar = 3;
+        let mut b8 = pos_exemplo("B8", 2, 8, "pulmao", 100.0);
+        b8.andar = 3;
+        let posicoes = vec![pos_c5.clone(), pos_d5.clone(), a7, a8, b7, b8];
+
+        let mut p_atac = prod_teste_abc("2.13.099", "PRODUTO ATACADO GRANDE", "2.13", Some("2"), 5000.0, None);
+        p_atac.caixa_id = Some("cx12".into());
+        p_atac.caixa_codigo = Some("cx12".into());
+        p_atac.caixa_altura_cm = Some(32.3);
+        p_atac.caixa_comprimento_cm = Some(30.3);
+        p_atac.caixa_largura_cm = Some(20.3);
+        p_atac.empilhamento_max = Some(4);
+        p_atac.vendas_varejo = 0.0;
+        p_atac.media_varejo = 0.0;
+        p_atac.vendas_atacado = 5000.0;
+        p_atac.media_atacado = 416.6;
+        p_atac.caixas_necessarias_picking = 0;
+        p_atac.caixas_necessarias_pulmao = 100; // 3 paletes cheios/contíguos (36 + 36 + 28 cx)
+        p_atac.caixas_necessarias_total = 100;
+
+        let existentes = vec![
+            AlocacaoExistente {
+                id: "ex1".into(),
+                posicao_id: pos_c5.id.clone(),
+                produto_codigo: "2.99.901".into(),
+                fileiras_largura: 2,
+                camadas_altura: 2,
+                largura_ocupada_cm: 70.0,
+                orientacao_modo: "auto".into(),
+                empilhado_sobre: None,
+                fixado: true,
+            },
+            AlocacaoExistente {
+                id: "ex2".into(),
+                posicao_id: pos_d5.id.clone(),
+                produto_codigo: "2.99.902".into(),
+                fileiras_largura: 2,
+                camadas_altura: 2,
+                largura_ocupada_cm: 70.0,
+                orientacao_modo: "auto".into(),
+                empilhado_sobre: None,
+                fixado: true,
+            },
+        ];
+
+        let mut prods = vec![p_atac];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao(
+            "est",
+            &posicoes,
+            &[cx12],
+            &existentes,
+            &prods,
+            &[],
+            true,
+            true,
+            false,
+        );
+        let props: Vec<_> = res
+            .propostas
+            .iter()
+            .filter(|p| p.produto_codigo == "2.13.099")
+            .collect();
+        // Consolida no mínimo possível de vãos (3: A7, A8, B7), nunca picotando C5/D5
+        assert_eq!(props.len(), 3, "propostas: {:?}", props);
+        assert!(props.iter().all(|p| p.posicao_codigo != "C5" && p.posicao_codigo != "D5"));
+        let cods: HashSet<&str> = props.iter().map(|p| p.posicao_codigo.as_str()).collect();
+        assert!(cods.contains("A7") && cods.contains("A8"), "deve parear A7 e A8 antes de expandir: {cods:?}");
+    }
+
+    #[test]
+    fn sku_com_picking_fixado_nao_duplica_em_segundo_vao_de_picking() {
+        let mut cx9 = caixa_exemplo("cx9", 22.5, 19.5, 14.7, 4);
+        cx9.pode_girar = false;
+
+        let a1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let a2 = pos_exemplo("A2", 1, 2, "picking", 74.1);
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 3;
+
+        let mut p = prod_teste_abc("2.11.018", "SH ARGAN 300 ML", "2.11", Some("2"), 1200.0, None);
+        p.caixa_id = Some("cx9".into());
+        p.caixa_codigo = Some("cx9".into());
+        p.caixa_altura_cm = Some(22.5);
+        p.caixa_comprimento_cm = Some(19.5);
+        p.caixa_largura_cm = Some(14.7);
+        p.empilhamento_max = Some(4);
+        p.caixas_necessarias_picking = 40;
+        p.caixas_necessarias_pulmao = 10;
+        p.caixas_necessarias_total = 50;
+
+        let existentes = vec![AlocacaoExistente {
+            id: "ex3".into(),
+            posicao_id: a1.id.clone(),
+            produto_codigo: "2.11.018".into(),
+            fileiras_largura: 1,
+            camadas_altura: 3,
+            largura_ocupada_cm: 14.7,
+            orientacao_modo: "auto".into(),
+            empilhado_sobre: None,
+            fixado: true,
+        }];
+
+        let mut prods = vec![p];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao(
+            "est",
+            &[a1, a2, a7],
+            &[cx9],
+            &existentes,
+            &prods,
+            &[],
+            true,
+            true,
+            false,
+        );
+        // Zero novas propostas em Picking (A2 fica livre!), déficit do Picking travado vai pro Pulmão (A7)
+        assert!(res.propostas.iter().all(|pr| pr.papel != "picking"));
+        assert!(res.propostas.iter().any(|pr| pr.papel == "pulmao" && pr.posicao_codigo == "A7"));
+    }
+
+    #[test]
+    fn aceite_c1_pode_girar_true_aplica_amarracao_e_explica_quando_nao_couber() {
+        let mut cx = caixa_exemplo("cx_amar", 20.0, 30.0, 20.0, 4);
+        cx.pode_girar = true;
+
+        // Vão cheio 95 cm úteis -> palete inteiro cabe amarração (A + C/L intercalado = 120 cm)
+        let pos_cheio = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        let enc_cheio = escolher_melhor_encaixe_lastro(&pos_cheio, 95.0, 95.0, 0.0, &cx, None, 40, "pulmao")
+            .expect("encaixe no vão cheio");
+        assert!(enc_cheio.amarrado);
+        assert_eq!(enc_cheio.modo_aplicado, "amarracao");
+        assert_eq!(enc_cheio.estabilidade_status, "amarrado");
+
+        // Vão estreito (25 cm livres): com qtd_desejada = 4 (<= comp=4), fica em 1 camada plana sem empilhamento
+        let enc_estreito = escolher_melhor_encaixe_lastro(&pos_cheio, 95.0, 25.0, 70.0, &cx, None, 4, "picking")
+            .expect("encaixe no vão estreito");
+        assert!(!enc_estreito.amarrado);
+        assert_eq!(enc_estreito.camadas, 1);
+        assert_eq!(enc_estreito.modo_aplicado, "normal");
+        assert!(
+            enc_estreito.motivo_aplicacao.contains("Camada única")
+                || enc_estreito.motivo_aplicacao.contains("normal")
+                || enc_estreito.motivo_aplicacao.contains("espaço"),
+            "motivo inesperado: {}",
+            enc_estreito.motivo_aplicacao
+        );
+    }
+
+    #[test]
+    fn aceite_c2_pode_girar_false_nunca_aplica_amarracao_ou_rotacionado_e_informa_motivo() {
+        let mut cx = caixa_exemplo("cx_travada", 22.5, 35.0, 20.0, 4);
+        cx.pode_girar = false;
+
+        let pos = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let geo_tentativa_amar =
+            calcular_geometria_alocacao_com_modo_e_folga(&pos, Some(&cx), 4, 3, Some(12), 10.0, "amarracao", true, 5.0);
+        assert_eq!(geo_tentativa_amar.modo_pedido, "amarracao");
+        assert_eq!(geo_tentativa_amar.modo_aplicado, "normal");
+        assert_eq!(geo_tentativa_amar.orientacao_efetiva, "normal");
+        assert!(!geo_tentativa_amar.amarrado);
+        assert!(geo_tentativa_amar.motivo_aplicacao.contains("podeGirar=false"));
+
+        let geo_tentativa_rot =
+            calcular_geometria_alocacao_com_modo_e_folga(&pos, Some(&cx), 3, 3, Some(12), 10.0, "rotacionado", false, 5.0);
+        assert_eq!(geo_tentativa_rot.modo_aplicado, "normal");
+        assert_eq!(geo_tentativa_rot.orientacao_efetiva, "normal");
+
+        let mut p = prod_teste_abc("2.11.500", "SH TRAVADO", "2.11", Some("2"), 500.0, None);
+        p.caixa_id = Some(cx.id.clone());
+        p.estoque_atual = 1000.0;
+        p.caixas_necessarias_picking = 10;
+        p.caixas_necessarias_pulmao = 20;
+        let mut prods = vec![p];
+        aplicar_curva_abc(&mut prods);
+
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 4;
+        let res = sugerir_alocacao_com_config(
+            "est",
+            &[pos, a7],
+            &[cx],
+            &[],
+            &prods,
+            &[],
+            false,
+            true,
+            false,
+            SugerirConfig {
+                folga_largura_palete_cm: 5.0,
+                picking_min_caixas: 2,
+                teto_caixas_sku: 400,
+                dimensionar_por_estoque: true,
+            },
+        );
+        assert!(!res.propostas.is_empty());
+        assert!(res.propostas.iter().all(|pr| pr.modo_aplicado == "normal" && !pr.amarrado));
+        assert_eq!(res.resumo.itens_amarrados_count, 0);
+        assert_eq!(res.resumo.itens_girados_count, 0);
+    }
+
+    #[test]
+    fn aceite_c4_estoque_zero_ou_negativo_nao_reserva_pulmao_e_respeita_picking_minimo() {
+        let mut cx = caixa_exemplo("cx_kit", 17.6, 26.4, 26.4, 4);
+        cx.pode_girar = false;
+
+        let pos_pick1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let pos_pick2 = pos_exemplo("A2", 1, 2, "picking", 74.1);
+        let mut pos_pulm1 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        pos_pulm1.andar = 4;
+        let mut pos_pulm2 = pos_exemplo("A8", 1, 8, "pulmao", 100.0);
+        pos_pulm2.andar = 4;
+
+        // 10.13.003 com estoque negativo (-1945) e sem OP chegando, mas demanda histórica alta -> 0 Pulmão!
+        let mut p_neg = prod_teste_abc("10.13.003", "KIT MEGA LISAO 900ML", "10.13", Some("10"), 2000.0, None);
+        p_neg.caixa_id = Some(cx.id.clone());
+        p_neg.estoque_atual = -1945.0;
+        p_neg.estoque_caixas = Some(-162);
+        p_neg.caixas_necessarias_picking = 12;
+        p_neg.caixas_necessarias_pulmao = 200;
+
+        // 2.11.018 com estoque positivo + OP chegando - vendas em aberto dentro do teto -> ocupa Pulmão normalmente
+        let mut p_pos = prod_teste_abc("2.11.018", "SH ARGAN 300 ML", "2.11", Some("2"), 600.0, None);
+        p_pos.caixa_id = Some(cx.id.clone());
+        p_pos.qtde_cx_efetiva = Some(12);
+        p_pos.estoque_atual = 600.0; // 50 cx
+        p_pos.op_pendente_unidades = 240; // +20 cx
+        p_pos.vendas_abertas_unidades = 120; // -10 cx -> alvo = 60 cx
+        p_pos.caixas_necessarias_picking = 10;
+        p_pos.caixas_necessarias_pulmao = 50;
+
+        let mut prods = vec![p_neg, p_pos];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao_com_config(
+            "est",
+            &[pos_pick1, pos_pick2, pos_pulm1, pos_pulm2],
+            &[cx],
+            &[],
+            &prods,
+            &[],
+            false,
+            true,
+            true,
+            SugerirConfig {
+                folga_largura_palete_cm: 5.0,
+                picking_min_caixas: 2,
+                teto_caixas_sku: 100,
+                dimensionar_por_estoque: true,
+            },
+        );
+        // Item com estoque <= 0 não pode ocupar nenhum vão do Pulmão, apenas 1 vão de Picking mínimo
+        assert!(res.propostas.iter().all(|p| !(p.produto_codigo == "10.13.003" && p.papel == "pulmao")));
+        assert!(res.propostas.iter().any(|p| p.produto_codigo == "10.13.003" && p.papel == "picking"));
+        assert_eq!(res.resumo.itens_pulmao_zerados_sem_estoque, 1);
+        // Item com saldo positivo + OP ocupa Pulmão normalmente
+        assert!(res.propostas.iter().any(|p| p.produto_codigo == "2.11.018" && p.papel == "pulmao"));
+    }
+
+    #[test]
+    fn diagnosticar_caixa_incompleta_valida_medidas_tara_e_erp() {
+        let mut cx = caixa_exemplo("cx_inc", 0.0, 20.0, 15.0, 3);
+        cx.peso_bruto_kg = Some(10.0);
+        cx.peso_tara_kg = Some(0.0);
+        let (inc, pend) = diagnosticar_completude_caixa(&cx);
+        assert!(inc);
+        assert!(pend.iter().any(|m| m.contains("Altura")));
+        assert!(pend.iter().any(|m| m.contains("Tara")));
+        assert!(pend.iter().any(|m| m.contains("ERP")));
+
+        cx.altura_cm = 18.0;
+        cx.peso_tara_kg = Some(0.45);
+        cx.insumo_erp_codigo = Some("9.04.006".into());
+        let (inc_ok, pend_ok) = diagnosticar_completude_caixa(&cx);
+        assert!(!inc_ok);
+        assert!(pend_ok.is_empty());
+    }
+
+    #[test]
+    fn vao_e12_caixa_quadrada_132_fica_amarrada_por_transpasse() {
+        let mut cx132 = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        cx132.pode_girar = true;
+
+        let mut e12 = pos_exemplo("E12", 5, 12, "pulmao", 74.0);
+        e12.andar = 6;
+
+        let lastro = calcular_melhor_lastro_faixa(95.0, 120.0, &cx132, 3, "amarracao", true);
+        assert!(lastro.amarrado, "Cx 132 deve amarrar por transpasse em E12");
+        assert_eq!(lastro.orientacao_efetiva, "amarracao");
+        assert_eq!(lastro.caixas_por_lastro, 12);
+
+        let geo = calcular_geometria_alocacao_com_modo_e_folga(
+            &e12,
+            Some(&cx132),
+            3,
+            4,
+            Some(3),
+            20.0,
+            "auto",
+            true,
+            5.0,
+        );
+        assert!(geo.amarrado);
+        assert_eq!(geo.modo_aplicado, "amarracao");
+        assert_eq!(geo.total_caixas, 48);
+
+        let enc = escolher_melhor_encaixe_lastro(&e12, 95.0, 95.0, 0.0, &cx132, None, 40, "pulmao")
+            .expect("encaixe E12");
+        assert!(enc.amarrado);
+        assert_eq!(enc.modo_aplicado, "amarracao");
+        assert_eq!(enc.total_caixas, 48);
+    }
+
+    #[test]
+    fn vao_g1_parcial_e_nenhum_vao_multicamada_fica_sem_amarrar() {
+        let mut cx132 = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        cx132.pode_girar = true;
+        let mut cx24 = caixa_exemplo("cx_24", 24.7, 26.8, 15.8, 4);
+        cx24.pode_girar = true;
+        let mut cx_estreita = caixa_exemplo("cx_est", 20.0, 30.0, 20.0, 4);
+        cx_estreita.pode_girar = true;
+
+        let g1 = pos_exemplo("G1", 7, 1, "picking", 74.1);
+
+        // 1) Bloco parcial (já existem 36 cm ocupados, restam 59 cm -> cabe 2 fileiras de Cx 132 com amarração!)
+        let enc_g1_parcial = escolher_melhor_encaixe_lastro(&g1, 95.0, 59.0, 36.0, &cx132, None, 24, "picking")
+            .expect("encaixe parcial G1");
+        assert!(enc_g1_parcial.amarrado, "bloco parcial de 2 fileiras deve amarrar");
+        assert_eq!(enc_g1_parcial.modo_aplicado, "amarracao");
+        assert!(enc_g1_parcial.camadas >= 2);
+
+        let geo_g1 = calcular_geometria_alocacao_com_modo_e_folga(
+            &g1,
+            Some(&cx132),
+            2,
+            4,
+            Some(3),
+            15.0,
+            "auto",
+            false,
+            5.0,
+        );
+        assert!(geo_g1.amarrado);
+        assert_eq!(geo_g1.modo_aplicado, "amarracao");
+
+        // 2) Espaço residual estreito (25 cm livres, qtd=8 > comp=4): REGRA DURA limita a 1 camada plana
+        let enc_res = escolher_melhor_encaixe_lastro(&g1, 95.0, 25.0, 70.0, &cx_estreita, None, 8, "picking")
+            .expect("fallback 1 camada");
+        assert_eq!(enc_res.camadas, 1);
+        assert!(!enc_res.amarrado);
+        assert_eq!(
+            enc_res.motivo_aplicacao,
+            "Espaço residual estreito: limitado a 1 camada plana para evitar pilha sem amarração"
+        );
+
+        // 3) Nenhuma proposta com pode_girar=true e camadas >= 2 pode ficar sem amarrar
+        let a1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 4;
+        let mut p1 = prod_teste_abc("2.12.053", "KIT 1", "2.12", Some("2"), 600.0, None);
+        p1.caixa_id = Some(cx132.id.clone());
+        p1.qtde_cx_efetiva = Some(3);
+        p1.estoque_atual = 150.0;
+        p1.caixas_necessarias_picking = 16;
+        p1.caixas_necessarias_pulmao = 24;
+        let mut p2 = prod_teste_abc("2.13.023", "MASC 1", "2.13", Some("2"), 400.0, None);
+        p2.caixa_id = Some(cx24.id.clone());
+        p2.qtde_cx_efetiva = Some(12);
+        p2.estoque_atual = 360.0;
+        p2.caixas_necessarias_picking = 12;
+        p2.caixas_necessarias_pulmao = 12;
+
+        let mut prods = vec![p1, p2];
+        aplicar_curva_abc(&mut prods);
+        let res = sugerir_alocacao(
+            "est",
+            &[g1, a1, a7],
+            &[cx132, cx24],
+            &[],
+            &prods,
+            &[],
+            false,
+            true,
+            true,
+        );
+        assert!(!res.propostas.is_empty());
+        for pr in &res.propostas {
+            if pr.camadas_altura >= 2 {
+                assert!(
+                    pr.amarrado && pr.modo_aplicado == "amarracao",
+                    "proposta multicamada sem amarração: {:?}",
+                    pr
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn estoque_futuro_reserva_espaco_mesmo_com_estoque_negativo_ou_vendas() {
+        let mut cx = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        cx.pode_girar = true;
+
+        // Estoque negativo (-1945) + vendas abertas (500) + OP/Quadro/Kit chegando (240 un = 20 cx) -> deve reservar 20 cx!
+        let alvo = calcular_alvo_estoque_caixas(-1945.0, 240, 500, true, Some(12), 400);
+        assert_eq!(alvo, 20);
+
+        let a1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 4;
+
+        let mut p_fut = prod_teste_abc("2.12.053", "KIT EM PRODUCAO", "2.12", Some("2"), 1200.0, None);
+        p_fut.caixa_id = Some(cx.id.clone());
+        p_fut.qtde_cx_efetiva = Some(12);
+        p_fut.estoque_atual = -1945.0;
+        p_fut.estoque_caixas = Some(-162);
+        p_fut.op_pendente_unidades = 600; // 50 cx chegando
+        p_fut.op_pendente_caixas = 50;
+        p_fut.vendas_abertas_unidades = 300;
+        p_fut.caixas_necessarias_picking = 10;
+        p_fut.caixas_necessarias_pulmao = 40;
+
+        let mut prods = vec![p_fut];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao_com_config(
+            "est",
+            &[a1, a7],
+            &[cx],
+            &[],
+            &prods,
+            &[],
+            false,
+            true,
+            true,
+            SugerirConfig {
+                folga_largura_palete_cm: 5.0,
+                picking_min_caixas: 2,
+                teto_caixas_sku: 400,
+                dimensionar_por_estoque: true,
+            },
+        );
+        assert!(
+            res.propostas.iter().any(|p| p.produto_codigo == "2.12.053" && p.papel == "pulmao"),
+            "deve reservar pulmão para OP/produção futura mesmo com estoque físico negativo: {:?}",
+            res.propostas
+        );
+        assert_eq!(res.resumo.itens_pulmao_zerados_sem_estoque, 0);
     }
 }

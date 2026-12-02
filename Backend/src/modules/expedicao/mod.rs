@@ -3,6 +3,7 @@ pub mod handlers;
 pub mod lookup_models;
 pub mod lookup_handlers;
 pub mod alocacao;
+pub mod ordens_separacao;
 
 use std::sync::Arc;
 use axum::{
@@ -22,6 +23,8 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/expedicao/lookups/shipping/:id", put(lookup_handlers::update_shipping).delete(lookup_handlers::delete_shipping))
         .route("/api/expedicao/lookups/clients", get(lookup_handlers::list_clients).post(lookup_handlers::create_client))
         .route("/api/expedicao/lookups/clients/:id", put(lookup_handlers::update_client).delete(lookup_handlers::delete_client))
+        .route("/api/expedicao/ordens-separacao", get(ordens_separacao::list_ordens_separacao))
+        .route("/api/expedicao/ordens-separacao/:id/despachar", post(ordens_separacao::post_despachar_ordem))
         .merge(alocacao::router())
 }
 
@@ -42,25 +45,53 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
         ),
         Acao::leitura(
             "listar_plataformas_expedicao",
-            "expedicao",
+            "expedicao_ecommerce",
             "Lista as plataformas de venda cadastradas na expedição (id, nome, ativa), por nome. Use para obter o valor de `plataforma` dos filtros de `listar_pedidos_ecommerce`.",
             "/api/expedicao/lookups/platforms",
             vec![],
         ),
         Acao::leitura(
             "listar_transportes_expedicao",
-            "expedicao",
+            "expedicao_ecommerce",
             "Lista as formas de envio cadastradas na expedição (id, nome, ativa), por nome. Use para conferir os valores válidos de forma de envio dos pedidos.",
             "/api/expedicao/lookups/shipping",
             vec![],
         ),
         Acao::leitura(
             "listar_clientes_expedicao",
-            "expedicao",
-            "Lista os clientes cadastrados na expedição (id, nome, ativo), por nome. É o cadastro de apoio da expedição, não o de clientes de Vendas (para esses use `listar_clientes_venda`).",
+            "expedicao_ecommerce",
+            "Lista os clientes de e-commerce da expedição (id/código, nome, ativo) diretamente da tabela única `clientes` (`perfil = 'ecommerce'`).",
             "/api/expedicao/lookups/clients",
             vec![],
         ),
+        Acao::leitura(
+            "listar_ordens_separacao",
+            "expedicao_ecommerce",
+            "Lista as ordens de separação originadas em Vendas (`sales_orders`) com status canônico (`em_separacao`, `aberto`, `faturado`, `despachado`), itens residuais, estoque e rastreio.",
+            "/api/expedicao/ordens-separacao",
+            vec![
+                param("status", "query", "texto", false, "pendentes, em_separacao, aberto, faturado, despachado ou todos."),
+                param("search", "query", "texto", false, "Cliente, número do pedido ou código de rastreio."),
+            ],
+        )
+        .com_familias(&["expedicao_ecommerce", "expedicao_separacao"]),
+        Acao::gravacao(
+            "despachar_ordem_separacao",
+            "expedicao_ecommerce",
+            "Registra o despacho de uma ordem de separação de Vendas com transportadora, código de rastreio, volumes e separador, baixando automaticamente o produto acabado no estoque (`stock_movements` / `estoque_atual`) em 2 passos com auditoria.",
+            "POST",
+            "/api/expedicao/ordens-separacao/:id/despachar",
+            true,
+            vec![
+                param("id", "caminho", "inteiro", true, "ID canônico do pedido (`sales_orders.id`)."),
+                param("transportadora", "corpo", "texto", false, "Transportadora selecionada."),
+                param("codigoRastreio", "corpo", "texto", false, "Código de rastreio."),
+                param("volumes", "corpo", "inteiro", false, "Quantidade de volumes."),
+                param("separadoPor", "corpo", "texto", false, "Nome do colaborador que separou."),
+                param("confirmar", "query", "booleano", false, "true confirma despacho e baixa estoque; ausente só devolve prévia."),
+            ],
+        )
+        .com_familias(&["expedicao_ecommerce", "expedicao_separacao"]),
     ];
     v.extend(alocacao::acoes());
     v

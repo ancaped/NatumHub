@@ -107,6 +107,10 @@ pub async fn start_erp_sync_scheduler(state: Arc<AppState>) {
             continue;
         }
 
+        if !crate::modules::ponte_dgi::leitura_habilitada(state.db.pool()).await {
+            continue;
+        }
+
         if SYNC_IN_PROGRESS
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
@@ -191,6 +195,9 @@ pub async fn start_lotes_sync_scheduler(state: Arc<AppState>) {
         if SYNC_IN_PROGRESS.load(Ordering::SeqCst) {
             continue;
         }
+        if !crate::modules::ponte_dgi::leitura_habilitada(state.db.pool()).await {
+            continue;
+        }
         ultima_tentativa = Some(std::time::Instant::now());
 
         match execute_lotes_sync(&state).await {
@@ -253,6 +260,10 @@ pub async fn start_stock_auto_audit_scheduler(state: Arc<AppState>) {
 
         if SYNC_IN_PROGRESS.load(Ordering::SeqCst) {
             eprintln!("[Stock Auto-Audit] Sync ERP geral em andamento — pulando ciclo leve de estoque.");
+            continue;
+        }
+
+        if !crate::modules::ponte_dgi::leitura_habilitada(state.db.pool()).await {
             continue;
         }
 

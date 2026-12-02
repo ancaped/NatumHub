@@ -17,6 +17,8 @@ import { cn } from '../geral/lib/utils';
 import { getAuthUser } from '../geral/lib/auth';
 import { syncCurrentPageForView } from '../geral/lib/viewLabels';
 import AppLayout from '../geral/components/layout/AppLayout';
+import SeletorColaborador from '../geral/components/ui/SeletorColaborador';
+import { OrdensSeparacaoPanel } from './OrdensSeparacaoPanel';
 
 interface EcommerceOrder {
   id: string;
@@ -52,7 +54,7 @@ type Draft = {
   freteOk: boolean;
 };
 
-type TabId = 'pedidos' | 'cadastros' | 'expedicao';
+type TabId = 'pedidos' | 'cadastros' | 'expedicao' | 'separacao';
 type LookupKind = 'platforms' | 'shipping' | 'clients';
 
 const emptyDraft = (): Draft => ({
@@ -252,6 +254,7 @@ export default function ExpedicaoView({ onBackToHub }: { onBackToHub: () => void
       pedidos: 'Pedidos',
       cadastros: 'Cadastros',
       expedicao: 'Expedição',
+      separacao: 'Ordens Vendas',
     };
     syncCurrentPageForView('expedicao_ecommerce', labels[tab]);
   }, [tab]);
@@ -438,13 +441,22 @@ export default function ExpedicaoView({ onBackToHub }: { onBackToHub: () => void
       ...(canFull ? [{ id: 'pedidos', label: 'Pedidos', icon: ListOrdered }] : []),
       ...(canFull ? [{ id: 'cadastros', label: 'Cadastros', icon: Settings }] : []),
       ...(canSeparacao ? [{ id: 'expedicao', label: 'Expedição', icon: Truck }] : []),
+      ...(canSeparacao ? [{ id: 'separacao', label: 'Ordens Vendas', icon: Package }] : []),
     ];
   }, [canFull, canSeparacao]);
 
   return (
     <AppLayout
       moduleTitle="Expedição · E-commerce"
-      moduleSubtitle={tab === 'pedidos' ? 'Pedidos do dia' : tab === 'cadastros' ? 'Cadastros e Lookups' : 'Separação e Envio'}
+      moduleSubtitle={
+        tab === 'pedidos'
+          ? 'Pedidos do dia'
+          : tab === 'cadastros'
+            ? 'Cadastros e Lookups'
+            : tab === 'separacao'
+              ? 'Separação e Despacho (Vendas)'
+              : 'Separação e Envio'
+      }
       onBackToHub={onBackToHub}
       sidebarItems={sidebarItems}
       activeTab={tab}
@@ -602,11 +614,12 @@ export default function ExpedicaoView({ onBackToHub }: { onBackToHub: () => void
             <div className="flex items-end gap-3 flex-wrap">
               <label className="text-xs font-bold text-zinc-650 space-y-1">
                 <span>Quem separou (padrão)</span>
-                <input
+                <SeletorColaborador
+                  setor="exp"
                   value={shipQuemSeparou}
-                  onChange={(e) => setShipQuemSeparou(e.target.value)}
-                  placeholder="Nome do separador"
-                  className="block text-sm border border-zinc-250 rounded-xl px-3 py-2 w-56 focus:outline-none"
+                  onChange={setShipQuemSeparou}
+                  placeholder="Selecionar separador…"
+                  className="block text-sm border border-zinc-250 rounded-xl px-3 py-2 w-56 bg-white focus:outline-none"
                 />
               </label>
               <button
@@ -630,6 +643,8 @@ export default function ExpedicaoView({ onBackToHub }: { onBackToHub: () => void
             </div>
           </div>
         )}
+
+        {tab === 'separacao' && canSeparacao && <OrdensSeparacaoPanel />}
       </div>
 
       {editorOpen && canFull && (

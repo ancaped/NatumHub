@@ -33,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { apiJson } from '../../geral/lib/http';
+import { SeletorSetor } from '../../geral/components/ui/SeletorColaborador';
 import { useMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import AppLayout from '../../geral/components/layout/AppLayout';
 import { ReportTabs } from '../../geral/components/ui/ReportKit';
@@ -1476,11 +1477,9 @@ function EqFields({
 
           <label className="space-y-1 block">
             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Setor</span>
-            <input
+            <SeletorSetor
               value={form.sector}
-              onChange={(e) => setForm((f) => ({ ...f, sector: e.target.value }))}
-              placeholder="Ex: Produção, Lab"
-              className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm bg-white min-h-11 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              onChange={(v) => setForm((f) => ({ ...f, sector: v }))}
             />
           </label>
 

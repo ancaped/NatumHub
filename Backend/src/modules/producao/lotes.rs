@@ -618,9 +618,13 @@ pub async fn listar_lotes(db: &crate::core::db::Db, params: &QueryParams) -> Res
         }
     }
 
-    let mut base_product_codes: StdHashMap<String, bool> = StdHashMap::new();
+    let pais = crate::core::regras_produto::carregar_pais_categorias(pool)
+        .await
+        .unwrap_or_default();
+    let mut info_unidade_by_code: StdHashMap<String, (bool, Option<f64>)> = StdHashMap::new();
     if let Ok(rows) = sqlx::query(
-        "SELECT p.codigo, o.categoria_produto, o.status_produto
+        "SELECT p.codigo, p.tipo, p.conteudo_valor::float8, p.conteudo_unidade,
+                COALESCE(o.categoria_produto, ''), COALESCE(o.status_produto, '')
          FROM produtos p LEFT JOIN overrides_produtos o ON o.codigo = p.codigo",
     )
     .fetch_all(pool)
@@ -628,11 +632,15 @@ pub async fn listar_lotes(db: &crate::core::db::Db, params: &QueryParams) -> Res
     {
         for row in rows {
             let c: String = row.get(0);
-            let cat: Option<String> = row.get(1);
-            let st: Option<String> = row.get(2);
-            if e_base(&c, cat.as_deref().unwrap_or(""), st.as_deref().unwrap_or("")) {
-                base_product_codes.insert(c, true);
-            }
+            let tipo: Option<String> = row.get(1);
+            let cv: Option<f64> = row.get(2);
+            let cu: Option<String> = row.get(3);
+            let cat: String = row.get(4);
+            let st: String = row.get(5);
+            let root_cat = crate::core::regras_produto::categoria_raiz(&cat, &pais);
+            let eh_base = e_base(tipo.as_deref(), &root_cat, &st);
+            let peso = crate::core::regras_produto::peso_unitario_kg(eh_base, cv, cu.as_deref());
+            info_unidade_by_code.insert(c, (eh_base, peso));
         }
     }
 
@@ -659,10 +667,10 @@ pub async fn listar_lotes(db: &crate::core::db::Db, params: &QueryParams) -> Res
                 .unwrap_or(0.0);
             let produtos_do_lote: Vec<ProdutoDoLote> = batch_products
                 .iter()
-                .map(|(p_code, p_qty, p_desc, p_details)| ProdutoDoLote {
+                .map(|(p_code, p_qty, _p_desc, p_details)| ProdutoDoLote {
                     kg: *p_qty,
                     unidades_detalhes: unidades_dos_detalhes(p_details),
-                    peso_unit: crate::core::regras_produto::peso_unitario_kg(p_desc, base_product_codes.contains_key(p_code)),
+                    peso_unit: info_unidade_by_code.get(p_code).and_then(|(_, w)| *w),
                     soma_formula: form_sum_by_prod.get(p_code).copied(),
                 })
                 .collect();
@@ -688,7 +696,8 @@ pub async fn listar_lotes(db: &crate::core::db::Db, params: &QueryParams) -> Res
                     exits,
                     &recipe_by_prod,
                     &batch_products,
-                    base_product_codes.contains_key(p_code),
+                    info_unidade_by_code.get(p_code).map(|(b, _)| *b).unwrap_or(false),
+                    &info_unidade_by_code,
                     &equivalencias,
                 )
                 .await;
@@ -858,11 +867,12 @@ pub async fn check_lote_errors_cached(
     product_code: &str,
     quantity: f64,
     details: &str,
-    product_description: &str,
+    _product_description: &str,
     exits_map: &std::collections::HashMap<String, f64>,
     recipe_by_prod: &std::collections::HashMap<String, Vec<(String, String, f64, Option<f64>)>>,
     batch_products_full: &[(String, f64, String, String)],
     is_production_base: bool,
+    info_unidade_by_code: &std::collections::HashMap<String, (bool, Option<f64>)>,
     equiv: &Equivalencias,
 ) -> (bool, bool, bool) {
     let mut pesagem_error = false;
@@ -894,14 +904,15 @@ pub async fn check_lote_errors_cached(
     };
 
     let mut total_expected_ingredients = std::collections::HashMap::new();
-    for (p_code, p_qty, p_desc) in &batch_products {
+
+    for (p_code, p_qty, _p_desc) in &batch_products {
         let prop = if total_batch_quantity > 0.0 {
             *p_qty / total_batch_quantity
         } else {
             0.0
         };
         let basis_weight_p = basis_weight_total * prop;
-        let p_unit_weight = parse_unit_weight_from_desc(p_desc);
+        let p_unit_weight = info_unidade_by_code.get(p_code).and_then(|(_, w)| *w).unwrap_or(0.25);
         let empty = Vec::new();
         let p_recipe = recipe_by_prod.get(p_code).unwrap_or(&empty);
         for (ing_code, _desc, std_qty, percentage) in p_recipe {
@@ -948,7 +959,10 @@ pub async fn check_lote_errors_cached(
         return (pesagem_error, false, false);
     }
 
-    let main_unit_weight = parse_unit_weight_from_desc(product_description);
+    let main_unit_weight = info_unidade_by_code
+        .get(product_code)
+        .and_then(|(_, w)| *w)
+        .unwrap_or(0.25);
     let mut actual_units_envasadas = 0.0;
     let mut primary_units = 0.0;
     let mut has_primary = false;
@@ -1248,14 +1262,20 @@ pub async fn check_lote_errors(
         total_batch_quantity
     };
 
-    for (p_code, p_qty, p_desc) in &batch_products {
+    let mut info_codes: Vec<String> = batch_products.iter().map(|(c, _, _)| c.clone()).collect();
+    info_codes.push(product_code.to_string());
+    let info_unidade_by_code = crate::core::regras_produto::info_unidade_por_codigo(pool, &info_codes)
+        .await
+        .unwrap_or_default();
+
+    for (p_code, p_qty, _p_desc) in &batch_products {
         let prop = if total_batch_quantity > 0.0 {
             *p_qty / total_batch_quantity
         } else {
             0.0
         };
         let basis_weight_p = basis_weight_total * prop;
-        let p_unit_weight = parse_unit_weight_from_desc(p_desc);
+        let p_unit_weight = info_unidade_by_code.get(p_code).and_then(|(_, w)| *w).unwrap_or(0.25);
 
         let mut p_recipe = Vec::new();
         if let Ok(rows) = sqlx::query(
@@ -1322,7 +1342,10 @@ pub async fn check_lote_errors(
         return (pesagem_error, false, false);
     }
 
-    let main_unit_weight = parse_unit_weight_from_desc(product_description);
+    let main_unit_weight = info_unidade_by_code
+        .get(product_code)
+        .and_then(|(_, w)| *w)
+        .unwrap_or(0.25);
 
     for (code, desc, std_qty) in &packaging_recipe_items {
         if *std_qty > 0.0 {
@@ -1475,53 +1498,6 @@ fn is_primary_container(desc: &str) -> bool {
     d.contains("BICO")
 }
 
-// Helpers for parsing product sizes from descriptions
-pub(crate) fn parse_unit_weight_from_desc(desc: &str) -> f64 {
-    let desc_upper = desc.to_uppercase();
-    let chars: Vec<char> = desc_upper.chars().collect();
-    let n = chars.len();
-    
-    let mut i = 0;
-    while i < n {
-        if chars[i].is_ascii_digit() {
-            let start = i;
-            while i < n && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == ',') {
-                i += 1;
-            }
-            let num_str: String = chars[start..i].iter().collect();
-            let num_str_clean = num_str.replace(',', ".");
-            if let Ok(num) = num_str_clean.parse::<f64>() {
-                while i < n && (chars[i] == ' ' || chars[i] == '\t') {
-                    i += 1;
-                }
-                if i < n {
-                    let remaining: String = chars[i..].iter().collect();
-                    if remaining.starts_with("ML") {
-                        return num / 1000.0;
-                    } else if remaining.starts_with("KG") {
-                        return num;
-                    } else if remaining.starts_with("GR") {
-                        return num / 1000.0;
-                    } else if remaining.starts_with("G") {
-                        let next_char = chars.get(i + 1);
-                        if next_char.is_none() || !next_char.unwrap().is_ascii_alphabetic() {
-                            return num / 1000.0;
-                        }
-                    } else if remaining.starts_with("L") {
-                        let next_char = chars.get(i + 1);
-                        if next_char.is_none() || !next_char.unwrap().is_ascii_alphabetic() {
-                            return num;
-                        }
-                    }
-                }
-            }
-        } else {
-            i += 1;
-        }
-    }
-    0.25 // default
-}
-
 // GET /api/producao/lotes/:number
 pub async fn get_lote_lookup(
     State(state): State<Arc<AppState>>,
@@ -1531,9 +1507,12 @@ pub async fn get_lote_lookup(
     let lote_number = lote_number.trim().to_string();
 
     let rows = match sqlx::query(
-        "SELECT m.item_code, COALESCE(p.descricao, ''), m.quantity, m.date, COALESCE(m.details, '')
+        "SELECT m.item_code, COALESCE(p.descricao, ''), m.quantity, m.date, COALESCE(m.details, ''),
+                p.tipo, p.conteudo_valor::float8, p.conteudo_unidade,
+                COALESCE(o.categoria_produto, ''), COALESCE(o.status_produto, '')
          FROM stock_movements m
          LEFT JOIN produtos p ON m.item_code = p.codigo
+         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo
          WHERE m.document_number = $1 AND m.item_type = 'produto' AND m.movement_type = 'entrada'
          ORDER BY m.item_code",
     )
@@ -1628,6 +1607,9 @@ pub async fn get_lote_lookup(
     }
     .to_string();
 
+    let pais = crate::core::regras_produto::carregar_pais_categorias(pool)
+        .await
+        .unwrap_or_default();
     let mut products = Vec::new();
     let mut product_code_parts = Vec::new();
     let mut product_desc_parts = Vec::new();
@@ -1639,6 +1621,14 @@ pub async fn get_lote_lookup(
         let desc: String = row.get(1);
         let qty: f64 = row.get(2);
         let dt: String = row.get(3);
+        let tipo: Option<String> = row.get(5);
+        let cv: Option<f64> = row.get(6);
+        let cu: Option<String> = row.get(7);
+        let cat: String = row.get(8);
+        let st: String = row.get(9);
+        let root_cat = crate::core::regras_produto::categoria_raiz(&cat, &pais);
+        let eh_base = e_base(tipo.as_deref(), &root_cat, &st);
+        let unit_weight = crate::core::regras_produto::peso_unitario_kg(eh_base, cv, cu.as_deref()).unwrap_or(0.0);
         if date.is_empty() {
             date = dt.clone();
         }
@@ -1649,7 +1639,7 @@ pub async fn get_lote_lookup(
             "productCode": code,
             "productDescription": desc,
             "quantity": qty,
-            "unitWeightKg": parse_unit_weight_from_desc(&desc),
+            "unitWeightKg": unit_weight,
         }));
     }
 
@@ -1859,10 +1849,15 @@ pub async fn get_lote_detalhes(
         quantity
     };
 
-    for (p_code, p_desc, p_qty, _, _) in &products {
+    let prod_codes_details: Vec<String> = products.iter().map(|(c, _, _, _, _)| c.clone()).collect();
+    let info_unidade_details = crate::core::regras_produto::info_unidade_por_codigo(pool, &prod_codes_details)
+        .await
+        .unwrap_or_default();
+
+    for (p_code, _p_desc, p_qty, _, _) in &products {
         let prop = if quantity > 0.0 { *p_qty / quantity } else { 0.0 };
         let basis_weight_p = basis_weight_total * prop;
-        let p_unit_weight = parse_unit_weight_from_desc(p_desc);
+        let p_unit_weight = info_unidade_details.get(p_code).and_then(|(_, w)| *w).unwrap_or(0.25);
         
         let mut recipe_items = Vec::new();
         if let Ok(rows) = sqlx::query(
@@ -2031,12 +2026,15 @@ pub async fn get_lote_detalhes(
     let mut total_packaged_weight_kg = 0.0;
 
     for (p_code, p_desc, p_qty, _, p_details) in &products {
-        let p_is_base: bool = produto_e_base(pool, p_code).await;
+        let (p_is_base, p_unit_opt) = info_unidade_details
+            .get(p_code)
+            .copied()
+            .unwrap_or((false, None));
         if p_is_base {
             continue; // bases não entram em envase/conferência
         }
 
-        let p_unit_weight = parse_unit_weight_from_desc(p_desc);
+        let p_unit_weight = p_unit_opt.unwrap_or(0.25);
         
         let mut p_unidades_conferidas = None;
         for part in p_details.split('|') {
@@ -2623,7 +2621,6 @@ async fn get_ultimo_lote_impl(
     }
 }
 
-/// Base de produção pela regra única (`e_base`): categoria, status do override ou código ".36.".
 /// Descrição de um insumo/embalagem (cadastro de itens; senão produtos).
 async fn nome_do_insumo(pool: &PgPool, codigo: &str) -> String {
     if let Ok(Some(d)) = sqlx::query_scalar::<_, String>("SELECT description FROM items WHERE code = $1")
@@ -2648,16 +2645,21 @@ async fn nome_do_insumo(pool: &PgPool, codigo: &str) -> String {
 }
 
 async fn produto_e_base(pool: &PgPool, codigo: &str) -> bool {
-    let (cat, st): (Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT categoria_produto, status_produto FROM overrides_produtos WHERE codigo = $1",
+    let pais = crate::core::regras_produto::carregar_pais_categorias(pool)
+        .await
+        .unwrap_or_default();
+    let (tipo, cat, st): (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT p.tipo, o.categoria_produto, o.status_produto
+         FROM produtos p LEFT JOIN overrides_produtos o ON o.codigo = p.codigo WHERE p.codigo = $1",
     )
     .bind(codigo)
     .fetch_optional(pool)
     .await
     .ok()
     .flatten()
-    .unwrap_or((None, None));
-    e_base(codigo, cat.as_deref().unwrap_or(""), st.as_deref().unwrap_or(""))
+    .unwrap_or((None, None, None));
+    let root_cat = crate::core::regras_produto::categoria_raiz(cat.as_deref().unwrap_or(""), &pais);
+    e_base(tipo.as_deref(), &root_cat, st.as_deref().unwrap_or(""))
 }
 
 #[cfg(test)]

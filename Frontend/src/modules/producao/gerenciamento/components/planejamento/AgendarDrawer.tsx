@@ -5,6 +5,7 @@ import { unidadesDeKg, ehBaseProduto } from '../../../lib/unitConversion';
 import { getProductProcessType } from '../../../lib/processoProduto';
 import type { ReatorConfig } from '../PlanejamentoSemanalTab';
 import type { DiaSemana, ScheduleModalItem, Setter } from './tiposDrawers';
+import { statusBadgeProdutoFila } from './lib/buscaAdicionarFila';
 
 interface AgendarDrawerProps {
   products: any[];
@@ -124,10 +125,11 @@ export function AgendarDrawer({
               <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-lg shadow-xl border border-zinc-200 max-h-56 overflow-y-auto z-50 divide-y divide-zinc-100">
                 {(() => {
                   const term = scheduleSearch.toLowerCase();
-                  const sourcePool = scheduleSelectedProducts.length > 0
-                    ? products.filter(p => sameFormulaProducts.some(sf => sf.codigo === p.codigo))
-                    : products;
-                  const results = sourcePool.filter(p => 
+                  const sameFormulaPool = sameFormulaProducts.map(
+                    sf => products.find(p => String(p.codigo || '').trim() === String(sf.codigo || '').trim()) || sf,
+                  );
+                  const sourcePool = scheduleSelectedProducts.length > 0 ? sameFormulaPool : products;
+                  const results = sourcePool.filter(p =>
                     (p.descricao || '').toLowerCase().includes(term) ||
                     (p.codigo || '').toLowerCase().includes(term)
                   ).slice(0, 10);
@@ -145,6 +147,7 @@ export function AgendarDrawer({
                   return results.map(p => {
                     const isAlreadySelected = scheduleSelectedProducts.some(x => x.codigo === p.codigo);
                     const isLimitReached = scheduleSelectedProducts.length >= 4;
+                    const badge = statusBadgeProdutoFila(p);
 
                     return (
                       <div
@@ -153,9 +156,14 @@ export function AgendarDrawer({
                       >
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold text-zinc-900 truncate">{p.descricao}</div>
-                          <div className="flex items-center gap-2 text-[10px] text-zinc-500 mt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500 mt-0.5">
                             <span className="font-mono">{p.codigo}</span>
                             {p.base && <span>• Base: <strong>{p.base}</strong></span>}
+                            {badge && (
+                              <span className={`px-1 py-0.2 rounded border text-[9px] font-semibold ${badge.classe}`}>
+                                {badge.rotulo}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <button
@@ -210,18 +218,25 @@ export function AgendarDrawer({
                 <span>Exata Mesma Formulação Química ({availableCandidates.length} disponíveis):</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {availableCandidates.slice(0, 6).map(cand => {
-                  const fullProd = products.find(p => p.codigo === cand.codigo) || cand;
+                {availableCandidates.slice(0, 8).map(cand => {
+                  const fullProd = products.find(p => String(p.codigo || '').trim() === String(cand.codigo || '').trim()) || cand;
+                  const badge = statusBadgeProdutoFila(fullProd);
                   return (
                     <button
                       key={cand.codigo}
                       type="button"
                       onClick={() => handleAddProductToSchedule(fullProd)}
-                      className="text-[11px] px-2 py-1 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 rounded-md font-semibold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                      className="text-[11px] px-2 py-1 max-md:min-h-11 bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 rounded-md font-semibold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                       title="Adicionar à batelada conjunta"
                     >
-                      <Plus size={12} className="text-zinc-600" />
-                      <span className="truncate max-w-[200px]">{cand.descricao} ({cand.codigo})</span>
+                      <Plus size={12} className="text-zinc-600 shrink-0" />
+                      <span className="truncate max-w-[170px] sm:max-w-[230px]">{cand.descricao}</span>
+                      <span className="font-mono text-[10px] text-zinc-500 shrink-0">({cand.codigo})</span>
+                      {badge && (
+                        <span className={`px-1 py-0.2 rounded border text-[9px] font-semibold shrink-0 ${badge.classe}`}>
+                          {badge.rotulo}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -244,7 +259,7 @@ export function AgendarDrawer({
                 const currentItemKg = scheduleItemMasses[p.codigo] !== undefined 
                   ? scheduleItemMasses[p.codigo] 
                   : Number((scheduleQty / scheduleSelectedProducts.length).toFixed(1));
-                const itemYield = unidadesDeKg(currentItemKg, p.descricao, ehBaseProduto(p));
+                const itemYield = unidadesDeKg(currentItemKg, p, ehBaseProduto(p));
                 const pct = scheduleQty > 0 ? Math.round((currentItemKg / scheduleQty) * 100) : 0;
                 const procP = getProductProcessType(p);
 

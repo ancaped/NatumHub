@@ -194,27 +194,56 @@ export default function FiscoQuimicaView({ onBackToHub }: FiscoQuimicaViewProps)
         api.getFiscoConfig().catch(() => null)
       ]);
 
+      const fmtEmb = (cv?: number | null, cu?: string | null) =>
+        cv && cv > 0 && cu ? `${cv} ${cu === 'ml' ? 'mL' : cu === 'l' ? 'L' : cu}` : 'Pote';
+      const fmtVal = (m?: number | null) =>
+        m && m > 0 ? (m % 12 === 0 ? `${m / 12} ${m === 12 ? 'ano' : 'anos'}` : `${m} meses`) : '3 anos';
+
       let catalogProducts: Product[] = [];
       try {
         const fiscoProdsRes = await apiFetch('/api/hub/fisco/products');
         if (fiscoProdsRes.ok) {
           const list = await fiscoProdsRes.json();
-          catalogProducts = (list || []).map((p: { codigo: string; descricao?: string }) => ({
+          catalogProducts = (list || []).map((p: {
+            codigo: string;
+            descricao?: string;
+            tipo?: string | null;
+            familia?: string | null;
+            conteudoValor?: number | null;
+            conteudoUnidade?: string | null;
+            validadeMeses?: number | null;
+          }) => ({
             code: p.codigo,
             name: p.descricao || p.codigo,
-            packaging: 'Pote',
-            validity: '3 anos',
+            packaging: fmtEmb(p.conteudoValor, p.conteudoUnidade),
+            validity: fmtVal(p.validadeMeses),
+            tipo: p.tipo ?? null,
+            familia: p.familia ?? null,
+            conteudoValor: p.conteudoValor ?? null,
+            conteudoUnidade: p.conteudoUnidade ?? null,
+            validadeMeses: p.validadeMeses ?? null,
           }));
         }
       } catch (_) {}
 
       if (!catalogProducts.length && prodsRes.ok) {
         const data = await prodsRes.json();
-        catalogProducts = (data.items || []).map((p: { codigo: string; descricao?: string }) => ({
+        catalogProducts = (data.items || []).map((p: {
+          codigo: string;
+          descricao?: string;
+          tipo?: string | null;
+          familia?: string | null;
+          conteudo_valor?: number | null;
+          conteudo_unidade?: string | null;
+        }) => ({
           code: p.codigo,
           name: p.descricao || p.codigo,
-          packaging: 'Pote',
+          packaging: fmtEmb(p.conteudo_valor, p.conteudo_unidade),
           validity: '3 anos',
+          tipo: p.tipo ?? null,
+          familia: p.familia ?? null,
+          conteudoValor: p.conteudo_valor ?? null,
+          conteudoUnidade: p.conteudo_unidade ?? null,
         }));
       }
 

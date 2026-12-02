@@ -4,6 +4,8 @@ pub mod kits;
 pub mod estoque;
 pub mod vendas;
 pub mod server_manager;
+pub mod vendas_cadastros;
+pub mod vendas_pedidos;
 
 pub use configs::*;
 pub use imports::*;

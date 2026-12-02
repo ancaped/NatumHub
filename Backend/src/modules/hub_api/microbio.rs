@@ -71,7 +71,7 @@ async fn delete_product_handler(
     Path(code): Path<String>,
     axum::extract::Query(m): axum::extract::Query<crate::core::acao::Motivo>,
 ) -> impl IntoResponse {
-    let copia = match crate::core::exclusao::preparar(state.db.pool(), m.motivo.as_deref(), "o produto da microbiologia", "SELECT to_jsonb(p) FROM products p WHERE p.code = $1", &[&code]).await {
+    let copia = match crate::core::exclusao::preparar(state.db.pool(), m.motivo.as_deref(), "o produto da microbiologia", "SELECT to_jsonb(p) FROM produtos p WHERE p.codigo = $1", &[&code]).await {
         Ok(p) => p,
         Err(e) => return e.into_response(),
     };
@@ -94,7 +94,7 @@ async fn delete_all_products_handler(
         state.db.pool(),
         m.motivo.as_deref(),
         "todos os produtos da microbiologia",
-        "SELECT jsonb_build_object('total', COUNT(*), 'produtos', COALESCE(jsonb_agg(to_jsonb(p)), '[]'::jsonb)) FROM products p",
+        "SELECT jsonb_build_object('total', COUNT(*), 'produtos', COALESCE(jsonb_agg(to_jsonb(p)), '[]'::jsonb)) FROM produtos p WHERE p.microbio_acompanhado = TRUE",
         &[],
     )
     .await
@@ -193,7 +193,7 @@ pub fn router() -> Router<Arc<AppState>> {
 
 /// Ações de leitura da Microbiologia (ver `core::catalogo`).
 pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
-    use crate::core::catalogo::{param, Acao};
+    use crate::core::catalogo::Acao;
     vec![
         Acao::leitura(
             "listar_produtos_microbio",

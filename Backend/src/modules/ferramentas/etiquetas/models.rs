@@ -88,6 +88,7 @@ pub struct CatalogProductInfo {
     pub quantidade_caixa: Option<i32>,
     pub linha: Option<String>,
     pub categoria: Option<String>,
+    pub validade_meses: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

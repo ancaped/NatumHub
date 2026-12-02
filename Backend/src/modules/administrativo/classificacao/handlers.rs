@@ -266,14 +266,14 @@ mod tests {
         assert_eq!(p, vec![("situacao", Some("ativo".into())), ("atendimento", None)]);
     }
 
-    use crate::modules::geral::auth::models::{OperatorRole, Origem};
+    use crate::modules::geral::auth::models::{NivelAcesso, Origem};
     use std::collections::HashMap;
 
     fn supervisor() -> AuthContext {
         AuthContext {
             operator_id: "t1".into(),
             display_name: "Teste".into(),
-            role: OperatorRole::Supervisor,
+            role: NivelAcesso::Supervisor,
             modules: vec![],
             permissions: HashMap::new(),
             origem: Origem::Tela,

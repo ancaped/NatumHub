@@ -7,8 +7,14 @@ use rand_core::OsRng;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::models::{AuthContext, HubDevice, Operator, OperatorDetail, OperatorPublic, OperatorRole};
-use super::modules_registry::{all_module_keys_vec, default_modules_for_role, normalize_modules};
+use super::models::{
+    AuthContext, AuthUser, HubDevice, NivelAcesso, Operator, OperatorDetail, OperatorPublic, Origem,
+    SalvarSetorRequest, SetorOperacional,
+};
+use super::modules_registry::{
+    ALL_MODULE_KEYS, MODULE_OPERADORES, all_module_keys_vec, default_modules_for_role,
+    normalize_modules,
+};
 
 const SESSION_DAYS: i64 = 30;
 const MIN_SUPERVISOR_PASSWORD_LEN: usize = 8;
@@ -47,12 +53,12 @@ pub async fn init_auth_tables(pool: &PgPool) -> Result<(), String> {
     if AUTH_INIT_DONE.load(std::sync::atomic::Ordering::Relaxed) {
         return Ok(());
     }
+    ensure_e1_columns(pool).await;
     seed_default_operators(pool).await?;
     migrate_operator_modules(pool).await?;
     migrate_operator_modules_access_level(pool).await?;
     migrate_linha_produtos_module_key(pool).await?;
     migrate_estoque_submodules(pool).await?;
-    migrate_channels_to_stable(pool).await?;
     migrate_supervisor_role(pool).await?;
     migrate_kit_composicao_schema(pool).await?;
     migrate_overrides_programadas_schema(pool).await?;
@@ -60,6 +66,22 @@ pub async fn init_auth_tables(pool: &PgPool) -> Result<(), String> {
     carregar_restricao_leitura(pool).await;
     AUTH_INIT_DONE.store(true, std::sync::atomic::Ordering::Relaxed);
     Ok(())
+}
+
+async fn ensure_e1_columns(pool: &PgPool) {
+    let _ = sqlx::query(
+        "ALTER TABLE pop_sectors ADD COLUMN IF NOT EXISTS modulos_padrao TEXT[] NOT NULL DEFAULT '{}'::TEXT[]",
+    )
+    .execute(pool)
+    .await;
+    let _ = sqlx::query(
+        "ALTER TABLE hub_operators
+         ADD COLUMN IF NOT EXISTS pode_logar BOOLEAN NOT NULL DEFAULT TRUE,
+         ADD COLUMN IF NOT EXISTS setor_principal_id TEXT,
+         ADD COLUMN IF NOT EXISTS setores_atuacao TEXT[] NOT NULL DEFAULT '{}'::TEXT[]",
+    )
+    .execute(pool)
+    .await;
 }
 
 async fn migrate_operator_modules_access_level(pool: &PgPool) -> Result<(), String> {
@@ -127,16 +149,14 @@ async fn migrate_supervisor_role(pool: &PgPool) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
         if let Some(first_admin) = first_admin {
-            sqlx::query(
-                "UPDATE hub_operators SET role = 'supervisor', update_channel = 'stable' WHERE id = $1",
-            )
-            .bind(&first_admin)
-            .execute(pool)
-            .await
-            .map_err(|e| e.to_string())?;
+            sqlx::query("UPDATE hub_operators SET role = 'supervisor' WHERE id = $1")
+                .bind(&first_admin)
+                .execute(pool)
+                .await
+                .map_err(|e| e.to_string())?;
 
             sqlx::query(
-                "UPDATE hub_operators SET role = 'operador', update_channel = 'stable' WHERE role = 'admin' AND id != $1",
+                "UPDATE hub_operators SET role = 'operador' WHERE role = 'admin' AND id != $1",
             )
             .bind(&first_admin)
             .execute(pool)
@@ -213,24 +233,6 @@ async fn migrate_overrides_programadas_schema(pool: &PgPool) -> Result<(), Strin
     )
     .execute(pool)
     .await;
-    Ok(())
-}
-
-/// Garante que operadores e dispositivos usem apenas o canal stable.
-async fn migrate_channels_to_stable(pool: &PgPool) -> Result<(), String> {
-    sqlx::query(
-        "UPDATE hub_operators SET update_channel = 'stable' WHERE update_channel != 'stable'",
-    )
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    sqlx::query(
-        "UPDATE hub_devices SET update_channel = 'stable' WHERE update_channel != 'stable'",
-    )
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -352,7 +354,7 @@ pub async fn setup_supervisor(
             .map_err(|e| e.to_string())?;
         }
         sqlx::query(
-            "UPDATE hub_operators SET role = 'supervisor', active = 1, update_channel = 'stable', password_hash = $2 WHERE id = $1",
+            "UPDATE hub_operators SET role = 'supervisor', active = 1, pode_logar = TRUE, password_hash = $2 WHERE id = $1",
         )
         .bind(&op.id)
         .bind(&hash)
@@ -367,7 +369,7 @@ pub async fn setup_supervisor(
     } else {
         let id = Uuid::new_v4().to_string();
         sqlx::query(
-            "INSERT INTO hub_operators (id, display_name, role, active, update_channel, password_hash) VALUES ($1, $2, 'supervisor', 1, 'stable', $3)",
+            "INSERT INTO hub_operators (id, display_name, role, active, pode_logar, password_hash) VALUES ($1, $2, 'supervisor', 1, TRUE, $3)",
         )
         .bind(&id)
         .bind(name)
@@ -391,53 +393,11 @@ pub async fn setup_supervisor(
             device_label.unwrap_or("Supervisor"),
             Some(&operator.id),
             client_ip,
-            Some("stable"),
         )
         .await?;
     }
 
     create_session_for_operator(pool, &operator).await
-}
-
-pub fn normalize_update_channel(_role: &str, _channel: Option<&str>) -> Result<String, String> {
-    Ok("stable".to_string())
-}
-
-pub fn default_update_channel_for_role(_role: &str) -> &'static str {
-    "stable"
-}
-
-pub fn effective_update_channel(_user_channel: &str, _device_channel: &str) -> String {
-    "stable".to_string()
-}
-
-pub async fn get_operator_update_channel(pool: &PgPool, id: &str, role: &str) -> Result<String, String> {
-    let result: Result<String, sqlx::Error> = sqlx::query_scalar(
-        "SELECT update_channel FROM hub_operators WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_one(pool)
-    .await;
-
-    match result {
-        Ok(ch) => normalize_update_channel(role, Some(&ch))
-            .or_else(|_| Ok(default_update_channel_for_role(role).to_string())),
-        Err(_) => Ok(default_update_channel_for_role(role).to_string()),
-    }
-}
-
-pub async fn get_device_update_channel(pool: &PgPool, device_id: &str) -> Result<String, String> {
-    let result: Result<String, sqlx::Error> = sqlx::query_scalar(
-        "SELECT update_channel FROM hub_devices WHERE device_id = $1",
-    )
-    .bind(device_id)
-    .fetch_one(pool)
-    .await;
-
-    match result {
-        Ok(ch) => normalize_update_channel("operador", Some(&ch)),
-        Err(_) => Ok("stable".to_string()),
-    }
 }
 
 pub async fn register_or_update_device(
@@ -446,7 +406,6 @@ pub async fn register_or_update_device(
     label: &str,
     registered_by: Option<&str>,
     client_ip: Option<&str>,
-    force_channel: Option<&str>,
 ) -> Result<HubDevice, String> {
     let did = device_id.trim();
     if did.is_empty() {
@@ -461,13 +420,11 @@ pub async fn register_or_update_device(
         .map_err(|e| e.to_string())?;
 
     if exists == 0 {
-        let channel = "stable";
         sqlx::query(
-            "INSERT INTO hub_devices (device_id, label, update_channel, last_ip, last_seen, registered_by) VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO hub_devices (device_id, label, last_ip, last_seen, registered_by) VALUES ($1, $2, $3, $4, $5)",
         )
         .bind(did)
         .bind(label.trim())
-        .bind(channel)
         .bind(client_ip)
         .bind(&now)
         .bind(registered_by)
@@ -486,9 +443,6 @@ pub async fn register_or_update_device(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
-        if force_channel.is_some() {
-            update_device_channel_internal(pool, did, "stable").await?;
-        }
     }
 
     get_device_by_id(pool, did)
@@ -496,24 +450,9 @@ pub async fn register_or_update_device(
         .ok_or_else(|| "Falha ao registrar dispositivo.".to_string())
 }
 
-async fn update_device_channel_internal(
-    pool: &PgPool,
-    device_id: &str,
-    channel: &str,
-) -> Result<(), String> {
-    let ch = normalize_update_channel("operador", Some(channel))?;
-    sqlx::query("UPDATE hub_devices SET update_channel = $2 WHERE device_id = $1")
-        .bind(device_id)
-        .bind(&ch)
-        .execute(pool)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 pub async fn list_devices(pool: &PgPool) -> Result<Vec<HubDevice>, String> {
-    let rows = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, Option<String>, Option<String>)>(
-        "SELECT device_id, label, update_channel, last_ip, last_seen, registered_by, registered_at FROM hub_devices ORDER BY last_seen DESC NULLS LAST, LOWER(label)",
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<String>, Option<String>)>(
+        "SELECT device_id, label, last_ip, last_seen, registered_by, registered_at FROM hub_devices ORDER BY last_seen DESC NULLS LAST, LOWER(label)",
     )
     .fetch_all(pool)
     .await
@@ -521,11 +460,10 @@ pub async fn list_devices(pool: &PgPool) -> Result<Vec<HubDevice>, String> {
 
     Ok(rows
         .into_iter()
-        .map(|(device_id, label, update_channel, last_ip, last_seen, registered_by, registered_at)| {
+        .map(|(device_id, label, last_ip, last_seen, registered_by, registered_at)| {
             HubDevice {
                 device_id,
                 label,
-                update_channel,
                 last_ip,
                 last_seen,
                 registered_by,
@@ -536,8 +474,8 @@ pub async fn list_devices(pool: &PgPool) -> Result<Vec<HubDevice>, String> {
 }
 
 pub async fn get_device_by_id(pool: &PgPool, device_id: &str) -> Result<Option<HubDevice>, String> {
-    let row = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, Option<String>, Option<String>)>(
-        "SELECT device_id, label, update_channel, last_ip, last_seen, registered_by, registered_at FROM hub_devices WHERE device_id = $1",
+    let row = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<String>, Option<String>)>(
+        "SELECT device_id, label, last_ip, last_seen, registered_by, registered_at FROM hub_devices WHERE device_id = $1",
     )
     .bind(device_id)
     .fetch_optional(pool)
@@ -545,10 +483,9 @@ pub async fn get_device_by_id(pool: &PgPool, device_id: &str) -> Result<Option<H
     .map_err(|e| e.to_string())?;
 
     Ok(row.map(
-        |(device_id, label, update_channel, last_ip, last_seen, registered_by, registered_at)| HubDevice {
+        |(device_id, label, last_ip, last_seen, registered_by, registered_at)| HubDevice {
             device_id,
             label,
-            update_channel,
             last_ip,
             last_seen,
             registered_by,
@@ -561,7 +498,6 @@ pub async fn update_device(
     pool: &PgPool,
     device_id: &str,
     label: Option<&str>,
-    update_channel: Option<&str>,
 ) -> Result<HubDevice, String> {
     if let Some(l) = label {
         sqlx::query("UPDATE hub_devices SET label = $2 WHERE device_id = $1")
@@ -570,9 +506,6 @@ pub async fn update_device(
             .execute(pool)
             .await
             .map_err(|e| e.to_string())?;
-    }
-    if let Some(ch) = update_channel {
-        update_device_channel_internal(pool, device_id, ch).await?;
     }
     get_device_by_id(pool, device_id)
         .await?
@@ -644,7 +577,7 @@ async fn migrate_linha_produtos_module_key(pool: &PgPool) -> Result<(), String> 
     Ok(())
 }
 
-/// `estoque_insumos`/`estoque_produtos` → submódulos espelhando Compras.
+/// `estoque_insumos` → submódulos espelhando Compras (`estoque_produtos` foi movido para Expedição).
 async fn migrate_estoque_submodules(pool: &PgPool) -> Result<(), String> {
     sqlx::query(
         "INSERT INTO hub_operator_modules (operator_id, module_key)
@@ -664,30 +597,10 @@ async fn migrate_estoque_submodules(pool: &PgPool) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())?;
 
-    sqlx::query(
-        "INSERT INTO hub_operator_modules (operator_id, module_key)
-         SELECT operator_id, 'estoque_coloracao' FROM hub_operator_modules WHERE module_key = 'estoque_produtos'
-         ON CONFLICT DO NOTHING",
-    )
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    sqlx::query(
-        "INSERT INTO hub_operator_modules (operator_id, module_key)
-         SELECT operator_id, 'estoque_apoio' FROM hub_operator_modules WHERE module_key = 'estoque_produtos'
-         ON CONFLICT DO NOTHING",
-    )
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    sqlx::query(
-        "DELETE FROM hub_operator_modules WHERE module_key IN ('estoque_insumos', 'estoque_produtos')",
-    )
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    sqlx::query("DELETE FROM hub_operator_modules WHERE module_key = 'estoque_insumos'")
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -793,10 +706,262 @@ async fn resolve_modules_for_operator(
     Ok((default_mods, default_perms))
 }
 
+fn normalizar_nivel_acesso_str(role: &str) -> &'static str {
+    NivelAcesso::parse(role).as_str()
+}
+
+pub fn normalizar_setores_atuacao(
+    setor_principal_id: Option<&str>,
+    setores_atuacao: Option<&[String]>,
+) -> (Option<String>, Vec<String>) {
+    let principal = setor_principal_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let mut lista: Vec<String> = Vec::new();
+    if let Some(ref p) = principal {
+        lista.push(p.clone());
+    }
+    if let Some(items) = setores_atuacao {
+        for s in items {
+            let t = s.trim();
+            if !t.is_empty() && !lista.iter().any(|x| x == t) {
+                lista.push(t.to_string());
+            }
+        }
+    }
+    (principal, lista)
+}
+
+pub async fn modulos_padrao_do_setor(pool: &PgPool, setor_id: &str) -> Result<Vec<String>, String> {
+    let raw: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT COALESCE(modulos_padrao, '{}'::TEXT[]) FROM pop_sectors WHERE id = $1",
+    )
+    .bind(setor_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(normalize_modules(&raw.unwrap_or_default()))
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColaboradorResumo {
+    pub id: String,
+    pub display_name: String,
+    pub full_name: String,
+    pub pode_logar: bool,
+    pub setor_principal_id: Option<String>,
+    pub setores_atuacao: Vec<String>,
+    pub no_setor: bool,
+}
+
+/// Lista colaboradores humanos ativos para seletores operacionais (Kits, Físico-Química, Expedição),
+/// filtrando/priorizando quando `setor` é informado (aceita id ou nome em `pop_sectors`).
+pub async fn list_colaboradores(
+    pool: &PgPool,
+    setor: Option<&str>,
+) -> Result<Vec<ColaboradorResumo>, String> {
+    let setor_trim = setor.map(str::trim).filter(|s| !s.is_empty());
+    let sector_id: Option<String> = if let Some(s) = setor_trim {
+        sqlx::query_scalar(
+            "SELECT id FROM pop_sectors
+             WHERE active = TRUE AND (LOWER(id) = LOWER($1) OR LOWER(name) = LOWER($1))
+             LIMIT 1",
+        )
+        .bind(s)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?
+        .or_else(|| Some(s.to_string()))
+    } else {
+        None
+    };
+
+    let rows: Vec<(String, String, Option<String>, bool, Option<String>, Vec<String>)> =
+        sqlx::query_as(
+            "SELECT o.id,
+                    o.display_name,
+                    p.full_name,
+                    COALESCE(o.pode_logar, TRUE),
+                    o.setor_principal_id,
+                    COALESCE(o.setores_atuacao, '{}'::TEXT[])
+             FROM hub_operators o
+             LEFT JOIN hub_operator_profiles p ON p.operator_id = o.id
+             WHERE o.active = 1
+               AND COALESCE(to_jsonb(o) ->> 'kind', 'humano') <> 'agente'
+             ORDER BY LOWER(o.display_name)",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut out: Vec<ColaboradorResumo> = rows
+        .into_iter()
+        .map(|(id, display_name, full_name, pode_logar, setor_principal_id, setores_atuacao)| {
+            let no_setor = match sector_id.as_deref() {
+                Some(sid) => {
+                    setor_principal_id.as_deref() == Some(sid)
+                        || setores_atuacao.iter().any(|x| x == sid)
+                }
+                None => true,
+            };
+            ColaboradorResumo {
+                id,
+                display_name,
+                full_name: full_name.unwrap_or_default(),
+                pode_logar,
+                setor_principal_id,
+                setores_atuacao,
+                no_setor,
+            }
+        })
+        .collect();
+
+    if sector_id.is_some() {
+        out.sort_by(|a, b| {
+            b.no_setor
+                .cmp(&a.no_setor)
+                .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+        });
+    }
+    Ok(out)
+}
+
+pub async fn list_setores(pool: &PgPool, incluir_inativos: bool) -> Result<Vec<SetorOperacional>, String> {
+    let rows: Vec<(String, String, i32, bool, Vec<String>)> = sqlx::query_as(
+        "SELECT id, name, sort_order, active, COALESCE(modulos_padrao, '{}'::TEXT[])
+         FROM pop_sectors
+         WHERE $1 OR active = TRUE
+         ORDER BY sort_order, LOWER(name)",
+    )
+    .bind(incluir_inativos)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, sort_order, active, modulos_padrao)| SetorOperacional {
+            id,
+            name,
+            sort_order,
+            active,
+            modulos_padrao: normalize_modules(&modulos_padrao),
+        })
+        .collect())
+}
+
+pub async fn atualizar_setor_2_passos(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    id: &str,
+    body: SalvarSetorRequest,
+    confirmar_query: Option<bool>,
+) -> Result<serde_json::Value, crate::core::acao::ErroApi> {
+    use crate::core::acao::{ErroApi, corpo_acao, executar_em_2_passos};
+
+    let atual: Option<(String, String, i32, bool, Vec<String>)> = sqlx::query_as(
+        "SELECT id, name, sort_order, active, COALESCE(modulos_padrao, '{}'::TEXT[]) FROM pop_sectors WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+
+    let Some((_, nome_atual, sort_order, active_atual, modulos_atuais_raw)) = atual else {
+        return Err(ErroApi::nao_encontrado(format!("Setor '{id}' não encontrado.")));
+    };
+    let modulos_atuais = normalize_modules(&modulos_atuais_raw);
+
+    let novo_nome = match body.name.as_deref() {
+        Some(n) => {
+            let trimmed = n.trim();
+            if trimmed.is_empty() {
+                return Err(ErroApi::invalido("Nome do setor não pode ser vazio."));
+            }
+            trimmed.to_string()
+        }
+        None => nome_atual.clone(),
+    };
+    let novo_active = body.active.unwrap_or(active_atual);
+    let novos_modulos = match body.modulos_padrao {
+        Some(lista) => {
+            for k in &lista {
+                if !ALL_MODULE_KEYS.contains(&k.as_str()) {
+                    return Err(ErroApi::invalido(format!("Módulo inválido em modulosPadrao: '{k}'.")));
+                }
+            }
+            normalize_modules(&lista)
+        }
+        None => modulos_atuais.clone(),
+    };
+
+    let antes = serde_json::json!({
+        "id": id,
+        "name": nome_atual,
+        "sortOrder": sort_order,
+        "active": active_atual,
+        "modulosPadrao": modulos_atuais,
+    });
+    let depois = serde_json::json!({
+        "id": id,
+        "name": novo_nome,
+        "sortOrder": sort_order,
+        "active": novo_active,
+        "modulosPadrao": novos_modulos,
+    });
+
+    let confirmar = confirmar_query.or(body.confirmar).unwrap_or(false);
+    let id_owned = id.to_string();
+    let novo_nome_q = novo_nome.clone();
+    let novos_modulos_q = novos_modulos.clone();
+    let antes_res = antes.clone();
+    let depois_res = depois.clone();
+
+    let resp = executar_em_2_passos(pool, "atualizar_setor", confirmar, |tx| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE pop_sectors SET name = $2, active = $3, modulos_padrao = $4 WHERE id = $1",
+            )
+            .bind(&id_owned)
+            .bind(&novo_nome_q)
+            .bind(novo_active)
+            .bind(&novos_modulos_q)
+            .execute(&mut **tx)
+            .await?;
+
+            Ok(serde_json::json!({
+                "antes": antes_res,
+                "depois": depois_res,
+                "setor": depois_res,
+            }))
+        })
+    })
+    .await?;
+
+    if !resp.previa {
+        crate::modules::geral::audit::record_domain(
+            pool,
+            Some(ctx),
+            MODULE_OPERADORES,
+            "update",
+            "setor",
+            id,
+            &format!("Setor atualizado: {}", novo_nome),
+            Some(antes),
+            Some(depois),
+        )
+        .await;
+    }
+
+    Ok(corpo_acao(&resp))
+}
+
 pub async fn list_active_operators(pool: &PgPool) -> Result<Vec<OperatorPublic>, String> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT display_name, role FROM hub_operators \
-         WHERE active = 1 AND COALESCE(to_jsonb(hub_operators) ->> 'kind', 'humano') <> 'agente' \
+         WHERE active = 1 AND COALESCE(pode_logar, TRUE) = TRUE \
+           AND COALESCE(to_jsonb(hub_operators) ->> 'kind', 'humano') <> 'agente' \
          ORDER BY LOWER(display_name)",
     )
     .fetch_all(pool)
@@ -810,28 +975,51 @@ pub async fn list_active_operators(pool: &PgPool) -> Result<Vec<OperatorPublic>,
 }
 
 pub async fn list_all_operators(pool: &PgPool) -> Result<Vec<OperatorDetail>, String> {
-    let rows: Vec<(String, String, String, i32, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, display_name, role, active, update_channel, password_hash FROM hub_operators \
-         WHERE COALESCE(to_jsonb(hub_operators) ->> 'kind', 'humano') <> 'agente' ORDER BY LOWER(display_name)",
+    let rows: Vec<(
+        String,
+        String,
+        String,
+        i32,
+        Option<String>,
+        bool,
+        Option<String>,
+        Vec<String>,
+    )> = sqlx::query_as(
+        "SELECT id, display_name, role, active, password_hash, \
+                COALESCE(pode_logar, TRUE), setor_principal_id, COALESCE(setores_atuacao, '{}'::TEXT[]) \
+         FROM hub_operators \
+         WHERE COALESCE(to_jsonb(hub_operators) ->> 'kind', 'humano') <> 'agente' \
+         ORDER BY LOWER(display_name)",
     )
     .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 
     let mut out = Vec::new();
-    for (id, display_name, role, active_raw, update_channel, password_hash) in rows {
+    for (
+        id,
+        display_name,
+        role,
+        active_raw,
+        password_hash,
+        pode_logar,
+        setor_principal_id,
+        setores_atuacao,
+    ) in rows
+    {
         let active = active_raw == 1;
         let (modules, permissions) = resolve_modules_for_operator(pool, &id, &role).await?;
-        let channel = normalize_update_channel(&role, Some(&update_channel))?;
         let has_password = password_hash.as_ref().is_some_and(|h| !h.is_empty());
         out.push(OperatorDetail {
             id,
             display_name,
             role,
             active,
+            pode_logar,
+            setor_principal_id,
+            setores_atuacao,
             modules,
             permissions,
-            update_channel: channel,
             has_password,
         });
     }
@@ -840,7 +1028,8 @@ pub async fn list_all_operators(pool: &PgPool) -> Result<Vec<OperatorDetail>, St
 
 async fn find_operator_by_name(pool: &PgPool, display_name: &str) -> Result<Option<Operator>, String> {
     let row: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT id, display_name, role FROM hub_operators WHERE active = 1 AND LOWER(display_name) = LOWER($1)",
+        "SELECT id, display_name, role FROM hub_operators \
+         WHERE active = 1 AND COALESCE(pode_logar, TRUE) = TRUE AND LOWER(display_name) = LOWER($1)",
     )
     .bind(display_name.trim())
     .fetch_optional(pool)
@@ -855,8 +1044,19 @@ async fn find_operator_by_name(pool: &PgPool, display_name: &str) -> Result<Opti
 }
 
 pub async fn find_operator_by_id(pool: &PgPool, id: &str) -> Result<Option<OperatorDetail>, String> {
-    let row: Option<(String, String, String, i32, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, display_name, role, active, update_channel, password_hash FROM hub_operators WHERE id = $1",
+    let row: Option<(
+        String,
+        String,
+        String,
+        i32,
+        Option<String>,
+        bool,
+        Option<String>,
+        Vec<String>,
+    )> = sqlx::query_as(
+        "SELECT id, display_name, role, active, password_hash, \
+                COALESCE(pode_logar, TRUE), setor_principal_id, COALESCE(setores_atuacao, '{}'::TEXT[]) \
+         FROM hub_operators WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -864,18 +1064,28 @@ pub async fn find_operator_by_id(pool: &PgPool, id: &str) -> Result<Option<Opera
     .map_err(|e| e.to_string())?;
 
     match row {
-        Some((id, display_name, role, active_raw, update_channel, password_hash)) => {
+        Some((
+            id,
+            display_name,
+            role,
+            active_raw,
+            password_hash,
+            pode_logar,
+            setor_principal_id,
+            setores_atuacao,
+        )) => {
             let active = active_raw == 1;
             let (modules, permissions) = resolve_modules_for_operator(pool, &id, &role).await?;
-            let channel = normalize_update_channel(&role, Some(&update_channel))?;
             Ok(Some(OperatorDetail {
                 id,
                 display_name,
                 role,
                 active,
+                pode_logar,
+                setor_principal_id,
+                setores_atuacao,
                 modules,
                 permissions,
-                update_channel: channel,
                 has_password: password_hash.as_ref().is_some_and(|h| !h.is_empty()),
             }))
         }
@@ -944,7 +1154,6 @@ pub async fn create_session(
             device_label.unwrap_or("NatumHub"),
             Some(&operator.id),
             client_ip,
-            Some("stable"),
         )
         .await?;
     }
@@ -978,11 +1187,15 @@ pub async fn build_auth_user(
     pool: &PgPool,
     operator: &Operator,
     modules: Vec<String>,
-    device_id: Option<&str>,
-) -> Result<super::models::AuthUser, String> {
-    let role = OperatorRole::from_str(&operator.role);
-    let (resolved_modules, mut permissions) = resolve_modules_for_operator(pool, &operator.id, &operator.role).await?;
-    let mut final_modules = if modules.is_empty() { resolved_modules } else { modules };
+) -> Result<AuthUser, String> {
+    let role = NivelAcesso::parse(&operator.role);
+    let (resolved_modules, mut permissions) =
+        resolve_modules_for_operator(pool, &operator.id, &operator.role).await?;
+    let mut final_modules = if modules.is_empty() {
+        resolved_modules
+    } else {
+        modules
+    };
     if role.is_supervisor() {
         final_modules = all_module_keys_vec();
         permissions.clear();
@@ -990,32 +1203,37 @@ pub async fn build_auth_user(
             permissions.insert(m.clone(), "edit".to_string());
         }
     }
-    let user_channel = get_operator_update_channel(pool, &operator.id, &operator.role).await?;
-    let device_channel = match device_id.filter(|s| !s.trim().is_empty()) {
-        Some(did) => get_device_update_channel(pool, did).await?,
-        None => "stable".to_string(),
-    };
-    let effective = effective_update_channel(&user_channel, &device_channel);
 
-    Ok(super::models::AuthUser {
+    let (pode_logar, setor_principal_id, setores_atuacao): (bool, Option<String>, Vec<String>) =
+        sqlx::query_as(
+            "SELECT COALESCE(pode_logar, TRUE), setor_principal_id, COALESCE(setores_atuacao, '{}'::TEXT[]) \
+             FROM hub_operators WHERE id = $1",
+        )
+        .bind(&operator.id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or((true, None, Vec::new()));
+
+    Ok(AuthUser {
         id: operator.id.clone(),
         display_name: operator.display_name.clone(),
         role: operator.role.clone(),
         photo_url: AuthContext {
             operator_id: operator.id.clone(),
             display_name: operator.display_name.clone(),
-            role: role.clone(),
+            role,
             modules: final_modules.clone(),
             permissions: permissions.clone(),
-            origem: super::models::Origem::Tela,
+            origem: Origem::Tela,
         }
         .avatar_url(),
+        pode_logar,
+        setor_principal_id,
+        setores_atuacao,
         modules: final_modules,
         permissions,
-        update_channel: effective.clone(),
-        user_update_channel: user_channel,
-        device_update_channel: device_channel,
-        effective_update_channel: effective,
         is_supervisor: role.is_supervisor(),
     })
 }
@@ -1024,9 +1242,11 @@ pub async fn create_operator(
     pool: &PgPool,
     display_name: &str,
     role: &str,
+    pode_logar: bool,
+    setor_principal_id: Option<&str>,
+    setores_atuacao: Option<&[String]>,
     modules: &[String],
     permissions: Option<&std::collections::HashMap<String, String>>,
-    update_channel: Option<&str>,
     password: Option<&str>,
 ) -> Result<OperatorDetail, String> {
     let name = display_name.trim();
@@ -1034,7 +1254,11 @@ pub async fn create_operator(
         return Err("Nome é obrigatório.".to_string());
     }
 
-    if role == "supervisor" || role == "admin" {
+    let role_norm = normalizar_nivel_acesso_str(role);
+    if role_norm == "supervisor" {
+        if !pode_logar {
+            return Err("Supervisor deve ter permissão de login.".to_string());
+        }
         let count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM hub_operators WHERE role IN ('supervisor', 'admin') AND active = 1",
         )
@@ -1046,24 +1270,33 @@ pub async fn create_operator(
         }
     }
 
-    let pwd = password.ok_or_else(|| "Senha do operador é obrigatória.".to_string())?;
-    validate_operator_password(pwd)?;
-    let hash = hash_password(pwd)?;
+    let hash: Option<String> = if let Some(pwd) = password.map(str::trim).filter(|s| !s.is_empty()) {
+        if role_norm == "supervisor" {
+            validate_supervisor_password(pwd)?;
+        } else {
+            validate_operator_password(pwd)?;
+        }
+        Some(hash_password(pwd)?)
+    } else if pode_logar {
+        return Err("Senha do operador é obrigatória quando o acesso por login está ativo.".to_string());
+    } else {
+        None
+    };
 
-    let channel = normalize_update_channel(
-        role,
-        Some(update_channel.unwrap_or(default_update_channel_for_role(role))),
-    )?;
+    let (principal, setores) = normalizar_setores_atuacao(setor_principal_id, setores_atuacao);
     let id = Uuid::new_v4().to_string();
 
     let result = sqlx::query(
-        "INSERT INTO hub_operators (id, display_name, role, active, update_channel, password_hash) VALUES ($1, $2, $3, 1, $4, $5)",
+        "INSERT INTO hub_operators (id, display_name, role, active, pode_logar, setor_principal_id, setores_atuacao, password_hash)
+         VALUES ($1, $2, $3, 1, $4, $5, $6, $7)",
     )
     .bind(&id)
     .bind(name)
-    .bind(role)
-    .bind(&channel)
-    .bind(&hash)
+    .bind(role_norm)
+    .bind(pode_logar)
+    .bind(principal.as_deref())
+    .bind(&setores)
+    .bind(hash.as_deref())
     .execute(pool)
     .await;
 
@@ -1075,10 +1308,19 @@ pub async fn create_operator(
         Err(e) => return Err(e.to_string()),
     }
 
-    let mods = if modules.is_empty() {
-        default_modules_for_role(role)
-    } else {
+    let mods = if role_norm == "supervisor" {
+        all_module_keys_vec()
+    } else if !modules.is_empty() {
         normalize_modules(modules)
+    } else if let Some(ref sid) = principal {
+        let do_setor = modulos_padrao_do_setor(pool, sid).await?;
+        if do_setor.is_empty() {
+            default_modules_for_role(role)
+        } else {
+            do_setor
+        }
+    } else {
+        default_modules_for_role(role)
     };
     set_operator_modules_with_permissions(pool, &id, &mods, permissions).await?;
 
@@ -1093,16 +1335,21 @@ pub async fn update_operator(
     display_name: &str,
     role: &str,
     active: bool,
+    pode_logar: bool,
+    setor_principal_id: Option<&str>,
+    setores_atuacao: Option<&[String]>,
     modules: &[String],
     permissions: Option<&std::collections::HashMap<String, String>>,
-    update_channel: Option<&str>,
     password: Option<&str>,
     supervisor_id: Option<&str>,
     supervisor_password: Option<&str>,
 ) -> Result<OperatorDetail, String> {
-    // Só bloqueia promoção a supervisor/admin se já existe outro ativo.
-    // Atualizar um supervisor já existente (ex.: senha) deve ser permitido.
-    if (role == "supervisor" || role == "admin") && active {
+    let role_norm = normalizar_nivel_acesso_str(role);
+
+    if role_norm == "supervisor" && active {
+        if !pode_logar {
+            return Err("Supervisor deve ter permissão de login.".to_string());
+        }
         let current_role: Option<String> =
             sqlx::query_scalar("SELECT role FROM hub_operators WHERE id = $1")
                 .bind(id)
@@ -1131,55 +1378,78 @@ pub async fn update_operator(
         }
     }
 
-    let channel = if let Some(ch) = update_channel {
-        normalize_update_channel(role, Some(ch))?
-    } else {
-        get_operator_update_channel(pool, id, role).await?
-    };
-
+    let (principal, setores) = normalizar_setores_atuacao(setor_principal_id, setores_atuacao);
     let active_val: i32 = if active { 1 } else { 0 };
+    let pwd_trimmed = password.map(str::trim).filter(|p| !p.is_empty());
 
-    if let Some(pwd) = password.filter(|p| !p.trim().is_empty()) {
-        if role == "supervisor" || role == "admin" {
+    if let Some(pwd) = pwd_trimmed {
+        if role_norm == "supervisor" {
             validate_supervisor_password(pwd)?;
         } else {
             validate_operator_password(pwd)?;
         }
         let hash = hash_password(pwd)?;
         sqlx::query(
-            "UPDATE hub_operators SET display_name = $2, role = $3, active = $4, update_channel = $5, password_hash = $6 WHERE id = $1",
+            "UPDATE hub_operators
+             SET display_name = $2, role = $3, active = $4, pode_logar = $5,
+                 setor_principal_id = $6, setores_atuacao = $7, password_hash = $8
+             WHERE id = $1",
         )
         .bind(id)
         .bind(display_name.trim())
-        .bind(role)
+        .bind(role_norm)
         .bind(active_val)
-        .bind(&channel)
+        .bind(pode_logar)
+        .bind(principal.as_deref())
+        .bind(&setores)
         .bind(&hash)
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
     } else {
+        if pode_logar {
+            let tem_senha: bool = operator_password_hash(pool, id)
+                .await?
+                .is_some_and(|h| !h.is_empty());
+            if !tem_senha {
+                return Err("Defina uma senha para liberar o login deste usuário.".to_string());
+            }
+        }
         sqlx::query(
-            "UPDATE hub_operators SET display_name = $2, role = $3, active = $4, update_channel = $5 WHERE id = $1",
+            "UPDATE hub_operators
+             SET display_name = $2, role = $3, active = $4, pode_logar = $5,
+                 setor_principal_id = $6, setores_atuacao = $7
+             WHERE id = $1",
         )
         .bind(id)
         .bind(display_name.trim())
-        .bind(role)
+        .bind(role_norm)
         .bind(active_val)
-        .bind(&channel)
+        .bind(pode_logar)
+        .bind(principal.as_deref())
+        .bind(&setores)
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
     }
 
-    let mods = if modules.is_empty() {
-        default_modules_for_role(role)
-    } else {
+    let mods = if role_norm == "supervisor" {
+        all_module_keys_vec()
+    } else if !modules.is_empty() {
         normalize_modules(modules)
+    } else if let Some(ref sid) = principal {
+        let do_setor = modulos_padrao_do_setor(pool, sid).await?;
+        if do_setor.is_empty() {
+            default_modules_for_role(role)
+        } else {
+            do_setor
+        }
+    } else {
+        default_modules_for_role(role)
     };
     set_operator_modules_with_permissions(pool, id, &mods, permissions).await?;
 
-    if !active {
+    if !active || !pode_logar {
         sqlx::query("DELETE FROM hub_sessions WHERE operator_id = $1")
             .bind(id)
             .execute(pool)
@@ -1275,7 +1545,7 @@ pub async fn resolve_session(pool: &PgPool, token: &str) -> Result<Option<AuthCo
 
     match row {
         Some((id, display_name, role_str)) => {
-            let role = OperatorRole::from_str(&role_str);
+            let role = NivelAcesso::from_role_e_origem(&role_str, Origem::Tela);
             let (mut modules, mut permissions) = resolve_modules_for_operator(pool, &id, &role_str).await?;
             if role.is_supervisor() {
                 modules = all_module_keys_vec();
@@ -1290,7 +1560,7 @@ pub async fn resolve_session(pool: &PgPool, token: &str) -> Result<Option<AuthCo
                 role,
                 modules,
                 permissions,
-                origem: super::models::Origem::Tela,
+                origem: Origem::Tela,
             }))
         }
         None => Ok(None),
@@ -1337,6 +1607,7 @@ pub fn is_public_path(path: &str) -> bool {
             | "/api/auth/login"
             | "/api/auth/setup-status"
             | "/api/auth/setup-supervisor"
+            | "/api/auth/modules/registry"
             | "/api/settings/report-logo"
             | "/api/qualidade/pops/settings/logo"
     ) || path.starts_with("/api/hub/client-config")
@@ -1428,6 +1699,9 @@ pub fn requires_supervisor(path: &str, method: &str) -> bool {
     if path.starts_with("/api/auth/operators/manage") {
         return matches!(method, "GET" | "POST" | "PUT" | "DELETE");
     }
+    if path.starts_with("/api/auth/setores") {
+        return matches!(method, "POST" | "PUT" | "DELETE");
+    }
     if path.starts_with("/api/admin/agentes") || path.starts_with("/api/admin/permissoes") {
         return true;
     }
@@ -1454,6 +1728,7 @@ pub fn requires_supervisor(path: &str, method: &str) -> bool {
     path.starts_with("/api/import/sync")
         || path.starts_with("/api/import/dump")
         || path.starts_with("/api/import/erp-sync-schedule")
+        || path.starts_with("/api/import/ponte-dgi")
         || path.starts_with("/api/admin/db-reset")
         || path.contains("/hub/client-config")
 }
@@ -1512,7 +1787,7 @@ pub fn modulos_da_rota(path: &str) -> Option<&'static [&'static str]> {
         MODULE_ESTOQUE_EQUIPAMENTOS, MODULE_ESTOQUE_MANUTENCOES,
     ];
     const ESTOQUE: &[&str] = &[
-        MODULE_ESTOQUE_INSUMOS, MODULE_ESTOQUE_PRODUTOS, MODULE_ESTOQUE_MP, MODULE_ESTOQUE_EMB, MODULE_ESTOQUE_COLOR,
+        MODULE_ESTOQUE_PRODUTOS, MODULE_ESTOQUE_MP, MODULE_ESTOQUE_EMB, MODULE_ESTOQUE_COLOR,
         MODULE_ESTOQUE_APOIO, MODULE_ESTOQUE_ORDENS_MANUAIS, MODULE_ESTOQUE_ITENS, MODULE_ESTOQUE_ALMOX,
     ];
     const QUALIDADE: &[&str] = &[
@@ -1529,14 +1804,16 @@ pub fn modulos_da_rota(path: &str) -> Option<&'static [&'static str]> {
     // Cadastro de produtos: consultado por produção, vendas, compras e estoque.
     const CADASTRO_PRODUTOS: &[&str] = &[
         MODULE_PRODUCAO, MODULE_PLANEJAMENTO_PRODUCAO, MODULE_VENDAS, MODULE_COMPRAS_MP, MODULE_COMPRAS_EMB,
-        MODULE_COMPRAS_COLOR, MODULE_COMPRAS_APOIO, MODULE_ESTOQUE_PRODUTOS,
-        MODULE_ESTOQUE_INSUMOS, MODULE_ADMIN_LINHA_PRODUTOS,
+        MODULE_COMPRAS_COLOR, MODULE_COMPRAS_APOIO, MODULE_ESTOQUE_PRODUTOS, MODULE_ADMIN_LINHA_PRODUTOS,
     ];
     // Do mais específico para o mais geral: o primeiro prefixo que casar decide.
     const MAPA: &[(&str, &[&str])] = &[
+        ("/api/auth/setores", &[MODULE_OPERADORES]),
+        ("/api/auth/colaboradores", &[MODULE_OPERADORES]),
+        ("/api/auth/modules/registry", &[MODULE_OPERADORES, MODULE_CONFIGURACOES]),
         ("/api/vendas", &[MODULE_VENDAS, MODULE_VENDAS_ONLINE]),
-        ("/api/expedicao/alocacao", &[MODULE_EXPEDICAO_ALOCACAO, MODULE_EXPEDICAO_ECOMMERCE, MODULE_EXPEDICAO]),
-        ("/api/expedicao", &[MODULE_EXPEDICAO, MODULE_EXPEDICAO_ECOMMERCE, MODULE_EXPEDICAO_SEPARACAO, MODULE_EXPEDICAO_ALOCACAO]),
+        ("/api/expedicao/alocacao", &[MODULE_EXPEDICAO_ALOCACAO, MODULE_EXPEDICAO_ECOMMERCE]),
+        ("/api/expedicao", &[MODULE_EXPEDICAO_ECOMMERCE, MODULE_EXPEDICAO_SEPARACAO, MODULE_EXPEDICAO_ALOCACAO]),
         ("/api/financeiro", &[MODULE_FINANCEIRO]),
         ("/api/hub/compras/categorias", &[MODULE_COMPRAS_CATEGORIAS]),
         ("/api/hub/compras/categories", COMPRAS_E_CATEGORIAS),
@@ -1610,8 +1887,13 @@ pub fn has_read_access_com(ctx: &AuthContext, path: &str, method: &str, restring
     if ctx.is_agente() {
         return modulos_da_rota(path).is_some_and(|ms| ms.iter().any(|m| ctx.has_module(m)));
     }
-    // Configurações gerais (`/api/settings/*`) são lidas por telas de qualquer módulo.
-    if !restringir || path == "/api/settings" || path.starts_with("/api/settings/") {
+    // Configurações gerais, setores e colaboradores são lidos por telas de qualquer módulo.
+    if !restringir
+        || path == "/api/settings"
+        || path.starts_with("/api/settings/")
+        || path == "/api/auth/setores"
+        || path == "/api/auth/colaboradores"
+    {
         return true;
     }
     modulos_da_rota(path).is_none_or(|ms| ms.iter().any(|m| ctx.has_module(m)))
@@ -1697,7 +1979,7 @@ mod tests {
     use crate::modules::geral::auth::models::Origem;
     use std::collections::HashMap;
 
-    fn ctx(role: OperatorRole, origem: Origem, modulos: &[&str]) -> AuthContext {
+    fn ctx(role: NivelAcesso, origem: Origem, modulos: &[&str]) -> AuthContext {
         AuthContext {
             operator_id: "o1".into(),
             display_name: "Teste".into(),
@@ -1717,10 +1999,10 @@ mod tests {
             }
             c
         };
-        let linha = edita(OperatorRole::Operador, &["admin_linha_produtos"]);
-        let prod = edita(OperatorRole::Operador, &["producao"]);
-        let outro = edita(OperatorRole::Operador, &["vendas"]);
-        let sup = ctx(OperatorRole::Supervisor, Origem::Tela, &[]);
+        let linha = edita(NivelAcesso::Operador, &["admin_linha_produtos"]);
+        let prod = edita(NivelAcesso::Operador, &["producao"]);
+        let outro = edita(NivelAcesso::Operador, &["vendas"]);
+        let sup = ctx(NivelAcesso::Supervisor, Origem::Tela, &[]);
         for (c, esperado) in [(&linha, true), (&prod, false), (&outro, false), (&sup, true)] {
             assert_eq!(has_write_access(c, "/api/configs", "PUT"), esperado);
             assert_eq!(has_write_access(c, "/api/configs/recalcular-linhas", "POST"), esperado);
@@ -1745,14 +2027,14 @@ mod tests {
 
     #[test]
     fn operador_le_tudo_com_restricao_desligada() {
-        let op = ctx(OperatorRole::Operador, Origem::Tela, &["vendas"]);
+        let op = ctx(NivelAcesso::Operador, Origem::Tela, &["vendas"]);
         assert!(has_read_access_com(&op, "/api/producao/auditoria", "GET", false));
         assert!(has_read_access_com(&op, "/api/notifications", "GET", false));
     }
 
     #[test]
     fn operador_com_restricao_ligada_le_so_seus_modulos() {
-        let op = ctx(OperatorRole::Operador, Origem::Tela, &["vendas"]);
+        let op = ctx(NivelAcesso::Operador, Origem::Tela, &["vendas"]);
         assert!(has_read_access_com(&op, "/api/vendas/pedidos", "GET", true));
         assert!(!has_read_access_com(&op, "/api/producao/auditoria", "GET", true));
         assert!(has_read_access_com(&op, "/api/notifications", "GET", true), "rota sem mapeamento segue liberada");
@@ -1794,12 +2076,21 @@ mod tests {
 
     #[test]
     fn supervisor_le_tudo_e_agente_segue_como_antes() {
-        let sup = ctx(OperatorRole::Supervisor, Origem::Tela, &[]);
+        let sup = ctx(NivelAcesso::Supervisor, Origem::Tela, &[]);
         assert!(has_read_access_com(&sup, "/api/producao/auditoria", "GET", true));
-        let ag = ctx(OperatorRole::Operador, Origem::Agente, &["vendas"]);
+        let ag = ctx(NivelAcesso::Agente, Origem::Agente, &["vendas"]);
         assert!(has_read_access_com(&ag, "/api/vendas/pedidos", "GET", false));
         assert!(!has_read_access_com(&ag, "/api/producao/auditoria", "GET", false));
         assert!(!has_read_access_com(&ag, "/api/notifications", "GET", false));
+    }
+
+    #[test]
+    fn nivel_acesso_normaliza_legados() {
+        assert_eq!(NivelAcesso::parse("admin"), NivelAcesso::Supervisor);
+        assert_eq!(NivelAcesso::parse("supervisor"), NivelAcesso::Supervisor);
+        assert_eq!(NivelAcesso::parse("agente"), NivelAcesso::Agente);
+        assert_eq!(NivelAcesso::parse("producao"), NivelAcesso::Operador);
+        assert_eq!(NivelAcesso::parse("compras"), NivelAcesso::Operador);
     }
 
     /// Roda contra um Postgres de teste: `NEXUS_TEST_DATABASE_URL=... cargo test -- --ignored`.
@@ -1811,7 +2102,7 @@ mod tests {
         init_auth_tables(&pool).await.unwrap();
         let id = Uuid::new_v4().to_string();
         sqlx::query(
-            "INSERT INTO hub_operators (id, display_name, role, active, update_channel) VALUES ($1, $2, 'operador', 1, 'stable')",
+            "INSERT INTO hub_operators (id, display_name, role, active) VALUES ($1, $2, 'operador', 1)",
         )
         .bind(&id)
         .bind(format!("teste-permissoes-{id}"))
@@ -1849,5 +2140,90 @@ mod tests {
         sqlx::query("DELETE FROM hub_operator_modules WHERE operator_id = $1").bind(&id).execute(&pool).await.unwrap();
         sqlx::query("DELETE FROM hub_operators WHERE id = $1").bind(&id).execute(&pool).await.unwrap();
         resultado
+    }
+
+    #[test]
+    fn registry_move_estoque_produtos_para_expedicao() {
+        let groups = super::super::modules_registry::module_registry();
+        let exp = groups.iter().find(|g| g.key == "expedicao").expect("grupo expedicao");
+        let est = groups.iter().find(|g| g.key == "estoque").expect("grupo estoque");
+        assert!(exp.children.iter().any(|c| c.key == "estoque_produtos"));
+        assert!(!est.children.iter().any(|c| c.key == "estoque_produtos"));
+        let comp = groups.iter().find(|g| g.key == "compras").expect("grupo compras");
+        let cat = comp.children.iter().find(|c| c.key == "compras_categorias").expect("compras_categorias");
+        assert!(cat.so_permissao);
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn e1_pode_logar_setores_atuacao_e_setor_dois_passos() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        init_auth_tables(&pool).await.unwrap();
+
+        let sup = ctx(NivelAcesso::Supervisor, Origem::Tela, &[]);
+        let nome = format!("Operador Sem Login {}", &Uuid::new_v4().to_string()[..8]);
+        let criado = create_operator(
+            &pool,
+            &nome,
+            "operador",
+            false,
+            Some("prd"),
+            Some(&["kits".to_string()]),
+            &[],
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(!criado.pode_logar);
+        assert!(!criado.has_password);
+        assert_eq!(criado.setor_principal_id.as_deref(), Some("prd"));
+        assert_eq!(criado.setores_atuacao, vec!["prd".to_string(), "kits".to_string()]);
+        assert!(!criado.modules.is_empty(), "herda modulos_padrao do setor prd");
+
+        let ativos = list_active_operators(&pool).await.unwrap();
+        assert!(!ativos.iter().any(|o| o.display_name == nome));
+        assert!(create_session(&pool, &nome, "1234", None, None, None).await.is_err());
+
+        // 2 passos em setor: prévia não grava; confirmar grava + audita.
+        let antes = list_setores(&pool, true).await.unwrap().into_iter().find(|s| s.id == "exp").unwrap();
+        assert!(antes.modulos_padrao.contains(&"estoque_produtos".to_string()));
+        let prev = atualizar_setor_2_passos(
+            &pool,
+            &sup,
+            "exp",
+            SalvarSetorRequest {
+                name: Some("Expedição Teste".into()),
+                active: None,
+                modulos_padrao: None,
+                confirmar: Some(false),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(prev["previa"], true);
+        let depois_prev = list_setores(&pool, true).await.unwrap().into_iter().find(|s| s.id == "exp").unwrap();
+        assert_eq!(depois_prev.name, antes.name);
+
+        let conf = atualizar_setor_2_passos(
+            &pool,
+            &sup,
+            "exp",
+            SalvarSetorRequest {
+                name: Some(antes.name.clone()),
+                active: Some(antes.active),
+                modulos_padrao: Some(antes.modulos_padrao.clone()),
+                confirmar: Some(true),
+            },
+            Some(true),
+        )
+        .await
+        .unwrap();
+        assert_eq!(conf["previa"], false);
+
+        sqlx::query("DELETE FROM hub_operator_modules WHERE operator_id = $1").bind(&criado.id).execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM hub_operators WHERE id = $1").bind(&criado.id).execute(&pool).await.unwrap();
     }
 }

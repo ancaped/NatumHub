@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, Query, State},
     response::{IntoResponse, Response},
-    routing::{delete, get, patch, post},
+    routing::{delete, get, patch, post, put},
     Json, Router,
 };
 use serde::Deserialize;
@@ -392,6 +392,80 @@ async fn get_items_handler(State(state): State<Arc<AppState>>, Query(q): Query<I
 async fn update_item_details_handler(State(state): State<Arc<AppState>>, Json(body): Json<UpdateItemDetailsBody>) -> impl IntoResponse {
     match with_pool(&state, |pool| update_item_details_query(pool, &body.code, body.notes, body.is_ignored)).await {
         Ok(()) => ok_status().into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn criar_item_nexus_handler(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(ctx): axum::Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<CriarItemNexusBody>,
+) -> Response {
+    match executar_em_2_passos(state.db.pool(), "criar_item_nexus_compras", c.confirmar, move |tx| {
+        let body = body.clone();
+        Box::pin(async move { criar_item_nexus(&mut **tx, &body).await })
+    })
+    .await
+    {
+        Ok(r) => concluir(state.db.pool(), &ctx, "criar_item_nexus_compras", "item", r, false).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn atualizar_item_e3_handler(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(ctx): axum::Extension<AuthContext>,
+    Path(code): Path<String>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<AtualizarItemE3Body>,
+) -> Response {
+    match executar_em_2_passos(state.db.pool(), "atualizar_item_compras", c.confirmar, move |tx| {
+        let code = code.clone();
+        let body = body.clone();
+        Box::pin(async move { atualizar_item_e3(&mut **tx, &code, &body).await })
+    })
+    .await
+    {
+        Ok(r) => concluir(state.db.pool(), &ctx, "atualizar_item_compras", "item", r, false).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn excluir_item_nexus_handler(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(ctx): axum::Extension<AuthContext>,
+    Path(code): Path<String>,
+    Query(c): Query<Confirmar>,
+    Query(m): Query<crate::core::acao::Motivo>,
+) -> Response {
+    let copia = match crate::core::exclusao::preparar(
+        state.db.pool(),
+        if c.confirmar { m.motivo.as_deref() } else { Some(m.motivo.as_deref().unwrap_or("prévia")) },
+        "o item",
+        "SELECT to_jsonb(i) FROM items i WHERE i.code = $1",
+        &[&code],
+    )
+    .await
+    {
+        Ok(p) => p,
+        Err(e) => return e.into_response(),
+    };
+    let code_tx = code.clone();
+    match executar_em_2_passos(state.db.pool(), "excluir_item_nexus_compras", c.confirmar, move |tx| {
+        Box::pin(async move {
+            excluir_item_nexus(&mut **tx, &code_tx).await?;
+            Ok(json!({ "code": code_tx }))
+        })
+    })
+    .await
+    {
+        Ok(r) => {
+            if !r.previa {
+                copia.registrar(state.db.pool(), &ctx, "compras_materia_prima", "excluir_item_nexus_compras", "item", &code, "Item Nexus excluído").await;
+            }
+            Json(corpo_acao(&r)).into_response()
+        }
         Err(e) => e.into_response(),
     }
 }
@@ -970,6 +1044,80 @@ async fn save_supplier_handler(State(state): State<Arc<AppState>>, Json(supplier
     }
 }
 
+async fn criar_supplier_nexus_handler(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(ctx): axum::Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<SupplierNexusBody>,
+) -> Response {
+    match executar_em_2_passos(state.db.pool(), "criar_fornecedor_nexus_compras", c.confirmar, move |tx| {
+        let body = body.clone();
+        Box::pin(async move { criar_fornecedor_nexus(&mut **tx, &body).await })
+    })
+    .await
+    {
+        Ok(r) => concluir(state.db.pool(), &ctx, "criar_fornecedor_nexus_compras", "supplier", r, false).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn atualizar_supplier_handler(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(ctx): axum::Extension<AuthContext>,
+    Path(id): Path<String>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<SupplierNexusBody>,
+) -> Response {
+    match executar_em_2_passos(state.db.pool(), "atualizar_fornecedor_compras", c.confirmar, move |tx| {
+        let id = id.clone();
+        let body = body.clone();
+        Box::pin(async move { atualizar_fornecedor_e3(&mut **tx, &id, &body).await })
+    })
+    .await
+    {
+        Ok(r) => concluir(state.db.pool(), &ctx, "atualizar_fornecedor_compras", "supplier", r, false).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn excluir_supplier_nexus_handler(
+    State(state): State<Arc<AppState>>,
+    axum::Extension(ctx): axum::Extension<AuthContext>,
+    Path(id): Path<String>,
+    Query(c): Query<Confirmar>,
+    Query(m): Query<crate::core::acao::Motivo>,
+) -> Response {
+    let copia = match crate::core::exclusao::preparar(
+        state.db.pool(),
+        if c.confirmar { m.motivo.as_deref() } else { Some(m.motivo.as_deref().unwrap_or("prévia")) },
+        "o fornecedor",
+        "SELECT to_jsonb(s) FROM suppliers s WHERE s.id = $1",
+        &[&id],
+    )
+    .await
+    {
+        Ok(p) => p,
+        Err(e) => return e.into_response(),
+    };
+    let id_tx = id.clone();
+    match executar_em_2_passos(state.db.pool(), "excluir_fornecedor_nexus_compras", c.confirmar, move |tx| {
+        Box::pin(async move {
+            excluir_fornecedor_nexus(&mut **tx, &id_tx).await?;
+            Ok(json!({ "id": id_tx }))
+        })
+    })
+    .await
+    {
+        Ok(r) => {
+            if !r.previa {
+                copia.registrar(state.db.pool(), &ctx, "compras_materia_prima", "excluir_fornecedor_nexus_compras", "supplier", &id, "Fornecedor Nexus excluído").await;
+            }
+            Json(corpo_acao(&r)).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
 async fn sugestoes_unificacao_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     match with_pool(&state, sugestoes_unificacao_query).await {
         Ok(v) => ok_json(v).into_response(),
@@ -1388,7 +1536,9 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/hub/compras/categories/:id/arquivar", post(arquivar_categoria_handler))
         // Items
         .route("/api/hub/compras/items", get(get_items_handler))
+        .route("/api/hub/compras/items/nexus", post(criar_item_nexus_handler))
         .route("/api/hub/compras/items/details", post(update_item_details_handler))
+        .route("/api/hub/compras/items/:code", put(atualizar_item_e3_handler).delete(excluir_item_nexus_handler))
         .route("/api/hub/compras/items/similar", get(get_similar_items_handler).post(add_similar_item_handler).delete(remove_similar_item_handler))
         .route("/api/hub/compras/items/similar/pairs", get(list_similar_pairs_handler))
         .route("/api/hub/compras/items/similar/groups", get(list_similar_groups_handler))
@@ -1427,6 +1577,8 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/hub/compras/quotations/select-supplier", post(select_supplier_handler))
         // Suppliers
         .route("/api/hub/compras/suppliers", get(get_suppliers_handler).post(save_supplier_handler))
+        .route("/api/hub/compras/suppliers/nexus", post(criar_supplier_nexus_handler))
+        .route("/api/hub/compras/suppliers/:id", put(atualizar_supplier_handler).delete(excluir_supplier_nexus_handler))
         .route("/api/hub/compras/suppliers/unify", post(unify_suppliers_handler))
         .route("/api/hub/compras/suppliers/unify-suggestions", get(sugestoes_unificacao_handler))
         .route("/api/hub/compras/suppliers/unlink", post(unlink_supplier_handler))
@@ -1860,6 +2012,105 @@ pub fn acoes() -> Vec<Acao> {
                 param("start", "query", "data", true, "Início (AAAA-MM-DD)."),
                 param("end", "query", "data", true, "Fim (AAAA-MM-DD)."),
                 param("mode", "query", "texto", false, "materia_prima, embalagens, coloracao ou apoio."),
+            ],
+        ),
+        Acao::gravacao(
+            "criar_item_nexus_compras",
+            MP,
+            "Cadastra um insumo/embalagem/caixa próprio no Nexus (`origem='nexus'`), com controle de estoque (`controlaEstoque`) e medidas físicas opcionais (`larguraCm`, `alturaCm`, `comprimentoCm`, `pesoTaraKg`, `podeGirar`). Sem `confirmar=true` só devolve a prévia; com ele grava e audita.",
+            "POST",
+            "/api/hub/compras/items/nexus",
+            true,
+            vec![
+                param("code", "corpo", "texto", true, "Código único do item."),
+                param("description", "corpo", "texto", true, "Descrição do item."),
+                param("unit", "corpo", "texto", true, "Unidade (UN, KG, L, etc.)."),
+                param("categoryId", "corpo", "texto", false, "Categoria em Compras."),
+                param("controlaEstoque", "corpo", "booleano", false, "Se controla estoque no simulador (padrão true)."),
+                param("larguraCm", "corpo", "numero", false, "Largura física em cm."),
+                param("alturaCm", "corpo", "numero", false, "Altura física em cm."),
+                param("comprimentoCm", "corpo", "numero", false, "Comprimento físico em cm."),
+                param("pesoTaraKg", "corpo", "numero", false, "Peso tara da embalagem em kg."),
+                param("podeGirar", "corpo", "booleano", false, "Se a caixa pode girar na alocação."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve a prévia."),
+            ],
+        )
+        .com_familias(agente::FAMILIAS),
+        Acao::gravacao(
+            "atualizar_item_compras",
+            MP,
+            "Atualiza `controlaEstoque`, observações, categoria e medidas físicas de caixa/embalagem de um item (`larguraCm`, `alturaCm`, `comprimentoCm`, `pesoTaraKg`, `podeGirar`); descrição e unidade só mudam quando `origem='nexus'`. Sem `confirmar=true` devolve prévia; com ele grava e audita.",
+            "PUT",
+            "/api/hub/compras/items/:code",
+            true,
+            vec![
+                param("code", "caminho", "texto", true, "Código do item."),
+                param("controlaEstoque", "corpo", "booleano", false, "Se o item controla estoque."),
+                param("notes", "corpo", "texto", false, "Observações."),
+                param("larguraCm", "corpo", "numero", false, "Largura física em cm."),
+                param("alturaCm", "corpo", "numero", false, "Altura física em cm."),
+                param("comprimentoCm", "corpo", "numero", false, "Comprimento físico em cm."),
+                param("pesoTaraKg", "corpo", "numero", false, "Peso tara em kg."),
+                param("podeGirar", "corpo", "booleano", false, "Se pode girar."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve a prévia."),
+            ],
+        )
+        .com_familias(agente::FAMILIAS),
+        Acao::exclusao(
+            "excluir_item_nexus_compras",
+            MP,
+            "Exclui permanentemente um item criado no Nexus (`origem='nexus'`); itens vindos do ERP nunca podem ser excluídos. Em 2 passos com prévia, `motivo` obrigatório e cópia salva na auditoria (agentes não podem executar exclusões destrutivas).",
+            "DELETE",
+            "/api/hub/compras/items/:code",
+            vec![
+                param("code", "caminho", "texto", true, "Código do item Nexus."),
+                param("confirmar", "query", "booleano", false, "true exclui; ausente só devolve a prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "criar_fornecedor_nexus_compras",
+            MP,
+            "Cadastra um novo fornecedor próprio no Nexus (`origem='nexus'`) sem depender do DGI. Sem `confirmar=true` só devolve a prévia; com ele grava e audita.",
+            "POST",
+            "/api/hub/compras/suppliers/nexus",
+            true,
+            vec![
+                param("name", "corpo", "texto", true, "Razão social / nome do fornecedor."),
+                param("cnpj", "corpo", "texto", false, "CNPJ/CPF."),
+                param("contact", "corpo", "texto", false, "Telefone ou contato."),
+                param("email", "corpo", "texto", false, "E-mail."),
+                param("notes", "corpo", "texto", false, "Observações."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve a prévia."),
+            ],
+        )
+        .com_familias(agente::FAMILIAS),
+        Acao::gravacao(
+            "atualizar_fornecedor_compras",
+            MP,
+            "Atualiza CNPJ, contato, e-mail, observações e vínculo de matriz de um fornecedor; o nome só muda quando `origem='nexus'`. Sem `confirmar=true` devolve prévia; com ele grava e audita.",
+            "PUT",
+            "/api/hub/compras/suppliers/:id",
+            true,
+            vec![
+                param("id", "caminho", "texto", true, "ID do fornecedor."),
+                param("name", "corpo", "texto", true, "Nome do fornecedor."),
+                param("cnpj", "corpo", "texto", false, "CNPJ/CPF."),
+                param("contact", "corpo", "texto", false, "Contato."),
+                param("email", "corpo", "texto", false, "E-mail."),
+                param("notes", "corpo", "texto", false, "Observações."),
+                param("confirmar", "query", "booleano", false, "true grava; ausente só devolve a prévia."),
+            ],
+        )
+        .com_familias(agente::FAMILIAS),
+        Acao::exclusao(
+            "excluir_fornecedor_nexus_compras",
+            MP,
+            "Exclui um fornecedor criado no Nexus (`origem='nexus'`) sem notas, cotações ou vínculos associados. Em 2 passos com prévia, `motivo` obrigatório e cópia salva na auditoria (agentes não podem executar exclusões destrutivas).",
+            "DELETE",
+            "/api/hub/compras/suppliers/:id",
+            vec![
+                param("id", "caminho", "texto", true, "ID do fornecedor Nexus."),
+                param("confirmar", "query", "booleano", false, "true exclui; ausente só devolve a prévia."),
             ],
         ),
     ]

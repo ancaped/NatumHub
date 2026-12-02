@@ -60,7 +60,6 @@ export default function DispositivosPanel({ setMessage }: DispositivosPanelProps
     try {
       await updateDeviceManage(deviceId, {
         label: edit.label,
-        updateChannel: 'stable',
         supervisorPassword,
       });
       setMessage({ text: 'Dispositivo atualizado.', type: 'success' });

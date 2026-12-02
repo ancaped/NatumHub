@@ -12,7 +12,7 @@ use crate::handlers::AppState;
 use crate::modules::geral::auth::models::AuthContext;
 use crate::modules::geral::auth::modules_registry::MODULE_ADMIN_FUNCIONARIOS;
 
-use super::models::ProfileInput;
+use super::models::{CreateColaboradorInput, ProfileInput};
 use super::store;
 
 fn err(status: StatusCode, msg: impl Into<String>) -> axum::response::Response {
@@ -81,6 +81,43 @@ pub async fn list_funcionarios(
     }
 }
 
+pub async fn post_funcionario(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Json(input): Json<CreateColaboradorInput>,
+) -> impl IntoResponse {
+    if !can_manage(&ctx) {
+        return err(
+            StatusCode::FORBIDDEN,
+            "Sem permissão para cadastrar colaboradores.",
+        );
+    }
+    let pool = state.db.pool();
+    match store::criar_colaborador(pool, input).await {
+        Ok(row) => {
+            crate::modules::geral::audit::record_domain(
+                pool,
+                Some(&ctx),
+                "admin_funcionarios",
+                "create_colaborador",
+                "operator",
+                &row.operator_id,
+                &format!("Colaborador criado: {}", row.display_name),
+                None,
+                Some(json!({
+                    "operatorId": row.operator_id,
+                    "podeLogar": row.pode_logar,
+                    "setorPrincipalId": row.setor_principal_id,
+                    "setoresAtuacao": row.setores_atuacao,
+                })),
+            )
+            .await;
+            (StatusCode::CREATED, Json(row)).into_response()
+        }
+        Err(e) => err(StatusCode::BAD_REQUEST, e),
+    }
+}
+
 pub async fn get_funcionario(
     State(state): State<Arc<AppState>>,
     Extension(ctx): Extension<AuthContext>,
@@ -120,7 +157,13 @@ pub async fn put_funcionario(
                 &id,
                 &format!("Perfil de {} atualizado", row.display_name),
                 None,
-                Some(json!({ "operatorId": row.operator_id, "fullName": row.full_name })),
+                Some(json!({
+                    "operatorId": row.operator_id,
+                    "fullName": row.full_name,
+                    "podeLogar": row.pode_logar,
+                    "setorPrincipalId": row.setor_principal_id,
+                    "setoresAtuacao": row.setores_atuacao,
+                })),
             )
             .await;
             (StatusCode::OK, Json(row)).into_response()

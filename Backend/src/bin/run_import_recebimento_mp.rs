@@ -1,5 +1,5 @@
 use app_lib::core::pg_db::create_pool;
-use app_lib::core::legacy_db::connect_sql_server;
+use app_lib::modules::ponte_dgi::connect_sql_server;
 use chrono::NaiveDate;
 use serde_json::json;
 

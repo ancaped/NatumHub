@@ -1,8 +1,10 @@
 import { apiJson } from '../../geral/lib/http';
 import { rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import type {
+  AlertasAlocacaoResponse,
   ClienteSugestao,
   Estrutura,
+  HistoricoAlocacaoItem,
   ImportarMapaItemInput,
   ImportarMapaLoteResultado,
   LoteErpSugestao,
@@ -150,6 +152,8 @@ export function sugerirAlocacao(
     manterFixados: boolean;
     limparNaoFixados: boolean;
     considerarOpsChegando?: boolean;
+    pickingMinCaixas?: number;
+    tetoCaixasSku?: number;
   },
   confirmar: boolean,
 ): Promise<SugestaoResultado> {
@@ -213,6 +217,7 @@ export function atualizarPosicao(
     reservaMotivo?: string | null;
     reservaAte?: string | null;
     compartilhadoFracionado?: boolean;
+    alturaMedida?: boolean;
   },
   confirmar = true,
 ) {
@@ -235,6 +240,7 @@ export function salvarCaixa(
     insumoErpCodigo: string | null;
     podeGirar?: boolean;
     pesoBrutoKg?: number | null;
+    pesoTaraKg?: number | null;
     ativo: boolean;
     observacoes: string | null;
   },
@@ -287,6 +293,8 @@ export function salvarEstrutura(
     estradoLarguraCm: number;
     estradoComprimentoCm: number;
     folgaLarguraPaleteCm?: number;
+    pickingMinCaixas?: number;
+    tetoCaixasSku?: number;
     ordem: number;
     ativo: boolean;
   },
@@ -309,7 +317,7 @@ export function gerarGradeEstrutura(
   id: string,
   body: {
     colunas: string[];
-    andares: Array<{ andar: number; alturaCm: number; papel: string; lados: number }>;
+    andares: Array<{ andar: number; alturaCm: number; papel: string; lados: number; alturaMedida?: boolean }>;
     larguraCm: number;
     comprimentoCm: number;
     substituirNaoFixadas: boolean;
@@ -323,9 +331,56 @@ export function gerarGradeEstrutura(
   });
 }
 
-export function moverAlocacao(body: MoverAlocacaoInput, confirmar = true) {
+export function moverAlocacao(body: MoverAlocacaoInput, confirmar = false) {
   const qs = confirmar ? '?confirmar=true' : '';
   return apiJson(`/expedicao/alocacao/mover${qs}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function buscarAlertasAlocacao(params?: {
+  estruturaId?: string;
+  tipo?: string;
+}): Promise<AlertasAlocacaoResponse> {
+  const qs = new URLSearchParams();
+  if (params?.estruturaId) qs.set('estruturaId', params.estruturaId);
+  if (params?.tipo) qs.set('tipo', params.tipo);
+  const s = qs.toString();
+  return apiJson<AlertasAlocacaoResponse>(`/expedicao/alocacao/alertas${s ? `?${s}` : ''}`);
+}
+
+export function buscarHistoricoAlocacao(params?: {
+  estruturaId?: string;
+  limit?: number;
+}): Promise<HistoricoAlocacaoItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.estruturaId) qs.set('estruturaId', params.estruturaId);
+  if (params?.limit != null) qs.set('limit', String(params.limit));
+  const s = qs.toString();
+  return apiJson<HistoricoAlocacaoItem[]>(`/expedicao/alocacao/historico${s ? `?${s}` : ''}`);
+}
+
+export function desfazerUltimaOrganizacao(
+  body: { estruturaId: string; historicoId?: string },
+  confirmar = false,
+) {
+  const qs = confirmar ? '?confirmar=true' : '';
+  return apiJson<{
+    previa?: boolean;
+    historicoId?: string;
+    estruturaId?: string;
+    organizacaoDesfeita?: Record<string, unknown>;
+    removidas?: number;
+    restauradas?: number;
+    resultado?: {
+      historicoId?: string;
+      estruturaId?: string;
+      organizacaoDesfeita?: Record<string, unknown>;
+      removidas?: number;
+      restauradas?: number;
+    };
+  }>(`/expedicao/alocacao/historico/desfazer${qs}`, {
     method: 'POST',
     body: JSON.stringify(body),
   });

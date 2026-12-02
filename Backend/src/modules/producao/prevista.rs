@@ -132,8 +132,14 @@ pub async fn listar(db: &Db) -> Result<ProducaoPrevista, ErroApi> {
     // fila manual
     let manuais = fila_auto::itens_manuais(pool).await?;
     for m in &manuais {
-        let kg = fila::kg_de_quantidade(Some(m.quantidade_kg.unwrap_or(0.0)), m.quantidade, &m.unidade, &m.descricao);
-        let aviso = kg.is_none().then(|| "Sem kg e sem peso da unidade na descrição: não entra no consumo.".to_string());
+        let kg = fila::kg_de_quantidade(
+            Some(m.quantidade_kg.unwrap_or(0.0)),
+            m.quantidade,
+            &m.unidade,
+            m.conteudo_valor,
+            m.conteudo_unidade.as_deref(),
+        );
+        let aviso = kg.is_none().then(|| "Sem kg e sem conteúdo cadastrado no produto: não entra no consumo.".to_string());
         if let Some(a) = &aviso {
             avisos.push(format!("{} — {}: {a}", m.codigo_produto, m.descricao));
         }
@@ -276,7 +282,7 @@ pub async fn sugestao_automatica(db: &Db) -> Result<Vec<SugestaoProduto>, ErroAp
             status_label: p.status_label.clone(),
             unidades: p.producao_recomendada as f64,
             e_base: crate::core::regras_produto::e_base(
-                &p.codigo,
+                p.tipo.as_deref(),
                 p.categoria_produto.as_deref().unwrap_or(""),
                 p.status_produto.as_deref().unwrap_or(""),
             ),

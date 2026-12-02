@@ -1,7 +1,7 @@
 //! Discovery: coluna de código de barras em Produtos (SQL Server).
 //! `cargo run --bin discover_produtos_barcode`
 
-use app_lib::core::legacy_db::connect_sql_server;
+use app_lib::modules::ponte_dgi::connect_sql_server;
 use app_lib::core::pg_db;
 use std::fs;
 use std::path::PathBuf;

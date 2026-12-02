@@ -40,10 +40,10 @@ pub fn exigir_edicao_em(ctx: &AuthContext, modulos: &[&str]) -> Result<(), axum:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::geral::auth::models::{OperatorRole, Origem};
+    use crate::modules::geral::auth::models::{NivelAcesso, Origem};
     use std::collections::HashMap;
 
-    fn ctx(role: OperatorRole, modulos: &[(&str, &str)]) -> AuthContext {
+    fn ctx(role: NivelAcesso, modulos: &[(&str, &str)]) -> AuthContext {
         AuthContext {
             operator_id: "o1".into(),
             display_name: "Teste".into(),
@@ -57,13 +57,13 @@ mod tests {
     #[test]
     fn edicao_em_modulos_da_rota() {
         let lotes = ["producao_lotes", "producao"];
-        assert!(exigir_edicao_em(&ctx(OperatorRole::Supervisor, &[]), &lotes).is_ok());
-        assert!(exigir_edicao_em(&ctx(OperatorRole::Producao, &[("producao", "edit")]), &lotes).is_ok());
-        assert!(exigir_edicao_em(&ctx(OperatorRole::Producao, &[("producao_lotes", "edit")]), &lotes).is_ok());
-        assert!(exigir_edicao_em(&ctx(OperatorRole::Producao, &[("producao", "view")]), &lotes).is_err());
-        assert!(exigir_edicao_em(&ctx(OperatorRole::Producao, &[("planejamento_producao", "edit")]), &lotes).is_err());
+        assert!(exigir_edicao_em(&ctx(NivelAcesso::Supervisor, &[]), &lotes).is_ok());
+        assert!(exigir_edicao_em(&ctx(NivelAcesso::Operador, &[("producao", "edit")]), &lotes).is_ok());
+        assert!(exigir_edicao_em(&ctx(NivelAcesso::Operador, &[("producao_lotes", "edit")]), &lotes).is_ok());
+        assert!(exigir_edicao_em(&ctx(NivelAcesso::Operador, &[("producao", "view")]), &lotes).is_err());
+        assert!(exigir_edicao_em(&ctx(NivelAcesso::Operador, &[("planejamento_producao", "edit")]), &lotes).is_err());
         // exigir_edicao continua só com o Planejamento
-        assert!(exigir_edicao(&ctx(OperatorRole::Producao, &[("producao", "edit")])).is_err());
-        assert!(exigir_edicao(&ctx(OperatorRole::Producao, &[("planejamento_producao", "edit")])).is_ok());
+        assert!(exigir_edicao(&ctx(NivelAcesso::Operador, &[("producao", "edit")])).is_err());
+        assert!(exigir_edicao(&ctx(NivelAcesso::Operador, &[("planejamento_producao", "edit")])).is_ok());
     }
 }

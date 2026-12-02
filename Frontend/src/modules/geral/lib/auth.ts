@@ -4,26 +4,24 @@
 
 import { apiJson } from './http';
 import { loadConnectionConfig } from './connectionConfig';
-import type { ModuleGroup } from './modules/registry';
+import {
+  setCachedModuleRegistry,
+  type ModuleGroup,
+} from './modules/registry';
 
 const TOKEN_KEY = 'natum_auth_token';
 const USER_KEY = 'natum_auth_user';
-
-/** Sempre Estável — campos mantidos por compatibilidade com a API. */
-export type UpdateChannel = 'stable';
 
 export interface AuthUser {
   id: string;
   displayName: string;
   role: string;
   photoURL: string;
+  podeLogar: boolean;
+  setorPrincipalId: string | null;
+  setoresAtuacao: string[];
   modules: string[];
   permissions?: Record<string, 'view' | 'edit'>;
-  /** Sempre 'stable' (compat API). */
-  updateChannel: UpdateChannel;
-  userUpdateChannel: UpdateChannel;
-  deviceUpdateChannel: UpdateChannel;
-  effectiveUpdateChannel: UpdateChannel;
   isSupervisor: boolean;
 }
 
@@ -32,16 +30,25 @@ export interface OperatorDetail {
   displayName: string;
   role: string;
   active: boolean;
+  podeLogar: boolean;
+  setorPrincipalId: string | null;
+  setoresAtuacao: string[];
   modules: string[];
   permissions?: Record<string, 'view' | 'edit'>;
-  updateChannel: UpdateChannel;
   hasPassword: boolean;
+}
+
+export interface SetorOperacional {
+  id: string;
+  name: string;
+  sortOrder: number;
+  active: boolean;
+  modulosPadrao: string[];
 }
 
 export interface HubDevice {
   deviceId: string;
   label: string;
-  updateChannel: UpdateChannel;
   lastIp?: string | null;
   lastSeen?: string | null;
   registeredBy?: string | null;
@@ -59,10 +66,6 @@ export interface LoginResult {
   expiresAt: string;
 }
 
-function parseChannel(raw: unknown): UpdateChannel {
-  return 'stable';
-}
-
 function parsePermissions(raw: unknown): Record<string, 'view' | 'edit'> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, 'view' | 'edit'> = {};
@@ -77,31 +80,36 @@ function mapUser(raw: Record<string, unknown>): AuthUser {
   const modules = Array.isArray(modulesRaw) ? modulesRaw.map(String) : [];
   const role = String(raw.role ?? 'operador');
   const permissions = parsePermissions(raw.permissions);
+  const setoresRaw = raw.setoresAtuacao ?? raw.setores_atuacao;
+  const setorPrincipal = (raw.setorPrincipalId ?? raw.setor_principal_id) as string | null | undefined;
   return {
     id: String(raw.id ?? ''),
     displayName: String(raw.displayName ?? raw.display_name ?? ''),
     role,
     photoURL: String(raw.photoURL ?? raw.photo_url ?? ''),
+    podeLogar: raw.podeLogar !== false && raw.pode_logar !== false,
+    setorPrincipalId: setorPrincipal ? String(setorPrincipal) : null,
+    setoresAtuacao: Array.isArray(setoresRaw) ? setoresRaw.map(String) : [],
     modules,
     permissions,
-    updateChannel: 'stable',
-    userUpdateChannel: 'stable',
-    deviceUpdateChannel: 'stable',
-    effectiveUpdateChannel: 'stable',
     isSupervisor: Boolean(raw.isSupervisor ?? raw.is_supervisor) || role === 'supervisor' || role === 'admin',
   };
 }
 
 function mapOperator(raw: Record<string, unknown>): OperatorDetail {
   const modulesRaw = raw.modules ?? [];
+  const setoresRaw = raw.setoresAtuacao ?? raw.setores_atuacao;
+  const setorPrincipal = (raw.setorPrincipalId ?? raw.setor_principal_id) as string | null | undefined;
   return {
     id: String(raw.id ?? ''),
     displayName: String(raw.displayName ?? raw.display_name ?? ''),
     role: String(raw.role ?? 'operador'),
     active: raw.active !== false,
+    podeLogar: raw.podeLogar !== false && raw.pode_logar !== false,
+    setorPrincipalId: setorPrincipal ? String(setorPrincipal) : null,
+    setoresAtuacao: Array.isArray(setoresRaw) ? setoresRaw.map(String) : [],
     modules: Array.isArray(modulesRaw) ? modulesRaw.map(String) : [],
     permissions: parsePermissions(raw.permissions),
-    updateChannel: parseChannel(raw.updateChannel ?? raw.update_channel),
     hasPassword: Boolean(raw.hasPassword ?? raw.has_password),
   };
 }
@@ -110,11 +118,21 @@ function mapDevice(raw: Record<string, unknown>): HubDevice {
   return {
     deviceId: String(raw.deviceId ?? raw.device_id ?? ''),
     label: String(raw.label ?? ''),
-    updateChannel: parseChannel(raw.updateChannel ?? raw.update_channel),
     lastIp: (raw.lastIp ?? raw.last_ip) as string | null | undefined,
     lastSeen: (raw.lastSeen ?? raw.last_seen) as string | null | undefined,
     registeredBy: (raw.registeredBy ?? raw.registered_by) as string | null | undefined,
     registeredAt: (raw.registeredAt ?? raw.registered_at) as string | null | undefined,
+  };
+}
+
+function mapSetor(raw: Record<string, unknown>): SetorOperacional {
+  const modsRaw = raw.modulosPadrao ?? raw.modulos_padrao;
+  return {
+    id: String(raw.id ?? ''),
+    name: String(raw.name ?? ''),
+    sortOrder: Number(raw.sortOrder ?? raw.sort_order ?? 0),
+    active: raw.active !== false,
+    modulosPadrao: Array.isArray(modsRaw) ? modsRaw.map(String) : [],
   };
 }
 
@@ -193,7 +211,36 @@ export async function setupSupervisor(data: {
 }
 
 export async function fetchModuleRegistry(): Promise<ModuleGroup[]> {
-  return apiJson<ModuleGroup[]>('/auth/modules/registry');
+  const groups = await apiJson<ModuleGroup[]>('/auth/modules/registry');
+  setCachedModuleRegistry(groups);
+  return groups;
+}
+
+export async function fetchSetores(incluirInativos = false): Promise<SetorOperacional[]> {
+  const q = incluirInativos ? '?incluirInativos=true' : '';
+  const list = await apiJson<Array<Record<string, unknown>>>(`/auth/setores${q}`);
+  return list.map(mapSetor);
+}
+
+export async function updateSetor(
+  id: string,
+  data: {
+    name?: string;
+    active?: boolean;
+    modulosPadrao?: string[];
+    confirmar?: boolean;
+  }
+): Promise<Record<string, unknown>> {
+  const q = data.confirmar ? '?confirmar=true' : '';
+  return apiJson<Record<string, unknown>>(`/auth/setores/${encodeURIComponent(id)}${q}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      name: data.name,
+      active: data.active,
+      modulosPadrao: data.modulosPadrao,
+      confirmar: data.confirmar ?? false,
+    }),
+  });
 }
 
 export async function fetchOperatorsManage(): Promise<OperatorDetail[]> {
@@ -210,7 +257,6 @@ export async function updateDeviceManage(
   deviceId: string,
   data: {
     label?: string;
-    updateChannel?: UpdateChannel;
     supervisorPassword: string;
   }
 ): Promise<HubDevice> {
@@ -218,7 +264,6 @@ export async function updateDeviceManage(
     method: 'PUT',
     body: JSON.stringify({
       label: data.label,
-      updateChannel: data.updateChannel,
       supervisorPassword: data.supervisorPassword,
     }),
   });
@@ -228,19 +273,23 @@ export async function updateDeviceManage(
 export async function createOperator(data: {
   displayName: string;
   role: string;
+  podeLogar?: boolean;
+  setorPrincipalId?: string | null;
+  setoresAtuacao?: string[];
   modules: string[];
   permissions?: Record<string, 'view' | 'edit'>;
-  updateChannel?: UpdateChannel;
-  password: string;
+  password?: string;
 }): Promise<OperatorDetail> {
   const raw = await apiJson<Record<string, unknown>>('/auth/operators/manage', {
     method: 'POST',
     body: JSON.stringify({
       displayName: data.displayName.trim(),
       role: data.role,
+      podeLogar: data.podeLogar ?? true,
+      setorPrincipalId: data.setorPrincipalId ?? null,
+      setoresAtuacao: data.setoresAtuacao ?? [],
       modules: data.modules,
       permissions: data.permissions,
-      updateChannel: data.updateChannel,
       password: data.password,
     }),
   });
@@ -253,9 +302,11 @@ export async function updateOperator(
     displayName: string;
     role: string;
     active: boolean;
+    podeLogar?: boolean;
+    setorPrincipalId?: string | null;
+    setoresAtuacao?: string[];
     modules: string[];
     permissions?: Record<string, 'view' | 'edit'>;
-    updateChannel: UpdateChannel;
     password?: string;
     supervisorPassword?: string;
   }
@@ -266,9 +317,11 @@ export async function updateOperator(
       displayName: data.displayName.trim(),
       role: data.role,
       active: data.active,
+      podeLogar: data.podeLogar ?? true,
+      setorPrincipalId: data.setorPrincipalId ?? null,
+      setoresAtuacao: data.setoresAtuacao ?? [],
       modules: data.modules,
       permissions: data.permissions,
-      updateChannel: data.updateChannel,
       password: data.password,
       supervisorPassword: data.supervisorPassword,
     }),

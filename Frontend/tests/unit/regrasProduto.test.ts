@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { eBase, produtoAtivo, resolverSettingNumerica, STATUS_IGNORADOS_PADRAO } from '../../src/modules/geral/lib/regrasProduto';
 
-test('base por categoria, status ou código com .36.', () => {
-  assert.equal(eBase('5.1.1', 'cat_base', ''), true);
-  assert.equal(eBase('5.1.1', '', 'bases'), true);
-  assert.equal(eBase('1.36.001', null, null), true);
-  assert.equal(eBase('1.3.6', '', 'ativo'), false);
-  assert.equal(eBase('1.360.1', '', 'ativo'), false);
+test('base por tipo, categoria ou status', () => {
+  assert.equal(eBase('base', '', ''), true);
+  assert.equal(eBase(null, 'cat_base', ''), true);
+  assert.equal(eBase(undefined, '', 'bases'), true);
+  assert.equal(eBase('acabado', '', 'ativo'), false);
+  assert.equal(eBase(null, '', 'ativo'), false);
   assert.equal(eBase(undefined, undefined, undefined), false);
 });
 

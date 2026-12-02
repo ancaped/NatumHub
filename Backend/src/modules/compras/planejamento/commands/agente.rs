@@ -625,10 +625,11 @@ pub async fn alterar_status_item(
         .await?;
     } else {
         sqlx::query(
-            "UPDATE items SET is_ignored = $2, status_compra = $3, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
+            "UPDATE items SET is_ignored = $2, controla_estoque = $3, status_compra = $4, updated_at = CURRENT_TIMESTAMP::TEXT WHERE code = $1",
         )
         .bind(code)
         .bind(if fora { 1 } else { 0 })
+        .bind(!fora)
         .bind(status)
         .execute(&mut *conn)
         .await?;
@@ -1070,7 +1071,7 @@ pub async fn listar_propostas(pool: &sqlx::PgPool, status: &str) -> Result<Vec<V
 pub async fn resumo_subcategorias(pool: &sqlx::PgPool) -> Result<Vec<Value>, ErroApi> {
     let rows = sqlx::query(
         "SELECT c.id, c.name, c.parent_id,
-                (SELECT COUNT(*) FROM items i WHERE i.category_id = c.id AND COALESCE(i.is_ignored, 0) = 0) AS itens,
+                (SELECT COUNT(*) FROM items i WHERE i.category_id = c.id AND COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) = TRUE) AS itens,
                 (SELECT COUNT(*) FROM overrides_produtos o WHERE o.categoria_produto = c.id) AS produtos
          FROM categories c WHERE c.arquivada_em IS NULL ORDER BY c.name",
     )
@@ -1168,7 +1169,7 @@ mod tests {
         assert_eq!(modulo_da_lista("geral"), None);
     }
 
-    fn ctx_de(role: crate::modules::geral::auth::models::OperatorRole, origem: crate::modules::geral::auth::models::Origem) -> AuthContext {
+    fn ctx_de(role: crate::modules::geral::auth::models::NivelAcesso, origem: crate::modules::geral::auth::models::Origem) -> AuthContext {
         AuthContext {
             operator_id: "a1".into(),
             display_name: "Teste".into(),
@@ -1183,14 +1184,14 @@ mod tests {
     #[tokio::test]
     #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn agente_produto_status_e_lote_com_numeros() {
-        use crate::modules::geral::auth::models::{OperatorRole, Origem};
+        use crate::modules::geral::auth::models::{NivelAcesso, Origem};
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = sqlx::PgPool::connect(&url).await.unwrap();
         // a coluna `status_compra` vem da migração 082 (idempotente); o banco de teste pode ainda não ter
         sqlx::raw_sql(include_str!("../../../../../supabase/082_compras_status_item.sql")).execute(&pool).await.unwrap();
         let mut tx = pool.begin().await.unwrap();
-        let agente = ctx_de(OperatorRole::Operador, Origem::Agente);
-        let supervisor = ctx_de(OperatorRole::Supervisor, Origem::Tela);
+        let agente = ctx_de(NivelAcesso::Agente, Origem::Agente);
+        let supervisor = ctx_de(NivelAcesso::Supervisor, Origem::Tela);
 
         sqlx::query("INSERT INTO items (code, description, unit, category_id) VALUES ('ZZ.AG.001', 'ZZ item', 'KG', 'cat_mp'), ('ZZ.AG.002', 'ZZ item 2', 'KG', 'cat_mp')")
             .execute(&mut *tx).await.unwrap();
@@ -1255,12 +1256,12 @@ mod tests {
     #[tokio::test]
     #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn proposta_de_subcategoria_aprovar_e_recusar() {
-        use crate::modules::geral::auth::models::{OperatorRole, Origem};
+        use crate::modules::geral::auth::models::{NivelAcesso, Origem};
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = sqlx::PgPool::connect(&url).await.unwrap();
         let mut tx = pool.begin().await.unwrap();
-        let agente = ctx_de(OperatorRole::Operador, Origem::Agente);
-        let sup = ctx_de(OperatorRole::Supervisor, Origem::Tela);
+        let agente = ctx_de(NivelAcesso::Agente, Origem::Agente);
+        let sup = ctx_de(NivelAcesso::Supervisor, Origem::Tela);
 
         let p = propor_subcategoria(&mut *tx, &agente, "ZZ proposta A", "cat_mp", Some(6), "teste").await.unwrap();
         let id_a = p["depois"]["id"].as_str().unwrap().to_string();
@@ -1294,11 +1295,11 @@ mod tests {
     #[tokio::test]
     #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn subcategoria_herda_periodo_e_acha_por_nome_ou_prefixo() {
-        use crate::modules::geral::auth::models::{OperatorRole, Origem};
+        use crate::modules::geral::auth::models::{NivelAcesso, Origem};
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = sqlx::PgPool::connect(&url).await.unwrap();
         let mut tx = pool.begin().await.unwrap();
-        let agente = ctx_de(OperatorRole::Operador, Origem::Agente);
+        let agente = ctx_de(NivelAcesso::Agente, Origem::Agente);
         sqlx::query("INSERT INTO config (key, value) VALUES ('compras_main', '{\"averagePeriodMonths\": 7}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
             .execute(&mut *tx).await.unwrap();
 

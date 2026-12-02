@@ -35,7 +35,7 @@ function codeKey(value: string) {
 }
 
 function ehBase(p: any) {
-  return eBase(p?.codigo, p?.categoria_produto, p?.status_produto);
+  return eBase(p?.tipo, p?.categoria_produto, p?.status_produto);
 }
 
 function emRegimeFixo(p: any) {

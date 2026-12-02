@@ -70,6 +70,7 @@ export function PosicaoDrawer({
   const [larguraCm, setLarguraCm] = useState('100');
   const [comprimentoCm, setComprimentoCm] = useState('120');
   const [papel, setPapel] = useState<'picking' | 'pulmao'>('picking');
+  const [alturaMedida, setAlturaMedida] = useState<boolean>(false);
   const [aplicarAndar, setAplicarAndar] = useState(false);
   const [salvandoPos, setSalvandoPos] = useState(false);
 
@@ -123,6 +124,7 @@ export function PosicaoDrawer({
     setLarguraCm(String(posicao.larguraCm));
     setComprimentoCm(String(posicao.comprimentoCm));
     setPapel(posicao.papel === 'pulmao' ? 'pulmao' : 'picking');
+    setAlturaMedida(Boolean(posicao.alturaMedida));
     setAplicarAndar(false);
     const tipoNorm =
       posicao.tipoOcupacao === 'misto' || posicao.tipoOcupacao === 'reservado'
@@ -275,6 +277,7 @@ export function PosicaoDrawer({
           larguraCm: l,
           comprimentoCm: c,
           papel,
+          alturaMedida,
           aplicarAoAndar: aplicarAndar,
         },
         true,
@@ -512,6 +515,9 @@ export function PosicaoDrawer({
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge variante={posicao.papel === 'pulmao' ? 'aguardando' : 'saudavel'}>
             {posicao.papel === 'pulmao' ? 'Pulmão · Atacado' : 'Varejo · Manual'}
+          </StatusBadge>
+          <StatusBadge variante={posicao.alturaMedida ? 'saudavel' : 'aguardando'}>
+            {posicao.alturaMedida ? 'Medido na trena' : 'Padrão estimado'}
           </StatusBadge>
           {tipoVaoAtual === 'misto' && (
             <StatusBadge variante="descontinuado">Palete Misto</StatusBadge>
@@ -861,6 +867,12 @@ export function PosicaoDrawer({
                               Girado 90°
                             </span>
                           )}
+                          {item.modoAplicado && (
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono text-[10px]">
+                              {item.modoPedido ? `${item.modoPedido} → ` : ''}
+                              {item.modoAplicado}
+                            </span>
+                          )}
                           {item.empilhadoSobre && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px]">
                               Sobre {item.empilhadoSobre}
@@ -879,6 +891,11 @@ export function PosicaoDrawer({
                         <p className="text-zinc-600 font-medium truncate">
                           {item.produtoDescricao}
                         </p>
+                        {item.motivoAplicacao && (
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            {item.motivoAplicacao}
+                          </p>
+                        )}
                         {item.alertaEstabilidade && (
                           <p className="text-[11px] font-semibold text-red-700 mt-0.5">
                             {item.alertaEstabilidade}
@@ -1484,14 +1501,24 @@ export function PosicaoDrawer({
                 </select>
               </label>
             </div>
-            <label className="flex items-center gap-2 text-zinc-600 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={aplicarAndar}
-                onChange={(e) => setAplicarAndar(e.target.checked)}
-              />
-              <span>Aplicar estas dimensões e papel a todo o Andar {posicao.andar}</span>
-            </label>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-zinc-700 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={alturaMedida}
+                  onChange={(e) => setAlturaMedida(e.target.checked)}
+                />
+                <span>Medido na trena (altura real conferida)</span>
+              </label>
+              <label className="flex items-center gap-2 text-zinc-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aplicarAndar}
+                  onChange={(e) => setAplicarAndar(e.target.checked)}
+                />
+                <span>Aplicar estas dimensões e papel a todo o Andar {posicao.andar}</span>
+              </label>
+            </div>
             <button
               type="button"
               disabled={salvandoPos}

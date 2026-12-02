@@ -46,15 +46,20 @@ pub struct LoteAbertoProduto {
 /// Lotes abertos por produto (um por lote e produto), do mais antigo ao mais novo.
 /// Unidades pela regra `unidades_do_lote` ("Unidades" do ERP acima de 1, senão kg / peso unitário); lote sem unidades fica de fora.
 pub async fn fetch_open_lotes_por_produto(pool: &PgPool) -> Vec<LoteAbertoProduto> {
+    let pais = crate::core::regras_produto::carregar_pais_categorias(pool)
+        .await
+        .unwrap_or_default();
     let sql = format!(
-        "SELECT DISTINCT ON (document_number, item_code) item_code, quantity, details, document_number, date,
-                (SELECT p.descricao FROM produtos p WHERE p.codigo = TRIM(stock_movements.item_code))
-         FROM stock_movements
-         WHERE item_type = 'produto' AND movement_type = 'entrada'
-           AND COALESCE(document_number, '') <> ''
-           AND details IS NOT NULL
+        "SELECT DISTINCT ON (m.document_number, m.item_code) m.item_code, m.quantity, m.details, m.document_number, m.date,
+                p.tipo, p.conteudo_valor::float8, p.conteudo_unidade, COALESCE(o.categoria_produto, ''), COALESCE(o.status_produto, '')
+         FROM stock_movements m
+         LEFT JOIN produtos p ON p.codigo = TRIM(m.item_code)
+         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo
+         WHERE m.item_type = 'produto' AND m.movement_type = 'entrada'
+           AND COALESCE(m.document_number, '') <> ''
+           AND m.details IS NOT NULL
            AND {OPEN_LOTE_STATUS_SQL}
-         ORDER BY document_number, item_code, ctid DESC"
+         ORDER BY m.document_number, m.item_code, m.ctid DESC"
     );
     let Ok(rows) = sqlx::query(&sql).fetch_all(pool).await else {
         return Vec::new();
@@ -72,11 +77,14 @@ pub async fn fetch_open_lotes_por_produto(pool: &PgPool) -> Vec<LoteAbertoProdut
             .unwrap_or_default();
         let unidades = parse_unidades_from_details(&details);
         // Mesma regra das telas de lote (`unidades_do_lote`): "Unidades" do ERP só vale acima de 1; senão kg / peso unitário.
-        let descricao = row.try_get::<Option<String>, _>(5).ok().flatten().unwrap_or_default();
-        let peso = crate::core::regras_produto::peso_unitario_kg(
-            &descricao,
-            crate::core::regras_produto::e_base(item_code.trim(), "", ""),
-        );
+        let tipo = row.try_get::<Option<String>, _>(5).ok().flatten();
+        let cv = row.try_get::<Option<f64>, _>(6).ok().flatten();
+        let cu = row.try_get::<Option<String>, _>(7).ok().flatten();
+        let cat = row.try_get::<String, _>(8).unwrap_or_default();
+        let st = row.try_get::<String, _>(9).unwrap_or_default();
+        let root_cat = crate::core::regras_produto::categoria_raiz(&cat, &pais);
+        let eh_base = crate::core::regras_produto::e_base(tipo.as_deref(), &root_cat, &st);
+        let peso = crate::core::regras_produto::peso_unitario_kg(eh_base, cv, cu.as_deref());
         let (calculadas, peso_desconhecido) = crate::core::regras_produto::unidades_do_lote(
             Some(unidades).filter(|u| *u > 0.0),
             qty_kg,

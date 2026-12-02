@@ -486,14 +486,14 @@ mod testes {
     }
 
     // ---- com banco (CI: NEXUS_TEST_DATABASE_URL) ----
-    use crate::modules::geral::auth::models::{Origem, OperatorRole};
+    use crate::modules::geral::auth::models::{NivelAcesso, Origem};
     use std::collections::HashMap;
 
     fn supervisor() -> AuthContext {
         AuthContext {
             operator_id: "t1".into(),
             display_name: "Teste".into(),
-            role: OperatorRole::Supervisor,
+            role: NivelAcesso::Supervisor,
             modules: vec![],
             permissions: HashMap::new(),
             origem: Origem::Tela,

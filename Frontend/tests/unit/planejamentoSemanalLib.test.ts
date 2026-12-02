@@ -7,7 +7,7 @@ import {
 
 const item = (id: string, extra: Partial<PlanejamentoItem> = {}): PlanejamentoItem => ({
   id, week_key: '2026-W46', data_planejada: '2026-11-09', reator_id: 'R_500', codigo_produto: '1.01.001',
-  descricao: 'SHAMPOO CACHOS 300ML', quantidade_planejada: 60, ...extra,
+  descricao: 'SHAMPOO CACHOS 300ML', conteudo_valor: 300, conteudo_unidade: 'ml', quantidade_planejada: 60, ...extra,
 });
 
 const reatores: ReatorConfig[] = [
@@ -77,10 +77,10 @@ test('groupCellItems: status e processo térmico do grupo', () => {
   assert.equal(groupCellItems([item('a')])[0].isQuente, false);
 });
 
-test('groupCellItems: base conta 1 kg por unidade; sem medida na descrição não soma unidades', () => {
-  const [base] = groupCellItems([item('a', { codigo_produto: '1.36.001', descricao: 'BASE CREME', quantidade_planejada: 50 })]);
+test('groupCellItems: base conta 1 kg por unidade; sem conteúdo cadastrado não soma unidades', () => {
+  const [base] = groupCellItems([item('a', { codigo_produto: '1.36.001', tipo: 'base', descricao: 'BASE CREME', conteudo_valor: null, conteudo_unidade: null, quantidade_planejada: 50 })]);
   assert.equal(base.totalUnits, 50);
-  const [sem] = groupCellItems([item('a', { descricao: 'PRODUTO SEM MEDIDA', quantidade_planejada: 50 })]);
+  const [sem] = groupCellItems([item('a', { descricao: 'PRODUTO SEM MEDIDA', conteudo_valor: null, conteudo_unidade: null, quantidade_planejada: 50 })]);
   assert.equal(sem.totalUnits, 0);
 });
 

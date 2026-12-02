@@ -307,6 +307,7 @@ export default function ActiveProductsView({ onBackToHub, standalone = false, on
               codigosComAjuste={new Set(allOverrides.map(o => o.codigo))}
               loading={loading}
               pedirBulk={pedirBulk}
+              pedirPrevia={(p) => setPrevia(p)}
               avisar={avisar}
               onReload={loadData}
               onAbrirKits={irParaKits}

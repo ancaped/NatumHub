@@ -811,7 +811,8 @@ pub async fn get_insumo_detalhes(
     let pool = state.db.pool().clone();
 
     let item_res = sqlx::query(
-        "SELECT i.code, i.description, i.unit, i.notes, i.category_id, c.name, COALESCE(i.is_ignored, 0)
+        "SELECT i.code, i.description, i.unit, i.notes, i.category_id, c.name,
+                NOT COALESCE(i.controla_estoque, COALESCE(i.is_ignored, 0) = 0) AS sem_controle
          FROM items i
          LEFT JOIN categories c ON i.category_id = c.id
          WHERE i.code = $1",
@@ -828,7 +829,7 @@ pub async fn get_insumo_detalhes(
             row.get::<Option<String>, _>(3),
             row.get::<Option<String>, _>(4),
             row.get::<Option<String>, _>(5),
-            row.get::<i32, _>(6) != 0,
+            row.get::<bool, _>(6),
         ),
         Ok(None) => {
             return (

@@ -97,7 +97,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn copia_e_auditoria_com_banco() {
-        use crate::modules::geral::auth::models::{OperatorRole, Origem};
+        use crate::modules::geral::auth::models::{NivelAcesso, Origem};
         let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
         let pool = PgPool::connect(&url).await.unwrap();
         sqlx::query("CREATE TABLE IF NOT EXISTS nexus_teste_exclusao (id BIGINT PRIMARY KEY, nome TEXT)").execute(&pool).await.unwrap();
@@ -111,7 +111,7 @@ mod tests {
         let ctx = AuthContext {
             operator_id: "t1".into(),
             display_name: "Teste Exclusao".into(),
-            role: OperatorRole::Operador,
+            role: NivelAcesso::Operador,
             modules: vec![],
             permissions: Default::default(),
             origem: Origem::Tela,
@@ -140,7 +140,7 @@ mod tests {
         let pool = PgPool::connect(&url).await.unwrap();
         crate::modules::geral::auth::store::init_auth_tables(&pool).await.unwrap();
         sqlx::query("DELETE FROM hub_operators WHERE id = 'op-teste-exclusao'").execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO hub_operators (id, display_name, role, active, update_channel, password_hash) VALUES ('op-teste-exclusao', 'Op Teste Exclusao', 'operador', 1, 'stable', 'HASH-SECRETO')")
+        sqlx::query("INSERT INTO hub_operators (id, display_name, role, active, password_hash) VALUES ('op-teste-exclusao', 'Op Teste Exclusao', 'operador', 1, 'HASH-SECRETO')")
             .execute(&pool)
             .await
             .unwrap();

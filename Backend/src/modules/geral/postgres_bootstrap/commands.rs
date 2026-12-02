@@ -553,6 +553,62 @@ const SCHEMA_FILES: &[(&str, &str)] = &[
         "134_expedicao_alocacao_folga_largura.sql",
         include_str!("../../../../supabase/134_expedicao_alocacao_folga_largura.sql"),
     ),
+    (
+        "135_produtos_atributos_base.sql",
+        include_str!("../../../../supabase/135_produtos_atributos_base.sql"),
+    ),
+    (
+        "136_ficha_administrativo_produtos_e2.sql",
+        include_str!("../../../../supabase/136_ficha_administrativo_produtos_e2.sql"),
+    ),
+    (
+        "137_e6_microbio_fisco_produtos.sql",
+        include_str!("../../../../supabase/137_e6_microbio_fisco_produtos.sql"),
+    ),
+    (
+        "138_e1_setores_operators.sql",
+        include_str!("../../../../supabase/138_e1_setores_operators.sql"),
+    ),
+    (
+        "139_e3_compras_items_suppliers.sql",
+        include_str!("../../../../supabase/139_e3_compras_items_suppliers.sql"),
+    ),
+    (
+        "140_e4_vendas_clientes_transportadoras.sql",
+        include_str!("../../../../supabase/140_e4_vendas_clientes_transportadoras.sql"),
+    ),
+    (
+        "141_e5_setores_colaboradores.sql",
+        include_str!("../../../../supabase/141_e5_setores_colaboradores.sql"),
+    ),
+    (
+        "142_e7_expedicao_cadastros_base.sql",
+        include_str!("../../../../supabase/142_e7_expedicao_cadastros_base.sql"),
+    ),
+    (
+        "143_e9_stock_movements_nexus_first.sql",
+        include_str!("../../../../supabase/143_e9_stock_movements_nexus_first.sql"),
+    ),
+    (
+        "144_e10_pedidos_status_nexus_contrato.sql",
+        include_str!("../../../../supabase/144_e10_pedidos_status_nexus_contrato.sql"),
+    ),
+    (
+        "145_fix_lote_15938_produto_laudo.sql",
+        include_str!("../../../../supabase/145_fix_lote_15938_produto_laudo.sql"),
+    ),
+    (
+        "146_expedicao_alocacao_diagnostico_v4.sql",
+        include_str!("../../../../supabase/146_expedicao_alocacao_diagnostico_v4.sql"),
+    ),
+    (
+        "147_expedicao_alocacao_amarracao_v5.sql",
+        include_str!("../../../../supabase/147_expedicao_alocacao_amarracao_v5.sql"),
+    ),
+    (
+        "148_ficha_compras_demandas_a3.sql",
+        include_str!("../../../../supabase/148_ficha_compras_demandas_a3.sql"),
+    ),
 ];
 
 #[derive(Debug, Serialize)]

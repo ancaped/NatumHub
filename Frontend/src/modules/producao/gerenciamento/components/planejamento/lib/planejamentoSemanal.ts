@@ -36,6 +36,9 @@ export interface PlanejamentoItem {
   batch_id?: string | null;
   created_at?: string;
   updated_at?: string;
+  tipo?: string | null;
+  conteudo_valor?: number | null;
+  conteudo_unidade?: string | null;
 }
 
 export interface InsumoSummary {
@@ -149,7 +152,7 @@ export function groupCellItems(cellItems: PlanejamentoItem[]): CellBatchGroup[] 
     const primaryItem = items[0];
     const totalKg = Number(items.reduce((acc, it) => acc + (Number(it.quantidade_planejada) || 0), 0).toFixed(1));
     const totalUnits = items.reduce((acc, it) => {
-      return acc + (unidadesDeKg(Number(it.quantidade_planejada) || 0, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao })) ?? 0);
+      return acc + (unidadesDeKg(Number(it.quantidade_planejada) || 0, it, ehBaseProduto(it)) ?? 0);
     }, 0);
     const isMulti = items.length > 1;
     const loteErp = items.find(it => it.lote_erp && it.lote_erp.trim())?.lote_erp?.trim();
@@ -238,6 +241,7 @@ export function candidatoDaFila(f: any, p: any): any {
     quantidade: f.quantidade,
     quantidade_kg: f.quantidadeKg || f.quantidade_kg,
     origem_demanda: f.origemDemanda || f.origem_demanda,
+    terceirizado_solicitacao_id: f.terceirizadoSolicitacaoId ?? f.terceirizado_solicitacao_id ?? null,
     base_codigo: f.baseCodigo || f.base_codigo,
     base: f.baseNome || f.base_nome,
     unidade: f.unidade || 'un',

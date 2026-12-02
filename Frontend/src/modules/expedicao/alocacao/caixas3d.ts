@@ -9,10 +9,12 @@ function espelharEixo(
   refW: number,
   refD: number,
   eixo: 'xy' | 'y' | 'x',
+  minX = 0,
+  minY = 0,
 ): CaixaNoPalete[] {
   return caixas.map((c) => ({
-    x: eixo === 'y' ? c.x : Number(Math.max(0, refW - (c.x + c.w)).toFixed(3)),
-    y: eixo === 'x' ? c.y : Number(Math.max(0, refD - (c.y + c.h)).toFixed(3)),
+    x: eixo === 'y' ? c.x : Number(Math.max(0, minX + refW - (c.x + c.w)).toFixed(3)),
+    y: eixo === 'x' ? c.y : Number(Math.max(0, minY + refD - (c.y + c.h)).toFixed(3)),
     w: c.w,
     h: c.h,
     rotacionada: c.rotacionada,
@@ -297,6 +299,7 @@ export function ordenarCaixas3dPorCamera<
 export function distribuirEstoquePorAlocacao(
   posicoes: PosicaoComItens[],
   prodPorCodigo: Map<string, ProdutoDimensao>,
+  incluirProducaoFutura = true,
 ): Map<string, SaldoAlocacao> {
   const resultado = new Map<string, SaldoAlocacao>();
   const porProduto = new Map<
@@ -327,13 +330,27 @@ export function distribuirEstoquePorAlocacao(
     const prod = prodPorCodigo.get(codigo);
     const qtdePorCx = prod?.qtdeCxEfetiva ?? entradas[0]?.item.qtdeCx ?? null;
 
-    let estoqueTotalProdutoCx: number | null = null;
+    let fisicoCx: number | null = null;
     if (prod?.estoqueCaixas != null) {
-      estoqueTotalProdutoCx = Math.max(0, Math.ceil(prod.estoqueCaixas));
+      fisicoCx = Math.max(0, Math.ceil(prod.estoqueCaixas));
     } else if (prod && prod.estoqueAtual <= 0) {
-      estoqueTotalProdutoCx = 0;
+      fisicoCx = 0;
     } else if (prod && prod.estoqueAtual > 0 && qtdePorCx != null && qtdePorCx > 0) {
-      estoqueTotalProdutoCx = Math.ceil(prod.estoqueAtual / qtdePorCx);
+      fisicoCx = Math.ceil(prod.estoqueAtual / qtdePorCx);
+    }
+
+    const opCxBruto = prod?.opPendenteCaixas != null
+      ? Math.max(0, Math.ceil(prod.opPendenteCaixas))
+      : prod && (prod.opPendenteUnidades ?? 0) > 0 && qtdePorCx != null && qtdePorCx > 0
+        ? Math.ceil((prod.opPendenteUnidades ?? 0) / qtdePorCx)
+        : 0;
+    const opCx = incluirProducaoFutura ? opCxBruto : 0;
+
+    let estoqueTotalProdutoCx: number | null = null;
+    if (fisicoCx !== null) {
+      estoqueTotalProdutoCx = fisicoCx + opCx;
+    } else if (opCx > 0) {
+      estoqueTotalProdutoCx = opCx;
     }
 
     const semSaldoInfo = estoqueTotalProdutoCx === null;
@@ -476,11 +493,16 @@ export function gerarCaixasItem3d(
 
     if (resPal.amarracao.temAmarracaoReal && resPal.amarracao.caixasPorLastro > 0) {
       const impar = resPal.amarracao.caixasImpar;
+      const minX = impar.reduce((m, c) => Math.min(m, c.x), Infinity);
       const maxX = impar.reduce((m, c) => Math.max(m, c.x + c.w), 0);
+      const minY = impar.reduce((m, c) => Math.min(m, c.y), Infinity);
       const maxY = impar.reduce((m, c) => Math.max(m, c.y + c.h), 0);
-      const candidatosPar = (['xy', 'y', 'x'] as const).map((eixo) =>
-        espelharEixo(impar, maxX, maxY, eixo),
-      );
+      const candidatosPar = [
+        resPal.amarracao.caixasPar,
+        ...(['xy', 'y', 'x'] as const).map((eixo) =>
+          espelharEixo(impar, maxX, maxY, eixo, minX, minY),
+        ),
+      ];
       const parEscolhido = candidatosPar.find(
         (cand) => !layoutsIguais(impar, cand) && parEstavel(impar, cand, nz),
       );
@@ -844,7 +866,7 @@ export function gerarLayoutVao3d(params: {
   posicao: PosicaoComItens;
   saldos: Map<string, SaldoAlocacao>;
   caixaPorId: Map<string, Caixa>;
-  modoQtd: 'estoque' | 'capacidade';
+  modoQtd: 'estoque' | 'fisico' | 'capacidade';
   usarAmarracao: boolean;
   zBase?: number;
   alturaMaxCaixasCm?: number;
@@ -895,24 +917,39 @@ export function gerarLayoutVao3d(params: {
     const cxLarg = isRot ? item.caixaComprimentoCm : item.caixaLarguraCm;
     const cxComp = isRot ? item.caixaLarguraCm : item.caixaComprimentoCm;
 
-    const wEstimado =
-      !ehSobreposto && baseCount === 1 && (modoItem === 'amarracao' || item.amarrado)
+    const wBaseEstimado =
+      !ehSobreposto &&
+      baseCount === 1 &&
+      (modoItem === 'amarracao' || item.amarrado) &&
+      (item.larguraOcupadaCm >= wVao * 0.65 ||
+        (cxLarg != null && cxLarg > 0 && item.fileirasLargura * cxLarg >= wVao * 0.65))
         ? disp
         : item.larguraOcupadaCm > 0
           ? item.larguraOcupadaCm
           : Math.max(1, item.fileirasLargura) * (cxLarg ?? 20);
-    const wItem = Math.min(disp, Math.max(8, wEstimado));
 
     const saldo = saldos.get(item.id);
     const estCx = saldo?.caixasEstoque ?? item.totalCaixas;
     const capCx = saldo?.caixasCapacidade ?? item.totalCaixas;
     totalEstoqueVao += estCx;
 
-    const qtdAlvo = modoQtd === 'estoque' ? estCx : capCx;
+    const qtdAlvo = modoQtd === 'capacidade' ? capCx : estCx;
     const cxPodeGirar = caixaPorId.get(item.caixaId ?? '')?.podeGirar !== false;
-    const forcouSemAmarracao = modoItem === 'normal' || modoItem === 'rotacionado';
-    const usarAmarracaoItem = !forcouSemAmarracao && usarAmarracao && cxPodeGirar;
+    const camadasEfetivas = item.camadasAltura ?? 1;
+    const forcouSemAmarracao =
+      (item.fixado && modoItem === 'normal') || modoItem === 'rotacionado';
+    const usarAmarracaoItem =
+      !forcouSemAmarracao && usarAmarracao && cxPodeGirar && camadasEfetivas >= 2;
     const podeGirarItem = !forcouSemAmarracao && cxPodeGirar;
+
+    const wItem =
+      usarAmarracaoItem &&
+      baseCount === 1 &&
+      item.fileirasLargura >= 2 &&
+      cxLarg &&
+      cxLarg > 0
+        ? Math.min(disp, Math.max(wBaseEstimado, Math.max(2, item.fileirasLargura) * cxLarg + 6))
+        : Math.min(disp, Math.max(8, wBaseEstimado));
 
     const zBaseItem = baseAlvo ? baseAlvo.zTop + 0.6 : zBase;
     const hDispTotal = hBase + (item.estouroAltura || posicao.temEstouro ? 10 : 0);

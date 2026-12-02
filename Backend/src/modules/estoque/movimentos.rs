@@ -293,6 +293,40 @@ pub async fn consultar_movimentos(
 
     movs.sort_by(|a, b| (&b.data, &b.hora).cmp(&(&a.data, &a.hora)));
 
+    // Inclui movimentações locais Nexus-first (`stock_movements.origem = 'nexus'`) no período.
+    let nx_rows = sqlx::query(
+        "SELECT LEFT(date, 10), movement_type, quantity::float8, document_number, details, sincronizado_erp
+         FROM stock_movements
+         WHERE TRIM(item_code) = $1
+           AND origem = 'nexus'
+           AND LEFT(date, 10) BETWEEN $2 AND $3",
+    )
+    .bind(codigo)
+    .bind(&ds)
+    .bind(&as_)
+    .fetch_all(pool)
+    .await
+    .map_err(erro_db)?;
+    for r in nx_rows {
+        let mtype: String = r.get(1);
+        let sync: bool = r.try_get(5).unwrap_or(false);
+        let es = if mtype == "entrada" { "E".to_string() } else { "S".to_string() };
+        movs.push(Movimento {
+            data: r.get(0),
+            hora: String::new(),
+            origem: "nexus",
+            es,
+            tipo: if sync { "nexus_sync".into() } else { "nexus_local".into() },
+            qtde: r.get(2),
+            lote: None,
+            lote_fornecedor: None,
+            documento: r.get(3),
+            usuario: None,
+            motivo: r.get(4),
+        });
+    }
+    movs.sort_by(|a, b| (&b.data, &b.hora).cmp(&(&a.data, &a.hora)));
+
     let estoque_atual: Option<f64> = sqlx::query_scalar(
         "SELECT COALESCE(
             (SELECT stock_qty FROM stock_snapshots WHERE TRIM(item_code) = $1 ORDER BY snapshot_date DESC, id DESC LIMIT 1),

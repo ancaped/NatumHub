@@ -1,5 +1,5 @@
 import { apiFetch } from '../../geral/lib/http';
-import SeletorPessoa, { usePessoasKits } from './SeletorPessoa';
+import SeletorColaborador from '../../geral/components/ui/SeletorColaborador';
 import Drawer from '../../geral/components/ui/Drawer';
 import { usePreviaServidor, mensagemErroServidor } from '../lib/usePreviaServidor';
 import { useState } from 'react';
@@ -20,7 +20,6 @@ import {
 
 export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
   const { viraComposicao, fetchViraComposicao, avisar, abrirPrevia, editViraAssembledBy, editViraCheckedBy, editViraMotivo, editViraNotes, editViraPackagingLines, editViraQuantityAssembled, editViraStatus, handleUpdateViraOrder, selectedViraOrder, setEditViraAssembledBy, setEditViraCheckedBy, setEditViraMotivo, setEditViraNotes, setEditViraPackagingLines, setEditViraQuantityAssembled, setEditViraStatus, setLancarErpViraId, setShowEditViraOrderModal, submittingEditViraOrder } = ctx;
-  const pessoas = usePessoasKits(avisar, abrirPrevia);
   const de = selectedViraOrder.deProdutoCodigo;
   const para = selectedViraOrder.paraProdutoCodigo;
   const receita = (viraComposicao || []).find((vc: any) => vc.deProdutoCodigo === de && vc.paraProdutoCodigo === para) || null;
@@ -100,11 +99,11 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Quem montou</label>
-                  <SeletorPessoa valor={editViraAssembledBy} onChange={setEditViraAssembledBy} pessoas={pessoas.pessoas} adicionar={pessoas.adicionar} remover={pessoas.remover} />
+                  <SeletorColaborador setor="kits" value={editViraAssembledBy} onChange={setEditViraAssembledBy} placeholder="Quem montou…" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Quem conferiu</label>
-                  <SeletorPessoa valor={editViraCheckedBy} onChange={setEditViraCheckedBy} pessoas={pessoas.pessoas} adicionar={pessoas.adicionar} remover={pessoas.remover} />
+                  <SeletorColaborador setor="kits" value={editViraCheckedBy} onChange={setEditViraCheckedBy} placeholder="Quem conferiu…" />
                 </div>
               </div>
 

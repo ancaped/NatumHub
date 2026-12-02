@@ -26,6 +26,7 @@ import { AgendarDrawer } from './planejamento/AgendarDrawer';
 import { AdicionarFilaDrawer } from './planejamento/AdicionarFilaDrawer';
 import { ReatoresDrawer } from './planejamento/ReatoresDrawer';
 import type { DiaSemana, ScheduleModalItem, LinkLoteModalItem, EditQtyModalItem, TechnicalModalItem } from './planejamento/tiposDrawers';
+import { solicitacoesTerceirizadasEmAberto, type SolicitacaoTerceirizadoFila } from './planejamento/lib/buscaAdicionarFila';
 import { eBase } from '../../../geral/lib/regrasProduto';
 
 import {
@@ -85,8 +86,9 @@ export function PlanejamentoSemanalTab({
   const [plannedItems, setPlannedItems] = useState<PlanejamentoItem[]>([]);
   const [loadingPlan, setLoadingPlan] = useState(false);
 
-  // Banco de Produtos do Sistema (Catálogo Completo - Apenas Ativos)
+  // Banco de Produtos do Sistema (Ativos para filtros gerais + Completo com inativos/ocultos para Fila e Agendamento)
   const [products, setProducts] = useState<any[]>([]);
+  const [allProducts, setAllProducts] = useState<any[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
 
   // Painel lateral e busca do Banco de Demandas
@@ -95,7 +97,7 @@ export function PlanejamentoSemanalTab({
     try { return window.matchMedia('(min-width: 1024px)').matches; } catch { return true; }
   });
   const [demandSearch, setDemandSearch] = useState('');
-  const [filaAba, setFilaAba] = useState<'disponiveis' | 'falta' | 'bases'>('disponiveis');
+  const [filaAba, setFilaAba] = useState<'disponiveis' | 'falta' | 'bases' | 'terceirizados'>('disponiveis');
   // Tudo o que o servidor manda (manuais da tabela + automáticos calculados); `filaDemandas` são só os manuais.
   const [filaTodos, setFilaTodos] = useState<any[]>([]);
   const filaDemandas = useMemo(() => filaTodos.filter(f => f.origem !== 'automatica'), [filaTodos]);
@@ -105,9 +107,11 @@ export function PlanejamentoSemanalTab({
   const [retirarAlvo, setRetirarAlvo] = useState<RetirarAlvo | null>(null);
   const [limparFilaAberto, setLimparFilaAberto] = useState(false);
   const [regrasAberto, setRegrasAberto] = useState(false);
-  const [adicionarFila, setAdicionarFila] = useState<{ codigo?: string; qtdKg?: number } | null>(null);
+  const [adicionarFila, setAdicionarFila] = useState<{ codigo?: string; qtdKg?: number; solicitacao?: SolicitacaoTerceirizadoFila } | null>(null);
   const [basesResumo, setBasesResumo] = useState<any[]>([]);
   const [basesBusca, setBasesBusca] = useState('');
+  const [terceirizadosSolicitacoes, setTerceirizadosSolicitacoes] = useState<SolicitacaoTerceirizadoFila[]>([]);
+  const [terceirizadosBusca, setTerceirizadosBusca] = useState('');
   // Card da fila: vai da posição dele até o fim da tela, em qualquer altura de janela.
   const filaCardRef = useRef<HTMLDivElement>(null);
   const [filaAltura, setFilaAltura] = useState<number | null>(null);
@@ -264,14 +268,15 @@ export function PlanejamentoSemanalTab({
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
     try {
-      // NÃO passa show_hidden para o backend já aplicar os filtros de ativos, mas inclui programadas, kits e bases
-      const res = await apiFetch(`/products?limit=9999&include_programadas=true&include_kits=true&include_bases=true`);
+      // Busca o catálogo completo (incluindo inativos, ocultos, programadas, kits e bases) e deriva a lista ativa.
+      const res = await apiFetch(`/products?limit=9999&include_programadas=true&include_all_regimes=true&include_kits=true&include_bases=true&show_hidden=true`);
       if (res.ok) {
         const data = await res.json();
-        // Filtro estrito client-side para garantir que itens inativos/descontinuados/terceirizados sejam expurgados
-        // MAS preserva bases ativas de produção
-        const activeItems = (data.items || []).filter((p: any) => {
-          const isBase = eBase(p.codigo, p.categoria_produto, p.status_produto);
+        const allItems = data.items || [];
+        // Filtro estrito client-side para garantir que itens inativos/descontinuados/terceirizados sejam expurgados da lista padrão
+        // MAS preserva bases ativas de produção e guarda allProducts para Fila/Terceirizados/Mesma Fórmula
+        const activeItems = allItems.filter((p: any) => {
+          const isBase = eBase(p.tipo, p.categoria_produto, p.status_produto);
 
           if (isBase) {
             return p.visivel !== 0;
@@ -286,6 +291,7 @@ export function PlanejamentoSemanalTab({
                              p.status_produto === 'terceirizado';
           return !isSuspended;
         });
+        setAllProducts(allItems);
         setProducts(activeItems);
       }
     } catch (e) {
@@ -295,13 +301,26 @@ export function PlanejamentoSemanalTab({
     }
   }, []);
 
+  const fetchTerceirizados = useCallback(async () => {
+    try {
+      const res = await apiFetch('/administrativo/terceirizados/solicitacoes');
+      if (res.ok) {
+        const d = await res.json();
+        setTerceirizadosSolicitacoes(Array.isArray(d) ? d : Array.isArray(d.items) ? d.items : []);
+      }
+    } catch (e) {
+      console.warn('Erro ao buscar solicitações de terceirizados:', e);
+    }
+  }, []);
+
   useEffect(() => {
     if (active) {
       fetchReatores();
       fetchProducts();
       fetchFila();
+      fetchTerceirizados();
     }
-  }, [active, fetchReatores, fetchProducts, fetchFila]);
+  }, [active, fetchReatores, fetchProducts, fetchFila, fetchTerceirizados]);
 
   useEffect(() => {
     if (active) {
@@ -345,12 +364,13 @@ export function PlanejamentoSemanalTab({
   useEffect(() => {
     const handleRefresh = () => {
       fetchFila();
+      fetchTerceirizados();
     };
     window.addEventListener('natum:refresh-acompanhamento', handleRefresh);
     return () => {
       window.removeEventListener('natum:refresh-acompanhamento', handleRefresh);
     };
-  }, [fetchFila]);
+  }, [fetchFila, fetchTerceirizados]);
 
   useEffect(() => {
     const refresh = () => {
@@ -405,7 +425,7 @@ export function PlanejamentoSemanalTab({
     for (const p of products) {
       if (selectedLineFilter !== 'ALL' && p.linha_prefix !== selectedLineFilter) continue;
       all++;
-      const isBase = eBase(p.codigo, p.categoria_produto, p.status_produto);
+      const isBase = eBase(p.tipo, p.categoria_produto, p.status_produto);
       if (isBase) bases++;
       const efp = p.estoque_futuro_com_producao ?? p.estoque_futuro ?? 0;
       if (efp < 0 || p.status === 'critico' || p.status === 'ordem') criticos++;
@@ -417,7 +437,7 @@ export function PlanejamentoSemanalTab({
 
   // Itens elegíveis para o Banco de Demandas (Fila de Demandas PCP + Lotes Em Espera para Reagendamento)
   const demandCandidates = useMemo(() => {
-    const prodMap = new Map(products.map(p => [p.codigo, p]));
+    const prodMap = new Map(allProducts.map(p => [String(p.codigo || '').trim(), p]));
 
     const mappedFila = filaTodos
       .filter(f => {
@@ -428,7 +448,7 @@ export function PlanejamentoSemanalTab({
         const obs = (f.observacoes || '').toLowerCase();
         return code.includes(q) || desc.includes(q) || obs.includes(q);
       })
-      .map(f => candidatoDaFila(f, prodMap.get(f.codigoProduto || f.codigo_produto) || {}));
+      .map(f => candidatoDaFila(f, prodMap.get(String(f.codigoProduto || f.codigo_produto || '').trim()) || {}));
 
     const combined = [...mappedFila];
 
@@ -450,7 +470,7 @@ export function PlanejamentoSemanalTab({
       }
     }
     return grouped;
-  }, [products, filaTodos, demandSearch]);
+  }, [allProducts, filaTodos, demandSearch]);
 
   // Mapeamento de Itens Agendados na Grade (por Reator e por Dia)
   const matrixItemsMap = useMemo(() => {
@@ -497,7 +517,7 @@ export function PlanejamentoSemanalTab({
     const payload = itens
       .filter(it => it.ordem_status !== 'concluido')
       .map(it => {
-        const estUnOuNull = unidadesDeKg(Number(it.quantidade_planejada) || 0, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao }));
+        const estUnOuNull = unidadesDeKg(Number(it.quantidade_planejada) || 0, it, ehBaseProduto(it));
         // sem medida na descrição não dá para converter: vai a quantidade em kg mesmo
         const estUn = estUnOuNull == null ? (Number(it.quantidade_planejada) || 0) : Math.max(1, estUnOuNull);
         return {
@@ -862,7 +882,7 @@ export function PlanejamentoSemanalTab({
       let savedAny = false;
       for (const it of batchItems) {
         const itemQty = batchMasses?.[it.id] !== undefined ? batchMasses[it.id] : it.quantidade_planejada;
-        const estUn = unidadesDeKg(itemQty, it.descricao, ehBaseProduto({ codigo: it.codigo_produto, descricao: it.descricao }));
+        const estUn = unidadesDeKg(itemQty, it, ehBaseProduto(it));
         const updated: PlanejamentoItem = {
           ...it,
           quantidade_planejada: itemQty,
@@ -993,13 +1013,10 @@ export function PlanejamentoSemanalTab({
   // Abrir Modal de Configurações da Batelada (Parâmetros)
   const handleOpenTechnicalModal = async (item: PlanejamentoItem, batchItems?: PlanejamentoItem[]) => {
     const isUsingBase = Boolean(
-      item.base_codigo ||
-      (item.codigo_produto || '').includes('.36.') ||
-      (item.descricao || '').toUpperCase().startsWith('BASE ') ||
-      (item.descricao || '').toUpperCase().startsWith('PRE BASE ')
+      item.base_codigo || ehBaseProduto(item)
     );
 
-    const linkedProd = products.find(p => p.codigo === item.codigo_produto);
+    const linkedProd = allProducts.find(p => p.codigo === item.codigo_produto) || products.find(p => p.codigo === item.codigo_produto);
     const suggestedBaseCode = item.base_codigo || linkedProd?.base || '';
     const suggestedBaseNome = item.base_nome || linkedProd?.base || '';
 
@@ -1060,12 +1077,17 @@ export function PlanejamentoSemanalTab({
   const qtdAguardandoInsumo = demandCandidates.filter(aguardaInsumo).length;
   const qtdDisponiveis = demandCandidates.length - qtdAguardandoInsumo;
   const demandVisiveis = filaAba === 'falta' ? demandCandidates.filter(aguardaInsumo) : demandCandidates.filter(p => !aguardaInsumo(p));
-  const produtoPorCodigo = useMemo(() => new Map<string, any>(products.map(p => [p.codigo, p])), [products]);
-  const codigosNaFila = useMemo(() => new Set<string>(filaDemandas.map(f => f.codigoProduto || f.codigo_produto)), [filaDemandas]);
+  const produtoPorCodigo = useMemo(() => new Map<string, any>(allProducts.map(p => [String(p.codigo || '').trim(), p])), [allProducts]);
+  const codigosNaFila = useMemo(() => new Set<string>(filaDemandas.map(f => String(f.codigoProduto || f.codigo_produto || '').trim())), [filaDemandas]);
   const basesVisiveis = useMemo(() => {
     const q = basesBusca.trim().toLowerCase();
     return basesResumo.filter(b => !q || String(b.codigo || '').toLowerCase().includes(q) || String(b.descricao || '').toLowerCase().includes(q));
   }, [basesResumo, basesBusca]);
+  const terceirizadosAbertas = useMemo(() => solicitacoesTerceirizadasEmAberto(terceirizadosSolicitacoes), [terceirizadosSolicitacoes]);
+  const terceirizadosVisiveis = useMemo(
+    () => solicitacoesTerceirizadasEmAberto(terceirizadosSolicitacoes, terceirizadosBusca),
+    [terceirizadosSolicitacoes, terceirizadosBusca],
+  );
 
   // Abre o modal "Vincular lote ERP" já com o número que a cobertura de insumos sugeriu.
   const handleVincularSugerido = async (ordemId: string, lote: string) => {
@@ -1349,7 +1371,7 @@ export function PlanejamentoSemanalTab({
         : Number((scheduleQty / numItems).toFixed(1));
 
       // sem medida na descrição o rendimento em unidades é desconhecido: a observação leva só os kg
-      const estUnits = unidadesDeKg(massPerItem, prod.descricao, ehBaseProduto(prod));
+      const estUnits = unidadesDeKg(massPerItem, prod, ehBaseProduto(prod));
       const sufixoUn = estUnits == null ? '' : ` | ~${estUnits.toLocaleString('pt-BR')} un`;
       const batchObs = numItems > 1 
         ? `Batelada conjunta (${i + 1}/${numItems}) [batch:${batchId}] | ${massPerItem} kg${sufixoUn}`
@@ -1590,9 +1612,9 @@ export function PlanejamentoSemanalTab({
         {demandBankOpen && (
           <GavetaFila
             fila={{
-              filaCardRef, filaAltura, demandCandidates, demandVisiveis, qtdDisponiveis, qtdAguardandoInsumo, filaDemandas, automaticaOculta, automaticosOcultos, restaurandoAutomaticos, basesResumo, basesVisiveis, produtoPorCodigo,
+              filaCardRef, filaAltura, demandCandidates, demandVisiveis, qtdDisponiveis, qtdAguardandoInsumo, filaDemandas, automaticaOculta, automaticosOcultos, restaurandoAutomaticos, basesResumo, basesVisiveis, terceirizadosAbertasCount: terceirizadosAbertas.length, terceirizadosVisiveis, codigosNaFila, produtoPorCodigo,
             }}
-            busca={{ filaAba, setFilaAba, demandSearch, setDemandSearch, basesBusca, setBasesBusca }}
+            busca={{ filaAba, setFilaAba, demandSearch, setDemandSearch, basesBusca, setBasesBusca, terceirizadosBusca, setTerceirizadosBusca }}
             acoes={{
               setRegrasAberto, setAdicionarFila, setLimparFilaAberto, handleRestaurarAutomaticos, setRetirarAlvo, setCoberturaAberta, setDraggedDrawerProduct, setDragOverCell,
               handleShowProductDetails, handleOpenScheduleModal, handleFixarNaFila,
@@ -1629,7 +1651,7 @@ export function PlanejamentoSemanalTab({
       {/* MODAL: AGENDAR PRODUTO NO REATOR / DIA */}
       {scheduleModalItem && (
         <AgendarDrawer
-          products={products}
+          products={allProducts}
           reatores={reatores}
           weekDays={weekDays}
           sameFormulaProducts={sameFormulaProducts}
@@ -1707,14 +1729,15 @@ export function PlanejamentoSemanalTab({
       )}
       {adicionarFila && (
         <AdicionarFilaDrawer
-          products={products}
+          products={allProducts}
           codigosNaFila={codigosNaFila}
-          inicial={adicionarFila.codigo ? { codigo: adicionarFila.codigo, qtdKg: adicionarFila.qtdKg } : null}
+          terceirizados={terceirizadosAbertas}
+          inicial={adicionarFila.codigo || adicionarFila.solicitacao ? adicionarFila : null}
           onClose={() => setAdicionarFila(null)}
           onAdicionado={async () => {
             setAdicionarFila(null);
             avisar('Item adicionado à fila.', 'sucesso');
-            await fetchFila();
+            await Promise.all([fetchFila(), fetchTerceirizados()]);
           }}
         />
       )}

@@ -2,7 +2,7 @@
 //! Uso (PC Principal): `cargo run --bin discover_movimentos_insumos`
 //! Credenciais: hub_settings (sql_*) via postgres.env — não imprime senha.
 
-use app_lib::core::legacy_db::connect_sql_server;
+use app_lib::modules::ponte_dgi::connect_sql_server;
 use app_lib::core::pg_db;
 use std::fs;
 use std::path::PathBuf;

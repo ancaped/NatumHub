@@ -72,6 +72,7 @@ export interface Supplier {
   parentName?: string | null;
   linkedSuppliers?: SupplierSummary[] | null;
   linkedCount?: number | null;
+  origem?: 'erp' | 'nexus';
 }
 
 export interface Item {
@@ -83,8 +84,16 @@ export interface Item {
   typeCode: string;
   notes: string | null;
   isIgnored: boolean;
+  controlaEstoque?: boolean;
+  larguraCm?: number | null;
+  alturaCm?: number | null;
+  comprimentoCm?: number | null;
+  pesoTaraKg?: number | null;
+  podeGirar?: boolean;
+  origem?: 'erp' | 'nexus';
   isAutoIgnored?: boolean;
   ignoredReason?: string | null;
+  isProduct?: boolean;
 }
 
 // === LINHA DE PRODUTOS TYPES ===
@@ -414,6 +423,11 @@ export interface Product {
   packaging: string;
   validity: string;
   isEa?: boolean;
+  tipo?: string | null;
+  familia?: string | null;
+  conteudoValor?: number | null;
+  conteudoUnidade?: string | null;
+  validadeMeses?: number | null;
 }
 
 export interface Report {

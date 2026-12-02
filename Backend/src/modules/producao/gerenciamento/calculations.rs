@@ -261,7 +261,7 @@ pub fn calculate_products(
                 0
             };
             ("saindo_de_linha".to_string(), "Saindo de Linha".to_string(), rec)
-        } else if e_base(&prod.codigo, resolved_categoria_produto.as_deref().unwrap_or(""), &resolved_status_produto) {
+        } else if e_base(prod.tipo.as_deref(), resolved_categoria_produto.as_deref().unwrap_or(""), &resolved_status_produto) {
             ("bases".to_string(), "Base de produção".to_string(), 0)
         } else {
             let has_manual_ideal = ovr.and_then(|o| o.estoque_ideal_manual).is_some()
@@ -308,6 +308,10 @@ pub fn calculate_products(
             base: prod.base.clone(),
             base_codigo: prod.base_codigo.clone(),
             fase: stock.fase.clone(),
+            tipo: prod.tipo.clone(),
+            familia: prod.familia.clone(),
+            conteudo_valor: prod.conteudo_valor,
+            conteudo_unidade: prod.conteudo_unidade.clone(),
             estoque: raw_estoque,
             producao: raw_producao,
             pedidos_aberto: raw_pedidos,
@@ -387,6 +391,10 @@ mod tests {
             base: None,
             base_codigo: None,
             media_levantamento: 100.0,
+            tipo: None,
+            familia: None,
+            conteudo_valor: None,
+            conteudo_unidade: None,
         };
         let s = Stock {
             codigo: "1.01.001".to_string(),

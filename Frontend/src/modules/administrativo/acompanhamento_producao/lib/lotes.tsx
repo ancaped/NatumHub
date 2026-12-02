@@ -1,7 +1,7 @@
 import React from 'react';
 import { Calendar } from 'lucide-react';
 import type { AcompanhamentoLote, StageDurationItem, LoteEtapaStatusResult, WeekRange, LoteEsperaDetails, ProgramacaoEnvaseItem, ProgramacaoRotulagemItem } from './tipos';
-import { parseProductUnitWeightKg as parseUnitWeightKgDaMedida } from '../../../producao/lib/unitConversion';
+import { parseProductUnitWeightKg as parseUnitWeightKgDaMedida, type ProdutoMedida } from '../../../producao/lib/unitConversion';
 export { ehLotePlanejado, rotuloLote, contarLotesUnicos } from './rotuloLote';
 import { textoUnidadesLote } from './rotuloLote';
 import { formatDateOnly, formatDurationBetween, parseLoteDateToIso } from './datas';
@@ -81,10 +81,10 @@ export function inferCorProduto(description: string): { isColorido: boolean; cor
 }
 
 /**
- * Extrai o peso/volume unitário do produto a partir da descrição (ex: "60 ML" -> 0.06 kg, "500 G" -> 0.5 kg, "1000 ML" / "1 L" -> 1.0 kg)
+ * Peso unitário (kg) a partir de `produtos.conteudo_valor`/`conteudo_unidade` (1 kg para bases).
  */
-export function parseProductUnitWeightKg(descricao?: string, ehBase = false): number | null {
-  return parseUnitWeightKgDaMedida(descricao, ehBase);
+export function parseProductUnitWeightKg(produto?: ProdutoMedida | null, ehBase = false): number | null {
+  return parseUnitWeightKgDaMedida(produto, ehBase);
 }
 
 /** Chave React estável de uma linha de lote: lote + produto + ordem do planejamento (evita colisão em listas sem dedupe). */
