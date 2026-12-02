@@ -7,6 +7,7 @@ import {
 import { api } from '../../../geral/lib/api';
 import { Item, Category } from '../../../geral/lib/types';
 import { cn } from '../../../geral/lib/utils';
+import { GraficoMensalBarras, anosDoHistorico } from './GraficoMensalBarras';
 
 
 interface InsumoDetalhes {
@@ -102,12 +103,8 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
       if (res.ok) {
         const data = await res.json();
         setDetails(data);
-        // Find latest year from consumption or default to current year
-        if (data.consumptionYoy && data.consumptionYoy.length > 0) {
-          setSelectedYear(data.consumptionYoy[0].year);
-        } else {
-          setSelectedYear(new Date().getFullYear());
-        }
+        const anos = anosDoHistorico(data.consumptionYoy, data.monthlyConsumption, data.monthlyPurchases);
+        setSelectedYear(anos[0]);
       }
     } catch (e) {
       console.error("Erro ao carregar detalhes do insumo:", e);
@@ -187,52 +184,8 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
   // Compute available years dynamically from all historical data
   const availableYears = useMemo(() => {
     if (!details) return [new Date().getFullYear()];
-    const years = new Set<number>();
-    if (details.consumptionYoy) {
-      details.consumptionYoy.forEach(c => years.add(c.year));
-    }
-    if (details.monthlyConsumption) {
-      details.monthlyConsumption.forEach(c => {
-        if (c.month) years.add(parseInt(c.month.split('-')[0], 10));
-      });
-    }
-    if (details.monthlyPurchases) {
-      details.monthlyPurchases.forEach(c => {
-        if (c.month) years.add(parseInt(c.month.split('-')[0], 10));
-      });
-    }
-    if (years.size === 0) years.add(new Date().getFullYear());
-    return Array.from(years).sort((a, b) => b - a);
+    return anosDoHistorico(details.consumptionYoy, details.monthlyConsumption, details.monthlyPurchases);
   }, [details]);
-
-  // Compute monthly data for selected year
-  const monthlyDataForYear = useMemo(() => {
-    if (!details || !details.monthlyConsumption) return [];
-    
-    // Create array for 12 months
-    const months = Array.from({ length: 12 }, (_, i) => {
-      const mStr = String(i + 1).padStart(2, '0');
-      return {
-        monthKey: `${selectedYear}-${mStr}`,
-        label: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][i],
-        qty: 0
-      };
-    });
-
-    // Populate with actual data
-    details.monthlyConsumption.forEach(p => {
-      const match = months.find(m => m.monthKey === p.month);
-      if (match) {
-        match.qty = p.qty;
-      }
-    });
-
-    const maxQty = Math.max(...months.map(m => m.qty), 1);
-    return months.map(m => ({
-      ...m,
-      percent: (m.qty / maxQty) * 100
-    }));
-  }, [details, selectedYear]);
 
   const formatCurrency = (val: number) =>
     val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -522,38 +475,12 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
                   </select>
                 </div>
 
-                {monthlyDataForYear.length === 0 ? (
-                  <p className="text-xs text-zinc-400 py-3">Nenhum consumo mensal registrado neste ano.</p>
-                ) : (
-                  <div className="p-4 bg-zinc-50/50 border border-zinc-150 rounded-xl space-y-2">
-                    {/* Visual Bar representation */}
-                    <div className="grid grid-cols-12 gap-1.5 h-28 px-2">
-                      {monthlyDataForYear.map((m) => (
-                        <div key={m.monthKey} className="group relative flex flex-col justify-end h-full">
-                          {/* Tooltip */}
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 bg-zinc-900 text-white text-[9px] font-bold py-1 px-1.5 rounded whitespace-nowrap z-10 pointer-events-none shadow-md">
-                            {m.qty.toLocaleString('pt-BR')} {details.unit}
-                          </div>
-                          {/* Bar */}
-                          <div 
-                            style={{ height: `${m.percent}%` }}
-                            className="w-full bg-zinc-800 rounded-t-sm group-hover:bg-zinc-900 transition-colors cursor-pointer"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                    {/* Labels */}
-                    <div className="grid grid-cols-12 gap-1.5 px-2">
-                      {monthlyDataForYear.map((m) => (
-                        <div key={m.monthKey} className="text-center">
-                          <span className="text-[8px] text-zinc-400 font-bold uppercase block truncate">
-                            {m.label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <GraficoMensalBarras
+                  series={details.monthlyConsumption}
+                  year={selectedYear}
+                  unit={details.unit}
+                  emptyText="Nenhum consumo mensal registrado neste ano."
+                />
               </div>
 
               {/* Section 3: Invoices receipts list */}

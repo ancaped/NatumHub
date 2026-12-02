@@ -1,7 +1,7 @@
 import { apiFetch } from '../../../geral/lib/http';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  Search, Database, Calendar, TrendingUp, Info, 
+  Search, Calendar, TrendingUp, Info, 
   FileText, Clock, RefreshCw, BarChart3, ChevronRight, X, ShoppingCart, Tag,
   ArrowUpDown, ArrowUp, ArrowDown, Printer, PlusCircle, CheckCircle2, AlertCircle, Package, Settings
 } from 'lucide-react';
@@ -16,6 +16,7 @@ import { ultimoRecebimento } from '../ultimoRecebimento';
 import { useLinhas, opcoesComSublinhas, prefixosDoFiltro, rotuloSeSublinha } from '../useLinhas';
 import { MarcaCalibrado } from './EstoqueCalibrado';
 import { FiltroFornecedor, LinhaGrupoFornecedor, compararFornecedor, nomeFornecedor, opcoesFornecedor, passaFornecedor } from './FornecedorGrupo';
+import { GraficoMensalBarras, anosDoHistorico } from './GraficoMensalBarras';
 
 interface ProductRow {
   codigo: string;
@@ -159,7 +160,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   const [printFilterType, setPrintFilterType] = useState<'all' | 'selected' | 'disponiveis' | 'com_pedidos' | 'ruptura' | 'needed' | 'list'>('all');
   const [includeTransitInReport, setIncludeTransitInReport] = useState<boolean>(false);
   const [modalSearchTerm, setModalSearchTerm] = useState<string>('');
-  const [lastErpStockSync, setLastErpStockSync] = useState<{ at: string; count: number } | null>(null);
 
   const loadActiveRequests = async () => {
     try {
@@ -400,21 +400,10 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   const loadProducts = async () => {
     setLoading(true);
     try {
-      const [res, history] = await Promise.all([
-        apiFetch(`/products?limit=5000&status=${statusFilter}`),
-        api.getImportHistory().catch(() => [] as Awaited<ReturnType<typeof api.getImportHistory>>),
-      ]);
+      const res = await apiFetch(`/products?limit=5000&status=${statusFilter}`);
       if (res.ok) {
         const data = await res.json();
         setProducts(data.items || []);
-      }
-      const erp = history.find(
-        (h) => h.source === 'ERP' || (h.filename || '').includes('SQL Server')
-      );
-      if (erp?.importedAt) {
-        setLastErpStockSync({ at: erp.importedAt, count: erp.itemCount ?? 0 });
-      } else {
-        setLastErpStockSync(null);
       }
     } catch (e) {
       console.error(`Erro ao carregar produtos do tipo ${statusFilter}:`, e);
@@ -431,11 +420,8 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
       if (res.ok) {
         const data = await res.json();
         setDetails(data);
-        if (data.salesYoy && data.salesYoy.length > 0) {
-          setSelectedYear(data.salesYoy[0].year);
-        } else {
-          setSelectedYear(new Date().getFullYear());
-        }
+        const anos = anosDoHistorico(data.salesYoy, data.monthlySales);
+        setSelectedYear(anos[0]);
       }
     } catch (e) {
       console.error("Erro ao carregar detalhes do produto:", e);
@@ -725,45 +711,8 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   // Compute available years dynamically from sales historical data
   const availableYears = useMemo(() => {
     if (!details) return [new Date().getFullYear()];
-    const years = new Set<number>();
-    if (details.salesYoy) {
-      details.salesYoy.forEach(s => years.add(s.year));
-    }
-    if (details.monthlySales) {
-      details.monthlySales.forEach(s => {
-        if (s.month) years.add(parseInt(s.month.split('-')[0], 10));
-      });
-    }
-    if (years.size === 0) years.add(new Date().getFullYear());
-    return Array.from(years).sort((a, b) => b - a);
+    return anosDoHistorico(details.salesYoy, details.monthlySales);
   }, [details]);
-
-  // Compute monthly data for selected year
-  const monthlyDataForYear = useMemo(() => {
-    if (!details || !details.monthlySales) return [];
-    
-    const months = Array.from({ length: 12 }, (_, i) => {
-      const mStr = String(i + 1).padStart(2, '0');
-      return {
-        monthKey: `${selectedYear}-${mStr}`,
-        label: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][i],
-        qty: 0
-      };
-    });
-
-    details.monthlySales.forEach(s => {
-      const match = months.find(m => m.monthKey === s.month);
-      if (match) {
-        match.qty = s.qty;
-      }
-    });
-
-    const maxQty = Math.max(...months.map(m => m.qty), 1);
-    return months.map(m => ({
-      ...m,
-      percent: (m.qty / maxQty) * 100
-    }));
-  }, [details, selectedYear]);
 
   const formatCurrency = (val: number) =>
     val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -1248,20 +1197,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
     <div className="flex flex-col gap-3 w-full min-h-0 h-[calc(100dvh-9rem)] md:h-[calc(100vh-5.25rem)]">
       {/* Filters & Actions Bar */}
       <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col w-full flex-1 min-h-0 min-w-0">
-        {lastErpStockSync && (
-          <div className="px-3 py-1 border-b border-zinc-200 bg-zinc-50/80 text-[11px] text-zinc-600 flex items-center gap-2 shrink-0">
-            <Database className="h-3.5 w-3.5 text-zinc-400" />
-            <span>
-              Estoque ERP — último sync:{' '}
-              <strong className="text-zinc-800">
-                {new Date(lastErpStockSync.at.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00')).toLocaleString('pt-BR')}
-              </strong>
-            </span>
-            <span className="text-zinc-400 hidden 2xl:inline">
-              · Se divergir do ERP, rode Sync em Configurações.
-            </span>
-          </div>
-        )}
         <div className="px-3 py-1.5 2xl:px-4 2xl:py-2.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between shrink-0 gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full w-full xl:w-auto">
             {/* Search Input */}
@@ -2013,34 +1948,12 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                         </select>
                       </div>
 
-                      {!details.monthlySales || details.monthlySales.length === 0 ? (
-                        <p className="text-xs text-zinc-450 italic py-2">Nenhum faturamento mensal registrado para {selectedYear}.</p>
-                      ) : (
-                        <div className="p-4 bg-zinc-50/50 border border-zinc-200 rounded-xl space-y-2">
-                          <div className="grid grid-cols-12 gap-1.5 h-28 px-2">
-                            {monthlyDataForYear.map((m) => (
-                              <div key={m.monthKey} className="group relative flex flex-col justify-end h-full">
-                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 bg-zinc-900 text-white text-[9px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none shadow-md">
-                                  {m.qty.toLocaleString('pt-BR')} un
-                                </div>
-                                <div 
-                                  style={{ height: `${m.percent}%` }}
-                                  className="w-full bg-zinc-800 rounded-t-sm group-hover:bg-zinc-900 transition-colors cursor-pointer"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                          <div className="grid grid-cols-12 gap-1.5 px-2">
-                            {monthlyDataForYear.map((m) => (
-                              <div key={m.monthKey} className="text-center">
-                                <span className="text-[8px] text-zinc-400 font-extrabold uppercase block truncate">
-                                  {m.label}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      <GraficoMensalBarras
+                        series={details.monthlySales}
+                        year={selectedYear}
+                        unit="un"
+                        emptyText={`Nenhum faturamento mensal registrado para ${selectedYear}.`}
+                      />
                     </div>
                   </div>
                 )}
