@@ -8,11 +8,14 @@ export interface Estrutura {
   estradoLarguraCm: number;
   estradoComprimentoCm: number;
   folgaLarguraPaleteCm?: number;
+  pickingMinCaixas?: number;
+  tetoCaixasSku?: number;
   ordem: number;
   ativo: boolean;
   totalPosicoes: number;
   posicoesOcupadas: number;
   ocupacaoMediaPct: number;
+  posicoesAlturaNaoMedida?: number;
 }
 
 export type TipoOcupacaoVao = 'padrao' | 'misto' | 'reservado';
@@ -38,6 +41,7 @@ export interface Posicao {
   reservaMotivo?: string | null;
   reservaAte?: string | null;
   compartilhadoFracionado?: boolean;
+  alturaMedida?: boolean;
 }
 
 export interface Caixa {
@@ -54,6 +58,8 @@ export interface Caixa {
   pesoTaraKg?: number | null;
   ativo: boolean;
   observacoes: string | null;
+  cadastroIncompleto?: boolean;
+  camposPendentes?: string[];
 }
 
 export interface Atacadista {
@@ -99,6 +105,10 @@ export interface AlocacaoItemView {
   pesoEstimadoKg?: number | null;
   orientacaoModo?: 'auto' | 'normal' | 'rotacionado' | 'amarracao' | string;
   orientacaoEfetiva?: 'normal' | 'rotacionado' | 'amarracao' | string;
+  modoPedido?: string;
+  modoAplicado?: string;
+  motivoAplicacao?: string;
+  estabilidadeStatus?: string;
   empilhadoSobre?: string | null;
   zBaseCm?: number;
   volumeOcupadoM3?: number;
@@ -111,6 +121,7 @@ export interface AlocacaoLoteView {
   id: string;
   posicaoId: string;
   posicaoCodigo: string;
+  estruturaId?: string;
   papel: 'picking' | 'pulmao' | string;
   andar: number;
   produtoCodigo: string;
@@ -224,6 +235,20 @@ export interface ProdutoDimensao {
   opPendenteCaixas?: number;
   opPendenteLotes?: number;
   opProximaEtapa?: string | null;
+  vendasAbertasUnidades?: number;
+  vendasAbertasCaixas?: number;
+  saldoProjetadoUnidades?: number;
+  caixasAlvoEstoque?: number;
+  enderecosPickingGlobal?: string[];
+  enderecosPulmaoGlobal?: string[];
+  estruturasAlocadas?: string[];
+  totalCaixasAlocadasGlobal?: number;
+  totalUnidadesAlocadasGlobal?: number;
+  temEstruturaLiberada?: boolean;
+  sugestaoCaixaId?: string | null;
+  sugestaoCaixaCodigo?: string | null;
+  sugestaoInsumoErp?: string | null;
+  motivoSugestaoCaixa?: string | null;
 }
 
 export interface InsumoCaixaErpNaoVinculado {
@@ -231,15 +256,38 @@ export interface InsumoCaixaErpNaoVinculado {
   description: string;
   qtdProdutos: number;
   exemplosProdutos: string[];
+  larguraCm?: number | null;
+  alturaCm?: number | null;
+  comprimentoCm?: number | null;
+  pesoTaraKg?: number | null;
+  origemDeteccao?: string;
+  registradaNoNexus?: boolean;
+}
+
+export interface LinhaSemEstruturaResumo {
+  linhaPrefix: string;
+  nomeLinha: string;
+  produtosAtivosCount: number;
+  opsChegandoCount: number;
+  exemplosProdutos: string[];
 }
 
 export interface PainelResumo {
   totalProdutos: number;
   alocados: number;
   semEndereco: number;
+  alocadosOutraEstrutura?: number;
+  linhaSemEstrutura?: number;
   semCaixa: number;
+  semCaixaAcabadosKits?: number;
+  semCaixaApoio?: number;
   semQtdeCx: number;
   estoqueAcimaCapacidade: number;
+  produtosSemEstoqueAlocados?: number;
+  caixasIncompletasCount?: number;
+  caixasErpNaoCadastradasCount?: number;
+  vaosAlturaNaoMedidaCount?: number;
+  linhasSemEstrutura?: LinhaSemEstruturaResumo[];
   totalPosicoes: number;
   posicoesOcupadas: number;
   ocupacaoMediaPct: number;
@@ -282,11 +330,17 @@ export interface SugestaoProposta {
   acessoEquipamento?: 'manual' | 'empilhadeira' | string;
   motivoEscolha?: string;
   fileirasLargura: number;
+  caixasComprimento?: number;
   camadasAltura: number;
   totalCaixas: number;
   totalUnidades: number;
   larguraOcupadaCm: number;
   orientacaoModo?: string;
+  modoPedido?: string;
+  modoAplicado?: string;
+  motivoAplicacao?: string;
+  estabilidadeStatus?: string;
+  apoioPct?: number | null;
   empilhadoSobre?: string | null;
   amarrado?: boolean;
   volumeOcupadoM3?: number;
@@ -315,6 +369,13 @@ export interface SugestaoResumo {
   itensEmpilhadosMistosCount?: number;
   itensSoAtacadoNoPulmao?: number;
   folgaLarguraPaleteCm?: number;
+  itensAmarradosCount?: number;
+  itensGiradosCount?: number;
+  itensAlinhadosCount?: number;
+  motivosOrientacao?: Record<string, number>;
+  itensPulmaoZeradosSemEstoque?: number;
+  pickingMinCaixas?: number;
+  tetoCaixasSku?: number;
 }
 
 export interface OpChegandoItem {
@@ -333,9 +394,20 @@ export interface OpChegandoItem {
   estoqueCaixas: number | null;
   capacidadeAlocadaCaixas: number;
   deficitCaixas: number;
-  situacaoEspaco: 'ok' | 'falta_espaco' | 'sem_endereco' | 'sem_qtde_cx' | string;
+  situacaoEspaco:
+    | 'ok'
+    | 'falta_espaco'
+    | 'sem_endereco'
+    | 'alocado_outra_estrutura'
+    | 'linha_sem_estrutura'
+    | 'sem_qtde_cx'
+    | string;
   enderecosPicking: string[];
   enderecosPulmao: string[];
+  estruturasAlocadas?: string[];
+  alocadoEmOutraEstrutura?: boolean;
+  temEstruturaLiberada?: boolean;
+  enderecosOutrasEstruturas?: string[];
   dataLote?: string | null;
   dataPrevisao: string | null;
   motivoEspera: string | null;
@@ -347,8 +419,11 @@ export interface OpsChegandoResumo {
   liberadoEnvase: number;
   produzido: number;
   semEndereco: number;
+  alocadoOutraEstrutura?: number;
+  linhaSemEstrutura?: number;
   faltaEspaco: number;
   totalCaixasChegando: number;
+  linhasSemEstrutura?: LinhaSemEstruturaResumo[];
 }
 
 export interface OpsChegandoResponse {
@@ -432,4 +507,56 @@ export interface ImportarMapaLoteResultado {
   ignoradosProduto: number;
   removidosAtuais: number;
   exemplosIgnorados: string[];
+}
+
+export interface AlertaAlocacaoItem {
+  tipo: string;
+  severidade: 'critico' | 'aviso' | string;
+  estruturaId: string | null;
+  estruturaNome: string | null;
+  posicaoId: string | null;
+  posicaoCodigo: string | null;
+  produtoCodigo: string | null;
+  produtoDescricao: string | null;
+  lote: string | null;
+  titulo: string;
+  detalhe: string;
+  sugestao: string | null;
+}
+
+export interface AlertasAlocacaoResumo {
+  total: number;
+  vaoSemEstoque: number;
+  caixaIncompleta: number;
+  produtoSemCaixa: number;
+  caixaErpNaoCadastrada: number;
+  amarracaoNaoAplicada: number;
+  opSemEndereco: number;
+  linhaSemEstrutura: number;
+  opFaltaEspaco: number;
+  loteForaFefo: number;
+  alturaNaoMedida: number;
+}
+
+export interface AlertasAlocacaoResponse {
+  estruturaFiltroId: string | null;
+  resumo: AlertasAlocacaoResumo;
+  itens: AlertaAlocacaoItem[];
+}
+
+export interface HistoricoAlocacaoItem {
+  id: string;
+  estruturaId: string;
+  estruturaNome: string;
+  tipoOperacao: string;
+  usuarioId: string | null;
+  usuarioNome: string;
+  createdAt: string;
+  parametros: Record<string, unknown>;
+  antesCount: number;
+  depoisCount: number;
+  resumo: Record<string, unknown>;
+  motivosAmostra: string[];
+  desfeitoEm: string | null;
+  desfeitoPor: string | null;
 }

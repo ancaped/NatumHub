@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{Local, NaiveDate};
 use serde_json::{json, Value};
@@ -9,20 +9,22 @@ use crate::core::regras_produto::{
     atendimento_efetivo, carregar_pais_categorias, categoria_raiz, e_base, peso_unitario_kg,
     situacao_do_status_legado,
 };
+use crate::core::sales_open::{fetch_residual_map, DEFAULT_SALES_FALTAS_DAYS};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
 
 use super::calculo::{
     acesso_equipamento_por_cota, agrupar_insumos_caixa_nao_vinculados, aplicar_curva_abc, arred2,
-    avaliar_estabilidade_vao, calcular_camadas_compat_vao, calcular_cotas_base_andares,
-    calcular_geometria_alocacao_com_modo_e_folga, calcular_necessidades_caixas,
-    calcular_peso_caixa_com_tara_kg, calcular_tarefas_reposicao_fefo, calcular_unidades_op,
-    classificar_empilhamento, classificar_espaco_op, classificar_validade_fefo,
-    definir_grupo_alocacao, e_cliente_atacadista, elegibilidade_abc_efetiva,
+    avaliar_estabilidade_vao, calcular_alvo_estoque_caixas, calcular_camadas_compat_vao,
+    calcular_cotas_base_andares, calcular_geometria_alocacao_com_modo_e_folga,
+    calcular_necessidades_caixas, calcular_peso_caixa_com_tara_kg,
+    calcular_tarefas_reposicao_fefo, calcular_unidades_op, classificar_empilhamento,
+    classificar_espaco_op, classificar_validade_fefo, definir_grupo_alocacao,
+    diagnosticar_completude_caixa, e_cliente_atacadista, elegibilidade_abc_efetiva,
     extrair_campo_details_erp, normalizar_orientacao_modo, parse_unidades_details_erp,
-    rotulo_e_ordem_status_erp, situacao_alocacao_produto, status_erp_op_aberto,
-    sugerir_alocacao_com_folga, sugerir_validade_padrao_24m, AlocacaoExistente,
-    FOLGA_LARGURA_PALETE_PADRAO_CM, TARA_PALETE_PBR_KG,
+    produto_pertence_a_linhas, rotulo_e_ordem_status_erp, situacao_alocacao_produto_global,
+    status_erp_op_aberto, sugerir_alocacao_com_config, sugerir_validade_padrao_24m,
+    AlocacaoExistente, SugerirConfig, FOLGA_LARGURA_PALETE_PADRAO_CM, TARA_PALETE_PBR_KG,
 };
 use super::models::*;
 
@@ -152,62 +154,171 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
         "SELECT id, nome, descricao, galpao, zona, linhas_permitidas, \
                 estrado_largura_cm, estrado_comprimento_cm, \
                 COALESCE(folga_largura_palete_cm, 5.0)::double precision AS folga_largura_palete_cm, \
+                COALESCE(picking_min_caixas, 2)::int AS picking_min_caixas, \
+                COALESCE(teto_caixas_sku, 400)::int AS teto_caixas_sku, \
                 ordem, ativo \
          FROM expedicao_estruturas ORDER BY ordem ASC, nome ASC",
     )
     .fetch_all(pool)
     .await?;
 
-    let pos_metric_rows = sqlx::query(
-        "SELECT p.estrutura_id, p.largura_cm, \
+    let pos_rows = sqlx::query(
+        "SELECT p.id, p.estrutura_id, p.codigo, p.coluna, p.coluna_ordem, p.nivel, p.andar, p.lado, p.papel, \
+                p.largura_cm, p.comprimento_cm, p.altura_cm, COALESCE(p.altura_medida, FALSE) AS altura_medida, \
+                p.ativo, p.observacoes, \
                 COALESCE(p.tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
-                p.ocupacao_manual_pct, \
-                COALESCE(SUM(a.fileiras_largura::double precision * COALESCE(NULLIF(i.largura_cm, 0), c.largura_cm, 0)), 0)::double precision AS larg_ocupada, \
-                COUNT(a.id)::bigint AS itens_count \
-         FROM expedicao_posicoes p \
-         LEFT JOIN expedicao_alocacoes a ON a.posicao_id = p.id \
-         LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = a.produto_codigo \
-         LEFT JOIN expedicao_caixas c ON c.id = epc.caixa_id \
-         LEFT JOIN items i ON UPPER(TRIM(i.code)) = UPPER(TRIM(SPLIT_PART(REPLACE(COALESCE(c.insumo_erp_codigo, ''), ';', ','), ',', 1))) \
-         WHERE p.ativo = TRUE \
-         GROUP BY p.id, p.estrutura_id, p.largura_cm, p.tipo_ocupacao, p.ocupacao_manual_pct",
+                p.ocupacao_manual_pct, p.etiqueta_livre, p.reserva_motivo, p.reserva_ate, \
+                COALESCE(p.compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
+         FROM expedicao_posicoes p WHERE p.ativo = TRUE",
     )
     .fetch_all(pool)
     .await?;
 
-    let mut stats: HashMap<String, (usize, usize, f64)> = HashMap::new();
-    for mr in pos_metric_rows {
-        let est_id: String = mr.get("estrutura_id");
-        let larg_vao: f64 = mr.get("largura_cm");
-        let tipo_ocupacao: String = mr.get("tipo_ocupacao");
-        let ocupacao_manual_pct: Option<f64> = mr.get("ocupacao_manual_pct");
-        let larg_ocupada: f64 = mr.get("larg_ocupada");
-        let itens_count: i64 = mr.get("itens_count");
-        let pct = if itens_count == 0 && tipo_ocupacao == "misto" {
-            ocupacao_manual_pct.unwrap_or(50.0).clamp(0.0, 100.0)
-        } else if itens_count == 0 && tipo_ocupacao == "reservado" {
+    let folga_por_est: HashMap<String, f64> = rows
+        .iter()
+        .map(|r| (r.get("id"), r.get("folga_largura_palete_cm")))
+        .collect();
+
+    let mut pos_map: HashMap<String, Posicao> = HashMap::with_capacity(pos_rows.len());
+    for pr in pos_rows {
+        let p = Posicao {
+            id: pr.get("id"),
+            estrutura_id: pr.get("estrutura_id"),
+            codigo: pr.get("codigo"),
+            coluna: pr.get("coluna"),
+            coluna_ordem: pr.get("coluna_ordem"),
+            nivel: pr.get("nivel"),
+            andar: pr.get("andar"),
+            lado: pr.get("lado"),
+            papel: pr.get("papel"),
+            largura_cm: pr.get("largura_cm"),
+            comprimento_cm: pr.get("comprimento_cm"),
+            altura_cm: pr.get("altura_cm"),
+            altura_medida: pr.get("altura_medida"),
+            ativo: pr.get("ativo"),
+            observacoes: pr.get("observacoes"),
+            tipo_ocupacao: pr.get("tipo_ocupacao"),
+            ocupacao_manual_pct: pr.get("ocupacao_manual_pct"),
+            etiqueta_livre: pr.get("etiqueta_livre"),
+            reserva_motivo: pr.get("reserva_motivo"),
+            reserva_ate: pr.get("reserva_ate"),
+            compartilhado_fracionado: pr.get("compartilhado_fracionado"),
+        };
+        pos_map.insert(p.id.clone(), p);
+    }
+
+    // Bug A3 fix: resolve a caixa efetiva (manual + formula + kit) e orientação real para TODAS as estruturas
+    let aloc_rows = sqlx::query(
+        "SELECT a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, \
+                COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, a.empilhado_sobre \
+         FROM expedicao_alocacoes a \
+         JOIN expedicao_posicoes p ON p.id = a.posicao_id \
+         WHERE p.ativo = TRUE",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let prod_cods: Vec<String> = aloc_rows
+        .iter()
+        .map(|r| r.get::<String, _>("produto_codigo"))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+
+    let mut conn = pool.acquire().await?;
+    let caixas_map = carregar_mapa_caixas_produtos_tx(&mut conn, &prod_cods).await?;
+    drop(conn);
+
+    let mut base_count_por_pos: HashMap<String, usize> = HashMap::new();
+    for r in &aloc_rows {
+        let emp_sobre: Option<String> = r.get("empilhado_sobre");
+        if emp_sobre.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none() {
+            let pid: String = r.get("posicao_id");
+            *base_count_por_pos.entry(pid).or_insert(0) += 1;
+        }
+    }
+
+    let mut larg_ocupada_pos: HashMap<String, f64> = HashMap::new();
+    let mut itens_count_pos: HashMap<String, i64> = HashMap::new();
+    for r in &aloc_rows {
+        let pid: String = r.get("posicao_id");
+        let prod_cod: String = r.get("produto_codigo");
+        let fil: i32 = r.get("fileiras_largura");
+        let cam: i32 = r.get("camadas_altura");
+        let ori = normalizar_orientacao_modo(Some(r.get::<String, _>("orientacao_modo").as_str()));
+        let emp_sobre: Option<String> = r.get("empilhado_sobre");
+        let eh_base = emp_sobre.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none();
+        *itens_count_pos.entry(pid.clone()).or_insert(0) += 1;
+        if !eh_base {
+            continue;
+        }
+        let Some(pos) = pos_map.get(&pid) else {
+            continue;
+        };
+        let cx_ref = caixas_map.get(&prod_cod);
+        let unico_base = base_count_por_pos.get(&pid).copied().unwrap_or(0) == 1;
+        let palete_inteiro = unico_base
+            && (ori == "amarracao"
+                || (ori == "auto"
+                    && cx_ref.is_some_and(|c| {
+                        let w_norm = (fil as f64) * c.largura_cm;
+                        let max_fil = if c.largura_cm > 1e-6 {
+                            ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
+                        } else {
+                            1
+                        };
+                        w_norm >= pos.largura_cm * 0.65 || fil >= max_fil
+                    })));
+        let folga = folga_por_est
+            .get(&pos.estrutura_id)
+            .copied()
+            .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
+        let geom = calcular_geometria_alocacao_com_modo_e_folga(
+            pos,
+            cx_ref,
+            fil,
+            cam,
+            None,
+            0.0,
+            &ori,
+            palete_inteiro,
+            folga,
+        );
+        *larg_ocupada_pos.entry(pid).or_insert(0.0) += geom.largura_ocupada_cm;
+    }
+
+    let mut stats: HashMap<String, (usize, usize, f64, usize)> = HashMap::new();
+    for pos in pos_map.values() {
+        let itens_count = itens_count_pos.get(&pos.id).copied().unwrap_or(0);
+        let larg_ocupada = larg_ocupada_pos.get(&pos.id).copied().unwrap_or(0.0);
+        let pct = if itens_count == 0 && pos.tipo_ocupacao == "misto" {
+            pos.ocupacao_manual_pct.unwrap_or(50.0).clamp(0.0, 100.0)
+        } else if itens_count == 0 && pos.tipo_ocupacao == "reservado" {
             0.0
-        } else if larg_vao > 0.0 {
-            ((larg_ocupada / larg_vao) * 100.0).min(100.0)
+        } else if pos.largura_cm > 0.0 {
+            ((larg_ocupada / pos.largura_cm) * 100.0).min(100.0)
         } else {
             0.0
         };
-        let entry = stats.entry(est_id).or_insert((0, 0, 0.0));
+        let entry = stats.entry(pos.estrutura_id.clone()).or_insert((0, 0, 0.0, 0));
         entry.0 += 1;
-        if itens_count > 0 || tipo_ocupacao == "misto" || tipo_ocupacao == "reservado" {
+        if itens_count > 0 || pos.tipo_ocupacao == "misto" || pos.tipo_ocupacao == "reservado" {
             entry.1 += 1;
         }
         entry.2 += pct;
+        if !pos.altura_medida {
+            entry.3 += 1;
+        }
     }
 
     Ok(rows
         .into_iter()
         .map(|r| {
             let id: String = r.get("id");
-            let (total_posicoes, posicoes_ocupadas, soma_pct) =
-                stats.get(&id).copied().unwrap_or((0, 0, 0.0));
+            let (total_posicoes, posicoes_ocupadas, soma_pct, posicoes_altura_nao_medida) =
+                stats.get(&id).copied().unwrap_or((0, 0, 0.0, 0));
             let ocupacao_media_pct = if total_posicoes > 0 {
-                soma_pct / (total_posicoes as f64)
+                arred2(soma_pct / (total_posicoes as f64))
             } else {
                 0.0
             };
@@ -221,11 +332,14 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
                 estrado_largura_cm: r.get("estrado_largura_cm"),
                 estrado_comprimento_cm: r.get("estrado_comprimento_cm"),
                 folga_largura_palete_cm: r.get("folga_largura_palete_cm"),
+                picking_min_caixas: r.get("picking_min_caixas"),
+                teto_caixas_sku: r.get("teto_caixas_sku"),
                 ordem: r.get("ordem"),
                 ativo: r.get("ativo"),
                 total_posicoes,
                 posicoes_ocupadas,
                 ocupacao_media_pct,
+                posicoes_altura_nao_medida,
             }
         })
         .collect())
@@ -234,12 +348,14 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
 async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posicao>, ErroApi> {
     let rows = sqlx::query(
         "SELECT id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, \
-                largura_cm, comprimento_cm, altura_cm, ativo, observacoes, \
+                largura_cm, comprimento_cm, altura_cm, COALESCE(altura_medida, FALSE) AS altura_medida, \
+                ativo, observacoes, \
                 COALESCE(tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
                 ocupacao_manual_pct, etiqueta_livre, reserva_motivo, reserva_ate, \
                 COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
-         FROM expedicao_posicoes WHERE estrutura_id = $1 \
-         ORDER BY andar ASC, coluna_ordem ASC, lado ASC, nivel ASC",
+         FROM expedicao_posicoes \
+         WHERE ($1 = 'TODAS' OR estrutura_id = $1) \
+         ORDER BY estrutura_id ASC, andar ASC, coluna_ordem ASC, lado ASC, nivel ASC",
     )
     .bind(estrutura_id)
     .fetch_all(pool)
@@ -259,6 +375,7 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
             largura_cm: r.get("largura_cm"),
             comprimento_cm: r.get("comprimento_cm"),
             altura_cm: r.get("altura_cm"),
+            altura_medida: r.get("altura_medida"),
             ativo: r.get("ativo"),
             observacoes: r.get("observacoes"),
             tipo_ocupacao: r.get("tipo_ocupacao"),
@@ -272,13 +389,14 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
 }
 
 async fn carregar_caixas(pool: &PgPool) -> Result<Vec<Caixa>, ErroApi> {
+    // Bug A1 fix: c.pode_girar de expedicao_caixas é a fonte oficial da tela (não sobrescrever por items.pode_girar)
     let rows = sqlx::query(
         "SELECT c.id, c.codigo, c.nome, \
                 COALESCE(NULLIF(i.altura_cm, 0), c.altura_cm) AS altura_cm, \
                 COALESCE(NULLIF(i.comprimento_cm, 0), c.comprimento_cm) AS comprimento_cm, \
                 COALESCE(NULLIF(i.largura_cm, 0), c.largura_cm) AS largura_cm, \
                 c.empilhamento_max, c.insumo_erp_codigo, \
-                CASE WHEN i.code IS NOT NULL AND COALESCE(i.largura_cm, 0) > 0 THEN i.pode_girar ELSE c.pode_girar END AS pode_girar, \
+                c.pode_girar AS pode_girar, \
                 c.peso_bruto_kg, i.peso_tara_kg::float8 AS peso_tara_kg, \
                 c.ativo, c.observacoes \
          FROM expedicao_caixas c \
@@ -289,20 +407,28 @@ async fn carregar_caixas(pool: &PgPool) -> Result<Vec<Caixa>, ErroApi> {
     .await?;
     Ok(rows
         .into_iter()
-        .map(|r| Caixa {
-            id: r.get("id"),
-            codigo: r.get("codigo"),
-            nome: r.get("nome"),
-            altura_cm: r.get("altura_cm"),
-            comprimento_cm: r.get("comprimento_cm"),
-            largura_cm: r.get("largura_cm"),
-            empilhamento_max: r.get("empilhamento_max"),
-            insumo_erp_codigo: r.get("insumo_erp_codigo"),
-            pode_girar: r.get("pode_girar"),
-            peso_bruto_kg: r.get("peso_bruto_kg"),
-            peso_tara_kg: r.get("peso_tara_kg"),
-            ativo: r.get("ativo"),
-            observacoes: r.get("observacoes"),
+        .map(|r| {
+            let mut cx = Caixa {
+                id: r.get("id"),
+                codigo: r.get("codigo"),
+                nome: r.get("nome"),
+                altura_cm: r.get("altura_cm"),
+                comprimento_cm: r.get("comprimento_cm"),
+                largura_cm: r.get("largura_cm"),
+                empilhamento_max: r.get("empilhamento_max"),
+                insumo_erp_codigo: r.get("insumo_erp_codigo"),
+                pode_girar: r.get("pode_girar"),
+                peso_bruto_kg: r.get("peso_bruto_kg"),
+                peso_tara_kg: r.get("peso_tara_kg"),
+                ativo: r.get("ativo"),
+                observacoes: r.get("observacoes"),
+                cadastro_incompleto: false,
+                campos_pendentes: Vec::new(),
+            };
+            let (inc, pend) = diagnosticar_completude_caixa(&cx);
+            cx.cadastro_incompleto = inc;
+            cx.campos_pendentes = pend;
+            cx
         })
         .collect())
 }
@@ -367,13 +493,13 @@ async fn carregar_lotes_estrutura(
     }
     let hoje = Local::now().date_naive();
     let rows = sqlx::query(
-        "SELECT l.id, l.posicao_id, pos.codigo AS pos_codigo, pos.papel, pos.andar, \
+        "SELECT l.id, l.posicao_id, pos.codigo AS pos_codigo, pos.estrutura_id, pos.papel, pos.andar, \
                 l.produto_codigo, COALESCE(NULLIF(TRIM(p.descricao), ''), l.produto_codigo) AS prod_desc, \
                 l.lote, l.caixas, l.data_fabricacao, l.data_validade, l.observacoes \
          FROM expedicao_alocacao_lotes l \
          JOIN expedicao_posicoes pos ON pos.id = l.posicao_id \
          LEFT JOIN produtos p ON p.codigo = l.produto_codigo \
-         WHERE pos.estrutura_id = $1 AND l.caixas > 0 \
+         WHERE ($1 = 'TODAS' OR pos.estrutura_id = $1) AND l.caixas > 0 \
          ORDER BY l.data_validade ASC NULLS LAST, l.data_fabricacao ASC NULLS LAST, l.lote ASC",
     )
     .bind(estrutura_id)
@@ -389,6 +515,7 @@ async fn carregar_lotes_estrutura(
             id: r.get("id"),
             posicao_id: r.get("posicao_id"),
             posicao_codigo: r.get("pos_codigo"),
+            estrutura_id: r.get("estrutura_id"),
             papel: r.get("papel"),
             andar: r.get("andar"),
             produto_codigo: r.get("produto_codigo"),
@@ -523,21 +650,43 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let incluir_inativos = q.incluir_inativos.unwrap_or(false);
 
     let estruturas = carregar_estruturas(pool).await?;
-    let estrutura_ativa_id = q
-        .estrutura_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| !id.is_empty() && estruturas.iter().any(|e| e.id == *id))
-        .map(str::to_string)
-        .or_else(|| estruturas.iter().find(|e| e.ativo).map(|e| e.id.clone()))
-        .or_else(|| estruturas.first().map(|e| e.id.clone()))
-        .unwrap_or_default();
-
-    let posicoes = if estrutura_ativa_id.is_empty() {
-        Vec::new()
+    let req_est = q.estrutura_id.as_deref().map(str::trim).unwrap_or("");
+    let estrutura_ativa_id = if req_est.eq_ignore_ascii_case("TODAS") {
+        "TODAS".to_string()
+    } else if !req_est.is_empty() && estruturas.iter().any(|e| e.id == req_est) {
+        req_est.to_string()
     } else {
-        carregar_posicoes(pool, &estrutura_ativa_id).await?
+        estruturas
+            .iter()
+            .find(|e| e.ativo)
+            .map(|e| e.id.clone())
+            .or_else(|| estruturas.first().map(|e| e.id.clone()))
+            .unwrap_or_default()
     };
+
+    let todas_posicoes = carregar_posicoes(pool, "TODAS").await?;
+    let posicoes: Vec<Posicao> = if estrutura_ativa_id == "TODAS" {
+        todas_posicoes.clone()
+    } else {
+        todas_posicoes
+            .iter()
+            .filter(|p| p.estrutura_id == estrutura_ativa_id)
+            .cloned()
+            .collect()
+    };
+    let folga_por_est: HashMap<String, f64> = estruturas
+        .iter()
+        .map(|e| (e.id.clone(), e.folga_largura_palete_cm))
+        .collect();
+    let est_nome_por_id: HashMap<String, String> = estruturas
+        .iter()
+        .map(|e| (e.id.clone(), e.nome.clone()))
+        .collect();
+    let teto_sku_padrao = estruturas
+        .iter()
+        .find(|e| e.id == estrutura_ativa_id)
+        .map(|e| e.teto_caixas_sku)
+        .unwrap_or(400);
     let folga_ativa = estruturas
         .iter()
         .find(|e| e.id == estrutura_ativa_id)
@@ -550,20 +699,57 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     for op in &ops_brutas {
         ops_por_prod.entry(op.produto_codigo.clone()).or_default().push(op);
     }
+    let vendas_abertas_map = fetch_residual_map(pool, DEFAULT_SALES_FALTAS_DAYS)
+        .await
+        .unwrap_or_default();
 
     // Mapa código de insumo ERP -> caixa_id (aceita múltiplos códigos separados por vírgula)
     let mut insumo_para_caixa: HashMap<String, String> = HashMap::new();
-    for cx in caixas.iter().filter(|c| c.ativo) {
+    let mut todos_insumos_cadastrados: HashSet<String> = HashSet::new();
+    for cx in &caixas {
         if let Some(raw) = &cx.insumo_erp_codigo {
             for part in raw.split([',', ';']) {
                 let k = part.trim().to_ascii_uppercase();
                 if !k.is_empty() {
-                    insumo_para_caixa.entry(k).or_insert_with(|| cx.id.clone());
+                    todos_insumos_cadastrados.insert(k.clone());
+                    if cx.ativo {
+                        insumo_para_caixa.entry(k).or_insert_with(|| cx.id.clone());
+                    }
                 }
             }
         }
     }
     let caixa_por_id: HashMap<String, &Caixa> = caixas.iter().map(|c| (c.id.clone(), c)).collect();
+
+    // Caixas ERP registradas em `items` (9.04.xxx, 9.33.xxx, 9.36.xxx ou descrição CAIXA/CX) para diagnóstico A5
+    let items_caixa_erp_rows = sqlx::query(
+        "SELECT TRIM(code) AS code, \
+                COALESCE(NULLIF(TRIM(description), ''), TRIM(code)) AS description, \
+                largura_cm::float8 AS largura_cm, \
+                comprimento_cm::float8 AS comprimento_cm, \
+                altura_cm::float8 AS altura_cm, \
+                peso_tara_kg::float8 AS peso_tara_kg \
+         FROM items \
+         WHERE TRIM(code) LIKE '9.04.%' OR TRIM(code) LIKE '9.33.%' OR TRIM(code) LIKE '9.36.%' \
+            OR UPPER(COALESCE(description, '')) LIKE 'CAIXA%' \
+            OR UPPER(COALESCE(description, '')) LIKE 'CX %' \
+         ORDER BY TRIM(code) ASC",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut items_caixa_meta: HashMap<
+        String,
+        (String, Option<f64>, Option<f64>, Option<f64>, Option<f64>),
+    > = HashMap::new();
+    for r in items_caixa_erp_rows {
+        let cod: String = r.get("code");
+        let desc: String = r.get("description");
+        let l: Option<f64> = r.get("largura_cm");
+        let c: Option<f64> = r.get("comprimento_cm");
+        let a: Option<f64> = r.get("altura_cm");
+        let tara: Option<f64> = r.get("peso_tara_kg");
+        items_caixa_meta.insert(cod.to_ascii_uppercase(), (desc, l, c, a, tara));
+    }
 
     // Kits existentes e mapa de nomes das linhas principais
     let kits_vec: Vec<String> = sqlx::query_scalar("SELECT DISTINCT kit_codigo FROM kit_composicao")
@@ -1012,28 +1198,116 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             op_pendente_caixas,
             op_pendente_lotes,
             op_proxima_etapa,
+            vendas_abertas_unidades: {
+                *vendas_abertas_map.get(&codigo).unwrap_or(&0) as i32
+            },
+            vendas_abertas_caixas: {
+                let v_ab = *vendas_abertas_map.get(&codigo).unwrap_or(&0) as i32;
+                qtde_cx_efetiva
+                    .filter(|&q| q > 0 && v_ab > 0)
+                    .map(|q| ((v_ab as f64) / (q as f64)).ceil() as i32)
+                    .unwrap_or(0)
+            },
+            saldo_projetado_unidades: {
+                let v_ab = *vendas_abertas_map.get(&codigo).unwrap_or(&0) as i32;
+                (estoque_atual + (op_pendente_unidades as f64) - (v_ab as f64)).round() as i32
+            },
+            caixas_alvo_estoque: {
+                let v_ab = *vendas_abertas_map.get(&codigo).unwrap_or(&0) as i32;
+                calcular_alvo_estoque_caixas(
+                    estoque_atual,
+                    op_pendente_unidades,
+                    v_ab,
+                    true,
+                    qtde_cx_efetiva,
+                    teto_sku_padrao,
+                )
+            },
+            enderecos_picking_global: Vec::new(),
+            enderecos_pulmao_global: Vec::new(),
+            estruturas_alocadas: Vec::new(),
+            total_caixas_alocadas_global: 0,
+            total_unidades_alocadas_global: 0,
+            tem_estrutura_liberada: true,
+            sugestao_caixa_id: None,
+            sugestao_caixa_codigo: None,
+            sugestao_insumo_erp: None,
+            motivo_sugestao_caixa: None,
         });
+    }
+
+    // Bug A5: preencher sugestões SOMENTE LEITURA de caixa para produtos sem caixa, e checar estruturas liberadas (A2)
+    let mut freq_caixa_familia: HashMap<(String, Option<String>, i32), HashMap<String, usize>> =
+        HashMap::new();
+    for p in &produtos {
+        if p.tipo != "apoio" {
+            if let (Some(cid), Some(q)) = (&p.caixa_id, p.qtde_cx_efetiva) {
+                if q > 0 {
+                    *freq_caixa_familia
+                        .entry((p.linha_prefix.clone(), p.familia.clone(), q))
+                        .or_default()
+                        .entry(cid.clone())
+                        .or_insert(0) += 1;
+                }
+            }
+        }
+    }
+
+    for p in &mut produtos {
+        p.tem_estrutura_liberada = estruturas
+            .iter()
+            .any(|e| e.ativo && produto_pertence_a_linhas(p, &e.linhas_permitidas));
+
+        if p.caixa_id.is_none() && p.tipo != "apoio" {
+            if let Some(ref ins) = p.insumo_caixa_erp {
+                let ins_up = ins.trim().to_ascii_uppercase();
+                p.sugestao_insumo_erp = Some(ins.clone());
+                if let Some(cid) = insumo_para_caixa.get(&ins_up) {
+                    if let Some(cx) = caixa_por_id.get(cid) {
+                        p.sugestao_caixa_id = Some(cx.id.clone());
+                        p.sugestao_caixa_codigo = Some(cx.codigo.clone());
+                        p.motivo_sugestao_caixa = Some(format!(
+                            "Caixa {} vinculada ao insumo ERP {ins} (aguardando vínculo/confirmação)",
+                            cx.codigo
+                        ));
+                    }
+                } else {
+                    p.motivo_sugestao_caixa = Some(format!(
+                        "Insumo {ins} presente na ficha/ERP, mas ainda não cadastrado como Caixa no Nexus"
+                    ));
+                }
+            } else if let Some(q) = p.qtde_cx_efetiva.filter(|&v| v > 0) {
+                if let Some(cands) = freq_caixa_familia.get(&(p.linha_prefix.clone(), p.familia.clone(), q)) {
+                    if let Some((cid, _)) = cands.iter().max_by_key(|(_, cnt)| *cnt) {
+                        if let Some(cx) = caixa_por_id.get(cid) {
+                            p.sugestao_caixa_id = Some(cx.id.clone());
+                            p.sugestao_caixa_codigo = Some(cx.codigo.clone());
+                            p.sugestao_insumo_erp = cx.insumo_erp_codigo.clone();
+                            p.motivo_sugestao_caixa = Some(format!(
+                                "Sugestão por produto da mesma linha/família com {q} un/cx (caixa {})",
+                                cx.codigo
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     aplicar_curva_abc(&mut produtos);
 
-    // Carregar alocações da estrutura ativa
-    let pos_por_id: HashMap<String, &Posicao> = posicoes.iter().map(|p| (p.id.clone(), p)).collect();
-    let aloc_rows = if estrutura_ativa_id.is_empty() {
-        Vec::new()
-    } else {
-        sqlx::query(
-            "SELECT a.id, a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, a.fixado, a.observacoes, \
-                    COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, a.empilhado_sobre \
-             FROM expedicao_alocacoes a \
-             JOIN expedicao_posicoes pos ON pos.id = a.posicao_id \
-             WHERE pos.estrutura_id = $1 \
-             ORDER BY pos.andar ASC, pos.coluna_ordem ASC, pos.lado ASC, (a.empilhado_sobre IS NOT NULL) ASC, a.produto_codigo ASC",
-        )
-        .bind(&estrutura_ativa_id)
-        .fetch_all(pool)
-        .await?
-    };
+    // Carregar alocações globalmente (TODAS as estruturas -> corrige A2/A3/TODAS)
+    let pos_por_id_global: HashMap<String, &Posicao> =
+        todas_posicoes.iter().map(|p| (p.id.clone(), p)).collect();
+    let aloc_rows = sqlx::query(
+        "SELECT a.id, a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, a.fixado, a.observacoes, \
+                COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, a.empilhado_sobre \
+         FROM expedicao_alocacoes a \
+         JOIN expedicao_posicoes pos ON pos.id = a.posicao_id \
+         ORDER BY pos.estrutura_id ASC, pos.andar ASC, pos.coluna_ordem ASC, pos.lado ASC, (a.empilhado_sobre IS NOT NULL) ASC, a.produto_codigo ASC",
+    )
+    .fetch_all(pool)
+    .await?;
 
     let mut base_count_por_pos: HashMap<String, usize> = HashMap::new();
     for r in &aloc_rows {
@@ -1044,8 +1318,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         }
     }
 
-    let mut itens_por_pos: HashMap<String, Vec<AlocacaoItemView>> = HashMap::new();
-    let mut itens_por_prod: HashMap<String, Vec<AlocacaoItemView>> = HashMap::new();
+    let mut itens_por_pos_global: HashMap<String, Vec<AlocacaoItemView>> = HashMap::new();
     let mut base_dims_por_pos: HashMap<(String, String), (f64, f64)> = HashMap::new();
 
     for r in aloc_rows {
@@ -1064,13 +1337,17 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty() && s != &produto_codigo);
 
-        let Some(pos) = pos_por_id.get(&posicao_id).copied() else {
+        let Some(pos) = pos_por_id_global.get(&posicao_id).copied() else {
             continue;
         };
         let Some(fb) = fallback_map.get(&produto_codigo) else {
             continue;
         };
         let cx_ref = fb.caixa_id.as_ref().and_then(|cid| caixa_por_id.get(cid)).copied();
+        let folga_est = folga_por_est
+            .get(&pos.estrutura_id)
+            .copied()
+            .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
         let unico_na_base = base_count_por_pos.get(&posicao_id).copied().unwrap_or(0) == 1 && empilhado_sobre.is_none();
         let palete_inteiro = unico_na_base
             && (orientacao_modo == "amarracao"
@@ -1085,7 +1362,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
                         w_norm >= pos.largura_cm * 0.65 || fileiras_largura >= max_fil
                     })));
 
-        // Itens empilhados sobre uma base calculam caixas_comp dentro da profundidade e largura reais da base (aloc_rows já vem ordenado com bases antes).
+        // Itens empilhados sobre uma base calculam caixas_comp dentro da profundidade e largura reais da base.
         let pos_efetiva = if let Some(ref base_cod) = empilhado_sobre {
             if let Some(&(bw, bd)) = base_dims_por_pos.get(&(posicao_id.clone(), base_cod.clone())) {
                 Posicao {
@@ -1109,7 +1386,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             fb.media_total,
             &orientacao_modo,
             palete_inteiro,
-            folga_ativa,
+            folga_est,
         );
 
         if empilhado_sobre.is_none() {
@@ -1132,6 +1409,11 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             .peso_caixa_estimado_kg
             .map(|p| arred2(p * (geom.total_caixas as f64)));
 
+        let estabilidade_item = if geom.amarrado {
+            "amarrado".to_string()
+        } else {
+            "estavel".to_string()
+        };
         let view = AlocacaoItemView {
             id,
             posicao_id: posicao_id.clone(),
@@ -1166,6 +1448,10 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             peso_estimado_kg,
             orientacao_modo,
             orientacao_efetiva: geom.orientacao_efetiva,
+            modo_pedido: geom.modo_pedido,
+            modo_aplicado: geom.modo_aplicado,
+            motivo_aplicacao: geom.motivo_aplicacao,
+            estabilidade_status: estabilidade_item,
             empilhado_sobre,
             z_base_cm: 0.0,
             volume_ocupado_m3: geom.volume_ocupado_m3,
@@ -1173,8 +1459,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             apoio_pct: None,
             alerta_estabilidade: None,
         };
-        itens_por_pos.entry(posicao_id).or_default().push(view.clone());
-        itens_por_prod.entry(produto_codigo).or_default().push(view);
+        itens_por_pos_global.entry(posicao_id).or_default().push(view);
     }
 
     let lotes_est = carregar_lotes_estrutura(pool, &estrutura_ativa_id).await?;
@@ -1186,30 +1471,46 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             .push(l.clone());
     }
 
-    let cotas_base = calcular_cotas_base_andares(&posicoes);
+    let mut pos_por_est: HashMap<String, Vec<&Posicao>> = HashMap::new();
+    for pos in &todas_posicoes {
+        pos_por_est.entry(pos.estrutura_id.clone()).or_default().push(pos);
+    }
+    let mut cotas_por_est: HashMap<String, HashMap<i32, f64>> = HashMap::new();
+    for (eid, lista) in pos_por_est {
+        let cloned: Vec<Posicao> = lista.into_iter().cloned().collect();
+        cotas_por_est.insert(eid, calcular_cotas_base_andares(&cloned));
+    }
+
+    let mut itens_por_prod: HashMap<String, Vec<AlocacaoItemView>> = HashMap::new();
+    let mut global_itens_por_prod: HashMap<String, Vec<AlocacaoItemView>> = HashMap::new();
     let mut posicoes_com_itens: Vec<PosicaoComItens> = Vec::with_capacity(posicoes.len());
     let mut posicoes_ocupadas = 0usize;
     let mut soma_pct = 0.0;
     let mut ativas_count = 0usize;
+    let mut vaos_altura_nao_medida = 0usize;
 
     for pos in posicoes {
-        let mut itens = itens_por_pos.remove(&pos.id).unwrap_or_default();
+        let mut itens = itens_por_pos_global.remove(&pos.id).unwrap_or_default();
         let lotes = lotes_por_pos.remove(&pos.id).unwrap_or_default();
-        let _ = &fallback_map;
         let (volume_vao_m3, volume_ocupado_m3, cubagem_pct, area_ocupada_pct, estabilidade_status, estabilidade_resumo) =
             avaliar_estabilidade_vao(&pos, &mut itens, &peso_cx_por_prod, &classe_por_prod);
-        for it in &itens {
-            if let Some(list) = itens_por_prod.get_mut(&it.produto_codigo) {
-                for cur in list.iter_mut() {
-                    if cur.id == it.id {
-                        cur.z_base_cm = it.z_base_cm;
-                        cur.estouro_altura = it.estouro_altura;
-                        cur.apoio_pct = it.apoio_pct;
-                        cur.alerta_estabilidade = it.alerta_estabilidade.clone();
-                    }
+
+        for it in &mut itens {
+            if let Some(pct) = it.apoio_pct {
+                if it.alerta_estabilidade.is_some() {
+                    it.estabilidade_status = format!("alerta ({pct:.0}%)");
                 }
             }
+            global_itens_por_prod
+                .entry(it.produto_codigo.clone())
+                .or_default()
+                .push(it.clone());
+            itens_por_prod
+                .entry(it.produto_codigo.clone())
+                .or_default()
+                .push(it.clone());
         }
+
         let larg_itens_cm: f64 = itens
             .iter()
             .filter(|i| i.empilhado_sobre.is_none())
@@ -1236,7 +1537,11 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let largura_livre_cm = (pos.largura_cm - largura_ocupada_cm).max(0.0);
         let total_caixas: i32 = itens.iter().map(|i| i.total_caixas).sum();
         let total_unidades: i32 = itens.iter().map(|i| i.total_unidades).sum();
-        let cota_base_cm = cotas_base.get(&pos.andar).copied().unwrap_or(0.0);
+        let cota_base_cm = cotas_por_est
+            .get(&pos.estrutura_id)
+            .and_then(|m| m.get(&pos.andar))
+            .copied()
+            .unwrap_or(0.0);
         let acesso_equipamento = acesso_equipamento_por_cota(cota_base_cm).to_string();
         let peso_carga_kg = arred2(itens.iter().filter_map(|i| i.peso_estimado_kg).sum());
         let peso_total_com_palete_kg = if !itens.is_empty() && peso_carga_kg > 0.0 {
@@ -1246,6 +1551,9 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         };
         if pos.ativo {
             ativas_count += 1;
+            if !pos.altura_medida {
+                vaos_altura_nao_medida += 1;
+            }
             if !itens.is_empty()
                 || pos.tipo_ocupacao == "misto"
                 || pos.tipo_ocupacao == "reservado"
@@ -1277,14 +1585,39 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         });
     }
 
+    // Itens de outras estruturas que não estavam em `posicoes` da estrutura ativa ainda precisam entrar no mapa global!
+    if estrutura_ativa_id != "TODAS" {
+        for pos in &todas_posicoes {
+            if pos.estrutura_id == estrutura_ativa_id {
+                continue;
+            }
+            if let Some(mut itens) = itens_por_pos_global.remove(&pos.id) {
+                let _ = avaliar_estabilidade_vao(pos, &mut itens, &peso_cx_por_prod, &classe_por_prod);
+                for it in itens {
+                    global_itens_por_prod
+                        .entry(it.produto_codigo.clone())
+                        .or_default()
+                        .push(it);
+                }
+            }
+        }
+    }
+
     let mut alocados = 0usize;
+    let mut alocado_outra_estrutura = 0usize;
+    let mut linha_sem_estrutura = 0usize;
     let mut sem_endereco = 0usize;
     let mut sem_caixa = 0usize;
+    let mut sem_caixa_acabados_kits = 0usize;
+    let mut sem_caixa_apoio = 0usize;
     let mut sem_qtde_cx = 0usize;
     let mut estoque_acima_capacidade = 0usize;
+    let mut linhas_sem_est_agg: BTreeMap<String, (String, usize, usize, Vec<String>)> = BTreeMap::new();
 
     for p in &mut produtos {
         let alocs = itens_por_prod.remove(&p.codigo).unwrap_or_default();
+        let alocs_global = global_itens_por_prod.remove(&p.codigo).unwrap_or_else(|| alocs.clone());
+
         p.enderecos_picking = alocs
             .iter()
             .filter(|a| a.papel == "picking")
@@ -1297,46 +1630,140 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             .collect();
         p.total_caixas_alocadas = alocs.iter().map(|a| a.total_caixas).sum();
         p.total_unidades_alocadas = alocs.iter().map(|a| a.total_unidades).sum();
-        p.cobertura_meses_alocada = if p.media_total > 0.0 && p.total_unidades_alocadas > 0 {
-            Some((p.total_unidades_alocadas as f64) / p.media_total)
+
+        let fmt_global_addr = |a: &AlocacaoItemView| -> String {
+            let est_nome = est_nome_por_id
+                .get(&a.estrutura_id)
+                .map(String::as_str)
+                .unwrap_or(&a.estrutura_id);
+            format!("{est_nome} · {}", a.posicao_codigo)
+        };
+        p.enderecos_picking_global = alocs_global
+            .iter()
+            .filter(|a| a.papel == "picking")
+            .map(fmt_global_addr)
+            .collect();
+        p.enderecos_pulmao_global = alocs_global
+            .iter()
+            .filter(|a| a.papel == "pulmao")
+            .map(fmt_global_addr)
+            .collect();
+        let mut est_set: BTreeSet<String> = BTreeSet::new();
+        for a in &alocs_global {
+            est_set.insert(a.estrutura_id.clone());
+        }
+        p.estruturas_alocadas = est_set.into_iter().collect();
+        p.total_caixas_alocadas_global = alocs_global.iter().map(|a| a.total_caixas).sum();
+        p.total_unidades_alocadas_global = alocs_global.iter().map(|a| a.total_unidades).sum();
+
+        p.cobertura_meses_alocada = if p.media_total > 0.0 && p.total_unidades_alocadas_global > 0 {
+            Some((p.total_unidades_alocadas_global as f64) / p.media_total)
         } else {
             None
         };
-        p.situacao_alocacao = situacao_alocacao_produto(
+        p.situacao_alocacao = situacao_alocacao_produto_global(
             &p.caixa_id,
             p.qtde_cx_efetiva,
             &alocs,
+            &p.estruturas_alocadas,
+            p.tem_estrutura_liberada,
             p.estoque_caixas,
-            p.total_caixas_alocadas,
+            p.total_caixas_alocadas_global,
+            teto_sku_padrao,
         );
         p.alocacoes = alocs;
 
-        if !p.alocacoes.is_empty() {
+        if !p.estruturas_alocadas.is_empty() {
             alocados += 1;
         }
         match p.situacao_alocacao.as_str() {
-            "sem_caixa" => sem_caixa += 1,
+            "sem_caixa" => {
+                sem_caixa += 1;
+                if p.tipo == "apoio" {
+                    sem_caixa_apoio += 1;
+                } else {
+                    sem_caixa_acabados_kits += 1;
+                }
+            }
             "sem_qtde_cx" => sem_qtde_cx += 1,
+            "alocado_outra_estrutura" => alocado_outra_estrutura += 1,
+            "linha_sem_estrutura" => {
+                linha_sem_estrutura += 1;
+                let entry = linhas_sem_est_agg
+                    .entry(p.linha_prefix.clone())
+                    .or_insert_with(|| (p.nome_linha.clone(), 0, 0, Vec::new()));
+                entry.1 += 1;
+                entry.2 += p.op_pendente_lotes;
+                if entry.3.len() < 5 {
+                    entry.3.push(p.codigo.clone());
+                }
+            }
             "sem_endereco" => sem_endereco += 1,
             "estoque_acima_capacidade" => estoque_acima_capacidade += 1,
             _ => {}
         }
     }
 
-    let agrupados_insumos = agrupar_insumos_caixa_nao_vinculados(insumos_nao_vinculados);
-    let insumos_caixa_erp: Vec<InsumoCaixaErpNaoVinculado> = agrupados_insumos
+    let linhas_sem_estrutura: Vec<LinhaSemEstruturaResumo> = linhas_sem_est_agg
         .into_iter()
-        .map(|(ingredient_code, (description, mut prods))| {
-            let qtd_produtos = prods.len() as i64;
-            prods.truncate(5);
+        .map(|(lp, (nl, prods_cnt, ops_cnt, exs))| LinhaSemEstruturaResumo {
+            linha_prefix: lp,
+            nome_linha: nl,
+            produtos_ativos_count: prods_cnt,
+            ops_chegando_count: ops_cnt,
+            exemplos_produtos: exs,
+        })
+        .collect();
+
+    let agrupados_insumos = agrupar_insumos_caixa_nao_vinculados(insumos_nao_vinculados);
+    let mut insumos_map_final: BTreeMap<String, InsumoCaixaErpNaoVinculado> = BTreeMap::new();
+    for (ingredient_code, (description, mut prods)) in agrupados_insumos {
+        let up = ingredient_code.trim().to_ascii_uppercase();
+        let registrada = todos_insumos_cadastrados.contains(&up);
+        let meta = items_caixa_meta.get(&up);
+        let qtd_produtos = prods.len() as i64;
+        prods.truncate(5);
+        insumos_map_final.insert(
+            up,
             InsumoCaixaErpNaoVinculado {
                 ingredient_code,
                 description,
                 qtd_produtos,
                 exemplos_produtos: prods,
-            }
-        })
-        .collect();
+                largura_cm: meta.and_then(|m| m.1).filter(|&v| v > 0.0),
+                altura_cm: meta.and_then(|m| m.3).filter(|&v| v > 0.0),
+                comprimento_cm: meta.and_then(|m| m.2).filter(|&v| v > 0.0),
+                peso_tara_kg: meta.and_then(|m| m.4).filter(|&v| v > 0.0),
+                origem_deteccao: "ficha_erp".into(),
+                registrada_no_nexus: registrada,
+            },
+        );
+    }
+    // Bug A5 fix: incluir todas as caixas ERP de `items` (9.04.xxx, etc.) que ainda não existem em expedicao_caixas
+    for (code_up, (desc, l, c, a, tara)) in &items_caixa_meta {
+        if !todos_insumos_cadastrados.contains(code_up) && !insumos_map_final.contains_key(code_up) {
+            insumos_map_final.insert(
+                code_up.clone(),
+                InsumoCaixaErpNaoVinculado {
+                    ingredient_code: code_up.clone(),
+                    description: desc.clone(),
+                    qtd_produtos: 0,
+                    exemplos_produtos: Vec::new(),
+                    largura_cm: l.filter(|&v| v > 0.0),
+                    altura_cm: a.filter(|&v| v > 0.0),
+                    comprimento_cm: c.filter(|&v| v > 0.0),
+                    peso_tara_kg: tara.filter(|&v| v > 0.0),
+                    origem_deteccao: "items_erp".into(),
+                    registrada_no_nexus: false,
+                },
+            );
+        }
+    }
+    let insumos_caixa_erp: Vec<InsumoCaixaErpNaoVinculado> = insumos_map_final.into_values().collect();
+    let caixas_erp_nao_cadastradas_count = insumos_caixa_erp
+        .iter()
+        .filter(|i| !i.registrada_no_nexus)
+        .count();
 
     let mut ops_com_alerta_espaco = 0usize;
     let prod_por_cod_resumo: HashMap<&str, &ProdutoDimensao> =
@@ -1354,14 +1781,15 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
                 .filter(|&q| q > 0 && un > 0)
                 .map(|q| ((un as f64) / (q as f64)).ceil() as i32)
                 .unwrap_or(0);
+            let tem_end_global = !p.estruturas_alocadas.is_empty();
             let (sit, _) = classificar_espaco_op(
                 p.qtde_cx_efetiva,
                 p.estoque_caixas,
                 op_cx,
-                p.total_caixas_alocadas,
-                !p.alocacoes.is_empty(),
+                p.total_caixas_alocadas_global,
+                tem_end_global,
             );
-            if sit != "ok" {
+            if sit != "ok" || (!tem_end_global && !p.tem_estrutura_liberada) {
                 ops_com_alerta_espaco += 1;
             }
         }
@@ -1372,25 +1800,39 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         .iter()
         .filter(|l| l.status_validade == "vencido" || l.status_validade == "critico_90d")
         .count();
+    let caixas_incompletas_count = caixas.iter().filter(|c| c.cadastro_incompleto).count();
+    let produtos_sem_estoque_alocados = produtos
+        .iter()
+        .filter(|p| p.estoque_atual <= 0.0 && p.op_pendente_lotes == 0 && !p.estruturas_alocadas.is_empty())
+        .count();
 
     let resumo = PainelResumo {
         total_produtos: produtos.len(),
         alocados,
         sem_endereco,
+        alocados_outra_estrutura: alocado_outra_estrutura,
+        linha_sem_estrutura,
         sem_caixa,
+        sem_caixa_acabados_kits,
+        sem_caixa_apoio,
+        caixas_incompletas_count,
+        caixas_erp_nao_cadastradas_count,
         sem_qtde_cx,
         estoque_acima_capacidade,
+        produtos_sem_estoque_alocados,
+        vaos_altura_nao_medida_count: vaos_altura_nao_medida,
         total_posicoes: posicoes_com_itens.len(),
         posicoes_ocupadas,
         ocupacao_media_pct: if ativas_count == 0 {
             0.0
         } else {
-            soma_pct / (ativas_count as f64)
+            arred2(soma_pct / (ativas_count as f64))
         },
         ops_chegando_count: ops_brutas.len(),
         ops_com_alerta_espaco,
         lotes_alocados_count: lotes_est.len(),
         alertas_fefo_count: tarefas_fefo.len() + alertas_validade_crit,
+        linhas_sem_estrutura,
     };
 
     Ok(PainelAlocacaoResponse {
@@ -1416,6 +1858,15 @@ pub async fn listar_lotes_erp_produto(
     if cod.is_empty() {
         return Err(ErroApi::invalido("Informe o código do produto."));
     }
+    let validade_meses_prod: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(validade_meses, 24)::int FROM produtos WHERE codigo = $1",
+    )
+    .bind(cod)
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or(24)
+    .max(1);
+
     let rows = sqlx::query(
         "SELECT ell.lote, ell.data_envase, ell.data_lote, ell.quantidade_kg, ell.unidades, ell.resultado, \
                 sm.details AS erp_details \
@@ -1452,7 +1903,10 @@ pub async fn listar_lotes_erp_produto(
         let dt_lote: Option<String> = r.get("data_lote");
         let fab = parse_data_erp_opt(dt_env.as_deref())
             .or_else(|| parse_data_erp_opt(dt_lote.as_deref()));
-        let val = sugerir_validade_padrao_24m(fab);
+        let val = fab.and_then(|d| {
+            d.checked_add_months(chrono::Months::new(validade_meses_prod as u32))
+                .or_else(|| sugerir_validade_padrao_24m(Some(d)))
+        });
         out.push(LoteErpSugestao {
             lote: r.get("lote"),
             data_fabricacao: fab.map(|d| d.format("%Y-%m-%d").to_string()),
@@ -1897,8 +2351,12 @@ pub async fn listar_ops_chegando(
     let mut liberado_envase = 0usize;
     let mut produzido = 0usize;
     let mut sem_endereco = 0usize;
+    let mut alocado_outra_estrutura = 0usize;
+    let mut linha_sem_estrutura = 0usize;
     let mut falta_espaco = 0usize;
     let mut total_caixas_chegando = 0i32;
+    let mut linhas_sem_est_agg: BTreeMap<String, (String, usize, usize, Vec<String>)> =
+        BTreeMap::new();
 
     for op in ops_brutas {
         let prod = prod_map.get(op.produto_codigo.as_str()).copied();
@@ -1915,11 +2373,24 @@ pub async fn listar_ops_chegando(
             .map(|c| ((un as f64) / (c as f64)).ceil() as i32)
             .unwrap_or(0);
         let estoque_caixas = prod.and_then(|p| p.estoque_caixas);
-        let cap_alocada = prod.map(|p| p.total_caixas_alocadas).unwrap_or(0);
-        let tem_end = prod.is_some_and(|p| !p.alocacoes.is_empty());
+        let cap_alocada = prod.map(|p| p.total_caixas_alocadas_global).unwrap_or(0);
+        let tem_end_global = prod.is_some_and(|p| !p.estruturas_alocadas.is_empty());
+        let tem_end_local = prod.is_some_and(|p| !p.alocacoes.is_empty());
+        let tem_estrut_lib = prod.map(|p| p.tem_estrutura_liberada).unwrap_or(false);
+        let alocado_outra = tem_end_global && !tem_end_local && painel.estrutura_ativa_id != "TODAS";
 
-        let (situacao_espaco, deficit_caixas) =
-            classificar_espaco_op(qtde_cx, estoque_caixas, caixas_chegando, cap_alocada, tem_end);
+        let (mut situacao_espaco, deficit_caixas) = classificar_espaco_op(
+            qtde_cx,
+            estoque_caixas,
+            caixas_chegando,
+            cap_alocada,
+            tem_end_global,
+        );
+        if situacao_espaco == "sem_endereco" && !tem_estrut_lib {
+            situacao_espaco = "linha_sem_estrutura".into();
+        } else if situacao_espaco == "ok" && alocado_outra {
+            situacao_espaco = "alocado_outra_estrutura".into();
+        }
 
         match op.etapa_ordem {
             1 => em_envase_rotulagem += 1,
@@ -1927,10 +2398,32 @@ pub async fn listar_ops_chegando(
             3 => produzido += 1,
             _ => {}
         }
-        if situacao_espaco == "sem_endereco" {
-            sem_endereco += 1;
-        } else if situacao_espaco == "falta_espaco" {
-            falta_espaco += 1;
+        match situacao_espaco.as_str() {
+            "sem_endereco" => sem_endereco += 1,
+            "alocado_outra_estrutura" => alocado_outra_estrutura += 1,
+            "linha_sem_estrutura" => {
+                linha_sem_estrutura += 1;
+                let lp = prod
+                    .map(|p| p.linha_prefix.clone())
+                    .unwrap_or_else(|| {
+                        op.produto_codigo
+                            .split('.')
+                            .take(2)
+                            .collect::<Vec<_>>()
+                            .join(".")
+                    });
+                let nl = prod.map(|p| p.nome_linha.clone()).unwrap_or_else(|| lp.clone());
+                let entry = linhas_sem_est_agg
+                    .entry(lp)
+                    .or_insert_with(|| (nl, 0, 0, Vec::new()));
+                entry.2 += 1;
+                if !entry.3.contains(&op.produto_codigo) && entry.3.len() < 5 {
+                    entry.3.push(op.produto_codigo.clone());
+                }
+                entry.1 = entry.3.len();
+            }
+            "falta_espaco" => falta_espaco += 1,
+            _ => {}
         }
         total_caixas_chegando += caixas_chegando;
 
@@ -1939,9 +2432,24 @@ pub async fn listar_ops_chegando(
                 continue;
             }
         }
-        if apenas_alertas && situacao_espaco == "ok" {
+        if apenas_alertas
+            && (situacao_espaco == "ok" || situacao_espaco == "alocado_outra_estrutura")
+        {
             continue;
         }
+
+        let enderecos_outras = if alocado_outra {
+            prod.map(|p| {
+                p.enderecos_picking_global
+                    .iter()
+                    .chain(p.enderecos_pulmao_global.iter())
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
 
         itens.push(OpChegandoItem {
             lote_number: op.lote_number,
@@ -1966,8 +2474,18 @@ pub async fn listar_ops_chegando(
             capacidade_alocada_caixas: cap_alocada,
             deficit_caixas,
             situacao_espaco,
-            enderecos_picking: prod.map(|p| p.enderecos_picking.clone()).unwrap_or_default(),
-            enderecos_pulmao: prod.map(|p| p.enderecos_pulmao.clone()).unwrap_or_default(),
+            enderecos_picking: prod
+                .map(|p| p.enderecos_picking_global.clone())
+                .unwrap_or_default(),
+            enderecos_pulmao: prod
+                .map(|p| p.enderecos_pulmao_global.clone())
+                .unwrap_or_default(),
+            estruturas_alocadas: prod
+                .map(|p| p.estruturas_alocadas.clone())
+                .unwrap_or_default(),
+            alocado_em_outra_estrutura: alocado_outra,
+            enderecos_outras_estruturas: enderecos_outras,
+            tem_estrutura_liberada: tem_estrut_lib,
             data_lote: op.data_lote,
             data_previsao: op.data_previsao,
             motivo_espera: op.motivo_espera,
@@ -1982,6 +2500,17 @@ pub async fn listar_ops_chegando(
             .then_with(|| a.lote_number.cmp(&b.lote_number))
     });
 
+    let linhas_sem_estrutura_list: Vec<LinhaSemEstruturaResumo> = linhas_sem_est_agg
+        .into_iter()
+        .map(|(lp, (nl, prods_cnt, ops_cnt, exs))| LinhaSemEstruturaResumo {
+            linha_prefix: lp,
+            nome_linha: nl,
+            produtos_ativos_count: prods_cnt,
+            ops_chegando_count: ops_cnt,
+            exemplos_produtos: exs,
+        })
+        .collect();
+
     Ok(OpsChegandoResponse {
         estrutura_ativa_id: painel.estrutura_ativa_id,
         resumo: OpsChegandoResumo {
@@ -1990,8 +2519,11 @@ pub async fn listar_ops_chegando(
             liberado_envase,
             produzido,
             sem_endereco,
+            alocado_outra_estrutura,
+            linha_sem_estrutura,
             falta_espaco,
             total_caixas_chegando,
+            linhas_sem_estrutura: linhas_sem_estrutura_list,
         },
         itens,
     })
@@ -2065,6 +2597,8 @@ pub async fn criar_estrutura(
         .folga_largura_palete_cm
         .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM)
         .clamp(0.0, 30.0);
+    let picking_min = input.picking_min_caixas.unwrap_or(2).clamp(0, 50);
+    let teto_sku = input.teto_caixas_sku.unwrap_or(400).clamp(1, 2000);
     let desc = str_trim(input.descricao.as_deref());
     let zona = normalizar_zona(input.zona.as_deref());
     let galpao = str_trim(input.galpao.as_deref()).unwrap_or_else(|| {
@@ -2089,8 +2623,8 @@ pub async fn criar_estrutura(
         Box::pin(async move {
             sqlx::query(
                 "INSERT INTO expedicao_estruturas \
-                 (id, nome, descricao, galpao, zona, linhas_permitidas, estrado_largura_cm, estrado_comprimento_cm, folga_largura_palete_cm, ordem, ativo) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                 (id, nome, descricao, galpao, zona, linhas_permitidas, estrado_largura_cm, estrado_comprimento_cm, folga_largura_palete_cm, picking_min_caixas, teto_caixas_sku, ordem, ativo) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
             )
             .bind(&id_c)
             .bind(&nome_c)
@@ -2101,6 +2635,8 @@ pub async fn criar_estrutura(
             .bind(largura)
             .bind(comp)
             .bind(folga_largura)
+            .bind(picking_min)
+            .bind(teto_sku)
             .bind(ordem)
             .bind(ativo)
             .execute(&mut **tx)
@@ -2113,6 +2649,9 @@ pub async fn criar_estrutura(
                 "linhasPermitidas": linhas_c,
                 "estradoLarguraCm": largura,
                 "estradoComprimentoCm": comp,
+                "folgaLarguraPaleteCm": folga_largura,
+                "pickingMinCaixas": picking_min,
+                "tetoCaixasSku": teto_sku,
             }))
         })
     })
@@ -2151,6 +2690,8 @@ pub async fn atualizar_estrutura(
         .folga_largura_palete_cm
         .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM)
         .clamp(0.0, 30.0);
+    let picking_min = input.picking_min_caixas.unwrap_or(2).clamp(0, 50);
+    let teto_sku = input.teto_caixas_sku.unwrap_or(400).clamp(1, 2000);
     let desc = str_trim(input.descricao.as_deref());
     let zona = normalizar_zona(input.zona.as_deref());
     let galpao = str_trim(input.galpao.as_deref()).unwrap_or_else(|| {
@@ -2184,7 +2725,8 @@ pub async fn atualizar_estrutura(
             sqlx::query(
                 "UPDATE expedicao_estruturas \
                  SET nome = $2, descricao = $3, galpao = $4, zona = $5, linhas_permitidas = $6, \
-                     estrado_largura_cm = $7, estrado_comprimento_cm = $8, folga_largura_palete_cm = $9, ordem = $10, ativo = $11, updated_at = NOW() \
+                     estrado_largura_cm = $7, estrado_comprimento_cm = $8, folga_largura_palete_cm = $9, \
+                     picking_min_caixas = $10, teto_caixas_sku = $11, ordem = $12, ativo = $13, updated_at = NOW() \
                  WHERE id = $1",
             )
             .bind(&id_c)
@@ -2196,6 +2738,8 @@ pub async fn atualizar_estrutura(
             .bind(largura)
             .bind(comp)
             .bind(folga_largura)
+            .bind(picking_min)
+            .bind(teto_sku)
             .bind(ordem)
             .bind(ativo)
             .execute(&mut **tx)
@@ -2212,6 +2756,8 @@ pub async fn atualizar_estrutura(
                     "estradoLarguraCm": largura,
                     "estradoComprimentoCm": comp,
                     "folgaLarguraPaleteCm": folga_largura,
+                    "pickingMinCaixas": picking_min,
+                    "tetoCaixasSku": teto_sku,
                     "ordem": ordem,
                     "ativo": ativo,
                 }
@@ -2313,6 +2859,7 @@ pub async fn gerar_grade_estrutura(
             for a in &input.andares {
                 let lados = a.lados.unwrap_or(2).clamp(1, 2);
                 let papel = validar_papel(&a.papel)?;
+                let alt_med = a.altura_medida.unwrap_or(false);
                 for lado in 1..=lados {
                     let nivel = if lados == 1 { a.andar } else { (a.andar - 1) * 2 + lado };
                     for (col_idx, col) in cols.iter().enumerate() {
@@ -2330,7 +2877,8 @@ pub async fn gerar_grade_estrutura(
                             sqlx::query(
                                 "UPDATE expedicao_posicoes \
                                  SET coluna = $2, coluna_ordem = $3, nivel = $4, andar = $5, lado = $6, \
-                                     papel = $7, largura_cm = $8, comprimento_cm = $9, altura_cm = $10, ativo = TRUE \
+                                     papel = $7, largura_cm = $8, comprimento_cm = $9, altura_cm = $10, \
+                                     altura_medida = $11, ativo = TRUE \
                                  WHERE id = $1",
                             )
                             .bind(&pos_id)
@@ -2343,6 +2891,7 @@ pub async fn gerar_grade_estrutura(
                             .bind(larg)
                             .bind(comp)
                             .bind(a.altura_cm)
+                            .bind(alt_med)
                             .execute(&mut **tx)
                             .await?;
                             atualizadas += 1;
@@ -2350,8 +2899,8 @@ pub async fn gerar_grade_estrutura(
                             let pos_id = format!("{est_id}:{codigo}");
                             sqlx::query(
                                 "INSERT INTO expedicao_posicoes \
-                                 (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, ativo) \
-                                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE)",
+                                 (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, altura_medida, ativo) \
+                                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE)",
                             )
                             .bind(&pos_id)
                             .bind(&est_id)
@@ -2365,6 +2914,7 @@ pub async fn gerar_grade_estrutura(
                             .bind(larg)
                             .bind(comp)
                             .bind(a.altura_cm)
+                            .bind(alt_med)
                             .execute(&mut **tx)
                             .await?;
                             criadas += 1;
@@ -2461,7 +3011,8 @@ pub async fn atualizar_posicao(
     let r = executar_em_2_passos(pool, "atualizar_posicao_expedicao", confirmar, move |tx| {
         Box::pin(async move {
             let row = sqlx::query(
-                "SELECT id, estrutura_id, codigo, andar, papel, largura_cm, comprimento_cm, altura_cm, ativo, observacoes, \
+                "SELECT id, estrutura_id, codigo, andar, papel, largura_cm, comprimento_cm, altura_cm, \
+                        COALESCE(altura_medida, FALSE) AS altura_medida, ativo, observacoes, \
                         COALESCE(tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
                         ocupacao_manual_pct, etiqueta_livre, reserva_motivo, reserva_ate, \
                         COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
@@ -2476,6 +3027,7 @@ pub async fn atualizar_posicao(
             let codigo: String = row.get("codigo");
             let andar: i32 = row.get("andar");
             let antes_altura: f64 = row.get("altura_cm");
+            let antes_altura_medida: bool = row.get("altura_medida");
             let antes_largura: f64 = row.get("largura_cm");
             let antes_comp: f64 = row.get("comprimento_cm");
             let antes_papel: String = row.get("papel");
@@ -2489,6 +3041,16 @@ pub async fn atualizar_posicao(
             let antes_compart: bool = row.get("compartilhado_fracionado");
 
             let nova_altura = input.altura_cm.unwrap_or(antes_altura);
+            let nova_altura_medida = input.altura_medida.unwrap_or_else(|| {
+                if input
+                    .altura_cm
+                    .is_some_and(|a| (a - antes_altura).abs() > 0.01)
+                {
+                    true
+                } else {
+                    antes_altura_medida
+                }
+            });
             let nova_largura = input.largura_cm.unwrap_or(antes_largura);
             let novo_comp = input.comprimento_cm.unwrap_or(antes_comp);
             let novo_papel = papel_opt.unwrap_or_else(|| antes_papel.clone());
@@ -2526,12 +3088,13 @@ pub async fn atualizar_posicao(
             let afetadas = if input.aplicar_ao_andar.unwrap_or(false) {
                 sqlx::query(
                     "UPDATE expedicao_posicoes \
-                     SET altura_cm = $3, largura_cm = $4, comprimento_cm = $5, papel = $6, compartilhado_fracionado = $7 \
+                     SET altura_cm = $3, altura_medida = $4, largura_cm = $5, comprimento_cm = $6, papel = $7, compartilhado_fracionado = $8 \
                      WHERE estrutura_id = $1 AND andar = $2",
                 )
                 .bind(&estrutura_id)
                 .bind(andar)
                 .bind(nova_altura)
+                .bind(nova_altura_medida)
                 .bind(nova_largura)
                 .bind(novo_comp)
                 .bind(&novo_papel)
@@ -2542,13 +3105,14 @@ pub async fn atualizar_posicao(
             } else {
                 sqlx::query(
                     "UPDATE expedicao_posicoes \
-                     SET altura_cm = $2, largura_cm = $3, comprimento_cm = $4, papel = $5, ativo = $6, observacoes = $7, \
-                         tipo_ocupacao = $8, ocupacao_manual_pct = $9, etiqueta_livre = $10, \
-                         reserva_motivo = $11, reserva_ate = $12, compartilhado_fracionado = $13 \
+                     SET altura_cm = $2, altura_medida = $3, largura_cm = $4, comprimento_cm = $5, papel = $6, ativo = $7, observacoes = $8, \
+                         tipo_ocupacao = $9, ocupacao_manual_pct = $10, etiqueta_livre = $11, \
+                         reserva_motivo = $12, reserva_ate = $13, compartilhado_fracionado = $14 \
                      WHERE id = $1",
                 )
                 .bind(&id_c)
                 .bind(nova_altura)
+                .bind(nova_altura_medida)
                 .bind(nova_largura)
                 .bind(novo_comp)
                 .bind(&novo_papel)
@@ -2573,6 +3137,7 @@ pub async fn atualizar_posicao(
                 "posicoesAfetadas": afetadas,
                 "antes": {
                     "alturaCm": antes_altura,
+                    "alturaMedida": antes_altura_medida,
                     "larguraCm": antes_largura,
                     "comprimentoCm": antes_comp,
                     "papel": antes_papel,
@@ -2586,6 +3151,7 @@ pub async fn atualizar_posicao(
                 },
                 "depois": {
                     "alturaCm": nova_altura,
+                    "alturaMedida": nova_altura_medida,
                     "larguraCm": nova_largura,
                     "comprimentoCm": novo_comp,
                     "papel": novo_papel,
@@ -2646,18 +3212,38 @@ pub async fn excluir_posicao(
 fn validar_caixa_input(input: &CaixaInput) -> Result<(String, String, i32, bool, Option<f64>), ErroApi> {
     let codigo = str_trim(Some(&input.codigo)).ok_or_else(|| ErroApi::invalido("Informe o código da caixa."))?;
     let nome = str_trim(Some(&input.nome)).ok_or_else(|| ErroApi::invalido("Informe o nome da caixa."))?;
-    if input.altura_cm <= 0.0 || input.comprimento_cm <= 0.0 || input.largura_cm <= 0.0 {
-        return Err(ErroApi::invalido("Altura, comprimento e largura da caixa devem ser maiores que zero."));
+    if !(0.5..=250.0).contains(&input.altura_cm)
+        || !(0.5..=250.0).contains(&input.comprimento_cm)
+        || !(0.5..=250.0).contains(&input.largura_cm)
+    {
+        return Err(ErroApi::invalido(
+            "Altura, comprimento e largura da caixa devem estar entre 0,5 cm e 250 cm.",
+        ));
     }
     let emp = input.empilhamento_max.unwrap_or(4);
     if emp <= 0 {
         return Err(ErroApi::invalido("Empilhamento máximo deve ser pelo menos 1."));
     }
     let pode_girar = input.pode_girar.unwrap_or(true);
-    let peso_bruto = input.peso_bruto_kg.filter(|p| p.is_finite());
-    if let Some(p) = peso_bruto {
-        if p <= 0.0 {
-            return Err(ErroApi::invalido("Peso bruto (kg) deve ser maior que zero quando informado."));
+    let peso_bruto = match input.peso_bruto_kg {
+        Some(p) => {
+            if !p.is_finite() || p < 0.0 {
+                return Err(ErroApi::invalido("Peso bruto (kg) não pode ser negativo."));
+            }
+            if p > 0.0 { Some(p) } else { None }
+        }
+        None => None,
+    };
+    if let Some(tara) = input.peso_tara_kg {
+        if !tara.is_finite() || tara < 0.0 {
+            return Err(ErroApi::invalido("Tara da caixa (kg) não pode ser negativa."));
+        }
+        if let Some(bruto) = peso_bruto {
+            if tara >= bruto {
+                return Err(ErroApi::invalido(
+                    "Tara da caixa (kg) deve ser menor que o peso bruto informado.",
+                ));
+            }
         }
     }
     Ok((codigo, nome, emp, pode_girar, peso_bruto))
@@ -3341,6 +3927,25 @@ pub async fn salvar_alocacao(
                 }
             }
 
+            let caixas_map =
+                carregar_mapa_caixas_produtos_tx(&mut **tx, std::slice::from_ref(&prod_c)).await?;
+            let cx_opt = caixas_map.get(&prod_c);
+            let modo_pedido = ori_c.clone();
+            let (modo_aplicado, motivo_aplicacao) =
+                if (modo_pedido == "amarracao" || modo_pedido == "rotacionado")
+                    && cx_opt.is_some_and(|c| !c.pode_girar)
+                {
+                    (
+                        "normal".to_string(),
+                        "Caixa bloqueada (podeGirar=false): aplicado alinhamento normal".to_string(),
+                    )
+                } else {
+                    (
+                        modo_pedido.clone(),
+                        format!("Orientação '{modo_pedido}' aplicada manualmente"),
+                    )
+                };
+
             let antes: Option<Value> = sqlx::query_scalar(
                 "SELECT to_jsonb(a) FROM expedicao_alocacoes a WHERE a.posicao_id = $1 AND a.produto_codigo = $2 FOR UPDATE",
             )
@@ -3374,7 +3979,7 @@ pub async fn salvar_alocacao(
             .bind(input.camadas_altura)
             .bind(fixado)
             .bind(&obs)
-            .bind(&ori_c)
+            .bind(&modo_aplicado)
             .bind(&emp_c)
             .execute(&mut **tx)
             .await?;
@@ -3397,13 +4002,16 @@ pub async fn salvar_alocacao(
                 "posicaoCodigo": pos_cod,
                 "produtoCodigo": prod_c,
                 "produtoDescricao": prod_desc,
+                "modoPedido": modo_pedido,
+                "modoAplicado": modo_aplicado,
+                "motivoAplicacao": motivo_aplicacao,
                 "antes": antes,
                 "depois": {
                     "fileirasLargura": input.fileiras_largura,
                     "camadasAltura": input.camadas_altura,
                     "fixado": fixado,
                     "observacoes": obs,
-                    "orientacaoModo": ori_c,
+                    "orientacaoModo": modo_aplicado,
                     "empilhadoSobre": emp_c,
                 }
             }))
@@ -3497,6 +4105,40 @@ pub async fn excluir_alocacao(
 
 // --- Sugestão Automática ---
 
+async fn snapshot_alocacoes_estrutura_tx(
+    tx: &mut PgConnection,
+    estrutura_id: &str,
+) -> Result<Value, ErroApi> {
+    let rows = sqlx::query(
+        "SELECT a.id, a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, \
+                a.fixado, a.observacoes, COALESCE(a.orientacao_modo, 'normal') AS orientacao_modo, a.empilhado_sobre \
+         FROM expedicao_alocacoes a \
+         JOIN expedicao_posicoes p ON p.id = a.posicao_id \
+         WHERE p.estrutura_id = $1 \
+         ORDER BY p.andar ASC, p.coluna_ordem ASC, p.lado ASC, (a.empilhado_sobre IS NOT NULL) ASC, a.produto_codigo ASC",
+    )
+    .bind(estrutura_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let lista: Vec<Value> = rows
+        .into_iter()
+        .map(|r| {
+            json!({
+                "id": r.get::<String, _>("id"),
+                "posicaoId": r.get::<String, _>("posicao_id"),
+                "produtoCodigo": r.get::<String, _>("produto_codigo"),
+                "fileirasLargura": r.get::<i32, _>("fileiras_largura"),
+                "camadasAltura": r.get::<i32, _>("camadas_altura"),
+                "fixado": r.get::<bool, _>("fixado"),
+                "observacoes": r.get::<Option<String>, _>("observacoes"),
+                "orientacaoModo": r.get::<String, _>("orientacao_modo"),
+                "empilhadoSobre": r.get::<Option<String>, _>("empilhado_sobre"),
+            })
+        })
+        .collect();
+    Ok(Value::Array(lista))
+}
+
 async fn gravar_sugestao_tx(
     tx: &mut PgConnection,
     estrutura_id: &str,
@@ -3526,6 +4168,7 @@ async fn gravar_sugestao_tx(
 
     for prop in propostas {
         let id = slug_id("aloc");
+        let modo_seguro = prop.modo_aplicado.as_str();
         sqlx::query(
             "INSERT INTO expedicao_alocacoes (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, orientacao_modo, empilhado_sobre, updated_at) \
              VALUES ($1,$2,$3,$4,$5,FALSE,$6,$7,NOW()) \
@@ -3541,7 +4184,7 @@ async fn gravar_sugestao_tx(
         .bind(&prop.produto_codigo)
         .bind(prop.fileiras_largura)
         .bind(prop.camadas_altura)
-        .bind(&prop.orientacao_modo)
+        .bind(modo_seguro)
         .bind(&prop.empilhado_sobre)
         .execute(&mut *tx)
         .await?;
@@ -3555,6 +4198,17 @@ pub async fn aplicar_sugestao(
     input: SugerirInput,
     confirmar: bool,
 ) -> Result<RespostaAcao<Value>, ErroApi> {
+    if input
+        .estrutura_id
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|s| s.eq_ignore_ascii_case("TODAS"))
+    {
+        return Err(ErroApi::regra(
+            "Selecione uma prateleira específica (não 'Visão Geral') para simular ou aplicar a organização.",
+        ));
+    }
+
     let painel = carregar_painel(
         pool,
         &PainelQuery {
@@ -3567,8 +4221,8 @@ pub async fn aplicar_sugestao(
     )
     .await?;
 
-    if painel.estrutura_ativa_id.is_empty() {
-        return Err(ErroApi::regra("Nenhuma estrutura cadastrada para sugerir alocação."));
+    if painel.estrutura_ativa_id.is_empty() || painel.estrutura_ativa_id == "TODAS" {
+        return Err(ErroApi::regra("Nenhuma estrutura específica selecionada para organizar."));
     }
 
     let manter_fixados = input.manter_fixados.unwrap_or(true);
@@ -3576,6 +4230,19 @@ pub async fn aplicar_sugestao(
     let incluir_saindo = input.incluir_saindo_de_linha.unwrap_or(true);
     let considerar_ops_chegando = input.considerar_ops_chegando.unwrap_or(true);
     let filtro_linha = str_trim(input.linha_prefix.as_deref());
+    let parametros_json = json!({
+        "estruturaId": input.estrutura_id.as_deref(),
+        "janelaMeses": input.janela_meses,
+        "metaMeses": input.meta_meses,
+        "usarMetaLinha": input.usar_meta_linha,
+        "linhaPrefix": filtro_linha.as_deref(),
+        "incluirSaindoDeLinha": incluir_saindo,
+        "manterFixados": manter_fixados,
+        "limparNaoFixados": limpar_nao_fixados,
+        "considerarOpsChegando": considerar_ops_chegando,
+        "pickingMinCaixas": input.picking_min_caixas,
+        "tetoCaixasSku": input.teto_caixas_sku,
+    });
 
     let posicoes_raw: Vec<Posicao> = painel.posicoes.iter().map(|p| p.posicao.clone()).collect();
     let existentes: Vec<AlocacaoExistente> = painel
@@ -3637,8 +4304,14 @@ pub async fn aplicar_sugestao(
     let folga_largura_cm = estrutura_opt
         .map(|e| e.folga_largura_palete_cm)
         .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
+    let picking_min_caixas = input
+        .picking_min_caixas
+        .unwrap_or_else(|| estrutura_opt.map(|e| e.picking_min_caixas).unwrap_or(2));
+    let teto_caixas_sku = input
+        .teto_caixas_sku
+        .unwrap_or_else(|| estrutura_opt.map(|e| e.teto_caixas_sku).unwrap_or(400));
 
-    let res_sug = sugerir_alocacao_com_folga(
+    let res_sug = sugerir_alocacao_com_config(
         &painel.estrutura_ativa_id,
         &posicoes_raw,
         &painel.caixas,
@@ -3648,13 +4321,21 @@ pub async fn aplicar_sugestao(
         manter_fixados,
         limpar_nao_fixados,
         considerar_ops_chegando,
-        folga_largura_cm,
+        SugerirConfig {
+            folga_largura_palete_cm: folga_largura_cm,
+            picking_min_caixas,
+            teto_caixas_sku,
+            dimensionar_por_estoque: true,
+        },
     );
 
     let est_id = painel.estrutura_ativa_id.clone();
     let res_clone = res_sug.clone();
+    let autor_id = ctx.operator_id.clone();
+    let autor_nome = ctx.display_name.clone();
     let r = executar_em_2_passos(pool, "sugerir_alocacao_expedicao", confirmar, move |tx| {
         Box::pin(async move {
+            let antes_snap = snapshot_alocacoes_estrutura_tx(&mut **tx, &est_id).await?;
             gravar_sugestao_tx(
                 &mut **tx,
                 &est_id,
@@ -3663,7 +4344,30 @@ pub async fn aplicar_sugestao(
                 &res_clone.propostas,
             )
             .await?;
-            Ok(serde_json::to_value(&res_clone).map_err(|e| ErroApi::interno(e.to_string()))?)
+            let depois_snap = snapshot_alocacoes_estrutura_tx(&mut **tx, &est_id).await?;
+            let hist_id = slug_id("hist");
+            let resumo_json = serde_json::to_value(&res_clone.resumo)
+                .map_err(|e| ErroApi::interno(e.to_string()))?;
+            sqlx::query(
+                "INSERT INTO expedicao_alocacao_historico \
+                 (id, estrutura_id, tipo_operacao, usuario_id, usuario_nome, parametros, antes, depois, resumo) \
+                 VALUES ($1, $2, 'organizar_sugestao', $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(&hist_id)
+            .bind(&est_id)
+            .bind(Some(&autor_id))
+            .bind(&autor_nome)
+            .bind(&parametros_json)
+            .bind(&antes_snap)
+            .bind(&depois_snap)
+            .bind(&resumo_json)
+            .execute(&mut **tx)
+            .await?;
+            let mut val = serde_json::to_value(&res_clone).map_err(|e| ErroApi::interno(e.to_string()))?;
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("historicoId".into(), Value::String(hist_id));
+            }
+            Ok(val)
         })
     })
     .await?;
@@ -3697,13 +4401,14 @@ async fn carregar_mapa_caixas_produtos_tx(
     if codigos.is_empty() {
         return Ok(HashMap::new());
     }
+    // Bug A1 fix: c.pode_girar é a fonte oficial da tela
     let rows = sqlx::query(
         "SELECT c.id, c.codigo, c.nome, \
                 COALESCE(NULLIF(i.altura_cm, 0), c.altura_cm) AS altura_cm, \
                 COALESCE(NULLIF(i.comprimento_cm, 0), c.comprimento_cm) AS comprimento_cm, \
                 COALESCE(NULLIF(i.largura_cm, 0), c.largura_cm) AS largura_cm, \
                 c.empilhamento_max, c.insumo_erp_codigo, \
-                CASE WHEN i.code IS NOT NULL AND COALESCE(i.largura_cm, 0) > 0 THEN i.pode_girar ELSE c.pode_girar END AS pode_girar, \
+                c.pode_girar AS pode_girar, \
                 c.peso_bruto_kg, i.peso_tara_kg::float8 AS peso_tara_kg, \
                 c.ativo, c.observacoes \
          FROM expedicao_caixas c \
@@ -3715,20 +4420,28 @@ async fn carregar_mapa_caixas_produtos_tx(
 
     let caixas: Vec<Caixa> = rows
         .into_iter()
-        .map(|r| Caixa {
-            id: r.get("id"),
-            codigo: r.get("codigo"),
-            nome: r.get("nome"),
-            altura_cm: r.get("altura_cm"),
-            comprimento_cm: r.get("comprimento_cm"),
-            largura_cm: r.get("largura_cm"),
-            empilhamento_max: r.get("empilhamento_max"),
-            insumo_erp_codigo: r.get("insumo_erp_codigo"),
-            pode_girar: r.get("pode_girar"),
-            peso_bruto_kg: r.get("peso_bruto_kg"),
-            peso_tara_kg: r.get("peso_tara_kg"),
-            ativo: r.get("ativo"),
-            observacoes: r.get("observacoes"),
+        .map(|r| {
+            let mut cx = Caixa {
+                id: r.get("id"),
+                codigo: r.get("codigo"),
+                nome: r.get("nome"),
+                altura_cm: r.get("altura_cm"),
+                comprimento_cm: r.get("comprimento_cm"),
+                largura_cm: r.get("largura_cm"),
+                empilhamento_max: r.get("empilhamento_max"),
+                insumo_erp_codigo: r.get("insumo_erp_codigo"),
+                pode_girar: r.get("pode_girar"),
+                peso_bruto_kg: r.get("peso_bruto_kg"),
+                peso_tara_kg: r.get("peso_tara_kg"),
+                ativo: r.get("ativo"),
+                observacoes: r.get("observacoes"),
+                cadastro_incompleto: false,
+                campos_pendentes: Vec::new(),
+            };
+            let (inc, pend) = diagnosticar_completude_caixa(&cx);
+            cx.cadastro_incompleto = inc;
+            cx.campos_pendentes = pend;
+            cx
         })
         .collect();
 
@@ -3861,10 +4574,19 @@ pub async fn mover_alocacao(
 
             let caixas_map =
                 carregar_mapa_caixas_produtos_tx(&mut **tx, std::slice::from_ref(&prod_cod)).await?;
+            let cx_opt = caixas_map.get(&prod_cod);
+            let ori_norm = normalizar_orientacao_modo(Some(&orig_ori));
+            let ori_efetiva = if (ori_norm == "amarracao" || ori_norm == "rotacionado")
+                && cx_opt.is_some_and(|c| !c.pode_girar)
+            {
+                "normal".to_string()
+            } else {
+                ori_norm
+            };
             let fileiras = fil_opt.unwrap_or(orig_fil).max(1);
             let camadas = calcular_camadas_compat_vao(
                 dest_altura,
-                caixas_map.get(&prod_cod),
+                cx_opt,
                 cam_opt,
                 orig_cam,
             );
@@ -3881,11 +4603,12 @@ pub async fn mover_alocacao(
             let dest_aloc_id = if let Some((id_ex, fil_ex)) = &existente_dest {
                 let soma_fil = fil_ex + fileiras;
                 sqlx::query(
-                    "UPDATE expedicao_alocacoes SET fileiras_largura = $2, camadas_altura = $3, updated_at = NOW() WHERE id = $1",
+                    "UPDATE expedicao_alocacoes SET fileiras_largura = $2, camadas_altura = $3, orientacao_modo = $4, updated_at = NOW() WHERE id = $1",
                 )
                 .bind(id_ex)
                 .bind(soma_fil)
                 .bind(camadas)
+                .bind(&ori_efetiva)
                 .execute(&mut **tx)
                 .await?;
                 id_ex.clone()
@@ -3903,7 +4626,7 @@ pub async fn mover_alocacao(
                 .bind(camadas)
                 .bind(orig_fixado)
                 .bind(&orig_obs)
-                .bind(&orig_ori)
+                .bind(&ori_efetiva)
                 .execute(&mut **tx)
                 .await?;
                 novo_id
@@ -3935,6 +4658,7 @@ pub async fn mover_alocacao(
                 "copiar": copiar,
                 "fileirasLargura": existente_dest.as_ref().map(|(_, f)| f + fileiras).unwrap_or(fileiras),
                 "camadasAltura": camadas,
+                "orientacaoModo": ori_efetiva,
                 "somadoNoDestino": existente_dest.is_some(),
             }))
         })
@@ -4405,6 +5129,572 @@ pub async fn atualizar_elegibilidade_abc_lote(
     Ok(r)
 }
 
+pub async fn listar_historico_alocacao(
+    pool: &PgPool,
+    q: &HistoricoQuery,
+) -> Result<Vec<HistoricoAlocacaoItem>, ErroApi> {
+    let limit = q.limit.unwrap_or(30).clamp(1, 100);
+    let est_id = str_trim(q.estrutura_id.as_deref()).filter(|s| !s.eq_ignore_ascii_case("TODAS"));
+    let rows = sqlx::query(
+        "SELECT h.id, h.estrutura_id, COALESCE(e.nome, h.estrutura_id) AS estrutura_nome, \
+                h.tipo_operacao, h.usuario_id, h.usuario_nome, h.created_at::text AS created_at, \
+                h.parametros, h.antes, h.depois, h.resumo, \
+                h.desfeito_em::text AS desfeito_em, h.desfeito_por \
+         FROM expedicao_alocacao_historico h \
+         LEFT JOIN expedicao_estruturas e ON e.id = h.estrutura_id \
+         WHERE ($1::text IS NULL OR h.estrutura_id = $1) \
+         ORDER BY h.created_at DESC \
+         LIMIT $2",
+    )
+    .bind(est_id)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let antes: Value = r.get("antes");
+            let depois: Value = r.get("depois");
+            let resumo: Value = r.get("resumo");
+            let antes_count = antes.as_array().map(|a| a.len()).unwrap_or(0);
+            let depois_count = depois.as_array().map(|a| a.len()).unwrap_or(0);
+            let motivos_amostra = resumo
+                .get("motivosOrientacao")
+                .map(|v| {
+                    if let Some(obj) = v.as_object() {
+                        obj.iter()
+                            .take(6)
+                            .map(|(k, cnt)| format!("{k}: {}", cnt.as_u64().unwrap_or(0)))
+                            .collect::<Vec<_>>()
+                    } else if let Some(arr) = v.as_array() {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(str::to_string))
+                            .take(6)
+                            .collect::<Vec<_>>()
+                    } else {
+                        Vec::new()
+                    }
+                })
+                .unwrap_or_default();
+
+            HistoricoAlocacaoItem {
+                id: r.get("id"),
+                estrutura_id: r.get("estrutura_id"),
+                estrutura_nome: r.get("estrutura_nome"),
+                tipo_operacao: r.get("tipo_operacao"),
+                usuario_id: r.get("usuario_id"),
+                usuario_nome: r.get("usuario_nome"),
+                created_at: r.get("created_at"),
+                parametros: r.get("parametros"),
+                antes_count,
+                depois_count,
+                resumo,
+                motivos_amostra,
+                desfeito_em: r.get("desfeito_em"),
+                desfeito_por: r.get("desfeito_por"),
+            }
+        })
+        .collect())
+}
+
+pub async fn desfazer_ultima_organizacao(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    input: DesfazerOrganizacaoInput,
+    confirmar: bool,
+) -> Result<RespostaAcao<Value>, ErroApi> {
+    let estrutura_id = str_trim(input.estrutura_id.as_deref())
+        .filter(|s| !s.eq_ignore_ascii_case("TODAS"))
+        .ok_or_else(|| ErroApi::invalido("Informe a estrutura específica para desfazer."))?;
+    let hist_opt = str_trim(input.historico_id.as_deref());
+    let est_c = estrutura_id.clone();
+    let autor_nome = ctx.display_name.clone();
+
+    let r = executar_em_2_passos(pool, "desfazer_organizacao_expedicao", confirmar, move |tx| {
+        Box::pin(async move {
+            let row = if let Some(ref hid) = hist_opt {
+                sqlx::query(
+                    "SELECT id, antes, depois, resumo \
+                     FROM expedicao_alocacao_historico \
+                     WHERE id = $1 AND estrutura_id = $2 AND desfeito_em IS NULL FOR UPDATE",
+                )
+                .bind(hid)
+                .bind(&est_c)
+                .fetch_optional(&mut **tx)
+                .await?
+            } else {
+                sqlx::query(
+                    "SELECT id, antes, depois, resumo \
+                     FROM expedicao_alocacao_historico \
+                     WHERE estrutura_id = $1 AND tipo_operacao = 'organizar_sugestao' AND desfeito_em IS NULL \
+                     ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+                )
+                .bind(&est_c)
+                .fetch_optional(&mut **tx)
+                .await?
+            };
+
+            let Some(row) = row else {
+                return Err(ErroApi::nao_encontrado(
+                    "Nenhuma organização recente disponível para desfazer nesta estrutura.",
+                ));
+            };
+            let hist_id: String = row.get("id");
+            let hist_resumo: Value = row.get("resumo");
+            let snap_antes: Value = row.get("antes");
+            let _snap_depois: Value = row.get("depois");
+            let itens = snap_antes.as_array().cloned().unwrap_or_default();
+
+            let atu_snap = snapshot_alocacoes_estrutura_tx(&mut **tx, &est_c).await?;
+            let removidas_agora = atu_snap.as_array().map(|a| a.len()).unwrap_or(0);
+
+            sqlx::query(
+                "DELETE FROM expedicao_alocacoes a USING expedicao_posicoes p \
+                 WHERE a.posicao_id = p.id AND p.estrutura_id = $1",
+            )
+            .bind(&est_c)
+            .execute(&mut **tx)
+            .await?;
+
+            let mut restauradas = 0usize;
+            for item in &itens {
+                let id = item
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| slug_id("aloc"));
+                let Some(pos_id) = item.get("posicaoId").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let Some(prod_cod) = item.get("produtoCodigo").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let fil = item.get("fileirasLargura").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+                let cam = item.get("camadasAltura").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
+                let fixado = item.get("fixado").and_then(|v| v.as_bool()).unwrap_or(false);
+                let obs = item.get("observacoes").and_then(|v| v.as_str());
+                let ori = normalizar_orientacao_modo(item.get("orientacaoModo").and_then(|v| v.as_str()));
+                let emp = item.get("empilhadoSobre").and_then(|v| v.as_str());
+
+                sqlx::query(
+                    "INSERT INTO expedicao_alocacoes \
+                     (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, observacoes, orientacao_modo, empilhado_sobre, updated_at) \
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW()) \
+                     ON CONFLICT (posicao_id, produto_codigo) DO NOTHING",
+                )
+                .bind(&id)
+                .bind(pos_id)
+                .bind(prod_cod)
+                .bind(fil.max(1))
+                .bind(cam.max(1))
+                .bind(fixado)
+                .bind(obs)
+                .bind(&ori)
+                .bind(emp)
+                .execute(&mut **tx)
+                .await?;
+                restauradas += 1;
+            }
+
+            sqlx::query(
+                "UPDATE expedicao_alocacao_historico SET desfeito_em = NOW(), desfeito_por = $2 WHERE id = $1",
+            )
+            .bind(&hist_id)
+            .bind(&autor_nome)
+            .execute(&mut **tx)
+            .await?;
+
+            Ok(json!({
+                "historicoId": hist_id,
+                "estruturaId": est_c,
+                "organizacaoDesfeita": hist_resumo,
+                "removidas": removidas_agora,
+                "restauradas": restauradas,
+            }))
+        })
+    })
+    .await?;
+
+    if confirmar {
+        registrar_auditoria(
+            pool,
+            ctx,
+            "desfazer_organizacao_expedicao",
+            "expedicao_estrutura",
+            &estrutura_id,
+            &format!(
+                "Organização anterior restaurada: {} alocações restauradas",
+                r.resultado["restauradas"].as_u64().unwrap_or(0)
+            ),
+            None,
+            Some(r.resultado.clone()),
+        )
+        .await;
+    }
+
+    Ok(r)
+}
+
+/// Central única de alertas operacionais (B5): vão sem estoque, caixa incompleta, produto sem caixa,
+/// caixa ERP não cadastrada, amarração não aplicada, OPs, linhas sem estrutura, FEFO e altura não medida.
+pub async fn listar_alertas_alocacao(
+    pool: &PgPool,
+    q: &AlertasQuery,
+) -> Result<AlertasAlocacaoResponse, ErroApi> {
+    let painel = carregar_painel(
+        pool,
+        &PainelQuery {
+            estrutura_id: Some("TODAS".to_string()),
+            janela_meses: Some(12),
+            meta_meses: Some(2.0),
+            usar_meta_linha: Some(true),
+            incluir_inativos: Some(false),
+        },
+    )
+    .await?;
+
+    let filtro_est = str_trim(q.estrutura_id.as_deref()).filter(|s| !s.eq_ignore_ascii_case("TODAS"));
+    let filtro_tipo = str_trim(q.tipo.as_deref());
+    let lotes_todos = carregar_lotes_estrutura(pool, "TODAS").await?;
+    let tarefas_fefo = calcular_tarefas_reposicao_fefo(&lotes_todos, &painel.posicoes);
+    let ops_brutas = carregar_ops_ativas_brutas(pool).await?;
+
+    let est_nome_map: HashMap<&str, &str> = painel
+        .estruturas
+        .iter()
+        .map(|e| (e.id.as_str(), e.nome.as_str()))
+        .collect();
+    let pos_est_map: HashMap<&str, &str> = painel
+        .posicoes
+        .iter()
+        .map(|p| (p.posicao.id.as_str(), p.posicao.estrutura_id.as_str()))
+        .collect();
+    let prod_map: HashMap<&str, &ProdutoDimensao> = painel
+        .produtos
+        .iter()
+        .map(|p| (p.codigo.as_str(), p))
+        .collect();
+
+    let mut itens: Vec<AlertaAlocacaoItem> = Vec::new();
+    let mut vao_sem_estoque = 0usize;
+    let mut caixa_incompleta = 0usize;
+    let mut produto_sem_caixa = 0usize;
+    let mut caixa_erp_nao_cadastrada = 0usize;
+    let mut amarracao_nao_aplicada = 0usize;
+    let mut op_sem_endereco = 0usize;
+    let mut linha_sem_estrutura = 0usize;
+    let mut op_falta_espaco = 0usize;
+    let mut lote_fora_fefo = 0usize;
+    let mut altura_nao_medida = 0usize;
+
+    for pos in &painel.posicoes {
+        if let Some(ref fe) = filtro_est {
+            if &pos.posicao.estrutura_id != fe {
+                continue;
+            }
+        }
+        let est_nome = est_nome_map
+            .get(pos.posicao.estrutura_id.as_str())
+            .map(|s| (*s).to_string());
+
+        if pos.posicao.ativo && !pos.posicao.altura_medida {
+            altura_nao_medida += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "altura_nao_medida".into(),
+                severidade: "aviso".into(),
+                estrutura_id: Some(pos.posicao.estrutura_id.clone()),
+                estrutura_nome: est_nome.clone(),
+                posicao_id: Some(pos.posicao.id.clone()),
+                posicao_codigo: Some(pos.posicao.codigo.clone()),
+                produto_codigo: None,
+                produto_descricao: None,
+                lote: None,
+                titulo: format!("Vão {} com altura estimada (não medida na trena)", pos.posicao.codigo),
+                detalhe: format!(
+                    "Altura cadastrada: {:.0} cm · Andar {}",
+                    pos.posicao.altura_cm, pos.posicao.andar
+                ),
+                sugestao: Some("Medir a altura livre com trena e marcar 'Medido na trena' no vão.".into()),
+            });
+        }
+
+        for it in &pos.itens {
+            if prod_map
+                .get(it.produto_codigo.as_str())
+                .is_some_and(|p| p.estoque_atual <= 0.0)
+            {
+                vao_sem_estoque += 1;
+                let estoque_val = prod_map
+                    .get(it.produto_codigo.as_str())
+                    .map(|p| p.estoque_atual)
+                    .unwrap_or(0.0);
+                itens.push(AlertaAlocacaoItem {
+                    tipo: "vao_sem_estoque".into(),
+                    severidade: "aviso".into(),
+                    estrutura_id: Some(pos.posicao.estrutura_id.clone()),
+                    estrutura_nome: est_nome.clone(),
+                    posicao_id: Some(pos.posicao.id.clone()),
+                    posicao_codigo: Some(pos.posicao.codigo.clone()),
+                    produto_codigo: Some(it.produto_codigo.clone()),
+                    produto_descricao: Some(it.produto_descricao.clone()),
+                    lote: None,
+                    titulo: format!("{} ocupa {} com estoque {:.0}", it.produto_codigo, pos.posicao.codigo, estoque_val),
+                    detalhe: format!("{} · {} cx alocadas no vão ({})", it.produto_descricao, it.total_caixas, pos.posicao.papel),
+                    sugestao: Some("Liberar o vão ou conferir o saldo físico no ERP.".into()),
+                });
+            }
+
+            if it.modo_pedido == "amarracao" && it.modo_aplicado != "amarracao" {
+                amarracao_nao_aplicada += 1;
+                itens.push(AlertaAlocacaoItem {
+                    tipo: "amarracao_nao_aplicada".into(),
+                    severidade: "aviso".into(),
+                    estrutura_id: Some(pos.posicao.estrutura_id.clone()),
+                    estrutura_nome: est_nome.clone(),
+                    posicao_id: Some(pos.posicao.id.clone()),
+                    posicao_codigo: Some(pos.posicao.codigo.clone()),
+                    produto_codigo: Some(it.produto_codigo.clone()),
+                    produto_descricao: Some(it.produto_descricao.clone()),
+                    lote: None,
+                    titulo: format!("Amarração não aplicada em {} ({})", pos.posicao.codigo, it.produto_codigo),
+                    detalhe: it.motivo_aplicacao.clone(),
+                    sugestao: Some("Conferir podeGirar da caixa, dimensões ou altura do vão.".into()),
+                });
+            }
+        }
+    }
+
+    for cx in &painel.caixas {
+        if cx.ativo && cx.cadastro_incompleto {
+            caixa_incompleta += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "caixa_incompleta".into(),
+                severidade: "aviso".into(),
+                estrutura_id: None,
+                estrutura_nome: None,
+                posicao_id: None,
+                posicao_codigo: None,
+                produto_codigo: None,
+                produto_descricao: None,
+                lote: None,
+                titulo: format!("Caixa {} ({}) com cadastro incompleto", cx.codigo, cx.nome),
+                detalhe: format!("Pendente: {}", cx.campos_pendentes.join(", ")),
+                sugestao: Some("Completar medidas, peso e insumo ERP na aba Caixas.".into()),
+            });
+        }
+    }
+
+    for p in &painel.produtos {
+        if p.situacao_alocacao == "sem_caixa" && p.tipo != "apoio" {
+            produto_sem_caixa += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "produto_sem_caixa".into(),
+                severidade: if p.estoque_atual > 0.0 || p.op_pendente_lotes > 0 {
+                    "critico"
+                } else {
+                    "aviso"
+                }
+                .into(),
+                estrutura_id: None,
+                estrutura_nome: None,
+                posicao_id: None,
+                posicao_codigo: None,
+                produto_codigo: Some(p.codigo.clone()),
+                produto_descricao: Some(p.descricao.clone()),
+                lote: None,
+                titulo: format!("{} — acabado/kit sem caixa vinculada", p.codigo),
+                detalhe: format!(
+                    "{} · curva {} · estoque {:.0} un",
+                    p.descricao, p.curva_abc, p.estoque_atual
+                ),
+                sugestao: p
+                    .sugestao_caixa_codigo
+                    .as_ref()
+                    .map(|cod| format!("Aplicar sugestão ERP ({cod}) na aba Caixas."))
+                    .or_else(|| Some("Vincular uma caixa cadastrada na aba Caixas.".into())),
+            });
+        }
+    }
+
+    for ins in &painel.insumos_caixa_erp {
+        if !ins.registrada_no_nexus {
+            caixa_erp_nao_cadastrada += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "caixa_erp_nao_cadastrada".into(),
+                severidade: "aviso".into(),
+                estrutura_id: None,
+                estrutura_nome: None,
+                posicao_id: None,
+                posicao_codigo: None,
+                produto_codigo: Some(ins.ingredient_code.clone()),
+                produto_descricao: Some(ins.description.clone()),
+                lote: None,
+                titulo: format!("Caixa ERP {} não cadastrada no Nexus", ins.ingredient_code),
+                detalhe: format!(
+                    "{} · vinculada a {} produto(s) no ERP",
+                    ins.description, ins.qtd_produtos
+                ),
+                sugestao: Some("Cadastrar esta caixa na aba Caixas aproveitando as dimensões do ERP.".into()),
+            });
+        }
+    }
+
+    for op in &ops_brutas {
+        let prod = prod_map.get(op.produto_codigo.as_str()).copied();
+        let peso_unit = prod.and_then(|p| p.peso_unitario_kg);
+        let un = calcular_unidades_op(
+            op.quantidade_kg,
+            op.prog_envase_un,
+            peso_unit,
+            op.envasado_parcial,
+        );
+        let qtde_cx = prod.and_then(|p| p.qtde_cx_efetiva);
+        let caixas_chegando = qtde_cx
+            .filter(|&c| c > 0 && un > 0)
+            .map(|c| ((un as f64) / (c as f64)).ceil() as i32)
+            .unwrap_or(0);
+        let estoque_caixas = prod.and_then(|p| p.estoque_caixas);
+        let cap_alocada = prod.map(|p| p.total_caixas_alocadas_global).unwrap_or(0);
+        let tem_end_global = prod.is_some_and(|p| !p.estruturas_alocadas.is_empty());
+        let tem_estrut_lib = prod.map(|p| p.tem_estrutura_liberada).unwrap_or(false);
+
+        let (situacao_espaco, deficit_caixas) = classificar_espaco_op(
+            qtde_cx,
+            estoque_caixas,
+            caixas_chegando,
+            cap_alocada,
+            tem_end_global,
+        );
+        if situacao_espaco == "sem_endereco" && tem_estrut_lib {
+            op_sem_endereco += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "op_sem_endereco".into(),
+                severidade: "critico".into(),
+                estrutura_id: None,
+                estrutura_nome: None,
+                posicao_id: None,
+                posicao_codigo: None,
+                produto_codigo: Some(op.produto_codigo.clone()),
+                produto_descricao: prod
+                    .map(|p| p.descricao.clone())
+                    .or_else(|| Some(op.produto_descricao.clone())),
+                lote: Some(op.lote_number.clone()),
+                titulo: format!("OP #{} ({}) sem endereço na expedição", op.lote_number, op.produto_codigo),
+                detalhe: format!("Etapa: {} · {} cx chegando", op.etapa, caixas_chegando),
+                sugestao: Some("Reservar ou alocar um vão na prateleira liberada para esta linha.".into()),
+            });
+        } else if situacao_espaco == "falta_espaco" {
+            op_falta_espaco += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "op_falta_espaco".into(),
+                severidade: "aviso".into(),
+                estrutura_id: prod.and_then(|p| p.estruturas_alocadas.first().cloned()),
+                estrutura_nome: prod
+                    .and_then(|p| p.estruturas_alocadas.first())
+                    .and_then(|id| est_nome_map.get(id.as_str()).map(|s| (*s).to_string())),
+                posicao_id: None,
+                posicao_codigo: None,
+                produto_codigo: Some(op.produto_codigo.clone()),
+                produto_descricao: prod
+                    .map(|p| p.descricao.clone())
+                    .or_else(|| Some(op.produto_descricao.clone())),
+                lote: Some(op.lote_number.clone()),
+                titulo: format!("OP #{} ({}) excede capacidade em {} cx", op.lote_number, op.produto_codigo, deficit_caixas),
+                detalhe: format!(
+                    "Etapa: {} · chegando {} cx · capacidade alocada {} cx",
+                    op.etapa, caixas_chegando, cap_alocada
+                ),
+                sugestao: Some("Expandir Pulmão ou destinar vão adicional para o produto.".into()),
+            });
+        }
+    }
+
+    for l in &painel.resumo.linhas_sem_estrutura {
+        linha_sem_estrutura += 1;
+        itens.push(AlertaAlocacaoItem {
+            tipo: "linha_sem_estrutura".into(),
+            severidade: if l.ops_chegando_count > 0 { "critico" } else { "aviso" }.into(),
+            estrutura_id: None,
+            estrutura_nome: None,
+            posicao_id: None,
+            posicao_codigo: None,
+            produto_codigo: None,
+            produto_descricao: None,
+            lote: None,
+            titulo: format!("Linha {} ({}) sem prateleira liberada", l.linha_prefix, l.nome_linha),
+            detalhe: format!(
+                "{} SKUs ativos afetados, {} OPs chegando (ex.: {})",
+                l.produtos_ativos_count,
+                l.ops_chegando_count,
+                l.exemplos_produtos.join(", ")
+            ),
+            sugestao: Some("Liberar esta linha nas configurações de uma prateleira na aba Galpões.".into()),
+        });
+    }
+
+    for tar in &tarefas_fefo {
+        if tar.tipo == "violacao_fefo" {
+            let est_orig = pos_est_map.get(tar.origem_posicao_id.as_str()).copied();
+            let est_dest = pos_est_map.get(tar.destino_posicao_id.as_str()).copied();
+            if let Some(ref fe) = filtro_est {
+                if est_orig != Some(fe.as_str()) && est_dest != Some(fe.as_str()) {
+                    continue;
+                }
+            }
+            lote_fora_fefo += 1;
+            itens.push(AlertaAlocacaoItem {
+                tipo: "lote_fora_fefo".into(),
+                severidade: "critico".into(),
+                estrutura_id: est_orig.map(str::to_string),
+                estrutura_nome: est_orig
+                    .and_then(|eid| est_nome_map.get(eid).map(|s| (*s).to_string())),
+                posicao_id: Some(tar.origem_posicao_id.clone()),
+                posicao_codigo: Some(tar.origem_posicao_codigo.clone()),
+                produto_codigo: Some(tar.produto_codigo.clone()),
+                produto_descricao: Some(tar.produto_descricao.clone()),
+                lote: Some(tar.lote.clone()),
+                titulo: format!("Violação FEFO: {} lote #{}", tar.produto_codigo, tar.lote),
+                detalhe: tar.motivo.clone(),
+                sugestao: Some(format!("Antecipar reposição para o Picking {}", tar.destino_posicao_codigo)),
+            });
+        }
+    }
+
+    let total = vao_sem_estoque
+        + caixa_incompleta
+        + produto_sem_caixa
+        + caixa_erp_nao_cadastrada
+        + amarracao_nao_aplicada
+        + op_sem_endereco
+        + linha_sem_estrutura
+        + op_falta_espaco
+        + lote_fora_fefo
+        + altura_nao_medida;
+
+    if let Some(ref ft) = filtro_tipo {
+        itens.retain(|a| a.tipo == *ft);
+    }
+
+    Ok(AlertasAlocacaoResponse {
+        estrutura_filtro_id: filtro_est,
+        resumo: AlertasAlocacaoResumo {
+            total,
+            vao_sem_estoque,
+            caixa_incompleta,
+            produto_sem_caixa,
+            caixa_erp_nao_cadastrada,
+            amarracao_nao_aplicada,
+            op_sem_endereco,
+            linha_sem_estrutura,
+            op_falta_espaco,
+            lote_fora_fefo,
+            altura_nao_medida,
+        },
+        itens,
+    })
+}
+
 pub fn resposta_json(r: RespostaAcao<Value>) -> Value {
     corpo_acao(&r)
 }
@@ -4474,9 +5764,10 @@ mod e7_db_tests {
 
         sqlx::query(
             "INSERT INTO expedicao_caixas (id, codigo, nome, altura_cm, comprimento_cm, largura_cm, empilhamento_max, insumo_erp_codigo, pode_girar, ativo)
-             VALUES ('cx_e7_01', 'E7', 'Caixa E7', 10.0, 10.0, 10.0, 4, '9.04.E701', FALSE, TRUE)
+             VALUES ('cx_e7_01', 'E7', 'Caixa E7', 10.0, 10.0, 10.0, 4, '9.04.E701', TRUE, TRUE)
              ON CONFLICT (id) DO UPDATE SET
                insumo_erp_codigo = EXCLUDED.insumo_erp_codigo,
+               pode_girar = TRUE,
                ativo = TRUE",
         )
         .execute(&pool)

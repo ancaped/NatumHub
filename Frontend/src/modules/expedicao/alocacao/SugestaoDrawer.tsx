@@ -1,10 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { Sparkles, Check, AlertTriangle } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Sparkles, Check, AlertTriangle, History, RotateCcw } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
+import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { agruparLinhas, type LinhaBase } from '../../geral/lib/linhas';
-import { rotuloGrupoAlocacao, sugerirAlocacao } from './api';
-import type { Estrutura, SugestaoResultado } from './types';
+import {
+  buscarHistoricoAlocacao,
+  desfazerUltimaOrganizacao,
+  rotuloGrupoAlocacao,
+  sugerirAlocacao,
+} from './api';
+import type { Estrutura, HistoricoAlocacaoItem, SugestaoResultado } from './types';
 
 interface SugestaoDrawerProps {
   open: boolean;
@@ -33,26 +39,68 @@ export function SugestaoDrawer({
   onApplied,
   avisar,
 }: SugestaoDrawerProps) {
+  const [aba, setAba] = useState<'simulacao' | 'historico'>('simulacao');
   const [linhaPrefix, setLinhaPrefix] = useState('ALL');
   const [incluirSaindo, setIncluirSaindo] = useState(true);
   const [manterFixados, setManterFixados] = useState(true);
   const [limparNaoFixados, setLimparNaoFixados] = useState(true);
   const [considerarOpsChegando, setConsiderarOpsChegando] = useState(true);
+  const [pickingMinCaixas, setPickingMinCaixas] = useState<number>(1);
+  const [tetoCaixasSku, setTetoCaixasSku] = useState<number>(240);
 
   const [calculando, setCalculando] = useState(false);
   const [aplicando, setAplicando] = useState(false);
   const [previa, setPrevia] = useState<SugestaoResultado | null>(null);
 
+  const [historico, setHistorico] = useState<HistoricoAlocacaoItem[]>([]);
+  const [carregandoHistorico, setCarregandoHistorico] = useState(false);
+  const [previaDesfazer, setPreviaDesfazer] = useState<{
+    estruturaId: string;
+    historicoId?: string;
+    removidas: number;
+    restauradas: number;
+  } | null>(null);
+  const [desfazendo, setDesfazendo] = useState(false);
+
+  const emVisaoGeral = !estruturaId || estruturaId === 'TODAS';
+
+  const carregarHistorico = useCallback(async () => {
+    setCarregandoHistorico(true);
+    try {
+      const lista = await buscarHistoricoAlocacao({
+        estruturaId: emVisaoGeral ? undefined : estruturaId,
+        limit: 30,
+      });
+      setHistorico(lista);
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'Erro ao carregar histórico.', 'erro');
+    } finally {
+      setCarregandoHistorico(false);
+    }
+  }, [estruturaId, emVisaoGeral, avisar]);
+
   useEffect(() => {
-    if (open && estruturaAtiva?.linhasPermitidas.length === 1) {
+    if (!open) {
+      setPreviaDesfazer(null);
+      return;
+    }
+    setPickingMinCaixas(estruturaAtiva?.pickingMinCaixas ?? 1);
+    setTetoCaixasSku(estruturaAtiva?.tetoCaixasSku ?? 240);
+    if (estruturaAtiva?.linhasPermitidas.length === 1) {
       setLinhaPrefix(estruturaAtiva.linhasPermitidas[0]);
-    } else if (open && (estruturaAtiva?.linhasPermitidas.length ?? 0) === 0) {
+    } else if ((estruturaAtiva?.linhasPermitidas.length ?? 0) === 0) {
       setLinhaPrefix('ALL');
     }
   }, [open, estruturaAtiva]);
 
   useEffect(() => {
-    if (!open) {
+    if (open && aba === 'historico') {
+      void carregarHistorico();
+    }
+  }, [open, aba, carregarHistorico]);
+
+  useEffect(() => {
+    if (!open || aba !== 'simulacao' || emVisaoGeral) {
       setPrevia(null);
       return;
     }
@@ -71,6 +119,8 @@ export function SugestaoDrawer({
             manterFixados,
             limparNaoFixados,
             considerarOpsChegando,
+            pickingMinCaixas: Math.max(0, pickingMinCaixas),
+            tetoCaixasSku: Math.max(1, tetoCaixasSku),
           },
           false,
         );
@@ -88,6 +138,8 @@ export function SugestaoDrawer({
     };
   }, [
     open,
+    aba,
+    emVisaoGeral,
     estruturaId,
     janelaMeses,
     metaMeses,
@@ -97,12 +149,15 @@ export function SugestaoDrawer({
     manterFixados,
     limparNaoFixados,
     considerarOpsChegando,
+    pickingMinCaixas,
+    tetoCaixasSku,
     avisar,
   ]);
 
   if (!open) return null;
 
   const aplicar = async () => {
+    if (emVisaoGeral) return;
     setAplicando(true);
     try {
       const res = await sugerirAlocacao(
@@ -116,6 +171,8 @@ export function SugestaoDrawer({
           manterFixados,
           limparNaoFixados,
           considerarOpsChegando,
+          pickingMinCaixas: Math.max(0, pickingMinCaixas),
+          tetoCaixasSku: Math.max(1, tetoCaixasSku),
         },
         true,
       );
@@ -132,7 +189,55 @@ export function SugestaoDrawer({
     }
   };
 
+  const iniciarPreviaDesfazer = async (estId: string, histId?: string) => {
+    setDesfazendo(true);
+    try {
+      const res = await desfazerUltimaOrganizacao(
+        { estruturaId: estId, historicoId: histId },
+        false,
+      );
+      const dados = res.resultado ?? res;
+      setPreviaDesfazer({
+        estruturaId: estId,
+        historicoId: dados.historicoId ?? histId,
+        removidas: Number(dados.removidas ?? 0),
+        restauradas: Number(dados.restauradas ?? 0),
+      });
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'Erro ao gerar prévia para desfazer.', 'erro');
+    } finally {
+      setDesfazendo(false);
+    }
+  };
+
+  const confirmarDesfazer = async () => {
+    if (!previaDesfazer) return;
+    setDesfazendo(true);
+    try {
+      const res = await desfazerUltimaOrganizacao(
+        {
+          estruturaId: previaDesfazer.estruturaId,
+          historicoId: previaDesfazer.historicoId,
+        },
+        true,
+      );
+      const dados = res.resultado ?? res;
+      avisar(
+        `Organização desfeita: ${dados.restauradas ?? previaDesfazer.restauradas} alocações restauradas.`,
+        'sucesso',
+      );
+      setPreviaDesfazer(null);
+      await onApplied();
+      await carregarHistorico();
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'Erro ao desfazer organização.', 'erro');
+    } finally {
+      setDesfazendo(false);
+    }
+  };
+
   const opcoesLinhas = agruparLinhas(linhasConfigs).filter((g) => g.nivel === 0);
+  const motivosEntries = Object.entries(previa?.resumo.motivosOrientacao ?? {});
 
   return (
     <Drawer
@@ -146,269 +251,509 @@ export function SugestaoDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-2 text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+            className="px-3 py-2 min-h-[40px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
           >
-            Cancelar
+            {aba === 'historico' ? 'Fechar' : 'Cancelar'}
           </button>
-          <button
-            type="button"
-            disabled={calculando || aplicando || !previa || previa.propostas.length === 0}
-            onClick={aplicar}
-            className="px-4 py-2 text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
-          >
-            <Check className="h-4 w-4" />
-            {aplicando ? 'Aplicando...' : 'Aplicar Sugestão'}
-          </button>
+          {aba === 'simulacao' && (
+            <button
+              type="button"
+              disabled={
+                emVisaoGeral ||
+                calculando ||
+                aplicando ||
+                !previa ||
+                previa.propostas.length === 0
+              }
+              onClick={aplicar}
+              className="px-4 py-2 min-h-[40px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Check className="h-4 w-4" />
+              {aplicando ? 'Aplicando...' : 'Aplicar Sugestão'}
+            </button>
+          )}
         </div>
       }
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
-        {estruturaAtiva && (estruturaAtiva.linhasPermitidas?.length ?? 0) > 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-            <span>
-              Prateleira ativa (<strong>{estruturaAtiva.nome}</strong>) dedicada a:{' '}
-              <strong>
-                {estruturaAtiva.linhasPermitidas
-                  .map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs))
-                  .join(', ')}
-              </strong>
-              .
-            </span>
-          </div>
-        )}
-        <div className="panel-card !p-3 space-y-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <label className="space-y-1">
-              <span className="font-semibold text-zinc-600 block">Escopo de grupo / linha</span>
-              <select
-                value={linhaPrefix}
-                onChange={(e) => setLinhaPrefix(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white"
-              >
-                <option value="ALL">Todos os grupos permitidos</option>
-                {opcoesLinhas.map(({ linha }) => (
-                  <React.Fragment key={linha.linha_prefix}>
-                    <option value={linha.linha_prefix}>{linha.nome_linha}</option>
-                    <option value={`kits:${linha.linha_prefix}`}>
-                      Kits — {linha.nome_linha}
-                    </option>
-                  </React.Fragment>
-                ))}
-                <option value="coloracao">Coloração</option>
-              </select>
-            </label>
-            <div className="space-y-1.5 pt-1">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={manterFixados}
-                  onChange={(e) => setManterFixados(e.target.checked)}
-                />
-                <span>Manter posições travadas (fixadas)</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={limparNaoFixados}
-                  onChange={(e) => setLimparNaoFixados(e.target.checked)}
-                />
-                <span>Replanejar posições não fixadas</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={incluirSaindo}
-                  onChange={(e) => setIncluirSaindo(e.target.checked)}
-                />
-                <span>Incluir produtos saindo de linha</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={considerarOpsChegando}
-                  onChange={(e) => setConsiderarOpsChegando(e.target.checked)}
-                />
-                <span>Reservar pulmão para OPs chegando</span>
-              </label>
-            </div>
-          </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAba('simulacao')}
+            className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+              aba === 'simulacao'
+                ? 'bg-zinc-900 text-white border-zinc-900'
+                : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Simulação
+          </button>
+          <button
+            type="button"
+            onClick={() => setAba('historico')}
+            className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+              aba === 'historico'
+                ? 'bg-zinc-900 text-white border-zinc-900'
+                : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+            }`}
+          >
+            <History className="h-3.5 w-3.5" />
+            Histórico & Desfazer
+          </button>
         </div>
 
-        {manterFixados && vaosFixadosComEstouro > 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-              <span>
-                <strong>{vaosFixadosComEstouro}</strong> vão(s) travado(s) já têm estouro e serão
-                mantidos assim.
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setManterFixados(false)}
-              className="px-2.5 py-1.5 min-h-[36px] text-[11px] font-bold rounded-lg bg-amber-900 text-white hover:bg-amber-800 cursor-pointer shrink-0"
-            >
-              Destravar e simular
-            </button>
-          </div>
-        )}
-
-        {calculando ? (
-          <div className="p-8 text-center text-zinc-500 font-semibold">
-            Calculando prévia da sugestão...
-          </div>
-        ) : previa ? (
-          <>
-            <div className="panel-card !p-3 space-y-1.5">
-              <div className="flex flex-wrap gap-3 justify-between items-center">
-                <div className="flex items-center gap-2 font-bold text-zinc-900">
-                  <Sparkles className="h-4 w-4 shrink-0" />
-                  Prévia: {previa.resumo.propostasCount} alocações para{' '}
-                  {previa.resumo.produtosAlocados} produtos ({previa.resumo.posicoesUsadas} posições ·
-                  ocupação média {previa.resumo.ocupacaoMediaPct.toFixed(0)}%)
+        {aba === 'historico' ? (
+          <div className="space-y-3">
+            {!emVisaoGeral && (
+              <div className="panel-card !p-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-zinc-900">
+                    Desfazer última organização em {estruturaAtiva?.nome ?? estruturaId}
+                  </div>
+                  <div className="text-[11px] text-zinc-500">
+                    Restaura exatamente o estado anterior de alocações gravado antes da última sugestão aplicada.
+                  </div>
                 </div>
-                {previa.resumo.removidasCount > 0 && (
-                  <span className="text-zinc-500">
-                    Substitui {previa.resumo.removidasCount} alocações não fixadas
-                  </span>
-                )}
+                <button
+                  type="button"
+                  disabled={
+                    desfazendo ||
+                    !historico.some(
+                      (h) =>
+                        h.estruturaId === estruturaId &&
+                        h.tipoOperacao === 'organizar_sugestao' &&
+                        !h.desfeitoEm,
+                    )
+                  }
+                  onClick={() => void iniciarPreviaDesfazer(estruturaId)}
+                  className="px-3 py-2 min-h-[40px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Desfazer última organização
+                </button>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
-                <span>
-                  Largura útil:{' '}
-                  <strong className="font-mono text-zinc-900">
-                    {Math.max(
-                      1,
-                      (estruturaAtiva?.estradoLarguraCm ?? 100) -
-                        (previa.resumo.folgaLarguraPaleteCm ??
-                          estruturaAtiva?.folgaLarguraPaleteCm ??
-                          5),
-                    ).toFixed(0)}{' '}
-                    cm
-                  </strong>
-                </span>
-                <span>
-                  Cubagem média:{' '}
-                  <strong className="font-mono text-zinc-900">
-                    {(previa.resumo.cubagemMediaPct ?? 0).toFixed(0)}%
-                  </strong>
-                </span>
-                <span>
-                  Acesso manual (varejo):{' '}
-                  <strong className="font-mono text-zinc-900">
-                    {previa.resumo.propostasManualCount ?? 0}
-                  </strong>
-                </span>
-                <span>
-                  Empilhadeira (pulmão):{' '}
-                  <strong className="font-mono text-zinc-900">
-                    {previa.resumo.propostasEmpilhadeiraCount ?? 0}
-                  </strong>
-                </span>
-                {(previa.resumo.paletesAmarradosCount ?? 0) > 0 && (
-                  <span className="text-emerald-700 font-semibold">
-                    {previa.resumo.paletesAmarradosCount} amarrado(s)
-                  </span>
-                )}
-                {(previa.resumo.itensEmpilhadosMistosCount ?? 0) > 0 && (
-                  <span className="text-zinc-800 font-semibold">
-                    {previa.resumo.itensEmpilhadosMistosCount} empilhamento(s) misto(s)
-                  </span>
-                )}
-                {(previa.resumo.itensSoAtacadoNoPulmao ?? 0) > 0 && (
-                  <span className="text-zinc-700 font-semibold">
-                    {previa.resumo.itensSoAtacadoNoPulmao} só atacado direto no Pulmão
-                  </span>
-                )}
-                {(previa.resumo.produtosComOpCobertos ?? 0) > 0 && (
-                  <span className="text-amber-800 font-semibold">
-                    {previa.resumo.produtosComOpCobertos} itens com OP chegando previstos
-                  </span>
-                )}
-              </div>
-            </div>
+            )}
 
-            {previa.naoAlocados.length > 0 && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  {previa.naoAlocados.length} produtos não alocados na simulação
+            {previaDesfazer && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+                <div className="font-bold text-amber-900">
+                  Prévia de restauração (2 passos)
                 </div>
-                <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] text-amber-800">
-                  {previa.naoAlocados.slice(0, 30).map((n) => (
-                    <div key={n.produtoCodigo} className="flex justify-between gap-2">
-                      <span className="truncate">
-                        <strong>{n.produtoCodigo}</strong> — {n.produtoDescricao}
-                      </span>
-                      <span className="shrink-0 font-semibold">{n.motivo}</span>
-                    </div>
-                  ))}
-                  {previa.naoAlocados.length > 30 && (
-                    <div>... e mais {previa.naoAlocados.length - 30} itens.</div>
-                  )}
+                <p className="text-amber-900">
+                  Esta ação vai remover <strong>{previaDesfazer.removidas}</strong> alocações atuais da prateleira e restaurar <strong>{previaDesfazer.restauradas}</strong> alocações anteriores.
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviaDesfazer(null)}
+                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={desfazendo}
+                    onClick={() => void confirmarDesfazer()}
+                    className="px-3 py-1.5 min-h-[36px] rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {desfazendo ? 'Restaurando...' : 'Confirmar Desfazer'}
+                  </button>
                 </div>
               </div>
             )}
 
-            <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
-              <div className="px-3 py-2 bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-700">
-                Alocações propostas ({previa.propostas.length})
+            {carregandoHistorico ? (
+              <div className="p-8 text-center text-zinc-500">Carregando histórico...</div>
+            ) : historico.length === 0 ? (
+              <div className="p-6 rounded-xl border border-dashed border-zinc-300 text-center text-zinc-500">
+                Nenhuma organização registrada no histórico desta estrutura ainda.
               </div>
-              <div className="max-h-72 overflow-y-auto divide-y divide-zinc-100">
-                {previa.propostas.length === 0 ? (
-                  <div className="p-4 text-center text-zinc-500">
-                    Nenhuma nova alocação proposta (verifique se os produtos possuem caixa e qtde/cx vinculados).
-                  </div>
-                ) : (
-                  previa.propostas.map((p, idx) => (
-                    <div
-                      key={`${p.posicaoId}-${p.produtoCodigo}-${idx}`}
-                      className="px-3 py-2 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
+            ) : (
+              <div className="space-y-2">
+                {historico.map((h) => (
+                  <div
+                    key={h.id}
+                    className="rounded-xl border border-zinc-200 bg-white p-3 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-0.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-bold text-zinc-900">
-                            {p.posicaoCodigo}
+                          <span className="font-bold text-zinc-900">{h.estruturaNome}</span>
+                          <StatusBadge variante={h.desfeitoEm ? 'descontinuado' : 'saudavel'}>
+                            {h.desfeitoEm ? 'Desfeito' : h.tipoOperacao}
+                          </StatusBadge>
+                          <span className="font-mono text-[11px] text-zinc-500">
+                            {h.antesCount} → {h.depoisCount} alocações
                           </span>
-                          <span className="text-[10px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 font-bold">
-                            {p.papel}
-                          </span>
-                          {p.acessoEquipamento && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded border border-zinc-200 text-zinc-600 font-semibold">
-                              {p.acessoEquipamento === 'empilhadeira' ? 'Empilh.' : 'Manual'}
-                            </span>
-                          )}
-                          {p.amarrado && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
-                              Amarrado
-                            </span>
-                          )}
-                          {p.empilhadoSobre && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
-                              Sobre {p.empilhadoSobre}
-                            </span>
-                          )}
-                          <span className="font-mono text-zinc-700">{p.produtoCodigo}</span>
                         </div>
-                        <div className="text-zinc-500 truncate">
-                          {p.produtoDescricao}
-                          {p.motivoEscolha ? ` · ${p.motivoEscolha}` : ''}
+                        <div className="text-[11px] text-zinc-600">
+                          Por <strong>{h.usuarioNome}</strong> · {h.createdAt.slice(0, 19).replace('T', ' ')}
                         </div>
+                        {h.desfeitoEm && (
+                          <div className="text-[11px] text-amber-800">
+                            Desfeito em {h.desfeitoEm.slice(0, 19).replace('T', ' ')}
+                            {h.desfeitoPor ? ` por ${h.desfeitoPor}` : ''}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-right font-mono shrink-0">
-                        <div className="font-bold text-zinc-900">{p.totalCaixas} cx</div>
-                        <div className="text-[10px] text-zinc-500">
-                          {p.fileirasLargura}×{p.camadasAltura} · {p.larguraOcupadaCm.toFixed(1)} cm
-                        </div>
-                      </div>
+                      {!h.desfeitoEm && h.tipoOperacao === 'organizar_sugestao' && (
+                        <button
+                          type="button"
+                          disabled={desfazendo}
+                          onClick={() => void iniciarPreviaDesfazer(h.estruturaId, h.id)}
+                          className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Desfazer
+                        </button>
+                      )}
                     </div>
-                  ))
-                )}
+                    {h.motivosAmostra.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {h.motivosAmostra.map((m) => (
+                          <span
+                            key={`${h.id}-${m}`}
+                            className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[10px]"
+                          >
+                            {m}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : emVisaoGeral ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+            Selecione uma prateleira específica no mapa (fora da <strong>Visão Geral</strong>) para simular e aplicar a organização automática.
+          </div>
+        ) : (
+          <>
+            {estruturaAtiva && (estruturaAtiva.linhasPermitidas?.length ?? 0) > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  Prateleira ativa (<strong>{estruturaAtiva.nome}</strong>) dedicada a:{' '}
+                  <strong>
+                    {estruturaAtiva.linhasPermitidas
+                      .map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs))
+                      .join(', ')}
+                  </strong>
+                  .
+                </span>
+              </div>
+            )}
+            <div className="panel-card !p-3 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className="font-semibold text-zinc-600 block">Escopo de grupo / linha</span>
+                  <select
+                    value={linhaPrefix}
+                    onChange={(e) => setLinhaPrefix(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white"
+                  >
+                    <option value="ALL">Todos os grupos permitidos</option>
+                    {opcoesLinhas.map(({ linha }) => (
+                      <React.Fragment key={linha.linha_prefix}>
+                        <option value={linha.linha_prefix}>{linha.nome_linha}</option>
+                        <option value={`kits:${linha.linha_prefix}`}>
+                          Kits — {linha.nome_linha}
+                        </option>
+                      </React.Fragment>
+                    ))}
+                    <option value="coloracao">Coloração</option>
+                  </select>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="font-semibold text-zinc-600 block">Picking mín. (cx)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={pickingMinCaixas}
+                      onChange={(e) =>
+                        setPickingMinCaixas(Math.max(0, parseInt(e.target.value || '0', 10)))
+                      }
+                      className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-zinc-600 block">Teto SKU (cx)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={2000}
+                      value={tetoCaixasSku}
+                      onChange={(e) =>
+                        setTetoCaixasSku(Math.max(1, parseInt(e.target.value || '1', 10)))
+                      }
+                      className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={manterFixados}
+                    onChange={(e) => setManterFixados(e.target.checked)}
+                  />
+                  <span>Manter posições travadas (fixadas)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={limparNaoFixados}
+                    onChange={(e) => setLimparNaoFixados(e.target.checked)}
+                  />
+                  <span>Replanejar posições não fixadas</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={incluirSaindo}
+                    onChange={(e) => setIncluirSaindo(e.target.checked)}
+                  />
+                  <span>Incluir produtos saindo de linha</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={considerarOpsChegando}
+                    onChange={(e) => setConsiderarOpsChegando(e.target.checked)}
+                  />
+                  <span>Reservar pulmão para OPs chegando</span>
+                </label>
               </div>
             </div>
+
+            {manterFixados && vaosFixadosComEstouro > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                  <span>
+                    <strong>{vaosFixadosComEstouro}</strong> vão(s) travado(s) já têm estouro e serão
+                    mantidos assim.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setManterFixados(false)}
+                  className="px-2.5 py-1.5 min-h-[36px] text-[11px] font-bold rounded-lg bg-amber-900 text-white hover:bg-amber-800 cursor-pointer shrink-0"
+                >
+                  Destravar e simular
+                </button>
+              </div>
+            )}
+
+            {calculando ? (
+              <div className="p-8 text-center text-zinc-500 font-semibold">
+                Calculando prévia da sugestão...
+              </div>
+            ) : previa ? (
+              <>
+                <div className="panel-card !p-3 space-y-2">
+                  <div className="flex flex-wrap gap-3 justify-between items-center">
+                    <div className="flex items-center gap-2 font-bold text-zinc-900">
+                      <Sparkles className="h-4 w-4 shrink-0" />
+                      Prévia: {previa.resumo.propostasCount} alocações para{' '}
+                      {previa.resumo.produtosAlocados} produtos ({previa.resumo.posicoesUsadas} posições ·
+                      ocupação média {previa.resumo.ocupacaoMediaPct.toFixed(0)}%)
+                    </div>
+                    {previa.resumo.removidasCount > 0 && (
+                      <span className="text-zinc-500">
+                        Substitui {previa.resumo.removidasCount} alocações não fixadas
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
+                    <span>
+                      Largura útil:{' '}
+                      <strong className="font-mono text-zinc-900">
+                        {Math.max(
+                          1,
+                          (estruturaAtiva?.estradoLarguraCm ?? 100) -
+                            (previa.resumo.folgaLarguraPaleteCm ??
+                              estruturaAtiva?.folgaLarguraPaleteCm ??
+                              5),
+                        ).toFixed(0)}{' '}
+                        cm
+                      </strong>
+                    </span>
+                    <span>
+                      Cubagem média:{' '}
+                      <strong className="font-mono text-zinc-900">
+                        {(previa.resumo.cubagemMediaPct ?? 0).toFixed(0)}%
+                      </strong>
+                    </span>
+                    <span>
+                      Acesso manual (varejo):{' '}
+                      <strong className="font-mono text-zinc-900">
+                        {previa.resumo.propostasManualCount ?? 0}
+                      </strong>
+                    </span>
+                    <span>
+                      Empilhadeira (pulmão):{' '}
+                      <strong className="font-mono text-zinc-900">
+                        {previa.resumo.propostasEmpilhadeiraCount ?? 0}
+                      </strong>
+                    </span>
+                    <span className="text-emerald-700 font-semibold">
+                      Amarrados:{' '}
+                      <strong className="font-mono">
+                        {previa.resumo.itensAmarradosCount ?? previa.resumo.paletesAmarradosCount ?? 0}
+                      </strong>
+                    </span>
+                    <span className="text-zinc-800 font-semibold">
+                      Girados:{' '}
+                      <strong className="font-mono">{previa.resumo.itensGiradosCount ?? 0}</strong>
+                    </span>
+                    <span className="text-zinc-700 font-semibold">
+                      Alinhados:{' '}
+                      <strong className="font-mono">{previa.resumo.itensAlinhadosCount ?? 0}</strong>
+                    </span>
+                    <span className="text-amber-800 font-semibold">
+                      Pulmão zerado (estoque ≤ 0):{' '}
+                      <strong className="font-mono">
+                        {previa.resumo.itensPulmaoZeradosSemEstoque ?? 0}
+                      </strong>
+                    </span>
+                    {(previa.resumo.itensEmpilhadosMistosCount ?? 0) > 0 && (
+                      <span className="text-zinc-800 font-semibold">
+                        {previa.resumo.itensEmpilhadosMistosCount} empilhamento(s) misto(s)
+                      </span>
+                    )}
+                    {(previa.resumo.itensSoAtacadoNoPulmao ?? 0) > 0 && (
+                      <span className="text-zinc-700 font-semibold">
+                        {previa.resumo.itensSoAtacadoNoPulmao} só atacado direto no Pulmão
+                      </span>
+                    )}
+                    {(previa.resumo.produtosComOpCobertos ?? 0) > 0 && (
+                      <span className="text-amber-800 font-semibold">
+                        {previa.resumo.produtosComOpCobertos} itens com OP chegando previstos
+                      </span>
+                    )}
+                  </div>
+
+                  {motivosEntries.length > 0 && (
+                    <div className="pt-1.5 border-t border-zinc-100 space-y-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        Motivos de orientação aplicados
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {motivosEntries.map(([motivo, qtd]) => (
+                          <span
+                            key={motivo}
+                            className="px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 text-zinc-700 text-[11px]"
+                          >
+                            {motivo}: <strong className="font-mono">{qtd}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {previa.naoAlocados.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1.5">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      {previa.naoAlocados.length} produtos não alocados na simulação
+                    </div>
+                    <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] text-amber-800">
+                      {previa.naoAlocados.slice(0, 30).map((n) => (
+                        <div key={n.produtoCodigo} className="flex justify-between gap-2">
+                          <span className="truncate">
+                            <strong>{n.produtoCodigo}</strong> — {n.produtoDescricao}
+                          </span>
+                          <span className="shrink-0 font-semibold">{n.motivo}</span>
+                        </div>
+                      ))}
+                      {previa.naoAlocados.length > 30 && (
+                        <div>... e mais {previa.naoAlocados.length - 30} itens.</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
+                  <div className="px-3 py-2 bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-700">
+                    Alocações propostas ({previa.propostas.length})
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-zinc-100">
+                    {previa.propostas.length === 0 ? (
+                      <div className="p-4 text-center text-zinc-500">
+                        Nenhuma nova alocação proposta (verifique se os produtos possuem caixa e qtde/cx vinculados).
+                      </div>
+                    ) : (
+                      previa.propostas.map((p, idx) => {
+                        const modoPed = p.modoPedido || p.orientacaoModo || 'auto';
+                        const modoApl = p.modoAplicado || (p.amarrado ? 'amarracao' : 'normal');
+                        const amarradoReal = Boolean(p.amarrado) && modoApl === 'amarracao';
+                        return (
+                          <div
+                            key={`${p.posicaoId}-${p.produtoCodigo}-${idx}`}
+                            className="px-3 py-2 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono font-bold text-zinc-900">
+                                  {p.posicaoCodigo}
+                                </span>
+                                <span className="text-[10px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 font-bold">
+                                  {p.papel}
+                                </span>
+                                {p.acessoEquipamento && (
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded border border-zinc-200 text-zinc-600 font-semibold">
+                                    {p.acessoEquipamento === 'empilhadeira' ? 'Empilh.' : 'Manual'}
+                                  </span>
+                                )}
+                                {amarradoReal && (
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                                    Amarrado
+                                  </span>
+                                )}
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono">
+                                  {modoPed} → {modoApl}
+                                </span>
+                                {p.empilhadoSobre && (
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                                    Sobre {p.empilhadoSobre}
+                                  </span>
+                                )}
+                                <span className="font-mono text-zinc-700">{p.produtoCodigo}</span>
+                              </div>
+                              <div className="text-zinc-500 truncate">
+                                {p.produtoDescricao}
+                                {p.motivoEscolha ? ` · ${p.motivoEscolha}` : ''}
+                              </div>
+                              {p.motivoAplicacao && (
+                                <div className="text-[11px] text-zinc-600 truncate">
+                                  {p.motivoAplicacao}
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-right font-mono shrink-0">
+                              <div className="font-bold text-zinc-900">{p.totalCaixas} cx</div>
+                              <div className="text-[10px] text-zinc-500">
+                                {p.fileirasLargura}×{p.camadasAltura} · {p.larguraOcupadaCm.toFixed(1)} cm
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
       </div>
     </Drawer>
   );

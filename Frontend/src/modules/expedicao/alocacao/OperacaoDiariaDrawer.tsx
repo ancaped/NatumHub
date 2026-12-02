@@ -1,14 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CalendarClock, MapPin, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, CalendarClock, MapPin, PackagePlus, RefreshCw, Search } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
-import { fetchReposicaoFefo, moverLotePosicao } from './api';
-import type { AlocacaoLoteView, ReposicaoFefoResponse } from './types';
+import {
+  fetchLotesErpProduto,
+  fetchReposicaoFefo,
+  moverLotePosicao,
+  salvarLotePosicao,
+} from './api';
+import type {
+  AlocacaoLoteView,
+  LoteErpSugestao,
+  PosicaoComItens,
+  ProdutoDimensao,
+  ReposicaoFefoResponse,
+} from './types';
 
 interface OperacaoDiariaDrawerProps {
   open: boolean;
   estruturaId: string;
+  posicoes?: PosicaoComItens[];
+  produtos?: ProdutoDimensao[];
   canEdit: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -44,6 +57,8 @@ function formatarDataBr(iso: string | null) {
 export function OperacaoDiariaDrawer({
   open,
   estruturaId,
+  posicoes = [],
+  produtos = [],
   canEdit,
   onClose,
   onSaved,
@@ -57,6 +72,41 @@ export function OperacaoDiariaDrawer({
   const [busca, setBusca] = useState('');
   const [qtdMover, setQtdMover] = useState<Record<string, number>>({});
   const [movendoId, setMovendoId] = useState<string | null>(null);
+
+  const [formLoteAberto, setFormLoteAberto] = useState(false);
+  const [loteBuscaProd, setLoteBuscaProd] = useState('');
+  const [loteProdCodigo, setLoteProdCodigo] = useState('');
+  const [lotePosId, setLotePosId] = useState('');
+  const [loteNum, setLoteNum] = useState('');
+  const [loteCaixas, setLoteCaixas] = useState(1);
+  const [loteFab, setLoteFab] = useState('');
+  const [loteVal, setLoteVal] = useState('');
+  const [lotesErp, setLotesErp] = useState<LoteErpSugestao[]>([]);
+  const [carregandoErp, setCarregandoErp] = useState(false);
+  const [previaLote, setPreviaLote] = useState<Record<string, unknown> | null>(null);
+  const [salvandoLote, setSalvandoLote] = useState(false);
+
+  const posicoesAtivas = useMemo(
+    () =>
+      posicoes
+        .filter((p) => p.ativo && p.tipoOcupacao !== 'reservado')
+        .sort((a, b) => a.andar - b.andar || a.colunaOrdem - b.colunaOrdem || a.nivel - b.nivel),
+    [posicoes],
+  );
+
+  const produtosFiltradosForm = useMemo(() => {
+    const q = loteBuscaProd.trim().toLowerCase();
+    return produtos
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.codigo.toLowerCase().includes(q) ||
+          p.descricao.toLowerCase().includes(q) ||
+          (p.codigoBarras ?? '').toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 80);
+  }, [produtos, loteBuscaProd]);
 
   const carregar = async () => {
     setCarregando(true);
@@ -76,9 +126,97 @@ export function OperacaoDiariaDrawer({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setPreviaLote(null);
+      return;
+    }
     void carregar();
   }, [open, estruturaId]);
+
+  useEffect(() => {
+    if (!lotePosId && posicoesAtivas.length > 0) {
+      setLotePosId(posicoesAtivas[0].id);
+    }
+  }, [lotePosId, posicoesAtivas]);
+
+  const buscarLotesErp = async () => {
+    const cod = loteProdCodigo.trim();
+    if (!cod) {
+      avisar('Selecione ou informe o código do produto primeiro.', 'erro');
+      return;
+    }
+    setCarregandoErp(true);
+    try {
+      const lista = await fetchLotesErpProduto(cod);
+      setLotesErp(lista.slice(0, 8));
+      if (lista.length === 0) {
+        avisar(`Nenhum lote recente encontrado no ERP para ${cod}.`, 'info');
+      }
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'Erro ao buscar lotes do ERP.', 'erro');
+      setLotesErp([]);
+    } finally {
+      setCarregandoErp(false);
+    }
+  };
+
+  const previsualizarLote = async () => {
+    if (!lotePosId || !loteProdCodigo.trim() || !loteNum.trim()) {
+      avisar('Informe vão, produto e número do lote.', 'erro');
+      return;
+    }
+    setSalvandoLote(true);
+    try {
+      const res = (await salvarLotePosicao(
+        {
+          posicaoId: lotePosId,
+          produtoCodigo: loteProdCodigo.trim(),
+          lote: loteNum.trim(),
+          caixas: Math.max(1, loteCaixas),
+          dataFabricacao: loteFab || null,
+          dataValidade: loteVal || null,
+          garantirAlocacao: true,
+        },
+        false,
+      )) as Record<string, unknown>;
+      setPreviaLote((res.resultado as Record<string, unknown>) ?? res);
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'Erro ao validar lançamento de lote.', 'erro');
+    } finally {
+      setSalvandoLote(false);
+    }
+  };
+
+  const confirmarLote = async () => {
+    if (!lotePosId || !loteProdCodigo.trim() || !loteNum.trim()) return;
+    setSalvandoLote(true);
+    try {
+      await salvarLotePosicao(
+        {
+          posicaoId: lotePosId,
+          produtoCodigo: loteProdCodigo.trim(),
+          lote: loteNum.trim(),
+          caixas: Math.max(1, loteCaixas),
+          dataFabricacao: loteFab || null,
+          dataValidade: loteVal || null,
+          garantirAlocacao: true,
+        },
+        true,
+      );
+      avisar(`Lote #${loteNum.trim()} (${loteProdCodigo.trim()}) lançado com sucesso.`, 'sucesso');
+      setPreviaLote(null);
+      setLoteNum('');
+      setLoteFab('');
+      setLoteVal('');
+      setFormLoteAberto(false);
+      await onSaved();
+      await carregar();
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : 'Erro ao confirmar lançamento de lote.', 'erro');
+    } finally {
+      setSalvandoLote(false);
+    }
+  };
 
   const tarefasFiltradas = useMemo(() => {
     if (!dados) return [];
@@ -176,26 +314,232 @@ export function OperacaoDiariaDrawer({
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
         {resumo && (
-          <div className="panel-card !p-3 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-zinc-700">
-            <span className="inline-flex items-center gap-1 font-bold text-zinc-900">
-              <CalendarClock className="h-3.5 w-3.5" />
-              {resumo.totalLotes} lotes em estante
-            </span>
-            <span>
-              Violações FEFO:{' '}
-              <strong className={`font-mono ${resumo.violacoesFefo > 0 ? 'text-red-700' : 'text-zinc-900'}`}>
-                {resumo.violacoesFefo}
-              </strong>
-            </span>
-            <span>
-              Reposições: <strong className="font-mono">{resumo.reposicoesPendentes}</strong>
-            </span>
-            <span>
-              Vencidos/≤90d:{' '}
-              <strong className={`font-mono ${resumo.vencidos + resumo.criticos90d > 0 ? 'text-red-700' : 'text-zinc-900'}`}>
-                {resumo.vencidos + resumo.criticos90d}
-              </strong>
-            </span>
+          <div className="panel-card !p-3 flex flex-wrap items-center justify-between gap-2 text-zinc-700">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+              <span className="inline-flex items-center gap-1 font-bold text-zinc-900">
+                <CalendarClock className="h-3.5 w-3.5" />
+                {resumo.totalLotes} lotes em estante
+              </span>
+              <span>
+                Violações FEFO:{' '}
+                <strong className={`font-mono ${resumo.violacoesFefo > 0 ? 'text-red-700' : 'text-zinc-900'}`}>
+                  {resumo.violacoesFefo}
+                </strong>
+              </span>
+              <span>
+                Reposições: <strong className="font-mono">{resumo.reposicoesPendentes}</strong>
+              </span>
+              <span>
+                Vencidos/≤90d:{' '}
+                <strong className={`font-mono ${resumo.vencidos + resumo.criticos90d > 0 ? 'text-red-700' : 'text-zinc-900'}`}>
+                  {resumo.vencidos + resumo.criticos90d}
+                </strong>
+              </span>
+            </div>
+            {canEdit && posicoesAtivas.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFormLoteAberto((v) => !v);
+                  setPreviaLote(null);
+                }}
+                className="px-3 py-1.5 min-h-[36px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-zinc-800"
+              >
+                <PackagePlus className="h-3.5 w-3.5" />
+                {formLoteAberto ? 'Fechar lançamento' : 'Lançar / Conferir Lote'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {canEdit && formLoteAberto && (
+          <div className="panel-card !p-3 space-y-2.5 bg-zinc-50/70">
+            <div className="font-bold text-zinc-900">
+              Lançar / Conferir Lote no vão (2 passos)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <span className="font-semibold text-zinc-600 block">Filtrar e escolher produto</span>
+                <input
+                  type="text"
+                  value={loteBuscaProd}
+                  onChange={(e) => setLoteBuscaProd(e.target.value)}
+                  placeholder="Filtrar código ou descrição..."
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white text-xs"
+                />
+                <select
+                  value={loteProdCodigo}
+                  onChange={(e) => {
+                    setLoteProdCodigo(e.target.value);
+                    setLotesErp([]);
+                    setPreviaLote(null);
+                  }}
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white text-xs"
+                >
+                  <option value="">Selecione o produto...</option>
+                  {produtosFiltradosForm.map((p) => (
+                    <option key={`opd-pr-${p.codigo}`} value={p.codigo}>
+                      {p.codigo} — {p.descricao}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <span className="font-semibold text-zinc-600 block">Vão de destino</span>
+                <select
+                  value={lotePosId}
+                  onChange={(e) => {
+                    setLotePosId(e.target.value);
+                    setPreviaLote(null);
+                  }}
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono text-xs"
+                >
+                  {posicoesAtivas.map((p) => (
+                    <option key={`opd-pos-${p.id}`} value={p.id}>
+                      {p.codigo} ({p.papel === 'pulmao' ? 'Pulmão' : 'Picking'})
+                    </option>
+                  ))}
+                </select>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    disabled={!loteProdCodigo || carregandoErp}
+                    onClick={() => void buscarLotesErp()}
+                    className="px-2.5 py-1.5 min-h-[34px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
+                  >
+                    {carregandoErp ? 'Buscando ERP...' : 'Buscar lotes do ERP'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {lotesErp.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold text-zinc-500 block">
+                  Clique em um lote do ERP para preencher fabricação e validade sugerida:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {lotesErp.map((le) => (
+                    <button
+                      key={`opd-erp-${le.lote}`}
+                      type="button"
+                      onClick={() => {
+                        setLoteNum(le.lote);
+                        setLoteFab(le.dataFabricacao ?? '');
+                        setLoteVal(le.dataValidadeSugerida ?? '');
+                        setPreviaLote(null);
+                      }}
+                      className="px-2 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer"
+                    >
+                      #{le.lote}
+                      {le.dataFabricacao ? ` · fab ${le.dataFabricacao}` : ''}
+                      {le.dataValidadeSugerida ? ` · val ${le.dataValidadeSugerida}` : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label className="space-y-1">
+                <span className="font-semibold text-zinc-600 block">Lote</span>
+                <input
+                  type="text"
+                  value={loteNum}
+                  onChange={(e) => {
+                    setLoteNum(e.target.value);
+                    setPreviaLote(null);
+                  }}
+                  placeholder="Ex.: 15885"
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-zinc-600 block">Caixas</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={loteCaixas}
+                  onChange={(e) => {
+                    setLoteCaixas(Math.max(1, parseInt(e.target.value || '1', 10)));
+                    setPreviaLote(null);
+                  }}
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-zinc-600 block">Fabricação</span>
+                <input
+                  type="date"
+                  value={loteFab}
+                  onChange={(e) => {
+                    setLoteFab(e.target.value);
+                    setPreviaLote(null);
+                  }}
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-zinc-600 block">Validade</span>
+                <input
+                  type="date"
+                  value={loteVal}
+                  onChange={(e) => {
+                    setLoteVal(e.target.value);
+                    setPreviaLote(null);
+                  }}
+                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                />
+              </label>
+            </div>
+
+            {previaLote && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 space-y-1.5 text-amber-900">
+                <div className="font-bold">Prévia pronta para confirmar</div>
+                <div className="text-[11px]">
+                  Lote <strong>#{String(previaLote.lote ?? loteNum)}</strong> ·{' '}
+                  <strong>{String(previaLote.produtoCodigo ?? loteProdCodigo)}</strong> no vão{' '}
+                  <strong>{String(previaLote.posicaoCodigo ?? '')}</strong> ({String(previaLote.caixas ?? loteCaixas)} cx).
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviaLote(null)}
+                    className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold cursor-pointer"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={salvandoLote}
+                    onClick={() => void confirmarLote()}
+                    className="px-3 py-1 rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {salvandoLote ? 'Gravando...' : 'Confirmar gravação'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!previaLote && (
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFormLoteAberto(false)}
+                  className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={salvandoLote || !loteProdCodigo || !loteNum.trim() || !lotePosId}
+                  onClick={() => void previsualizarLote()}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  {salvandoLote ? 'Validando...' : 'Pré-visualizar lançamento'}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

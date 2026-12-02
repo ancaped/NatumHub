@@ -81,6 +81,8 @@ export function GalpoesTab({
   const [estLarg, setEstLarg] = useState('100');
   const [estComp, setEstComp] = useState('120');
   const [estFolga, setEstFolga] = useState('5');
+  const [estPickingMin, setEstPickingMin] = useState('1');
+  const [estTetoSku, setEstTetoSku] = useState('240');
   const [salvandoEst, setSalvandoEst] = useState(false);
 
   // --- Drawer Configurar Grade ---
@@ -168,6 +170,8 @@ export function GalpoesTab({
     setEstLarg('100');
     setEstComp('120');
     setEstFolga('5');
+    setEstPickingMin('1');
+    setEstTetoSku('240');
     setDrawerEstOpen(true);
   };
 
@@ -180,6 +184,8 @@ export function GalpoesTab({
     setEstLarg(String(e.estradoLarguraCm));
     setEstComp(String(e.estradoComprimentoCm));
     setEstFolga(String(e.folgaLarguraPaleteCm ?? 5));
+    setEstPickingMin(String(e.pickingMinCaixas ?? 1));
+    setEstTetoSku(String(e.tetoCaixasSku ?? 240));
     onChangeEstrutura(e.id);
     setDrawerEstOpen(true);
   };
@@ -216,6 +222,12 @@ export function GalpoesTab({
           folgaLarguraPaleteCm: Number.isFinite(Number(estFolga))
             ? Math.max(0, Math.min(30, Number(estFolga)))
             : 5,
+          pickingMinCaixas: Number.isFinite(Number(estPickingMin))
+            ? Math.max(0, Math.min(50, parseInt(estPickingMin || '1', 10)))
+            : 1,
+          tetoCaixasSku: Number.isFinite(Number(estTetoSku))
+            ? Math.max(1, Math.min(2000, parseInt(estTetoSku || '240', 10)))
+            : 240,
           ordem: existente?.ordem ?? estruturas.length + 1,
           ativo: existente?.ativo ?? true,
         },
@@ -390,7 +402,7 @@ export function GalpoesTab({
                       <div className="text-[11px] font-mono text-zinc-500">
                         Estrado {e.estradoLarguraCm}×{e.estradoComprimentoCm} cm · útil{' '}
                         {Math.max(1, e.estradoLarguraCm - (e.folgaLarguraPaleteCm ?? 5)).toFixed(0)}{' '}
-                        cm
+                        cm · Pick mín. {e.pickingMinCaixas ?? 1} cx · Teto {e.tetoCaixasSku ?? 240} cx
                       </div>
                     </td>
                     <td>
@@ -413,10 +425,19 @@ export function GalpoesTab({
                       )}
                     </td>
                     <td className="text-center font-mono">
-                      {e.posicoesOcupadas}/{e.totalPosicoes}{' '}
-                      <span className="text-[11px] text-zinc-500">
-                        ({Math.round(e.ocupacaoMediaPct ?? 0)}%)
-                      </span>
+                      <div>
+                        {e.posicoesOcupadas}/{e.totalPosicoes}{' '}
+                        <span className="text-[11px] text-zinc-500">
+                          ({Math.round(e.ocupacaoMediaPct ?? 0)}%)
+                        </span>
+                      </div>
+                      {(e.posicoesAlturaNaoMedida ?? 0) > 0 && (
+                        <div className="mt-0.5">
+                          <StatusBadge variante="aguardando">
+                            {e.posicoesAlturaNaoMedida} s/ trena
+                          </StatusBadge>
+                        </div>
+                      )}
                     </td>
                     <td className="text-right">
                       <div className="flex justify-end gap-2">
@@ -460,7 +481,13 @@ export function GalpoesTab({
                   <div className="min-w-0">
                     <div className="font-bold text-zinc-900 truncate">{e.nome}</div>
                     <div className="text-[11px] text-zinc-500">
-                      {e.galpao} · {e.posicoesOcupadas}/{e.totalPosicoes} vãos
+                      {e.galpao} · {e.posicoesOcupadas}/{e.totalPosicoes} vãos ({Math.round(e.ocupacaoMediaPct ?? 0)}%)
+                      {(e.posicoesAlturaNaoMedida ?? 0) > 0
+                        ? ` · ${e.posicoesAlturaNaoMedida} s/ trena`
+                        : ''}
+                    </div>
+                    <div className="text-[10px] font-mono text-zinc-500">
+                      Pick mín. {e.pickingMinCaixas ?? 1} cx · Teto {e.tetoCaixasSku ?? 240} cx
                     </div>
                   </div>
                   <StatusBadge variante={e.zona === 'afastado' ? 'aguardando' : 'saudavel'}>
@@ -780,6 +807,32 @@ export function GalpoesTab({
                   </strong>
                 </span>
               </div>
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-zinc-600 block">
+                Picking mín. por SKU (cx)
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={estPickingMin}
+                onChange={(e) => setEstPickingMin(e.target.value)}
+                className="w-full px-2.5 py-2 border border-zinc-200 rounded-lg bg-white font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-zinc-600 block">
+                Teto de caixas por SKU (cx)
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={2000}
+                value={estTetoSku}
+                onChange={(e) => setEstTetoSku(e.target.value)}
+                className="w-full px-2.5 py-2 border border-zinc-200 rounded-lg bg-white font-mono"
+              />
             </label>
           </div>
 

@@ -337,3 +337,30 @@ pub async fn delete_lote(
     let r = service::excluir_lote_posicao(state.db.pool(), &ctx, &id, q.motivo.as_deref(), q.confirmar).await?;
     Ok((StatusCode::OK, Json(service::resposta_json(r))).into_response())
 }
+
+pub async fn get_alertas(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<AlertasQuery>,
+) -> Result<Response, ErroApi> {
+    let res = service::listar_alertas_alocacao(state.db.pool(), &q).await?;
+    Ok((StatusCode::OK, Json(res)).into_response())
+}
+
+pub async fn get_historico(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HistoricoQuery>,
+) -> Result<Response, ErroApi> {
+    let lista = service::listar_historico_alocacao(state.db.pool(), &q).await?;
+    Ok((StatusCode::OK, Json(lista)).into_response())
+}
+
+pub async fn post_desfazer_organizacao(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<DesfazerOrganizacaoInput>,
+) -> Result<Response, ErroApi> {
+    exigir_edicao(&ctx)?;
+    let r = service::desfazer_ultima_organizacao(state.db.pool(), &ctx, body, c.confirmar).await?;
+    Ok((StatusCode::OK, Json(service::resposta_json(r))).into_response())
+}

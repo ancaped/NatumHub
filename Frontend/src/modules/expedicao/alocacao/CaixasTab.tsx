@@ -29,6 +29,10 @@ function rotuloPendencia(s: string): string {
       return 'Sem qtde/cx';
     case 'sem_endereco':
       return 'Sem endereço';
+    case 'alocado_outra_estrutura':
+      return 'Outra estante';
+    case 'linha_sem_estrutura':
+      return 'Linha s/ estante';
     case 'estoque_acima_capacidade':
       return 'Acima cap.';
     case 'estouro_vao':
@@ -61,7 +65,7 @@ export function CaixasTab({
   avisar,
   pedirPrevia,
 }: CaixasTabProps) {
-  const [sub, setSub] = useState<'caixas' | 'conferencia'>('caixas');
+  const [sub, setSub] = useState<'caixas' | 'conferencia' | 'erp_nao_cadastradas'>('caixas');
 
   // --- Drawer de Caixa ---
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -86,6 +90,7 @@ export function CaixasTab({
   const [buscaPend, setBuscaPend] = useState('');
   const [linhaPend, setLinhaPend] = useState('ALL');
   const [tipoPend, setTipoPend] = useState('ALL');
+  const [escopoTipoProduto, setEscopoTipoProduto] = useState<'acabados_kits' | 'apoio'>('acabados_kits');
   const [mostrarTodasPend, setMostrarTodasPend] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set());
   const [loteCaixaId, setLoteCaixaId] = useState('KEEP');
@@ -93,6 +98,19 @@ export function CaixasTab({
   const [caixaInline, setCaixaInline] = useState<Record<string, string>>({});
   const [qtdeInline, setQtdeInline] = useState<Record<string, string>>({});
   const [vincularInsumoCaixaId, setVincularInsumoCaixaId] = useState<Record<string, string>>({});
+
+  const caixasErpNaoCadastradas = useMemo(
+    () => insumosCaixaErp.filter((i) => !i.registradaNoNexus),
+    [insumosCaixaErp],
+  );
+  const insumosSemVinculoProdutos = useMemo(
+    () => insumosCaixaErp.filter((i) => i.qtdProdutos > 0),
+    [insumosCaixaErp],
+  );
+  const caixasIncompletasCount = useMemo(
+    () => caixas.filter((c) => c.cadastroIncompleto).length,
+    [caixas],
+  );
 
   const opcoesLinhasPend = useMemo(() => {
     const presentesSet = new Set(produtos.map((p) => p.linhaPrefix));
@@ -117,21 +135,34 @@ export function CaixasTab({
     [produtos],
   );
 
+  const contadoresEscopo = useMemo(() => {
+    let acabadosKits = 0;
+    let apoio = 0;
+    for (const p of todasPendencias) {
+      if (p.tipo === 'apoio') apoio += 1;
+      else acabadosKits += 1;
+    }
+    return { acabadosKits, apoio };
+  }, [todasPendencias]);
+
   const pendenciasFiltradas = useMemo(() => {
     const q = buscaPend.trim().toLowerCase();
     const prefixos =
       linhaPend === 'ALL' ? null : new Set(prefixosDaLinha(linhasConfigs, linhaPend));
     return todasPendencias.filter((p) => {
+      if (escopoTipoProduto === 'apoio' && p.tipo !== 'apoio') return false;
+      if (escopoTipoProduto === 'acabados_kits' && p.tipo === 'apoio') return false;
       if (prefixos && !prefixos.has(p.linhaPrefix)) return false;
       if (tipoPend !== 'ALL' && p.situacaoAlocacao !== tipoPend) return false;
       if (!q) return true;
       return (
         p.codigo.toLowerCase().includes(q) ||
         p.descricao.toLowerCase().includes(q) ||
-        (p.insumoCaixaErp ?? '').toLowerCase().includes(q)
+        (p.insumoCaixaErp ?? '').toLowerCase().includes(q) ||
+        (p.sugestaoCaixaCodigo ?? '').toLowerCase().includes(q)
       );
     });
-  }, [todasPendencias, buscaPend, linhaPend, tipoPend, linhasConfigs]);
+  }, [todasPendencias, escopoTipoProduto, buscaPend, linhaPend, tipoPend, linhasConfigs]);
 
   const pendencias = useMemo(
     () => (mostrarTodasPend ? pendenciasFiltradas : pendenciasFiltradas.slice(0, 80)),
@@ -195,6 +226,56 @@ export function CaixasTab({
     setPadraoPreview('amarracao');
     setCamadaPreview('impar');
     setDrawerOpen(true);
+  };
+
+  const abrirNovaCaixaComInsumo = (ins: InsumoCaixaErpNaoVinculado) => {
+    setEditCxId(null);
+    const suffix = ins.ingredientCode.split('.').pop() ?? ins.ingredientCode;
+    setCxCod(suffix);
+    setCxNome(ins.description || `Caixa ${ins.ingredientCode}`);
+    setCxAlt(String(ins.alturaCm && ins.alturaCm > 0 ? ins.alturaCm : 22.5));
+    setCxComp(String(ins.comprimentoCm && ins.comprimentoCm > 0 ? ins.comprimentoCm : 19.5));
+    setCxLarg(String(ins.larguraCm && ins.larguraCm > 0 ? ins.larguraCm : 14.7));
+    setCxEmp('4');
+    setCxInsumo(ins.ingredientCode);
+    setCxPodeGirar(true);
+    setCxPeso('');
+    setPadraoPreview('amarracao');
+    setCamadaPreview('impar');
+    setDrawerOpen(true);
+  };
+
+  const aplicarSugestaoCaixaProduto = (p: ProdutoDimensao) => {
+    if (!p.sugestaoCaixaId || !p.sugestaoCaixaCodigo) return;
+    void pedirPrevia({
+      url: `/expedicao/alocacao/produtos/${encodeURIComponent(p.codigo)}/caixa`,
+      init: {
+        method: 'PUT',
+        body: JSON.stringify({
+          caixaId: p.sugestaoCaixaId,
+          qtdeCxManual: null,
+          camadasOverride: p.camadasOverride,
+          observacoes: null,
+        }),
+      },
+      titulo: `Vincular sugestão ERP para ${p.codigo}`,
+      confirmarRotulo: `Confirmar CX ${p.sugestaoCaixaCodigo}`,
+      linhas: () => [
+        {
+          titulo: `${p.codigo} — ${p.descricao}`,
+          detalhe: `Caixa sugerida: CX ${p.sugestaoCaixaCodigo}${p.sugestaoInsumoErp ? ` (Insumo ${p.sugestaoInsumoErp})` : ''}`,
+        },
+        {
+          titulo: 'Motivo da sugestão (somente leitura até confirmar)',
+          detalhe: p.motivoSugestaoCaixa || 'Detectada via composição/fórmula ERP',
+        },
+      ],
+      erroPadrao: 'Erro ao vincular sugestão de caixa.',
+      aoConcluir: async () => {
+        avisar(`Caixa ${p.sugestaoCaixaCodigo} vinculada a ${p.codigo}.`, 'sucesso');
+        await onSaved();
+      },
+    });
   };
 
   const abrirEditarCaixa = (c: Caixa) => {
@@ -419,7 +500,9 @@ export function CaixasTab({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ReportTabs
           ativa={sub}
-          onChange={(id) => setSub(id as 'caixas' | 'conferencia')}
+          onChange={(id) =>
+            setSub(id as 'caixas' | 'conferencia' | 'erp_nao_cadastradas')
+          }
           abas={[
             {
               id: 'caixas',
@@ -433,6 +516,12 @@ export function CaixasTab({
               icone: <CheckCircle2 className="h-3.5 w-3.5" />,
               contagem: todasPendencias.length,
             },
+            {
+              id: 'erp_nao_cadastradas',
+              label: 'Caixas ERP n/ Cadastradas',
+              icone: <Wrench className="h-3.5 w-3.5" />,
+              contagem: caixasErpNaoCadastradas.length,
+            },
           ]}
         />
         {sub === 'caixas' && canEdit && (
@@ -445,12 +534,18 @@ export function CaixasTab({
 
       {sub === 'caixas' && (
         <>
+          {caixasIncompletasCount > 0 && (
+            <div className="panel-card !p-3 border-amber-200 bg-amber-50/70 text-xs text-amber-900">
+              <strong>{caixasIncompletasCount}</strong> caixa(s) com cadastro incompleto (medidas, tara ou código ERP 9.04.xxx pendentes). Clique na linha para completar.
+            </div>
+          )}
+
           <div className="hidden md:block">
             <TabelaPainel>
               <thead>
                 <tr>
                   <th>Código</th>
-                  <th>Nome</th>
+                  <th>Nome / Completude</th>
                   <th className="text-right">Alt × Comp × Larg (cm)</th>
                   <th className="text-center">Empilh. máx.</th>
                   <th className="text-right">Lastro (100×120)</th>
@@ -466,16 +561,33 @@ export function CaixasTab({
                     <tr
                       key={c.id}
                       onClick={() => abrirEditarCaixa(c)}
-                      className="cursor-pointer hover:bg-zinc-50/80"
+                      className={`cursor-pointer hover:bg-zinc-50/80 ${
+                        c.cadastroIncompleto ? 'bg-amber-50/40' : ''
+                      }`}
                     >
                       <td className="font-mono font-bold text-zinc-900">CX {c.codigo}</td>
-                      <td>{c.nome}</td>
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{c.nome}</span>
+                          {c.cadastroIncompleto && (
+                            <StatusBadge variante="aguardando">Incompleto</StatusBadge>
+                          )}
+                        </div>
+                        {c.cadastroIncompleto && (c.camposPendentes?.length ?? 0) > 0 && (
+                          <div className="text-[11px] text-amber-800 mt-0.5">
+                            Pendente: {c.camposPendentes!.join(', ')}
+                          </div>
+                        )}
+                      </td>
                       <td className="text-right font-mono">
                         <span>
                           {c.alturaCm} × {c.comprimentoCm} × {c.larguraCm}
                         </span>
                         <span className="block text-[10px] text-zinc-500">
                           {((c.alturaCm * c.comprimentoCm * c.larguraCm) / 1000).toFixed(1)} L
+                          {c.pesoTaraKg != null && c.pesoTaraKg > 0
+                            ? ` · Tara ${c.pesoTaraKg} kg`
+                            : ''}
                         </span>
                       </td>
                       <td className="text-center font-mono">{c.empilhamentoMax}</td>
@@ -526,11 +638,26 @@ export function CaixasTab({
               const res = calcularPaletizacao(c, 100, 120, 74.1);
               const best = res[res.melhorPadrao] ?? res.normal;
               return (
-                <div key={c.id} className="panel-card !p-3 space-y-1.5 text-xs">
+                <div
+                  key={c.id}
+                  className={`panel-card !p-3 space-y-1.5 text-xs ${
+                    c.cadastroIncompleto ? '!border-amber-200 bg-amber-50/40' : ''
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-mono font-bold text-zinc-900">CX {c.codigo}</span>
-                      <span className="text-zinc-600 ml-1.5">{c.nome}</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-zinc-900">CX {c.codigo}</span>
+                        <span className="text-zinc-600">{c.nome}</span>
+                        {c.cadastroIncompleto && (
+                          <StatusBadge variante="aguardando">Incompleto</StatusBadge>
+                        )}
+                      </div>
+                      {c.cadastroIncompleto && (c.camposPendentes?.length ?? 0) > 0 && (
+                        <div className="text-[11px] text-amber-800 mt-0.5">
+                          Pendente: {c.camposPendentes!.join(', ')}
+                        </div>
+                      )}
                     </div>
                     <div className="flex gap-2 shrink-0">
                       <button
@@ -563,15 +690,84 @@ export function CaixasTab({
         </>
       )}
 
+      {sub === 'erp_nao_cadastradas' && (
+        <div className="panel-card !p-4 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-zinc-900">
+                Caixas do ERP não cadastradas no Nexus ({caixasErpNaoCadastradas.length})
+              </h3>
+              <p className="text-[11px] text-zinc-500">
+                Insumos de caixa detectados no ERP (itens 9.04.xxx / fichas técnicas) sem registro correspondente em Caixas & Medidas.
+              </p>
+            </div>
+          </div>
+
+          {caixasErpNaoCadastradas.length === 0 ? (
+            <div className="p-6 rounded-xl border border-dashed border-zinc-300 text-center text-zinc-500">
+              Todas as caixas detectadas no ERP já estão cadastradas no Nexus.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {caixasErpNaoCadastradas.map((ins) => (
+                <div
+                  key={`erp-nc-${ins.ingredientCode}`}
+                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-xl border border-zinc-200 bg-zinc-50/60"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-bold text-zinc-900">
+                        {ins.ingredientCode}
+                      </span>
+                      <span className="font-semibold text-zinc-800">{ins.description}</span>
+                      <StatusBadge variante="aguardando">
+                        {ins.origemDeteccao === 'ficha_erp' ? 'Ficha ERP' : 'Itens ERP'}
+                      </StatusBadge>
+                    </div>
+                    <div className="text-[11px] text-zinc-600 font-mono flex flex-wrap gap-2">
+                      <span>
+                        Medidas ERP:{' '}
+                        {ins.alturaCm && ins.comprimentoCm && ins.larguraCm
+                          ? `${ins.alturaCm}×${ins.comprimentoCm}×${ins.larguraCm} cm`
+                          : 'não informadas'}
+                      </span>
+                      {ins.pesoTaraKg != null && ins.pesoTaraKg > 0 && (
+                        <span>Tara: {ins.pesoTaraKg} kg</span>
+                      )}
+                      <span>
+                        {ins.qtdProdutos} produto(s)
+                        {ins.exemplosProdutos.length > 0
+                          ? ` (${ins.exemplosProdutos.slice(0, 3).join(', ')})`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => abrirNovaCaixaComInsumo(ins)}
+                      className="px-3 py-2 min-h-[40px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:bg-zinc-800"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Cadastrar caixa
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {sub === 'conferencia' && (
         <div className="space-y-4">
-          {insumosCaixaErp.length > 0 && (
+          {insumosSemVinculoProdutos.length > 0 && (
             <div className="panel-card !p-4 space-y-2.5">
               <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-1.5">
-                <Wrench className="h-4 w-4" /> Caixas 9.04.xxx sem vínculo ({insumosCaixaErp.length})
+                <Wrench className="h-4 w-4" /> Caixas 9.04.xxx sem vínculo ({insumosSemVinculoProdutos.length})
               </h3>
               <div className="space-y-2">
-                {insumosCaixaErp.map((ins) => (
+                {insumosSemVinculoProdutos.map((ins) => (
                   <div
                     key={ins.ingredientCode}
                     className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2.5 rounded-xl border border-zinc-200 bg-zinc-50/50 text-xs"
@@ -621,9 +817,35 @@ export function CaixasTab({
 
           <div className="panel-card !p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-zinc-900">
-                Pendências ({pendenciasFiltradas.length})
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-zinc-900">
+                  Pendências ({pendenciasFiltradas.length})
+                </h3>
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 gap-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setEscopoTipoProduto('acabados_kits')}
+                    className={`px-2.5 py-1 min-h-[32px] rounded-md font-semibold cursor-pointer ${
+                      escopoTipoProduto === 'acabados_kits'
+                        ? 'bg-zinc-900 text-white'
+                        : 'text-zinc-700 hover:bg-white'
+                    }`}
+                  >
+                    Acabados & Kits ({contadoresEscopo.acabadosKits})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEscopoTipoProduto('apoio')}
+                    className={`px-2.5 py-1 min-h-[32px] rounded-md font-semibold cursor-pointer ${
+                      escopoTipoProduto === 'apoio'
+                        ? 'bg-zinc-900 text-white'
+                        : 'text-zinc-700 hover:bg-white'
+                    }`}
+                  >
+                    Apoio ({contadoresEscopo.apoio})
+                  </button>
+                </div>
+              </div>
               {pendenciasFiltradas.length > 80 && !mostrarTodasPend && (
                 <button
                   type="button"
@@ -769,8 +991,31 @@ export function CaixasTab({
                           <td>
                             <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
                           </td>
-                          <td className="font-mono text-xs text-zinc-500">
-                            {p.insumoCaixaErp ?? '—'}
+                          <td className="font-mono text-xs text-zinc-500 space-y-1">
+                            <div>{p.insumoCaixaErp ?? '—'}</div>
+                            {p.sugestaoCaixaCodigo && !p.caixaId && (
+                              <div className="font-sans text-[11px] rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1 text-amber-900 space-y-1">
+                                <div>
+                                  Sugestão ERP:{' '}
+                                  <strong className="font-mono">CX {p.sugestaoCaixaCodigo}</strong>
+                                  {p.sugestaoInsumoErp ? ` (${p.sugestaoInsumoErp})` : ''}
+                                </div>
+                                {p.motivoSugestaoCaixa && (
+                                  <div className="text-[10px] text-amber-800">
+                                    {p.motivoSugestaoCaixa}
+                                  </div>
+                                )}
+                                {canEdit && p.sugestaoCaixaId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => aplicarSugestaoCaixaProduto(p)}
+                                    className="px-2 py-0.5 rounded bg-zinc-900 text-white text-[10px] font-bold cursor-pointer hover:bg-zinc-800"
+                                  >
+                                    Prévia vincular CX {p.sugestaoCaixaCodigo}
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td>
                             <select
@@ -857,6 +1102,24 @@ export function CaixasTab({
                       </label>
                       <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
                     </div>
+                    {p.sugestaoCaixaCodigo && !p.caixaId && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          Sugestão ERP: <strong className="font-mono">CX {p.sugestaoCaixaCodigo}</strong>
+                          {p.sugestaoInsumoErp ? ` (${p.sugestaoInsumoErp})` : ''}
+                          {p.motivoSugestaoCaixa ? ` · ${p.motivoSugestaoCaixa}` : ''}
+                        </div>
+                        {canEdit && p.sugestaoCaixaId && (
+                          <button
+                            type="button"
+                            onClick={() => aplicarSugestaoCaixaProduto(p)}
+                            className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-zinc-900 text-white font-bold text-[11px] cursor-pointer"
+                          >
+                            Prévia vincular CX {p.sugestaoCaixaCodigo}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <select
                         disabled={!canEdit}
