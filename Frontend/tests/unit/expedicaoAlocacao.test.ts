@@ -6,6 +6,7 @@ import { parsearPlanilhaMapa } from '../../src/modules/expedicao/alocacao/import
 import {
   calcularPaletizacao,
   calcularPlantaVao,
+  verificarApoioCamada,
 } from '../../src/modules/expedicao/alocacao/paletizacao';
 import { resumoTipoOcupacaoVao } from '../../src/modules/expedicao/alocacao/caixas3d';
 import type { PainelAlocacaoResponse, PosicaoComItens } from '../../src/modules/expedicao/alocacao/types';
@@ -401,4 +402,35 @@ test('resumoTipoOcupacaoVao diferencia padrao, misto e reservado com altura prop
   assert.equal(padrao.tipoVao, 'padrao');
   assert.equal(padrao.ehMistoVazio, false);
   assert.equal(padrao.ehReservadoVazio, false);
+});
+
+test('calcularPaletizacao aplica amarração por transpasse em caixa quadrada Cx 132 (E12) e bloco parcial 2 fileiras (G1)', () => {
+  const cx132 = {
+    alturaCm: 17.6,
+    comprimentoCm: 26.4,
+    larguraCm: 26.4,
+    empilhamentoMax: 4,
+    podeGirar: true,
+  };
+
+  // E12 (100x120): 3x4 = 12 cx/lastro com transpasse (tijolinho)
+  const resE12 = calcularPaletizacao(cx132, 100, 120, 74.0);
+  assert.equal(resE12.amarracao.caixasPorLastro, 12);
+  assert.equal(resE12.amarracao.temAmarracaoReal, true);
+  assert.equal(resE12.melhorPadrao, 'amarracao');
+  assert.equal(verificarApoioCamada(resE12.amarracao.caixasImpar, resE12.amarracao.caixasPar, 0.75), true);
+  assert.equal(verificarApoioCamada(resE12.amarracao.caixasPar, resE12.amarracao.caixasImpar, 0.75), true);
+  const mudouE12 = resE12.amarracao.caixasImpar.some(
+    (c, i) =>
+      Math.abs(c.y - resE12.amarracao.caixasPar[i].y) > 0.5 ||
+      Math.abs(c.x - resE12.amarracao.caixasPar[i].x) > 0.5,
+  );
+  assert.equal(mudouE12, true);
+
+  // Bloco parcial G1 (2 fileiras + 6 cm = 58.8x120): 2x4 = 8 cx/lastro amarrado
+  const resG1 = calcularPaletizacao(cx132, 58.8, 120, 74.1);
+  assert.equal(resG1.amarracao.caixasPorLastro, 8);
+  assert.equal(resG1.amarracao.temAmarracaoReal, true);
+  assert.equal(verificarApoioCamada(resG1.amarracao.caixasImpar, resG1.amarracao.caixasPar, 0.75), true);
+  assert.equal(verificarApoioCamada(resG1.amarracao.caixasPar, resG1.amarracao.caixasImpar, 0.75), true);
 });

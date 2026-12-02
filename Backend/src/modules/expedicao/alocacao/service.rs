@@ -258,17 +258,25 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
         let cx_ref = caixas_map.get(&prod_cod);
         let unico_base = base_count_por_pos.get(&pid).copied().unwrap_or(0) == 1;
         let palete_inteiro = unico_base
-            && (ori == "amarracao"
-                || (ori == "auto"
-                    && cx_ref.is_some_and(|c| {
-                        let w_norm = (fil as f64) * c.largura_cm;
-                        let max_fil = if c.largura_cm > 1e-6 {
-                            ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
-                        } else {
-                            1
-                        };
-                        w_norm >= pos.largura_cm * 0.65 || fil >= max_fil
-                    })));
+            && (ori == "amarracao" || ori == "auto" || ori == "normal")
+            && cx_ref.is_some_and(|c| {
+                let w_norm = (fil as f64) * c.largura_cm;
+                let max_fil = if c.largura_cm > 1e-6 {
+                    ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
+                } else {
+                    1
+                };
+                w_norm >= pos.largura_cm * 0.65 || fil >= max_fil
+            });
+        let modo_leitura = if (ori == "auto" || ori == "normal")
+            && cx_ref.is_some_and(|c| c.pode_girar)
+            && cam >= 2
+            && (palete_inteiro || fil >= 2)
+        {
+            "amarracao"
+        } else {
+            ori.as_str()
+        };
         let folga = folga_por_est
             .get(&pos.estrutura_id)
             .copied()
@@ -280,7 +288,7 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
             cam,
             None,
             0.0,
-            &ori,
+            modo_leitura,
             palete_inteiro,
             folga,
         );
@@ -542,6 +550,7 @@ struct OpBrutaRow {
     produto_descricao: String,
     quantidade_kg: f64,
     prog_envase_un: Option<f64>,
+    unidades_fixas: Option<i32>,
     envasado_parcial: f64,
     data_lote: Option<String>,
     data_previsao: Option<String>,
@@ -549,6 +558,7 @@ struct OpBrutaRow {
 }
 
 async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, ErroApi> {
+    // Fonte 1: Lotes abertos no ERP (stock_movements EN/PR/PP/PG 60d + programacao_envase)
     let rows = sqlx::query(
         "SELECT DISTINCT ON (sm.document_number, TRIM(sm.item_code)) \
                 sm.document_number AS lote_number, \
@@ -634,12 +644,110 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
             produto_descricao: prod_desc,
             quantidade_kg: r.get("quantidade_kg"),
             prog_envase_un,
+            unidades_fixas: None,
             envasado_parcial: r.get("envasado_parcial"),
             data_lote,
             data_previsao: r.get("data_prev"),
             motivo_espera: r.get("motivo_espera"),
         });
     }
+
+    // Fonte 2: Quadro de Planejamento Semanal sem lote_erp ainda gerado no ERP
+    let plan_rows = sqlx::query(
+        "SELECT pps.id, \
+                TRIM(pps.codigo_produto) AS codigo_produto, \
+                COALESCE(NULLIF(TRIM(p.descricao), ''), NULLIF(TRIM(pps.descricao), ''), TRIM(pps.codigo_produto)) AS prod_desc, \
+                p.tipo AS prod_tipo, \
+                COALESCE(o.categoria_produto, '') AS prod_cat, \
+                COALESCE(o.status_produto, '') AS prod_status, \
+                COALESCE(pps.quantidade_planejada, 0)::double precision AS qtd_plan, \
+                LOWER(TRIM(COALESCE(pps.unidade, 'kg'))) AS unidade, \
+                to_char(pps.data_planejada, 'DD/MM/YYYY') AS data_prev, \
+                NULLIF(TRIM(pps.observacoes), '') AS motivo_espera \
+         FROM producao_planejamento_semanal pps \
+         LEFT JOIN produtos p ON p.codigo = TRIM(pps.codigo_produto) \
+         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo \
+         WHERE COALESCE(pps.ordem_status, 'planejado') NOT IN ('cancelado', 'concluido', 'concluído', 'finalizado') \
+           AND NULLIF(TRIM(COALESCE(pps.lote_erp, '')), '') IS NULL \
+           AND pps.data_planejada >= CURRENT_DATE - INTERVAL '14 days' \
+           AND COALESCE(pps.quantidade_planejada, 0) > 0 \
+         ORDER BY pps.data_planejada ASC, pps.id ASC",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for r in plan_rows {
+        let prod_tipo: Option<String> = r.get("prod_tipo");
+        let prod_cat: String = r.get("prod_cat");
+        let prod_status: String = r.get("prod_status");
+        if e_base(prod_tipo.as_deref(), &categoria_raiz(&prod_cat, &pais), &prod_status) {
+            continue;
+        }
+        let id: String = r.get("id");
+        let qtd_plan: f64 = r.get("qtd_plan");
+        let unidade: String = r.get("unidade");
+        let eh_un = unidade == "un" || unidade.starts_with("un");
+        out.push(OpBrutaRow {
+            lote_number: format!("PLAN-{id}"),
+            status_erp: "PL".into(),
+            etapa: "Planejado (Quadro)".into(),
+            etapa_ordem: 4,
+            produto_codigo: r.get("codigo_produto"),
+            produto_descricao: r.get("prod_desc"),
+            quantidade_kg: if eh_un { 0.0 } else { qtd_plan },
+            prog_envase_un: if eh_un { Some(qtd_plan) } else { None },
+            unidades_fixas: if eh_un { Some(qtd_plan.round().max(0.0) as i32) } else { None },
+            envasado_parcial: 0.0,
+            data_lote: None,
+            data_previsao: r.get("data_prev"),
+            motivo_espera: r.get("motivo_espera"),
+        });
+    }
+
+    // Fonte 3: Ordens de Montagem de Kits em aberto
+    let kit_rows = sqlx::query(
+        "SELECT TRIM(k.order_number) AS order_number, \
+                TRIM(k.kit_product_code) AS kit_product_code, \
+                COALESCE(NULLIF(TRIM(p.descricao), ''), NULLIF(TRIM(k.kit_product_description), ''), TRIM(k.kit_product_code)) AS prod_desc, \
+                GREATEST(COALESCE(k.quantity, 0) - COALESCE(k.quantity_assembled, 0), 0)::double precision AS pendente, \
+                NULLIF(SUBSTRING(COALESCE(k.created_at, '') FROM 1 FOR 10), '') AS data_criacao, \
+                NULLIF(TRIM(k.observations), '') AS motivo_espera \
+         FROM kit_assembly_orders k \
+         LEFT JOIN produtos p ON p.codigo = TRIM(k.kit_product_code) \
+         WHERE UPPER(TRIM(COALESCE(k.status, ''))) NOT IN ('COMPLETED', 'CONCLUIDO', 'CONCLUÍDO', 'CANCELLED', 'CANCELADO', 'FINALIZADO') \
+           AND GREATEST(COALESCE(k.quantity, 0) - COALESCE(k.quantity_assembled, 0), 0) > 0 \
+         ORDER BY k.id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for r in kit_rows {
+        let order_number: String = r.get("order_number");
+        let pendente: f64 = r.get("pendente");
+        let data_criacao_raw: Option<String> = r.get("data_criacao");
+        let data_lote = data_criacao_raw.as_deref().and_then(|s| {
+            NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
+                .ok()
+                .map(|d| d.format("%d/%m/%Y").to_string())
+        });
+        let un_prev = pendente.round().max(0.0) as i32;
+        out.push(OpBrutaRow {
+            lote_number: format!("KIT-{order_number}"),
+            status_erp: "KT".into(),
+            etapa: "Montagem de Kit".into(),
+            etapa_ordem: 2,
+            produto_codigo: r.get("kit_product_code"),
+            produto_descricao: r.get("prod_desc"),
+            quantidade_kg: 0.0,
+            prog_envase_un: Some(pendente),
+            unidades_fixas: Some(un_prev),
+            envasado_parcial: 0.0,
+            data_lote,
+            data_previsao: None,
+            motivo_espera: r.get("motivo_espera"),
+        });
+    }
+
     Ok(out)
 }
 
@@ -907,6 +1015,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
                 o.atendimento AS prod_atendimento, \
                 p.qtde_cx, \
                 COALESCE(ea.estoque, 0.0) AS estoque_atual, \
+                COALESCE(ea.producao, 0.0)::double precision AS erp_producao, \
                 epc.caixa_id, \
                 epc.qtde_cx_manual, \
                 epc.camadas_override, \
@@ -958,6 +1067,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let prod_atendimento: Option<String> = r.get("prod_atendimento");
         let qtde_cx_erp: Option<i32> = r.get::<Option<i32>, _>("qtde_cx").filter(|&q| q > 0);
         let estoque_atual: f64 = r.get("estoque_atual");
+        let erp_producao: f64 = r.get("erp_producao");
         let caixa_id_manual: Option<String> = r.get("caixa_id");
         let qtde_cx_manual: Option<i32> = r.get::<Option<i32>, _>("qtde_cx_manual").filter(|&q| q > 0);
         let camadas_override: Option<i32> = r.get::<Option<i32>, _>("camadas_override").filter(|&c| c > 0);
@@ -1110,32 +1220,55 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             nome_principal,
         );
 
-        let (op_pendente_unidades, op_pendente_caixas, op_pendente_lotes, op_proxima_etapa) =
+        let (op_pendente_unidades, op_pendente_caixas, op_pendente_lotes, op_proxima_etapa) = {
+            let mut soma_erp = 0i32;
+            let mut soma_plan = 0i32;
+            let mut soma_kit = 0i32;
+            let mut melhor_ordem = i32::MAX;
+            let mut melhor_etapa: Option<String> = None;
+            let mut lotes_cnt = 0usize;
             if let Some(lista_ops) = ops_por_prod.get(&codigo) {
-                let mut soma_un = 0i32;
-                let mut melhor_ordem = i32::MAX;
-                let mut melhor_etapa: Option<String> = None;
+                lotes_cnt = lista_ops.len();
                 for op in lista_ops {
-                    let un = calcular_unidades_op(
-                        op.quantidade_kg,
-                        op.prog_envase_un,
-                        peso_unitario,
-                        op.envasado_parcial,
-                    );
-                    soma_un += un;
+                    let un = op.unidades_fixas.unwrap_or_else(|| {
+                        calcular_unidades_op(
+                            op.quantidade_kg,
+                            op.prog_envase_un,
+                            peso_unitario,
+                            op.envasado_parcial,
+                        )
+                    });
+                    match op.status_erp.as_str() {
+                        "PL" => soma_plan += un,
+                        "KT" => soma_kit += un,
+                        _ => soma_erp += un,
+                    }
                     if op.etapa_ordem < melhor_ordem {
                         melhor_ordem = op.etapa_ordem;
                         melhor_etapa = Some(op.etapa.clone());
                     }
                 }
-                let cx = qtde_cx_efetiva
-                    .filter(|&q| q > 0 && soma_un > 0)
-                    .map(|q| ((soma_un as f64) / (q as f64)).ceil() as i32)
-                    .unwrap_or(0);
-                (soma_un, cx, lista_ops.len(), melhor_etapa)
+            }
+            let erp_com_piso = soma_erp.max(erp_producao.max(0.0).round() as i32);
+            let soma_un = erp_com_piso + soma_plan + soma_kit;
+            let cx = qtde_cx_efetiva
+                .filter(|&q| q > 0 && soma_un > 0)
+                .map(|q| ((soma_un as f64) / (q as f64)).ceil() as i32)
+                .unwrap_or(0);
+            let lotes_eff = if lotes_cnt == 0 && erp_com_piso > 0 {
+                1
             } else {
-                (0, 0, 0, None)
+                lotes_cnt
             };
+            let etapa_eff = melhor_etapa.or_else(|| {
+                if erp_com_piso > 0 {
+                    Some("Em Produção (ERP)".into())
+                } else {
+                    None
+                }
+            });
+            (soma_un, cx, lotes_eff, etapa_eff)
+        };
 
         produtos.push(ProdutoDimensao {
             codigo: codigo.clone(),
@@ -1351,16 +1484,26 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         let unico_na_base = base_count_por_pos.get(&posicao_id).copied().unwrap_or(0) == 1 && empilhado_sobre.is_none();
         let palete_inteiro = unico_na_base
             && (orientacao_modo == "amarracao"
-                || (orientacao_modo == "auto"
-                    && cx_ref.is_some_and(|c| {
-                        let w_norm = (fileiras_largura as f64) * c.largura_cm;
-                        let max_fil = if c.largura_cm > 1e-6 {
-                            ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
-                        } else {
-                            1
-                        };
-                        w_norm >= pos.largura_cm * 0.65 || fileiras_largura >= max_fil
-                    })));
+                || orientacao_modo == "auto"
+                || orientacao_modo == "normal")
+            && cx_ref.is_some_and(|c| {
+                let w_norm = (fileiras_largura as f64) * c.largura_cm;
+                let max_fil = if c.largura_cm > 1e-6 {
+                    ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
+                } else {
+                    1
+                };
+                w_norm >= pos.largura_cm * 0.65 || fileiras_largura >= max_fil
+            });
+        let modo_leitura = if (orientacao_modo == "auto" || orientacao_modo == "normal")
+            && cx_ref.is_some_and(|c| c.pode_girar)
+            && camadas_altura >= 2
+            && (palete_inteiro || fileiras_largura >= 2)
+        {
+            "amarracao"
+        } else {
+            orientacao_modo.as_str()
+        };
 
         // Itens empilhados sobre uma base calculam caixas_comp dentro da profundidade e largura reais da base.
         let pos_efetiva = if let Some(ref base_cod) = empilhado_sobre {
@@ -1384,7 +1527,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             camadas_altura,
             fb.qtde_cx,
             fb.media_total,
-            &orientacao_modo,
+            modo_leitura,
             palete_inteiro,
             folga_est,
         );
@@ -1770,12 +1913,14 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         produtos.iter().map(|p| (p.codigo.as_str(), p)).collect();
     for op in &ops_brutas {
         if let Some(p) = prod_por_cod_resumo.get(op.produto_codigo.as_str()) {
-            let un = calcular_unidades_op(
-                op.quantidade_kg,
-                op.prog_envase_un,
-                p.peso_unitario_kg,
-                op.envasado_parcial,
-            );
+            let un = op.unidades_fixas.unwrap_or_else(|| {
+                calcular_unidades_op(
+                    op.quantidade_kg,
+                    op.prog_envase_un,
+                    p.peso_unitario_kg,
+                    op.envasado_parcial,
+                )
+            });
             let op_cx = p
                 .qtde_cx_efetiva
                 .filter(|&q| q > 0 && un > 0)
@@ -1803,7 +1948,12 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let caixas_incompletas_count = caixas.iter().filter(|c| c.cadastro_incompleto).count();
     let produtos_sem_estoque_alocados = produtos
         .iter()
-        .filter(|p| p.estoque_atual <= 0.0 && p.op_pendente_lotes == 0 && !p.estruturas_alocadas.is_empty())
+        .filter(|p| {
+            p.estoque_atual <= 0.0
+                && p.op_pendente_lotes == 0
+                && p.op_pendente_unidades <= 0
+                && !p.estruturas_alocadas.is_empty()
+        })
         .count();
 
     let resumo = PainelResumo {
@@ -2350,6 +2500,8 @@ pub async fn listar_ops_chegando(
     let mut em_envase_rotulagem = 0usize;
     let mut liberado_envase = 0usize;
     let mut produzido = 0usize;
+    let mut planejado_quadro = 0usize;
+    let mut montagem_kits = 0usize;
     let mut sem_endereco = 0usize;
     let mut alocado_outra_estrutura = 0usize;
     let mut linha_sem_estrutura = 0usize;
@@ -2361,12 +2513,14 @@ pub async fn listar_ops_chegando(
     for op in ops_brutas {
         let prod = prod_map.get(op.produto_codigo.as_str()).copied();
         let peso_unit = prod.and_then(|p| p.peso_unitario_kg);
-        let un = calcular_unidades_op(
-            op.quantidade_kg,
-            op.prog_envase_un,
-            peso_unit,
-            op.envasado_parcial,
-        );
+        let un = op.unidades_fixas.unwrap_or_else(|| {
+            calcular_unidades_op(
+                op.quantidade_kg,
+                op.prog_envase_un,
+                peso_unit,
+                op.envasado_parcial,
+            )
+        });
         let qtde_cx = prod.and_then(|p| p.qtde_cx_efetiva);
         let caixas_chegando = qtde_cx
             .filter(|&c| c > 0 && un > 0)
@@ -2392,11 +2546,15 @@ pub async fn listar_ops_chegando(
             situacao_espaco = "alocado_outra_estrutura".into();
         }
 
-        match op.etapa_ordem {
-            1 => em_envase_rotulagem += 1,
-            2 => liberado_envase += 1,
-            3 => produzido += 1,
-            _ => {}
+        match op.status_erp.as_str() {
+            "PL" => planejado_quadro += 1,
+            "KT" => montagem_kits += 1,
+            _ => match op.etapa_ordem {
+                1 => em_envase_rotulagem += 1,
+                2 => liberado_envase += 1,
+                3 => produzido += 1,
+                _ => {}
+            },
         }
         match situacao_espaco.as_str() {
             "sem_endereco" => sem_endereco += 1,
@@ -2514,10 +2672,12 @@ pub async fn listar_ops_chegando(
     Ok(OpsChegandoResponse {
         estrutura_ativa_id: painel.estrutura_ativa_id,
         resumo: OpsChegandoResumo {
-            total_ops: em_envase_rotulagem + liberado_envase + produzido,
+            total_ops: em_envase_rotulagem + liberado_envase + produzido + planejado_quadro + montagem_kits,
             em_envase_rotulagem,
             liberado_envase,
             produzido,
+            planejado_quadro,
+            montagem_kits,
             sem_endereco,
             alocado_outra_estrutura,
             linha_sem_estrutura,
@@ -5490,7 +5650,7 @@ pub async fn listar_alertas_alocacao(
             produto_sem_caixa += 1;
             itens.push(AlertaAlocacaoItem {
                 tipo: "produto_sem_caixa".into(),
-                severidade: if p.estoque_atual > 0.0 || p.op_pendente_lotes > 0 {
+                severidade: if p.estoque_atual > 0.0 || p.op_pendente_lotes > 0 || p.op_pendente_unidades > 0 {
                     "critico"
                 } else {
                     "aviso"
@@ -5543,12 +5703,14 @@ pub async fn listar_alertas_alocacao(
     for op in &ops_brutas {
         let prod = prod_map.get(op.produto_codigo.as_str()).copied();
         let peso_unit = prod.and_then(|p| p.peso_unitario_kg);
-        let un = calcular_unidades_op(
-            op.quantidade_kg,
-            op.prog_envase_un,
-            peso_unit,
-            op.envasado_parcial,
-        );
+        let un = op.unidades_fixas.unwrap_or_else(|| {
+            calcular_unidades_op(
+                op.quantidade_kg,
+                op.prog_envase_un,
+                peso_unit,
+                op.envasado_parcial,
+            )
+        });
         let qtde_cx = prod.and_then(|p| p.qtde_cx_efetiva);
         let caixas_chegando = qtde_cx
             .filter(|&c| c > 0 && un > 0)

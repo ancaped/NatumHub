@@ -418,6 +418,8 @@ export interface OpsChegandoResumo {
   emEnvaseRotulagem: number;
   liberadoEnvase: number;
   produzido: number;
+  planejadoQuadro?: number;
+  montagemKits?: number;
   semEndereco: number;
   alocadoOutraEstrutura?: number;
   linhaSemEstrutura?: number;

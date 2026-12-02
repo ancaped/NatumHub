@@ -47,7 +47,7 @@ export function DesenhoPalete3dGiravel({
   const [yawDeg, setYawDeg] = useState(32);
   const [vistaTopo, setVistaTopo] = useState(false);
   const [usarAmarracao, setUsarAmarracao] = useState(true);
-  const [modoQtd, setModoQtd] = useState<'estoque' | 'capacidade'>('estoque');
+  const [modoQtd, setModoQtd] = useState<'estoque' | 'fisico' | 'capacidade'>('estoque');
   const [camadaMaxVisivel, setCamadaMaxVisivel] = useState<number | 'ALL'>('ALL');
   const [itemFocadoId, setItemFocadoId] = useState<string | null>(null);
   const [hoverItemId, setHoverItemId] = useState<string | null>(null);
@@ -79,8 +79,8 @@ export function DesenhoPalete3dGiravel({
   }, [caixas]);
 
   const saldos = useMemo(
-    () => distribuirEstoquePorAlocacao(posicoes, prodPorCodigo),
-    [posicoes, prodPorCodigo],
+    () => distribuirEstoquePorAlocacao(posicoes, prodPorCodigo, modoQtd !== 'fisico'),
+    [posicoes, prodPorCodigo, modoQtd],
   );
 
   const maxCamadasVao = useMemo(
@@ -499,8 +499,19 @@ export function DesenhoPalete3dGiravel({
                   className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
                     modoQtd === 'estoque' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
+                  title="Estoque físico + produção futura chegando"
                 >
-                  Estoque
+                  Estoque + Prod.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModoQtd('fisico')}
+                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                    modoQtd === 'fisico' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
+                  }`}
+                  title="Apenas estoque físico atual"
+                >
+                  Só Físico
                 </button>
                 <button
                   type="button"
@@ -508,6 +519,7 @@ export function DesenhoPalete3dGiravel({
                   className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
                     modoQtd === 'capacidade' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
+                  title="Capacidade máxima do vão"
                 >
                   Capacidade
                 </button>

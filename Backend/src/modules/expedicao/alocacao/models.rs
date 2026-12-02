@@ -632,6 +632,10 @@ pub struct OpsChegandoResumo {
     pub em_envase_rotulagem: usize,
     pub liberado_envase: usize,
     pub produzido: usize,
+    #[serde(default)]
+    pub planejado_quadro: usize,
+    #[serde(default)]
+    pub montagem_kits: usize,
     pub sem_endereco: usize,
     #[serde(default)]
     pub alocado_outra_estrutura: usize,

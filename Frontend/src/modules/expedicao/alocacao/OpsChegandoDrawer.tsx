@@ -27,10 +27,26 @@ type FiltroModo =
   | 'SEM_END'
   | 'ENVASE'
   | 'LIBERADO'
-  | 'PRODUZIDO';
+  | 'PRODUZIDO'
+  | 'KITS'
+  | 'PLANEJADO';
 
 function badgeEtapa(etapa: string, statusErp?: string) {
   const sig = (statusErp ?? '').toUpperCase();
+  if (sig === 'PL' || etapa === 'Planejado (Quadro)') {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 border border-zinc-300 text-zinc-700">
+        PL · Planejado (Quadro)
+      </span>
+    );
+  }
+  if (sig === 'KT' || etapa === 'Montagem de Kit') {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-900 text-white">
+        KT · Montagem de Kit
+      </span>
+    );
+  }
   if (sig === 'EN' || etapa.includes('(EN)')) {
     return <StatusBadge variante="saudavel">EN · Em Envase</StatusBadge>;
   }
@@ -181,8 +197,10 @@ export function OpsChegandoDrawer({
       if (filtro === 'LINHA_SEM_EST' && it.situacaoEspaco !== 'linha_sem_estrutura') return false;
       if (filtro === 'SEM_END' && it.situacaoEspaco !== 'sem_endereco') return false;
       if (filtro === 'ENVASE' && it.etapaOrdem !== 1) return false;
-      if (filtro === 'LIBERADO' && it.etapaOrdem !== 2) return false;
+      if (filtro === 'LIBERADO' && (it.etapaOrdem !== 2 || (it.statusErp ?? '').toUpperCase() === 'KT')) return false;
       if (filtro === 'PRODUZIDO' && it.etapaOrdem !== 3) return false;
+      if (filtro === 'KITS' && (it.statusErp ?? '').toUpperCase() !== 'KT') return false;
+      if (filtro === 'PLANEJADO' && (it.statusErp ?? '').toUpperCase() !== 'PL') return false;
       if (!q) return true;
       return (
         it.loteNumber.toLowerCase().includes(q) ||
@@ -208,8 +226,8 @@ export function OpsChegandoDrawer({
       isOpen={open}
       onClose={onClose}
       size="lg"
-      title="OPs chegando da Produção"
-      subtitle="Ordens abertas direto do ERP (EN, PR, PP, PG — exclui EA finalizadas e CA canceladas)"
+      title="OPs e Produção Futura Chegando"
+      subtitle="Lotes ERP (EN, PR, PP, PG), Quadro Semanal (PL) e Montagem de Kits (KT)"
       badge={
         resumo ? (
           <StatusBadge variante={totalAlertas > 0 ? 'aguardando' : 'saudavel'}>
@@ -246,6 +264,12 @@ export function OpsChegandoDrawer({
               </span>
               <span>
                 Pesagem/Pré (PG/PP): <strong className="font-mono">{resumo.produzido}</strong>
+              </span>
+              <span>
+                Montagem Kit (KT): <strong className="font-mono">{resumo.montagemKits ?? 0}</strong>
+              </span>
+              <span>
+                Planejado (Quadro): <strong className="font-mono">{resumo.planejadoQuadro ?? 0}</strong>
               </span>
               <span>
                 Em outra estrutura:{' '}
@@ -300,8 +324,8 @@ export function OpsChegandoDrawer({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="relative flex-1 min-w-0">
+        <div className="flex flex-col gap-2">
+          <div className="relative w-full">
             <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -328,6 +352,8 @@ export function OpsChegandoDrawer({
                 { id: 'ENVASE', rotulo: 'Envase (EN)' },
                 { id: 'LIBERADO', rotulo: 'Produção (PR)' },
                 { id: 'PRODUZIDO', rotulo: 'Pesagem/Pré' },
+                { id: 'KITS', rotulo: `Montagem Kit (${resumo?.montagemKits ?? 0})` },
+                { id: 'PLANEJADO', rotulo: `Planejado (${resumo?.planejadoQuadro ?? 0})` },
               ] as const
             ).map((f) => (
               <button

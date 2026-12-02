@@ -86,14 +86,63 @@ function espelharCamada(
   caixas: CaixaNoPalete[],
   refW: number,
   refD: number,
+  mirrorX = true,
+  mirrorY = true,
+  minX = 0,
+  minY = 0,
 ): CaixaNoPalete[] {
   return caixas.map((c) => ({
-    x: arred(Math.max(0, refW - (c.x + c.w))),
-    y: arred(Math.max(0, refD - (c.y + c.h))),
+    x: mirrorX ? arred(Math.max(0, minX + refW - (c.x + c.w))) : c.x,
+    y: mirrorY ? arred(Math.max(0, minY + refD - (c.y + c.h))) : c.y,
     w: c.w,
     h: c.h,
     rotacionada: c.rotacionada,
   }));
+}
+
+function caixasSobrepostas(caixas: CaixaNoPalete[]): boolean {
+  for (let i = 0; i < caixas.length; i++) {
+    const a = caixas[i];
+    for (let j = i + 1; j < caixas.length; j++) {
+      const b = caixas[j];
+      const ix = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      if (ix <= 0.05) continue;
+      const iy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (iy > 0.05) return true;
+    }
+  }
+  return false;
+}
+
+function espelharMelhorPar(cand: CaixaNoPalete[]): CaixaNoPalete[] | null {
+  if (cand.length === 0) return null;
+  const minX = cand.reduce((m, c) => Math.min(m, c.x), Infinity);
+  const maxX = cand.reduce((m, c) => Math.max(m, c.x + c.w), 0);
+  const minY = cand.reduce((m, c) => Math.min(m, c.y), Infinity);
+  const maxY = cand.reduce((m, c) => Math.max(m, c.y + c.h), 0);
+  if (maxX - minX <= EPS || maxY - minY <= EPS) return null;
+  const sortFn = (u: CaixaNoPalete, v: CaixaNoPalete) =>
+    u.x - v.x || u.y - v.y || u.w - v.w || u.h - v.h;
+  const orig = [...cand].sort(sortFn);
+  for (const [mx, my] of [
+    [true, false],
+    [false, true],
+    [true, true],
+  ] as const) {
+    const par = espelharCamada(cand, maxX, maxY, mx, my, minX, minY);
+    const parOrd = [...par].sort(sortFn);
+    const dif = orig.some(
+      (c, i) =>
+        Math.abs(c.x - parOrd[i].x) > 0.2 ||
+        Math.abs(c.y - parOrd[i].y) > 0.2 ||
+        Math.abs(c.w - parOrd[i].w) > 0.2 ||
+        Math.abs(c.h - parOrd[i].h) > 0.2,
+    );
+    if (dif && verificarApoioCamada(cand, par, 0.75) && verificarApoioCamada(par, cand, 0.75)) {
+      return par;
+    }
+  }
+  return null;
 }
 
 /**
@@ -194,13 +243,16 @@ function montarLayout(
 
   const qtdNormais = caixasImpar.filter((c) => !c.rotacionada).length;
   const qtdRotacionadas = count - qtdNormais;
-  const temAmarracaoReal = qtdNormais > 0 && qtdRotacionadas > 0;
+  const parEspelho = padrao === 'amarracao' ? espelharMelhorPar(caixasImpar) : null;
+  const temAmarracaoReal =
+    (qtdNormais > 0 && qtdRotacionadas > 0) ||
+    (padrao === 'amarracao' && parEspelho !== null);
 
   return {
     padrao,
     rotulo,
     caixasImpar,
-    caixasPar: espelharCamada(caixasImpar, maxX > 0 ? maxX : wPalete, maxY > 0 ? maxY : dPalete),
+    caixasPar: parEspelho ?? espelharCamada(caixasImpar, maxX > 0 ? maxX : wPalete, maxY > 0 ? maxY : dPalete),
     caixasPorLastro: count,
     aproveitamentoAreaPct,
     sobraLarguraCm: Number(Math.max(0, wPalete - maxX).toFixed(1)),
@@ -216,38 +268,7 @@ function montarLayout(
 }
 
 function particaoEstavelPorEspelho(cand: CaixaNoPalete[]): boolean {
-  if (cand.length === 0) return false;
-  const maxX = cand.reduce((m, c) => Math.max(m, c.x + c.w), 0);
-  const maxY = cand.reduce((m, c) => Math.max(m, c.y + c.h), 0);
-  if (maxX <= EPS || maxY <= EPS) return false;
-  const sortFn = (u: CaixaNoPalete, v: CaixaNoPalete) =>
-    u.x - v.x || u.y - v.y || u.w - v.w || u.h - v.h;
-  const orig = [...cand].sort(sortFn);
-  for (const [mx, my] of [
-    [true, true],
-    [true, false],
-    [false, true],
-  ] as const) {
-    const par = cand.map((c) => ({
-      x: mx ? arred(Math.max(0, maxX - (c.x + c.w))) : c.x,
-      y: my ? arred(Math.max(0, maxY - (c.y + c.h))) : c.y,
-      w: c.w,
-      h: c.h,
-      rotacionada: c.rotacionada,
-    }));
-    const parOrd = [...par].sort(sortFn);
-    const dif = orig.some(
-      (c, i) =>
-        Math.abs(c.x - parOrd[i].x) > 0.2 ||
-        Math.abs(c.y - parOrd[i].y) > 0.2 ||
-        Math.abs(c.w - parOrd[i].w) > 0.2 ||
-        Math.abs(c.h - parOrd[i].h) > 0.2,
-    );
-    if (dif && verificarApoioCamada(cand, par, 0.75) && verificarApoioCamada(par, cand, 0.75)) {
-      return true;
-    }
-  }
-  return false;
+  return espelharMelhorPar(cand) !== null;
 }
 
 function melhorParticaoAmarracao(
@@ -359,7 +380,68 @@ function melhorParticaoAmarracao(
     avaliar(list);
   }
 
-  if (melhorEstavel.length > 0 && melhorEstavelQtd >= Math.floor(Math.max(1, melhorBrutoQtd) * 0.8)) {
+  // 4) Amarração por Transpasse / Tijolinho (brick-bond) quando faixa mista 90° não passar
+  // (cobre caixa quadrada Cx 132 no E12 e blocos estreitos de 2 fileiras no G1)
+  if (melhorEstavel.length === 0 && largBox > EPS && compBox > EPS) {
+    const maxNxT = Math.floor((wPalete + EPS) / largBox);
+    const maxNyT = Math.floor((dPalete + EPS) / compBox);
+    const capNormT = maxNxT * maxNyT;
+    const minQtdT = Math.max(2, Math.floor(capNormT * 0.75));
+    const grades: Array<[number, number]> = [
+      [maxNxT, maxNyT],
+      [maxNxT, Math.max(1, maxNyT - 1)],
+      [Math.max(1, maxNxT - 1), maxNyT],
+    ];
+    for (const [nxUse, nyUse] of grades) {
+      if (nxUse < 1 || nyUse < 1 || (nxUse < 2 && nyUse < 2)) continue;
+      if (nxUse * nyUse < minQtdT) continue;
+      const slackX = wPalete - nxUse * largBox;
+      const slackY = dPalete - nyUse * compBox;
+      const dyOpt = nxUse >= 2 && slackY >= 3.0 - EPS ? Math.min(slackY, compBox * 0.22) : 0;
+      const dxOpt = nyUse >= 2 && slackX >= 3.0 - EPS ? Math.min(slackX, largBox * 0.22) : 0;
+      const variantes: Array<[number, number]> = [
+        [0, dyOpt],
+        [dxOpt, 0],
+        [dxOpt, dyOpt],
+      ];
+      for (const [dxV, dyV] of variantes) {
+        if (dxV <= 0 && dyV <= 0) continue;
+        const cand: CaixaNoPalete[] = [];
+        for (let ix = 0; ix < nxUse; ix++) {
+          for (let iy = 0; iy < nyUse; iy++) {
+            const ox = iy % 2 === 1 ? dxV : 0;
+            const oy = ix % 2 === 1 ? dyV : 0;
+            cand.push({
+              x: arred(ix * largBox + ox),
+              y: arred(iy * compBox + oy),
+              w: arred(largBox),
+              h: arred(compBox),
+              rotacionada: false,
+            });
+          }
+        }
+        const cabe = cand.every(
+          (c) =>
+            c.x >= -EPS &&
+            c.x + c.w <= wPalete + EPS &&
+            c.y >= -EPS &&
+            c.y + c.h <= dPalete + EPS,
+        );
+        if (
+          cabe &&
+          !caixasSobrepostas(cand) &&
+          particaoEstavelPorEspelho(cand) &&
+          cand.length > melhorEstavelQtd
+        ) {
+          melhorEstavel = cand;
+          melhorEstavelQtd = cand.length;
+          break;
+        }
+      }
+    }
+  }
+
+  if (melhorEstavel.length > 0 && melhorEstavelQtd >= Math.floor(Math.max(1, melhorBrutoQtd) * 0.75)) {
     return melhorEstavel;
   }
   return melhorBruto;

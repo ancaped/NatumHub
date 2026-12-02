@@ -527,7 +527,7 @@ export function SugestaoDrawer({
                     checked={considerarOpsChegando}
                     onChange={(e) => setConsiderarOpsChegando(e.target.checked)}
                   />
-                  <span>Reservar pulmão para OPs chegando</span>
+                  <span>Reservar pulmão para OPs, Quadro e Kits chegando</span>
                 </label>
               </div>
             </div>
@@ -634,8 +634,8 @@ export function SugestaoDrawer({
                       </span>
                     )}
                     {(previa.resumo.produtosComOpCobertos ?? 0) > 0 && (
-                      <span className="text-amber-800 font-semibold">
-                        {previa.resumo.produtosComOpCobertos} itens com OP chegando previstos
+                      <span className="px-2 py-0.5 rounded-full bg-zinc-100 border border-zinc-300 text-zinc-800 font-semibold">
+                        {previa.resumo.produtosComOpCobertos} SKUs c/ produção futura (OP/Quadro/Kit)
                       </span>
                     )}
                   </div>

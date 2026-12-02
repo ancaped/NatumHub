@@ -225,29 +225,64 @@ fn verificar_apoio_camada(base: &[Rect2d], topo: &[Rect2d], min_apoio: f64) -> b
     true
 }
 
-fn espelhar_eixo_rect(rects: &[Rect2d], max_x: f64, max_y: f64, mirror_x: bool, mirror_y: bool) -> Vec<Rect2d> {
+fn espelhar_eixo_rect(
+    rects: &[Rect2d],
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+    mirror_x: bool,
+    mirror_y: bool,
+) -> Vec<Rect2d> {
     rects
         .iter()
         .map(|r| Rect2d {
-            x: if mirror_x { (max_x - (r.x + r.w)).max(0.0) } else { r.x },
-            y: if mirror_y { (max_y - (r.y + r.h)).max(0.0) } else { r.y },
+            x: if mirror_x {
+                (min_x + max_x - (r.x + r.w)).max(0.0)
+            } else {
+                r.x
+            },
+            y: if mirror_y {
+                (min_y + max_y - (r.y + r.h)).max(0.0)
+            } else {
+                r.y
+            },
             w: r.w,
             h: r.h,
         })
         .collect()
 }
 
+fn retangulos_sobrepostos(rects: &[Rect2d]) -> bool {
+    for i in 0..rects.len() {
+        let a = &rects[i];
+        for b in &rects[i + 1..] {
+            let ix = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
+            if ix <= 0.05 {
+                continue;
+            }
+            let iy = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
+            if iy > 0.05 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn apoio_espelhado_retangulos(rects: &[Rect2d]) -> bool {
     if rects.is_empty() {
         return false;
     }
+    let min_x = rects.iter().map(|r| r.x).fold(f64::INFINITY, f64::min);
     let max_x = rects.iter().map(|r| r.x + r.w).fold(0.0_f64, f64::max);
+    let min_y = rects.iter().map(|r| r.y).fold(f64::INFINITY, f64::min);
     let max_y = rects.iter().map(|r| r.y + r.h).fold(0.0_f64, f64::max);
-    if max_x <= EPS || max_y <= EPS {
+    if max_x - min_x <= EPS || max_y - min_y <= EPS {
         return false;
     }
-    for &(mx, my) in &[(true, true), (true, false), (false, true)] {
-        let par = espelhar_eixo_rect(rects, max_x, max_y, mx, my);
+    for &(mx, my) in &[(true, false), (false, true), (true, true)] {
+        let par = espelhar_eixo_rect(rects, min_x, max_x, min_y, max_y, mx, my);
         if layouts_diferentes(rects, &par)
             && verificar_apoio_camada(rects, &par, 0.75)
             && verificar_apoio_camada(&par, rects, 0.75)
@@ -456,6 +491,82 @@ pub fn calcular_melhor_lastro_faixa(
                 }
             }
         }
+
+        // 4) Amarração por Transpasse / Tijolinho (brick-bond) quando rotação 90° não gerou amarração
+        // (cobre caixa quadrada como Cx 132 26,4×26,4 no E12 e blocos estreitos de 2 fileiras no G1)
+        if best_amar_qtd == 0 && cx.largura_cm > EPS && cx.comprimento_cm > EPS {
+            let max_nx = ((largura_disponivel_cm + EPS) / cx.largura_cm).floor() as i32;
+            let max_ny = ((profundidade_vao_cm + EPS) / cx.comprimento_cm).floor() as i32;
+            let cap_norm_box = (max_nx * max_ny).max(cap_norm).max(1);
+            let min_qtd = ((cap_norm_box as f64) * 0.75).floor().max(2.0);
+            let candidatos_grade = [
+                (max_nx, max_ny),
+                (max_nx, (max_ny - 1).max(1)),
+                ((max_nx - 1).max(1), max_ny),
+            ];
+            for &(nx_use, ny_use) in &candidatos_grade {
+                if nx_use < 1 || ny_use < 1 || (nx_use < 2 && ny_use < 2) {
+                    continue;
+                }
+                if ((nx_use * ny_use) as f64) < min_qtd {
+                    continue;
+                }
+                let slack_x = largura_disponivel_cm - (nx_use as f64) * cx.largura_cm;
+                let slack_y = profundidade_vao_cm - (ny_use as f64) * cx.comprimento_cm;
+                let dy_opt = if nx_use >= 2 && slack_y >= 3.0 - EPS {
+                    Some(slack_y.min(cx.comprimento_cm * 0.22))
+                } else {
+                    None
+                };
+                let dx_opt = if ny_use >= 2 && slack_x >= 3.0 - EPS {
+                    Some(slack_x.min(cx.largura_cm * 0.22))
+                } else {
+                    None
+                };
+                let variantes = [
+                    (None, dy_opt),
+                    (dx_opt, None),
+                    (dx_opt, dy_opt),
+                ];
+                for &(dx_v, dy_v) in &variantes {
+                    if dx_v.is_none() && dy_v.is_none() {
+                        continue;
+                    }
+                    let dx = dx_v.unwrap_or(0.0);
+                    let dy = dy_v.unwrap_or(0.0);
+                    let mut rects = Vec::with_capacity((nx_use * ny_use) as usize);
+                    for ix in 0..nx_use {
+                        for iy in 0..ny_use {
+                            let ox = if iy % 2 == 1 { dx } else { 0.0 };
+                            let oy = if ix % 2 == 1 { dy } else { 0.0 };
+                            rects.push(Rect2d {
+                                x: (ix as f64) * cx.largura_cm + ox,
+                                y: (iy as f64) * cx.comprimento_cm + oy,
+                                w: cx.largura_cm,
+                                h: cx.comprimento_cm,
+                            });
+                        }
+                    }
+                    let cabe = rects.iter().all(|r| {
+                        r.x >= -EPS
+                            && r.x + r.w <= largura_disponivel_cm + EPS
+                            && r.y >= -EPS
+                            && r.y + r.h <= profundidade_vao_cm + EPS
+                    });
+                    if cabe
+                        && !retangulos_sobrepostos(&rects)
+                        && apoio_espelhado_retangulos(&rects)
+                    {
+                        let q = rects.len() as i32;
+                        if q > best_amar_qtd {
+                            best_amar_qtd = q;
+                            best_amar_mista = true;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     let escolhido = match modo.as_str() {
@@ -580,21 +691,76 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
         modo_norm.as_str()
     };
     let largura_util = largura_util_vao(pos.largura_cm, folga_largura_cm);
-    let largura_para_lastro = if !palete_inteiro && modo_efetivo_entrada == "amarracao" {
-        ((fileiras_eff as f64) * cx.largura_cm).min(pos.largura_cm)
-    } else if palete_inteiro && (modo_efetivo_entrada == "amarracao" || modo_efetivo_entrada == "auto") {
-        largura_util
+    let tentar_amarracao = cx.pode_girar
+        && camadas_eff >= 2
+        && (palete_inteiro || fileiras_eff >= 2)
+        && (modo_efetivo_entrada == "amarracao" || modo_efetivo_entrada == "auto");
+
+    let (largura_para_lastro, lastro) = if tentar_amarracao {
+        if palete_inteiro {
+            let l = calcular_melhor_lastro_faixa(
+                largura_util,
+                pos.comprimento_cm,
+                cx,
+                fileiras_eff,
+                "amarracao",
+                true,
+            );
+            (largura_util, l)
+        } else {
+            let larg_exata = ((fileiras_eff as f64) * cx.largura_cm).min(largura_util);
+            let l_ex = calcular_melhor_lastro_faixa(
+                larg_exata,
+                pos.comprimento_cm,
+                cx,
+                fileiras_eff,
+                "amarracao",
+                false,
+            );
+            if l_ex.amarrado && l_ex.caixas_por_lastro > 0 {
+                (larg_exata, l_ex)
+            } else {
+                let larg_folga =
+                    ((fileiras_eff.max(2) as f64) * cx.largura_cm + 6.0).min(largura_util);
+                let l_fol = calcular_melhor_lastro_faixa(
+                    larg_folga,
+                    pos.comprimento_cm,
+                    cx,
+                    fileiras_eff,
+                    "amarracao",
+                    false,
+                );
+                if l_fol.amarrado && l_fol.caixas_por_lastro > 0 {
+                    (larg_folga, l_fol)
+                } else {
+                    let l_norm = calcular_melhor_lastro_faixa(
+                        pos.largura_cm,
+                        pos.comprimento_cm,
+                        cx,
+                        fileiras_eff,
+                        "normal",
+                        false,
+                    );
+                    (larg_exata, l_norm)
+                }
+            }
+        }
     } else {
-        pos.largura_cm
+        let modo_fallback = if modo_efetivo_entrada == "amarracao" {
+            "normal"
+        } else {
+            modo_efetivo_entrada
+        };
+        let l = calcular_melhor_lastro_faixa(
+            pos.largura_cm,
+            pos.comprimento_cm,
+            cx,
+            fileiras_eff,
+            modo_fallback,
+            palete_inteiro,
+        );
+        (pos.largura_cm, l)
     };
-    let lastro = calcular_melhor_lastro_faixa(
-        largura_para_lastro,
-        pos.comprimento_cm,
-        cx,
-        fileiras_eff,
-        modo_efetivo_entrada,
-        palete_inteiro,
-    );
     let total_caixas = if lastro.orientacao_efetiva == "amarracao" {
         lastro.caixas_por_lastro * camadas_eff
     } else {
@@ -602,11 +768,7 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
     };
     let total_unidades = qtde_cx.filter(|&q| q > 0).map(|q| total_caixas * q).unwrap_or(0);
     let largura_ocupada_cm = if lastro.orientacao_efetiva == "amarracao" {
-        if palete_inteiro {
-            arred2(largura_util)
-        } else {
-            ((fileiras_eff as f64) * cx.largura_cm).min(pos.largura_cm)
-        }
+        arred2(largura_para_lastro)
     } else {
         (fileiras_eff as f64) * lastro.largura_caixa_efetiva_cm
     };
@@ -1192,12 +1354,18 @@ pub fn calcular_alvo_estoque_caixas(
     let Some(q) = qtde_cx.filter(|&q| q > 0) else {
         return 0;
     };
+    let est_fisico = estoque_atual.max(0.0);
+    let vendas_abertas = vendas_abertas_unidades.max(0) as f64;
     let op_un = if considerar_ops {
         op_pendente_unidades.max(0) as f64
     } else {
         0.0
     };
-    let liq_un = (estoque_atual + op_un - (vendas_abertas_unidades.max(0) as f64)).max(0.0);
+    let liq_un = if considerar_ops && op_un > 0.0 {
+        (est_fisico + op_un - vendas_abertas).max(op_un)
+    } else {
+        (est_fisico - vendas_abertas).max(0.0)
+    };
     if liq_un <= EPS {
         0
     } else {
@@ -1592,7 +1760,7 @@ fn escolher_melhor_encaixe_lastro(
     cx: &Caixa,
     camadas_override: Option<i32>,
     qtd_desejada: i32,
-    papel: &str,
+    _papel: &str,
 ) -> Option<EscolhaLastroVao> {
     let max_cam = max_camadas(pos.altura_cm, cx.altura_cm, cx.empilhamento_max);
     let cam = camadas_override
@@ -1609,152 +1777,269 @@ fn escolher_melhor_encaixe_lastro(
         &["normal"]
     };
     let vol_un = (cx.altura_cm * cx.comprimento_cm * cx.largura_cm) / 1_000_000.0;
-    let mut motivo_nao_amarrou: Option<String> = if !cx.pode_girar {
-        Some("Caixa não permite giro 90° (podeGirar=false)".into())
-    } else if usada_cm > EPS {
-        Some("Vão parcialmente ocupado na base".into())
-    } else if cam < 2 {
-        Some("Apenas 1 camada vertical (< 2 para amarrar)".into())
-    } else {
-        None
-    };
 
-    for &ori in orientations {
-        let (w_cx, d_cx) = if ori == "rotacionado" {
-            (cx.comprimento_cm, cx.largura_cm)
-        } else {
-            (cx.largura_cm, cx.comprimento_cm)
-        };
-        if w_cx <= EPS || d_cx <= EPS || livre_cm + EPS < w_cx {
-            continue;
-        }
-        let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
-        if comp <= 0 {
-            continue;
-        }
-        let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
-        if max_fil <= 0 {
-            continue;
-        }
-        let cap_fil = comp * cam;
-        let desejadas = ((qtd_desejada.max(1) as f64) / (cap_fil as f64))
-            .ceil()
-            .max(1.0) as i32;
-        let mut fil = desejadas.min(max_fil).max(1);
-        let mut larg_add = (fil as f64) * w_cx;
+    if cx.pode_girar {
+        let mut tem_amarrado = false;
+        let mut chaves_amar_vistas: HashSet<(i32, i32, i32)> = HashSet::new();
 
-        // 1) Tentativa prioritária: AMARRAÇÃO (apenas com pode_girar=true, vão vazio na base e >= 2 camadas)
-        if ori == "normal" && usada_cm <= EPS && cam >= 2 && cx.pode_girar {
-            let max_fil_full = ((largura_util_cm + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-            let lastro_amar = calcular_melhor_lastro_faixa(
-                largura_util_cm,
-                pos.comprimento_cm,
-                cx,
-                max_fil_full.max(1),
-                "amarracao",
-                true,
-            );
-            let tot_amar = lastro_amar.caixas_por_lastro * cam;
-            let cap_norm_full = max_fil_full.max(1) * comp;
-            let min_lastro_aceitavel = ((cap_norm_full as f64) * 0.80).floor() as i32;
-            let vai_palete_inteiro = (larg_add >= largura_util_cm * 0.65)
-                || (papel == "pulmao" && desejadas >= max_fil)
-                || (qtd_desejada >= lastro_amar.caixas_por_lastro * 2
-                    && (larg_add >= largura_util_cm * 0.60 || papel == "pulmao"));
-
-            if !vai_palete_inteiro {
-                motivo_nao_amarrou = Some("Volume parcial (< 65% da largura útil)".into());
-            } else if !lastro_amar.amarrado {
-                motivo_nao_amarrou = Some("Caixa quadrada ou sem amarração espelhada segura".into());
-            } else if lastro_amar.caixas_por_lastro < min_lastro_aceitavel.max(1) {
-                motivo_nao_amarrou = Some("Amarração perde >20% de densidade no lastro".into());
+        for &ori in orientations {
+            let (w_cx, d_cx) = if ori == "rotacionado" {
+                (cx.comprimento_cm, cx.largura_cm)
             } else {
-                opcoes.push(EscolhaLastroVao {
-                    orientacao_modo: "amarracao".into(),
-                    modo_pedido: "amarracao".into(),
-                    modo_aplicado: "amarracao".into(),
-                    motivo_aplicacao: "Amarração espelhada aplicada (apoio >= 80% entre camadas)".into(),
-                    estabilidade_status: "amarrado".into(),
-                    apoio_pct: Some(100.0),
-                    fileiras: max_fil_full.max(1),
-                    caixas_comp: lastro_amar.caixas_comp.max(1),
-                    camadas: cam,
-                    total_caixas: tot_amar,
-                    largura_ocupada_cm: arred2(largura_util_cm),
-                    profundidade_ocupada_cm: pos.comprimento_cm,
-                    altura_ocupada_cm: arred2((cam as f64) * cx.altura_cm),
-                    amarrado: true,
-                    volume_ocupado_m3: arred4((tot_amar as f64) * vol_un),
-                });
+                (cx.largura_cm, cx.comprimento_cm)
+            };
+            if w_cx <= EPS || d_cx <= EPS || livre_cm + EPS < w_cx {
+                continue;
             }
-        }
+            let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
+            if comp <= 0 {
+                continue;
+            }
+            let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
+            if max_fil <= 0 {
+                continue;
+            }
+            let max_fil_full = ((largura_util_cm + EPS) / w_cx).floor() as i32;
 
-        // Previne alerta de esbeltez (cam >= 3 e altura / menor_lado > 2,3x sem amarração)
-        let d_occ = (comp as f64) * d_cx;
-        let mut cam_eff = cam;
-        if cam_eff >= 3 {
-            let menor_atual = larg_add.min(d_occ).max(1.0);
-            if ((cam_eff as f64) * cx.altura_cm) / menor_atual > 2.3 {
-                if let Some(f2) = (fil + 1..=max_fil).find(|&f| {
-                    let w2 = (f as f64) * w_cx;
-                    w2 <= livre_cm + EPS
-                        && ((cam_eff as f64) * cx.altura_cm) / w2.min(d_occ).max(1.0) <= 2.3
-                }) {
-                    fil = f2;
-                    larg_add = (fil as f64) * w_cx;
+            // 1) Camada única plana (qtd_desejada <= comp -> sem empilhamento vertical)
+            if qtd_desejada <= comp {
+                let d_occ = (comp as f64) * d_cx;
+                let modo_flat = if ori == "rotacionado" {
+                    "rotacionado"
                 } else {
-                    while cam_eff >= 3
-                        && ((cam_eff as f64) * cx.altura_cm) / larg_add.min(d_occ).max(1.0) > 2.3
-                    {
-                        cam_eff -= 1;
+                    "normal"
+                };
+                opcoes.push(EscolhaLastroVao {
+                    orientacao_modo: modo_flat.into(),
+                    modo_pedido: modo_flat.into(),
+                    modo_aplicado: modo_flat.into(),
+                    motivo_aplicacao: "Camada única plana (sem empilhamento vertical)".into(),
+                    estabilidade_status: "estavel".into(),
+                    apoio_pct: Some(100.0),
+                    fileiras: 1,
+                    caixas_comp: comp,
+                    camadas: 1,
+                    total_caixas: comp,
+                    largura_ocupada_cm: arred2(w_cx).min(livre_cm),
+                    profundidade_ocupada_cm: arred2(d_occ),
+                    altura_ocupada_cm: arred2(cx.altura_cm),
+                    amarrado: false,
+                    volume_ocupado_m3: arred4((comp as f64) * vol_un),
+                });
+                continue;
+            }
+
+            // 2) Sempre que qtd_desejada > comp e cam >= 2: tenta amarração em palete cheio ou bloco parcial (>= 2 fileiras)
+            if cam >= 2 && max_fil >= 2 {
+                let cap_fil = comp * cam;
+                let desejadas = ((qtd_desejada.max(1) as f64) / (cap_fil as f64))
+                    .ceil()
+                    .max(1.0) as i32;
+                let start_fil = desejadas.min(max_fil).max(2);
+
+                for fil_cand in start_fil..=max_fil {
+                    let pal_int_cand = usada_cm <= EPS && fil_cand >= max_fil_full;
+                    let candidatos_larg: Vec<f64> = if pal_int_cand {
+                        vec![largura_util_cm]
+                    } else {
+                        let larg_exata = ((fil_cand as f64) * w_cx).min(largura_util_cm);
+                        let larg_folga = ((fil_cand as f64) * w_cx + 6.0).min(largura_util_cm);
+                        if (larg_folga - larg_exata).abs() > 0.1 {
+                            vec![larg_exata, larg_folga]
+                        } else {
+                            vec![larg_exata]
+                        }
+                    };
+
+                    for larg_bloco in candidatos_larg {
+                        if larg_bloco > livre_cm + EPS {
+                            continue;
+                        }
+                        let lastro_amar = calcular_melhor_lastro_faixa(
+                            larg_bloco,
+                            pos.comprimento_cm,
+                            cx,
+                            fil_cand,
+                            "amarracao",
+                            pal_int_cand,
+                        );
+                        if !lastro_amar.amarrado || lastro_amar.caixas_por_lastro <= 0 {
+                            continue;
+                        }
+                        let fil_salvo = if pal_int_cand {
+                            ((largura_util_cm + EPS) / cx.largura_cm.max(EPS))
+                                .floor()
+                                .max(1.0) as i32
+                        } else if ori == "normal" {
+                            fil_cand
+                        } else {
+                            ((larg_bloco + EPS) / cx.largura_cm.max(EPS))
+                                .floor()
+                                .max(2.0) as i32
+                        };
+                        let cam_cand = (((qtd_desejada as f64)
+                            / (lastro_amar.caixas_por_lastro as f64))
+                            .ceil() as i32)
+                            .clamp(2, cam);
+                        let tot_amar = lastro_amar.caixas_por_lastro * cam_cand;
+                        let larg_arred = arred2(larg_bloco);
+                        if !chaves_amar_vistas.insert((
+                            fil_salvo,
+                            cam_cand,
+                            (larg_arred * 100.0).round() as i32,
+                        )) {
+                            break;
+                        }
+                        tem_amarrado = true;
+                        opcoes.push(EscolhaLastroVao {
+                            orientacao_modo: "amarracao".into(),
+                            modo_pedido: "amarracao".into(),
+                            modo_aplicado: "amarracao".into(),
+                            motivo_aplicacao: if pal_int_cand {
+                                "Amarração espelhada aplicada (apoio >= 75% entre camadas)".into()
+                            } else {
+                                "Amarração aplicada em bloco parcial (apoio >= 75% entre camadas)".into()
+                            },
+                            estabilidade_status: "amarrado".into(),
+                            apoio_pct: Some(100.0),
+                            fileiras: fil_salvo,
+                            caixas_comp: lastro_amar.caixas_comp.max(1),
+                            camadas: cam_cand,
+                            total_caixas: tot_amar,
+                            largura_ocupada_cm: larg_arred.min(livre_cm),
+                            profundidade_ocupada_cm: pos.comprimento_cm,
+                            altura_ocupada_cm: arred2((cam_cand as f64) * cx.altura_cm),
+                            amarrado: true,
+                            volume_ocupado_m3: arred4((tot_amar as f64) * vol_un),
+                        });
+                        break;
                     }
                 }
             }
         }
 
-        if larg_add > livre_cm + EPS {
-            continue;
+        // REGRA DURA: quando pode_girar == true, NUNCA emitir camadas >= 2 com amarrado == false.
+        // Se nenhum candidato amarrado foi encontrado e ainda não há camada única plana, limita a 1 camada plana.
+        if !tem_amarrado && opcoes.is_empty() {
+            for &ori in orientations {
+                let (w_cx, d_cx) = if ori == "rotacionado" {
+                    (cx.comprimento_cm, cx.largura_cm)
+                } else {
+                    (cx.largura_cm, cx.comprimento_cm)
+                };
+                if w_cx <= EPS || d_cx <= EPS || livre_cm + EPS < w_cx {
+                    continue;
+                }
+                let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
+                let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
+                if comp <= 0 || max_fil <= 0 {
+                    continue;
+                }
+                let fil = (((qtd_desejada.max(1) as f64) / (comp as f64))
+                    .ceil() as i32)
+                    .clamp(1, max_fil);
+                let larg_add = (fil as f64) * w_cx;
+                if larg_add > livre_cm + EPS {
+                    continue;
+                }
+                let d_occ = (comp as f64) * d_cx;
+                let tot = fil * comp;
+                let modo_efetivo = if ori == "rotacionado" {
+                    "rotacionado"
+                } else {
+                    "normal"
+                };
+                let motivo_apl = if cam < 2 {
+                    "Camada única plana (altura do vão limitada a 1 camada)".into()
+                } else {
+                    "Espaço residual estreito: limitado a 1 camada plana para evitar pilha sem amarração".into()
+                };
+                opcoes.push(EscolhaLastroVao {
+                    orientacao_modo: modo_efetivo.into(),
+                    modo_pedido: "amarracao".into(),
+                    modo_aplicado: modo_efetivo.into(),
+                    motivo_aplicacao: motivo_apl,
+                    estabilidade_status: "estavel".into(),
+                    apoio_pct: Some(100.0),
+                    fileiras: fil,
+                    caixas_comp: comp,
+                    camadas: 1,
+                    total_caixas: tot,
+                    largura_ocupada_cm: arred2(larg_add).min(livre_cm),
+                    profundidade_ocupada_cm: arred2(d_occ),
+                    altura_ocupada_cm: arred2(cx.altura_cm),
+                    amarrado: false,
+                    volume_ocupado_m3: arred4((tot as f64) * vol_un),
+                });
+            }
         }
-        let tot = fil * comp * cam_eff;
-        let modo_efetivo = if ori == "rotacionado" {
-            "rotacionado"
-        } else {
-            "normal"
-        };
-        let pref = motivo_nao_amarrou
-            .clone()
-            .unwrap_or_else(|| "Amarração indisponível neste encaixe".into());
-        let motivo_apl = if ori == "rotacionado" {
-            format!("{pref}; aplicado rotacionado 90° (melhor encaixe)")
-        } else if !cx.pode_girar {
-            "Caixa não permite giro 90° (podeGirar=false); aplicado normal".into()
-        } else {
-            format!("{pref}; aplicado alinhado normal")
-        };
-        let est_st = if cam_eff >= 3
-            && ((cam_eff as f64) * cx.altura_cm) / larg_add.min(d_occ).max(1.0) > 2.3
-        {
-            "alerta".to_string()
-        } else {
-            "estavel".to_string()
-        };
-        opcoes.push(EscolhaLastroVao {
-            orientacao_modo: modo_efetivo.into(),
-            modo_pedido: "amarracao".into(),
-            modo_aplicado: modo_efetivo.into(),
-            motivo_aplicacao: motivo_apl,
-            estabilidade_status: est_st,
-            apoio_pct: Some(100.0),
-            fileiras: fil,
-            caixas_comp: comp,
-            camadas: cam_eff,
-            total_caixas: tot,
-            largura_ocupada_cm: arred2(larg_add).min(livre_cm),
-            profundidade_ocupada_cm: arred2(d_occ),
-            altura_ocupada_cm: arred2((cam_eff as f64) * cx.altura_cm),
-            amarrado: false,
-            volume_ocupado_m3: arred4((tot as f64) * vol_un),
-        });
+    } else {
+        let w_cx = cx.largura_cm;
+        let d_cx = cx.comprimento_cm;
+        if w_cx > EPS && d_cx > EPS && livre_cm + EPS >= w_cx {
+            let comp = caixas_comprimento(pos.comprimento_cm, d_cx);
+            let max_fil = ((livre_cm + EPS) / w_cx).floor() as i32;
+            if comp > 0 && max_fil > 0 {
+                let cap_fil = comp * cam;
+                let desejadas = ((qtd_desejada.max(1) as f64) / (cap_fil as f64))
+                    .ceil()
+                    .max(1.0) as i32;
+                let mut fil = desejadas.min(max_fil).max(1);
+                let mut larg_add = (fil as f64) * w_cx;
+
+                let d_occ = (comp as f64) * d_cx;
+                let mut cam_eff = cam;
+                if cam_eff >= 3 {
+                    let menor_atual = larg_add.min(d_occ).max(1.0);
+                    if ((cam_eff as f64) * cx.altura_cm) / menor_atual > 2.3 {
+                        if let Some(f2) = (fil + 1..=max_fil).find(|&f| {
+                            let w2 = (f as f64) * w_cx;
+                            w2 <= livre_cm + EPS
+                                && ((cam_eff as f64) * cx.altura_cm) / w2.min(d_occ).max(1.0) <= 2.3
+                        }) {
+                            fil = f2;
+                            larg_add = (fil as f64) * w_cx;
+                        } else {
+                            while cam_eff >= 3
+                                && ((cam_eff as f64) * cx.altura_cm)
+                                    / larg_add.min(d_occ).max(1.0)
+                                    > 2.3
+                            {
+                                cam_eff -= 1;
+                            }
+                        }
+                    }
+                }
+
+                if larg_add <= livre_cm + EPS {
+                    let tot = fil * comp * cam_eff;
+                    let est_st = if cam_eff >= 3
+                        && ((cam_eff as f64) * cx.altura_cm) / larg_add.min(d_occ).max(1.0) > 2.3
+                    {
+                        "alerta".to_string()
+                    } else {
+                        "estavel".to_string()
+                    };
+                    opcoes.push(EscolhaLastroVao {
+                        orientacao_modo: "normal".into(),
+                        modo_pedido: "amarracao".into(),
+                        modo_aplicado: "normal".into(),
+                        motivo_aplicacao: "Caixa não permite giro 90° (podeGirar=false); aplicado normal".into(),
+                        estabilidade_status: est_st,
+                        apoio_pct: Some(100.0),
+                        fileiras: fil,
+                        caixas_comp: comp,
+                        camadas: cam_eff,
+                        total_caixas: tot,
+                        largura_ocupada_cm: arred2(larg_add).min(livre_cm),
+                        profundidade_ocupada_cm: arred2(d_occ),
+                        altura_ocupada_cm: arred2((cam_eff as f64) * cx.altura_cm),
+                        amarrado: false,
+                        volume_ocupado_m3: arred4((tot as f64) * vol_un),
+                    });
+                }
+            }
+        }
     }
 
     // Ordem explícita: quem atende a necessidade > amarracao > rotacionado (se empatado ou menor largura) > normal
@@ -1954,9 +2239,18 @@ pub fn sugerir_alocacao_com_config(
             if let Some(pos) = pos_map.get(ex.posicao_id.as_str()) {
                 if let Some(cid) = &prod.caixa_id {
                     if let Some(cx) = caixa_map.get(cid.as_str()) {
+                        let max_fil_pos = if cx.largura_cm > EPS {
+                            ((pos.largura_cm + EPS) / cx.largura_cm).floor() as i32
+                        } else {
+                            1
+                        };
                         let unico_ex = ex.empilhado_sobre.is_none()
                             && base_count_ex.get(&ex.posicao_id).copied().unwrap_or(0) == 1
-                            && ex.orientacao_modo == "amarracao";
+                            && (ex.orientacao_modo == "amarracao"
+                                || ex.orientacao_modo == "auto"
+                                || ex.orientacao_modo == "normal")
+                            && ((ex.fileiras_largura as f64) * cx.largura_cm >= pos.largura_cm * 0.65
+                                || ex.fileiras_largura >= max_fil_pos);
                         let g = calcular_geometria_alocacao_com_modo_e_folga(
                             pos,
                             Some(cx),
@@ -2427,7 +2721,8 @@ pub fn sugerir_alocacao_com_config(
                         if h_livre + EPS < cx.altura_cm {
                             continue;
                         }
-                        let max_cam_top = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_bruto = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_top = if cx.pode_girar { max_cam_bruto.min(1) } else { max_cam_bruto };
                         if max_cam_top <= 0 {
                             continue;
                         }
@@ -2839,7 +3134,8 @@ pub fn sugerir_alocacao_com_config(
                         if h_livre + EPS < cx.altura_cm {
                             continue;
                         }
-                        let max_cam_top = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_bruto = max_camadas(h_livre, cx.altura_cm, cx.empilhamento_max);
+                        let max_cam_top = if cx.pode_girar { max_cam_bruto.min(1) } else { max_cam_bruto };
                         if max_cam_top <= 0 {
                             continue;
                         }
@@ -4492,8 +4788,9 @@ mod tests {
         let pos = pos_exemplo("A1", 1, 1, "picking", 74.1);
         let g1 = calcular_geometria_alocacao_com_modo(&pos, Some(&cx24), 3, 3, Some(12), 100.0, "auto", false);
         let g2 = calcular_geometria_alocacao_com_modo(&pos, Some(&cx24), 3, 3, Some(12), 100.0, "auto", false);
-        assert_eq!(g1.orientacao_efetiva, "normal");
-        assert_eq!(g2.orientacao_efetiva, "normal");
+        assert_ne!(g1.orientacao_efetiva, "rotacionado");
+        assert_ne!(g2.orientacao_efetiva, "rotacionado");
+        assert!(g1.amarrado && g2.amarrado);
         let soma_larg = g1.largura_ocupada_cm + g2.largura_ocupada_cm;
         assert!(soma_larg <= pos.largura_cm + EPS, "soma_larg={soma_larg}");
     }
@@ -5233,13 +5530,15 @@ mod tests {
         assert_eq!(enc_cheio.modo_aplicado, "amarracao");
         assert_eq!(enc_cheio.estabilidade_status, "amarrado");
 
-        // Vão estreito (25 cm livres): não cabe amarração nem rotacionado (precisa 30 cm na largura), cai para normal com motivo explícito
+        // Vão estreito (25 cm livres): com qtd_desejada = 4 (<= comp=4), fica em 1 camada plana sem empilhamento
         let enc_estreito = escolher_melhor_encaixe_lastro(&pos_cheio, 95.0, 25.0, 70.0, &cx, None, 4, "picking")
             .expect("encaixe no vão estreito");
         assert!(!enc_estreito.amarrado);
+        assert_eq!(enc_estreito.camadas, 1);
         assert_eq!(enc_estreito.modo_aplicado, "normal");
         assert!(
-            enc_estreito.motivo_aplicacao.contains("normal")
+            enc_estreito.motivo_aplicacao.contains("Camada única")
+                || enc_estreito.motivo_aplicacao.contains("normal")
                 || enc_estreito.motivo_aplicacao.contains("espaço"),
             "motivo inesperado: {}",
             enc_estreito.motivo_aplicacao
@@ -5373,5 +5672,176 @@ mod tests {
         let (inc_ok, pend_ok) = diagnosticar_completude_caixa(&cx);
         assert!(!inc_ok);
         assert!(pend_ok.is_empty());
+    }
+
+    #[test]
+    fn vao_e12_caixa_quadrada_132_fica_amarrada_por_transpasse() {
+        let mut cx132 = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        cx132.pode_girar = true;
+
+        let mut e12 = pos_exemplo("E12", 5, 12, "pulmao", 74.0);
+        e12.andar = 6;
+
+        let lastro = calcular_melhor_lastro_faixa(95.0, 120.0, &cx132, 3, "amarracao", true);
+        assert!(lastro.amarrado, "Cx 132 deve amarrar por transpasse em E12");
+        assert_eq!(lastro.orientacao_efetiva, "amarracao");
+        assert_eq!(lastro.caixas_por_lastro, 12);
+
+        let geo = calcular_geometria_alocacao_com_modo_e_folga(
+            &e12,
+            Some(&cx132),
+            3,
+            4,
+            Some(3),
+            20.0,
+            "auto",
+            true,
+            5.0,
+        );
+        assert!(geo.amarrado);
+        assert_eq!(geo.modo_aplicado, "amarracao");
+        assert_eq!(geo.total_caixas, 48);
+
+        let enc = escolher_melhor_encaixe_lastro(&e12, 95.0, 95.0, 0.0, &cx132, None, 40, "pulmao")
+            .expect("encaixe E12");
+        assert!(enc.amarrado);
+        assert_eq!(enc.modo_aplicado, "amarracao");
+        assert_eq!(enc.total_caixas, 48);
+    }
+
+    #[test]
+    fn vao_g1_parcial_e_nenhum_vao_multicamada_fica_sem_amarrar() {
+        let mut cx132 = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        cx132.pode_girar = true;
+        let mut cx24 = caixa_exemplo("cx_24", 24.7, 26.8, 15.8, 4);
+        cx24.pode_girar = true;
+        let mut cx_estreita = caixa_exemplo("cx_est", 20.0, 30.0, 20.0, 4);
+        cx_estreita.pode_girar = true;
+
+        let g1 = pos_exemplo("G1", 7, 1, "picking", 74.1);
+
+        // 1) Bloco parcial (já existem 36 cm ocupados, restam 59 cm -> cabe 2 fileiras de Cx 132 com amarração!)
+        let enc_g1_parcial = escolher_melhor_encaixe_lastro(&g1, 95.0, 59.0, 36.0, &cx132, None, 24, "picking")
+            .expect("encaixe parcial G1");
+        assert!(enc_g1_parcial.amarrado, "bloco parcial de 2 fileiras deve amarrar");
+        assert_eq!(enc_g1_parcial.modo_aplicado, "amarracao");
+        assert!(enc_g1_parcial.camadas >= 2);
+
+        let geo_g1 = calcular_geometria_alocacao_com_modo_e_folga(
+            &g1,
+            Some(&cx132),
+            2,
+            4,
+            Some(3),
+            15.0,
+            "auto",
+            false,
+            5.0,
+        );
+        assert!(geo_g1.amarrado);
+        assert_eq!(geo_g1.modo_aplicado, "amarracao");
+
+        // 2) Espaço residual estreito (25 cm livres, qtd=8 > comp=4): REGRA DURA limita a 1 camada plana
+        let enc_res = escolher_melhor_encaixe_lastro(&g1, 95.0, 25.0, 70.0, &cx_estreita, None, 8, "picking")
+            .expect("fallback 1 camada");
+        assert_eq!(enc_res.camadas, 1);
+        assert!(!enc_res.amarrado);
+        assert_eq!(
+            enc_res.motivo_aplicacao,
+            "Espaço residual estreito: limitado a 1 camada plana para evitar pilha sem amarração"
+        );
+
+        // 3) Nenhuma proposta com pode_girar=true e camadas >= 2 pode ficar sem amarrar
+        let a1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 4;
+        let mut p1 = prod_teste_abc("2.12.053", "KIT 1", "2.12", Some("2"), 600.0, None);
+        p1.caixa_id = Some(cx132.id.clone());
+        p1.qtde_cx_efetiva = Some(3);
+        p1.estoque_atual = 150.0;
+        p1.caixas_necessarias_picking = 16;
+        p1.caixas_necessarias_pulmao = 24;
+        let mut p2 = prod_teste_abc("2.13.023", "MASC 1", "2.13", Some("2"), 400.0, None);
+        p2.caixa_id = Some(cx24.id.clone());
+        p2.qtde_cx_efetiva = Some(12);
+        p2.estoque_atual = 360.0;
+        p2.caixas_necessarias_picking = 12;
+        p2.caixas_necessarias_pulmao = 12;
+
+        let mut prods = vec![p1, p2];
+        aplicar_curva_abc(&mut prods);
+        let res = sugerir_alocacao(
+            "est",
+            &[g1, a1, a7],
+            &[cx132, cx24],
+            &[],
+            &prods,
+            &[],
+            false,
+            true,
+            true,
+        );
+        assert!(!res.propostas.is_empty());
+        for pr in &res.propostas {
+            if pr.camadas_altura >= 2 {
+                assert!(
+                    pr.amarrado && pr.modo_aplicado == "amarracao",
+                    "proposta multicamada sem amarração: {:?}",
+                    pr
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn estoque_futuro_reserva_espaco_mesmo_com_estoque_negativo_ou_vendas() {
+        let mut cx = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        cx.pode_girar = true;
+
+        // Estoque negativo (-1945) + vendas abertas (500) + OP/Quadro/Kit chegando (240 un = 20 cx) -> deve reservar 20 cx!
+        let alvo = calcular_alvo_estoque_caixas(-1945.0, 240, 500, true, Some(12), 400);
+        assert_eq!(alvo, 20);
+
+        let a1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let mut a7 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        a7.andar = 4;
+
+        let mut p_fut = prod_teste_abc("2.12.053", "KIT EM PRODUCAO", "2.12", Some("2"), 1200.0, None);
+        p_fut.caixa_id = Some(cx.id.clone());
+        p_fut.qtde_cx_efetiva = Some(12);
+        p_fut.estoque_atual = -1945.0;
+        p_fut.estoque_caixas = Some(-162);
+        p_fut.op_pendente_unidades = 600; // 50 cx chegando
+        p_fut.op_pendente_caixas = 50;
+        p_fut.vendas_abertas_unidades = 300;
+        p_fut.caixas_necessarias_picking = 10;
+        p_fut.caixas_necessarias_pulmao = 40;
+
+        let mut prods = vec![p_fut];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao_com_config(
+            "est",
+            &[a1, a7],
+            &[cx],
+            &[],
+            &prods,
+            &[],
+            false,
+            true,
+            true,
+            SugerirConfig {
+                folga_largura_palete_cm: 5.0,
+                picking_min_caixas: 2,
+                teto_caixas_sku: 400,
+                dimensionar_por_estoque: true,
+            },
+        );
+        assert!(
+            res.propostas.iter().any(|p| p.produto_codigo == "2.12.053" && p.papel == "pulmao"),
+            "deve reservar pulmão para OP/produção futura mesmo com estoque físico negativo: {:?}",
+            res.propostas
+        );
+        assert_eq!(res.resumo.itens_pulmao_zerados_sem_estoque, 0);
     }
 }

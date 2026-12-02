@@ -50,7 +50,7 @@ export function DesenhoPrateleira3dSvg({
 }: DesenhoPrateleira3dSvgProps) {
   const [angulo, setAngulo] = useState<'dir' | 'esq'>('dir');
   const [andarFoco, setAndarFoco] = useState<number | 'ALL'>('ALL');
-  const [modoQtd, setModoQtd] = useState<'estoque' | 'capacidade'>('estoque');
+  const [modoQtd, setModoQtd] = useState<'estoque' | 'fisico' | 'capacidade'>('estoque');
   const [zoomMobile, setZoomMobile] = useState<'inteira' | 'ampliar'>('inteira');
   const [hoveredSlot, setHoveredSlot] = useState<{
     pos: PosicaoComItens;
@@ -70,8 +70,8 @@ export function DesenhoPrateleira3dSvg({
   const emFoco = andarEfetivo !== 'ALL';
 
   const saldos = useMemo(
-    () => distribuirEstoquePorAlocacao(posicoes, prodPorCodigo),
-    [posicoes, prodPorCodigo],
+    () => distribuirEstoquePorAlocacao(posicoes, prodPorCodigo, modoQtd !== 'fisico'),
+    [posicoes, prodPorCodigo, modoQtd],
   );
 
   const caixaPorId = useMemo(() => {
@@ -498,7 +498,7 @@ export function DesenhoPrateleira3dSvg({
       dirSign,
     });
 
-    if (modoQtd === 'estoque' && layout.totalEstoqueVao === 0) {
+    if ((modoQtd === 'estoque' || modoQtd === 'fisico') && layout.totalEstoqueVao === 0) {
       const pText = toPt(sx + slotW * 0.46, pos.comprimentoCm * 0.42, zTrayTop + paleteH + 2);
       return (
         <g>
@@ -604,9 +604,19 @@ export function DesenhoPrateleira3dSvg({
               className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'estoque' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
-              title="Exibir quantidade real em estoque no ERP"
+              title="Exibir estoque físico + produção futura chegando (OPs, Quadro e Kits)"
             >
-              Estoque
+              Estoque + Prod.
+            </button>
+            <button
+              type="button"
+              onClick={() => setModoQtd('fisico')}
+              className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+                modoQtd === 'fisico' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
+              }`}
+              title="Exibir apenas estoque físico atual no ERP"
+            >
+              Só Físico
             </button>
             <button
               type="button"

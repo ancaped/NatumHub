@@ -637,3 +637,128 @@ test('gerarLayoutVao3d ativa amarração real em vãos multi-produto em modo aut
   assert.ok(res.itens[0].caixas.some((c) => c.rotacionada));
   assert.ok(res.itens[0].caixas.some((c) => !c.rotacionada));
 });
+
+test('gerarLayoutVao3d aplica amarração por transpasse em Cx 132 (E12) e em bloco parcial de 2 fileiras (G1)', () => {
+  const itemE12 = makeItem({
+    id: 'al-e12',
+    posicaoId: 'p-e12',
+    posicaoCodigo: 'E12',
+    papel: 'pulmao',
+    andar: 6,
+    produtoCodigo: '2.12.053',
+    fileirasLargura: 3,
+    caixasComprimento: 4,
+    camadasAltura: 4,
+    caixaId: 'cx_132',
+    caixaCodigo: '132',
+    caixaLarguraCm: 26.4,
+    caixaComprimentoCm: 26.4,
+    caixaAlturaCm: 17.6,
+    larguraOcupadaCm: 95,
+    alturaOcupadaCm: 70.4,
+    totalCaixas: 48,
+    orientacaoModo: 'amarracao',
+    amarrado: true,
+  });
+  const posE12 = makePos('p-e12', 'E12', 'pulmao', 6, [itemE12]);
+
+  const itemG1 = makeItem({
+    id: 'al-g1',
+    posicaoId: 'p-g1',
+    posicaoCodigo: 'G1',
+    papel: 'picking',
+    andar: 1,
+    produtoCodigo: '2.12.055',
+    fileirasLargura: 2,
+    caixasComprimento: 4,
+    camadasAltura: 4,
+    caixaId: 'cx_132',
+    caixaCodigo: '132',
+    caixaLarguraCm: 26.4,
+    caixaComprimentoCm: 26.4,
+    caixaAlturaCm: 17.6,
+    larguraOcupadaCm: 52.8,
+    alturaOcupadaCm: 70.4,
+    totalCaixas: 32,
+    orientacaoModo: 'auto',
+    amarrado: false,
+  });
+  const posG1 = makePos('p-g1', 'G1', 'picking', 1, [itemG1]);
+
+  const prods = new Map<string, ProdutoDimensao>([
+    ['2.12.053', makeProd({ codigo: '2.12.053', estoqueCaixas: 48 })],
+    ['2.12.055', makeProd({ codigo: '2.12.055', estoqueCaixas: 32 })],
+  ]);
+  const saldos = distribuirEstoquePorAlocacao([posE12, posG1], prods);
+  const resE12 = gerarLayoutVao3d({
+    posicao: posE12,
+    saldos,
+    caixaPorId: new Map(),
+    modoQtd: 'capacidade',
+    usarAmarracao: true,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(resE12.itens[0].amarrado, true);
+  assert.equal(resE12.itens[0].caixas.length, 48);
+
+  const resG1 = gerarLayoutVao3d({
+    posicao: posG1,
+    saldos,
+    caixaPorId: new Map(),
+    modoQtd: 'capacidade',
+    usarAmarracao: true,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(resG1.itens[0].amarrado, true);
+  assert.equal(resG1.itens[0].caixas.length, 32);
+});
+
+test('distribuirEstoquePorAlocacao soma opPendenteCaixas no padrão e separa Só Físico', () => {
+  const itemPick = makeItem({
+    id: 'al-fut-1',
+    posicaoId: 'pos-a1',
+    posicaoCodigo: 'A1',
+    papel: 'picking',
+    andar: 1,
+    produtoCodigo: '2.12.053',
+    totalCaixas: 12,
+  });
+  const itemPulm = makeItem({
+    id: 'al-fut-2',
+    posicaoId: 'pos-e12',
+    posicaoCodigo: 'E12',
+    papel: 'pulmao',
+    andar: 6,
+    produtoCodigo: '2.12.053',
+    totalCaixas: 48,
+  });
+  const posicoes = [
+    makePos('pos-a1', 'A1', 'picking', 1, [itemPick]),
+    makePos('pos-e12', 'E12', 'pulmao', 6, [itemPulm]),
+  ];
+  const prods = new Map<string, ProdutoDimensao>([
+    [
+      '2.12.053',
+      makeProd({
+        codigo: '2.12.053',
+        estoqueAtual: -120,
+        estoqueCaixas: 0,
+        opPendenteUnidades: 90,
+        opPendenteCaixas: 30,
+      }),
+    ],
+  ]);
+
+  // Padrão (Estoque + Prod.): 0 físico + 30 produção futura = 30 cx (12 picking + 18 pulmão)
+  const saldosComProd = distribuirEstoquePorAlocacao(posicoes, prods);
+  assert.equal(saldosComProd.get('al-fut-1')?.caixasEstoque, 12);
+  assert.equal(saldosComProd.get('al-fut-2')?.caixasEstoque, 18);
+  assert.equal(saldosComProd.get('al-fut-2')?.estoqueTotalProdutoCx, 30);
+
+  // Só Físico (incluirProducaoFutura = false): 0 físico -> 0 cx
+  const saldosSoFisico = distribuirEstoquePorAlocacao(posicoes, prods, false);
+  assert.equal(saldosSoFisico.get('al-fut-1')?.caixasEstoque, 0);
+  assert.equal(saldosSoFisico.get('al-fut-2')?.caixasEstoque, 0);
+});
