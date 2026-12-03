@@ -41,6 +41,7 @@ pub fn router() -> Router<Arc<AppState>> {
             get(handlers::get_diagnostico_nf_dgi),
         )
         .route("/api/vendas/online/sync", post(handlers::post_sync_tiny))
+        .route("/api/vendas/online/token", post(handlers::post_salvar_token_tiny))
         .route(
             "/api/vendas/online/skus/mapear",
             post(handlers::post_mapear_sku),
@@ -134,6 +135,18 @@ pub fn acoes() -> Vec<Acao> {
                 param("modoPrevia", "corpo", "booleano", false, "Marca execução como carga de prévia (ex.: 90 dias)."),
                 param("forcarDetalhe", "corpo", "booleano", false, "Reconsulta pedido.obter mesmo em pedidos fechados."),
                 param("confirmar", "query", "booleano", false, "true executa a sincronização; omitido devolve prévia."),
+            ],
+        ),
+        Acao::gravacao(
+            "salvar_token_ecommerce_tiny",
+            M,
+            "Configura (somente supervisor) o token da API Tiny v2 para E-commerce de forma protegida no servidor. Sem confirmar=true devolve prévia.",
+            "POST",
+            "/api/vendas/online/token",
+            true,
+            vec![
+                param("token", "corpo", "texto", true, "Token da API v2 do Tiny (Realce Cosméticos)."),
+                param("confirmar", "query", "booleano", false, "true grava; omitido devolve prévia."),
             ],
         ),
         Acao::gravacao(

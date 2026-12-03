@@ -48,12 +48,55 @@ fn error_is_rate_limit(msg: &str) -> bool {
         || lower.contains("rate")
 }
 
+/// Lê o token da API do Tiny:
+/// 1. Variável de ambiente `TINY_API_TOKEN`
+/// 2. Arquivo `Saves/tiny_ecommerce.env` (`TINY_API_TOKEN=...` ou valor direto)
+/// 3. Setting `tiny_ecommerce_api_token` (ofuscada, somente supervisor)
+pub async fn resolver_token_tiny(db: &crate::core::db::Db) -> Option<(String, &'static str)> {
+    if let Some(t) = tiny_token_from_env() {
+        return Some((t, "env"));
+    }
+
+    let env_file = crate::core::app_config::saves_dir().join("tiny_ecommerce.env");
+    if let Ok(content) = std::fs::read_to_string(&env_file) {
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let val = trimmed
+                .strip_prefix("TINY_API_TOKEN=")
+                .unwrap_or(trimmed)
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'');
+            if !val.is_empty() {
+                return Some((val.to_string(), "arquivo"));
+            }
+        }
+    }
+
+    if let Ok(Some(stored)) = db.get_setting("tiny_ecommerce_api_token").await {
+        let plain = crate::modules::financeiro::models::deobfuscate_token(&stored);
+        let t = plain.trim().to_string();
+        if !t.is_empty() {
+            return Some((t, "settings"));
+        }
+    }
+
+    None
+}
+
 /// Lê o token da API do Tiny exclusivamente da variável de ambiente do servidor.
 pub fn tiny_token_from_env() -> Option<String> {
     std::env::var("TINY_API_TOKEN")
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+pub async fn tiny_token_source(db: &crate::core::db::Db) -> Option<&'static str> {
+    resolver_token_tiny(db).await.map(|(_, src)| src)
 }
 
 pub fn tiny_token_configured() -> bool {
@@ -195,6 +238,14 @@ pub struct TinyEcommerceClient {
 }
 
 impl TinyEcommerceClient {
+    pub async fn from_db(db: &crate::core::db::Db) -> Result<Self, String> {
+        let (token, _) = resolver_token_tiny(db).await.ok_or_else(|| {
+            "Token da API Tiny (E-commerce) não configurado. Defina TINY_API_TOKEN no servidor ou configure pelo botão Token."
+                .to_string()
+        })?;
+        Ok(Self::new(token))
+    }
+
     pub fn from_env() -> Result<Self, String> {
         let token = tiny_token_from_env().ok_or_else(|| {
             "Variável de ambiente TINY_API_TOKEN não configurada no servidor.".to_string()
@@ -364,6 +415,44 @@ impl TinyEcommerceClient {
             .post_read("produto.obter.php", vec![("id", id_produto_tiny.to_string())])
             .await?;
         parse_produto_obter_retorno(&val)
+    }
+
+    /// Lista produtos do Tiny (100/página) para pré-carregar GTINs em lote sem chamar produto.obter item a item.
+    pub async fn pesquisar_produtos(&self) -> Result<Vec<TinyProdutoInfo>, String> {
+        let mut todos = Vec::new();
+        let mut pagina = 1i64;
+        loop {
+            let val = self
+                .post_read("produtos.pesquisa.php", vec![("pagina", pagina.to_string())])
+                .await?;
+            let Some(ret) = val.get("retorno") else { break };
+            if ret.get("_sem_registros").and_then(|v| v.as_bool()) == Some(true) {
+                break;
+            }
+            let Some(arr) = ret.get("produtos").and_then(|v| v.as_array()) else {
+                break;
+            };
+            if arr.is_empty() {
+                break;
+            }
+            for entry in arr {
+                let p = entry.get("produto").unwrap_or(entry);
+                let Some(id_produto_tiny) = parse_tiny_i64(p.get("id")) else { continue };
+                todos.push(TinyProdutoInfo {
+                    id_produto_tiny,
+                    sku_tiny: parse_tiny_str(p.get("codigo")),
+                    gtin: parse_tiny_str(p.get("gtin")),
+                    nome: parse_tiny_str(p.get("nome")),
+                    classe_produto: parse_tiny_str(p.get("tipoVariacao")),
+                });
+            }
+            let total_paginas = parse_tiny_i64(ret.get("numero_paginas")).unwrap_or(1);
+            if pagina >= total_paginas {
+                break;
+            }
+            pagina += 1;
+        }
+        Ok(todos)
     }
 
     /// Leitura complementar de estoque no Tiny (somente conferência/diagnóstico).

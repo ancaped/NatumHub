@@ -25,8 +25,8 @@ use super::sku_map::{
     listar_skus_sem_mapa, listar_todos_skus_mapa, recalcular_duplicados_e_itens,
     salvar_mapeamento_manual, MapearSkuInput,
 };
-use super::sync::{executar_sync_tiny, processar_webhook_tiny, SyncOptions};
-use super::tiny_client::tiny_token_configured;
+use super::sync::{iniciar_sync_tiny_background, processar_webhook_tiny, SyncOptions};
+use super::tiny_client::tiny_token_source;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,11 +224,13 @@ pub async fn get_resumo(
     let total_faturados: i64 = por_canal.iter().map(|c| c.pedidos_faturados).sum();
     let total_cancelados: i64 = por_canal.iter().map(|c| c.pedidos_cancelados).sum();
     let valor_total: f64 = por_canal.iter().map(|c| c.valor_total).sum();
+    let token_src = tiny_token_source(&state.db).await;
 
     Ok((
         StatusCode::OK,
         Json(json!({
-            "tokenConfigurado": tiny_token_configured(),
+            "tokenConfigurado": token_src.is_some(),
+            "tokenOrigem": token_src,
             "ativadoNaProducao": true,
             "dias": dias,
             "corteMesAtual": corte_mes_atual.format("%Y-%m-%d").to_string(),
@@ -796,6 +798,96 @@ pub async fn get_diagnostico_nf_dgi(State(state): State<Arc<AppState>>) -> Resul
     Ok((StatusCode::OK, Json(diag)).into_response())
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SalvarTokenBody {
+    pub token: String,
+}
+
+/// POST /api/vendas/online/token?confirmar=true|false (somente supervisor)
+pub async fn post_salvar_token_tiny(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(c): Query<Confirmar>,
+    Json(body): Json<SalvarTokenBody>,
+) -> Result<Response, ErroApi> {
+    if !ctx.role.is_supervisor() {
+        return Err(ErroApi::sem_permissao(
+            "Apenas o supervisor pode configurar o token do Tiny E-commerce.",
+        ));
+    }
+    let limpo = body.token.trim();
+    if limpo.len() < 12 {
+        return Err(ErroApi::invalido("Token inválido ou muito curto."));
+    }
+
+    if !c.confirmar {
+        let resp = RespostaAcao {
+            previa: true,
+            acao: "salvar_token_ecommerce_tiny",
+            resultado: json!({
+                "tamanhoToken": limpo.len(),
+                "aviso": "O token será salvo de forma protegida no servidor (nunca exibido no front). Se não houver pedidos importados ainda, a carga inicial de 90 dias iniciará em segundo plano."
+            }),
+            confirmar: Some("repita com confirmar=true para gravar"),
+        };
+        return Ok((StatusCode::OK, Json(corpo_acao(&resp))).into_response());
+    }
+
+    let obfuscated = crate::modules::financeiro::models::obfuscate_token(limpo);
+    state
+        .db
+        .save_setting("tiny_ecommerce_api_token", &obfuscated)
+        .await
+        .map_err(ErroApi::interno)?;
+
+    audit::record_domain(
+        state.db.pool(),
+        Some(&ctx),
+        "vendas_online",
+        "salvar_token_ecommerce_tiny",
+        "settings",
+        "tiny_ecommerce_api_token",
+        "Token Tiny E-commerce (Realce) atualizado pelo supervisor",
+        None,
+        Some(json!({ "configurado": true })),
+    )
+    .await;
+
+    let qtd: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ecommerce_pedidos")
+        .fetch_one(state.db.pool())
+        .await
+        .unwrap_or(0);
+    let sync_run_id = if qtd == 0 {
+        iniciar_sync_tiny_background(
+            state.db.pool().clone(),
+            SyncOptions {
+                tipo: "previa_90d",
+                dias: 90,
+                modo_previa: false,
+                forcar_detalhe: false,
+                tiny_pedido_id_unico: None,
+            },
+        )
+        .await
+        .ok()
+    } else {
+        None
+    };
+
+    let resp = RespostaAcao {
+        previa: false,
+        acao: "salvar_token_ecommerce_tiny",
+        resultado: json!({
+            "tokenConfigurado": true,
+            "syncIniciada": sync_run_id.is_some(),
+            "runId": sync_run_id,
+        }),
+        confirmar: None,
+    };
+    Ok((StatusCode::OK, Json(corpo_acao(&resp))).into_response())
+}
+
 /// POST /api/vendas/online/sync?confirmar=true|false
 pub async fn post_sync_tiny(
     State(state): State<Arc<AppState>>,
@@ -805,7 +897,8 @@ pub async fn post_sync_tiny(
 ) -> Result<Response, ErroApi> {
     let req = body.map(|b| b.0).unwrap_or_default();
     let dias = req.dias.unwrap_or(90).clamp(1, 365);
-    let token_ok = tiny_token_configured();
+    let token_src = tiny_token_source(&state.db).await;
+    let token_ok = token_src.is_some();
 
     if !c.confirmar {
         let ultima = sqlx::query_scalar::<_, Option<chrono::DateTime<chrono::Utc>>>(
@@ -823,14 +916,15 @@ pub async fn post_sync_tiny(
             acao: "sincronizar_tiny_ecommerce",
             resultado: json!({
                 "tokenConfigurado": token_ok,
+                "tokenOrigem": token_src,
                 "dias": dias,
                 "modoPrevia": req.modo_previa,
                 "forcarDetalhe": req.forcar_detalhe,
                 "ultimaSync": ultima,
                 "aviso": if token_ok {
-                    "Leitura somente da API Tiny v2 para as tabelas de e-commerce; nada é gravado no Tiny. Pedidos abertos e médias fechadas entram no cálculo de Produção."
+                    "Leitura somente da API Tiny v2 em segundo plano para as tabelas de e-commerce; nada é gravado no Tiny. Pedidos abertos e médias fechadas entram no cálculo de Produção."
                 } else {
-                    "TINY_API_TOKEN não está configurado no servidor."
+                    "Token da API Tiny não configurado. Use o botão Token (supervisor) ou defina TINY_API_TOKEN no servidor."
                 }
             }),
             confirmar: Some("repita com confirmar=true para gravar"),
@@ -840,13 +934,13 @@ pub async fn post_sync_tiny(
 
     if !token_ok {
         return Err(ErroApi::regra(
-            "Variável de ambiente TINY_API_TOKEN não configurada no servidor.",
+            "Token da API Tiny não configurado. Configure no botão Token ou via TINY_API_TOKEN no servidor.",
         ));
     }
 
     let tipo = if req.modo_previa { "previa_90d" } else { "manual" };
-    let resumo = executar_sync_tiny(
-        &state.db,
+    let run_id = iniciar_sync_tiny_background(
+        state.db.pool().clone(),
         SyncOptions {
             tipo,
             dias,
@@ -864,17 +958,13 @@ pub async fn post_sync_tiny(
         "vendas_online",
         "sincronizar_tiny_ecommerce",
         "ecommerce_sync_run",
-        &resumo.run_id.to_string(),
-        &format!(
-            "Sync Tiny ({}): {} pedidos gravados, {:.1}% SKUs mapeados",
-            resumo.tipo, resumo.pedidos_gravados, resumo.pct_skus_mapeados
-        ),
+        &run_id.to_string(),
+        &format!("Sync Tiny ({tipo}) iniciada em segundo plano (janela {dias}d)"),
         None,
         Some(json!({
             "dias": dias,
             "modoPrevia": req.modo_previa,
-            "pedidosGravados": resumo.pedidos_gravados,
-            "pctSkusMapeados": resumo.pct_skus_mapeados,
+            "runId": run_id,
         })),
     )
     .await;
@@ -882,7 +972,13 @@ pub async fn post_sync_tiny(
     let resp = RespostaAcao {
         previa: false,
         acao: "sincronizar_tiny_ecommerce",
-        resultado: serde_json::to_value(&resumo).unwrap_or_else(|_| json!({})),
+        resultado: json!({
+            "syncIniciada": true,
+            "runId": run_id,
+            "status": "em_andamento",
+            "tipo": tipo,
+            "dias": dias,
+        }),
         confirmar: None,
     };
     Ok((StatusCode::OK, Json(corpo_acao(&resp))).into_response())

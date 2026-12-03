@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   Clock,
+  Key,
   Layers,
   Link2,
   RefreshCw,
@@ -10,6 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import AppLayout, { type SidebarItem } from '../../geral/components/layout/AppLayout';
+import Drawer from '../../geral/components/ui/Drawer';
 import {
   BotaoAcao,
   FilterBar,
@@ -20,6 +22,7 @@ import {
   TabelaPainel,
 } from '../../geral/components/ui/ReportKit';
 import { useAviso } from '../../geral/components/ui/Aviso';
+import { getAuthUser, isSupervisor } from '../../geral/lib/auth';
 import { apiFetch } from '../../geral/lib/http';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
 import { MapearSkuDrawer, type SkuParaMapear } from './components/MapearSkuDrawer';
@@ -105,6 +108,9 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
 
   const [pedidoDrawer, setPedidoDrawer] = useState<PedidoTiny | null>(null);
   const [skuDrawer, setSkuDrawer] = useState<SkuParaMapear | null>(null);
+  const [tokenDrawerOpen, setTokenDrawerOpen] = useState(false);
+  const [tokenInput, setTokenInput] = useState('');
+  const ehSupervisor = isSupervisor(getAuthUser());
 
   const { avisar, aviso } = useAviso();
   const { pedir: pedirPrevia, elemento: elementoPrevia } = usePreviaServidor(avisar);
@@ -202,6 +208,58 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
     void carregarDados();
   }, [carregarDados, refreshToken]);
 
+  const syncEmAndamento = resumo?.ultimaSync?.status === 'em_andamento';
+
+  useEffect(() => {
+    if (!syncEmAndamento) return;
+    const id = setInterval(async () => {
+      try {
+        const res = await apiFetch(`/vendas/online/resumo?dias=${dias}`);
+        if (res.ok) {
+          const data: ResumoEcommerce = await res.json();
+          setResumo(data);
+          if (data?.ultimaSync?.status !== 'em_andamento') {
+            setRefreshToken((n) => n + 1);
+          }
+        }
+      } catch {
+        // silencioso no polling
+      }
+    }, 4000);
+    return () => clearInterval(id);
+  }, [syncEmAndamento, dias]);
+
+  const salvarToken = () => {
+    const val = tokenInput.trim();
+    if (val.length < 12) return;
+    void pedirPrevia({
+      url: '/vendas/online/token',
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: val }),
+      },
+      titulo: 'Configurar token da API Tiny (E-commerce)',
+      confirmarRotulo: 'Salvar token',
+      linhas: (d) => [
+        {
+          titulo: 'Armazenamento protegido no servidor',
+          detalhe: `${d?.resultado?.tamanhoToken ?? val.length} caracteres · Nunca exibido no front.`,
+        },
+        {
+          titulo: 'Carga inicial automática',
+          detalhe: 'Se não houver pedidos importados ainda, iniciará a leitura de 90 dias em segundo plano.',
+        },
+      ],
+      erroPadrao: 'Não foi possível salvar o token do Tiny.',
+      aoConcluir: () => {
+        setTokenInput('');
+        setTokenDrawerOpen(false);
+        setRefreshToken((n) => n + 1);
+      },
+    });
+  };
+
   const dispararSync = (modoPrevia: boolean) => {
     void pedirPrevia({
       url: '/vendas/online/sync',
@@ -279,7 +337,9 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge variante={resumo.tokenConfigurado ? 'saudavel' : 'critico'}>
-              {resumo.tokenConfigurado ? 'TINY_API_TOKEN ativo' : 'TINY_API_TOKEN ausente'}
+              {resumo.tokenConfigurado
+                ? `Token Tiny ativo${resumo.tokenOrigem ? ` (${resumo.tokenOrigem})` : ''}`
+                : 'Token Tiny ausente'}
             </StatusBadge>
             <StatusBadge variante={resumo.ativadoNaProducao ? 'saudavel' : 'ordem'}>
               {resumo.ativadoNaProducao
@@ -299,10 +359,18 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
           </div>
           <div className="text-zinc-500 flex items-center gap-1.5">
             <Clock size={13} />
-            Última sync:{' '}
-            <strong className="text-zinc-800">
-              {u ? `${formatDateTimeBr(u.finalizadoEm ?? u.iniciadoEm)} (${u.status})` : 'Ainda não executada'}
-            </strong>
+            {u?.status === 'em_andamento' ? (
+              <strong className="text-zinc-900">
+                Sincronizando em segundo plano: {u.pedidosGravados} / {u.pedidosLidos || '?'} pedidos...
+              </strong>
+            ) : (
+              <>
+                Última sync:{' '}
+                <strong className="text-zinc-800">
+                  {u ? `${formatDateTimeBr(u.finalizadoEm ?? u.iniciadoEm)} (${u.status})` : 'Ainda não executada'}
+                </strong>
+              </>
+            )}
           </div>
         </div>
 
@@ -339,15 +407,20 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
           subtitulo="Realce Cosméticos (Hair Extrattus) · Integração somente leitura Tiny API v2"
           acoes={
             <div className="flex flex-wrap gap-2">
+              {ehSupervisor && (
+                <BotaoAcao onClick={() => setTokenDrawerOpen(true)}>
+                  <Key size={13} /> Token Tiny
+                </BotaoAcao>
+              )}
               <BotaoAcao onClick={() => setRefreshToken((n) => n + 1)} disabled={loading}>
-                <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Atualizar
+                <RefreshCw size={13} className={loading || syncEmAndamento ? 'animate-spin' : ''} /> Atualizar
               </BotaoAcao>
               <BotaoAcao
                 primario
-                onClick={() => dispararSync(true)}
-                disabled={loading}
+                onClick={() => dispararSync(false)}
+                disabled={loading || syncEmAndamento}
               >
-                <ShoppingBag size={13} /> Carga prévia 90d
+                <ShoppingBag size={13} /> {syncEmAndamento ? 'Sincronizando...' : 'Sincronizar 90d'}
               </BotaoAcao>
             </div>
           }
@@ -1018,6 +1091,40 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
         onClose={() => setSkuDrawer(null)}
         onSalvar={salvarMapeamento}
       />
+      <Drawer
+        isOpen={tokenDrawerOpen}
+        onClose={() => setTokenDrawerOpen(false)}
+        title="Token da API Tiny (Realce E-commerce)"
+        subtitle="Configuração exclusiva do supervisor · Nunca exibido após salvo"
+        size="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <BotaoAcao onClick={() => setTokenDrawerOpen(false)}>Cancelar</BotaoAcao>
+            <BotaoAcao primario disabled={tokenInput.trim().length < 12} onClick={salvarToken}>
+              Pré-visualizar gravação
+            </BotaoAcao>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <p className="text-zinc-600">
+            Cole o token da conta Tiny da <strong>Realce Cosméticos</strong>. Se a variável de
+            ambiente <code>TINY_API_TOKEN</code> ou o arquivo <code>Saves/tiny_ecommerce.env</code>{' '}
+            já estiverem definidos no servidor, eles têm prioridade.
+          </p>
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-zinc-700">Novo token Tiny API v2</label>
+            <input
+              type="password"
+              className="search-input w-full"
+              style={{ paddingLeft: 10 }}
+              placeholder="Cole aqui o token da API Tiny..."
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+            />
+          </div>
+        </div>
+      </Drawer>
       {elementoPrevia}
       {aviso}
     </AppLayout>

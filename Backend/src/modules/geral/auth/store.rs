@@ -1622,7 +1622,7 @@ pub fn is_public_path(path: &str) -> bool {
 
 /// Settings com segredo ou que decidem onde o servidor conecta no ERP/Tiny: só o supervisor lê e grava.
 /// (Antes qualquer operador logado lia `sql_password` e podia trocar `sql_host`.)
-const SETTINGS_SO_SUPERVISOR: [&str; 7] = [
+const SETTINGS_SO_SUPERVISOR: [&str; 8] = [
     "sql_host",
     "sql_fallback_host",
     "sql_port",
@@ -1630,6 +1630,7 @@ const SETTINGS_SO_SUPERVISOR: [&str; 7] = [
     "sql_password",
     "sql_database",
     "tiny_api_token",
+    "tiny_ecommerce_api_token",
 ];
 
 /// Decodifica `%XX` (o middleware vê o caminho cru; o axum decodifica a chave depois).

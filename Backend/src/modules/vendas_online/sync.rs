@@ -22,7 +22,7 @@ use super::sku_map::{
     carregar_produtos_nexus, listar_skus_sem_mapa, recalcular_duplicados_e_itens,
     resolver_e_registrar_sku,
 };
-use super::tiny_client::{tiny_token_configured, TinyEcommerceClient};
+use super::tiny_client::{resolver_token_tiny, TinyEcommerceClient};
 
 static SYNC_TINY_RUNNING: AtomicBool = AtomicBool::new(false);
 
@@ -85,7 +85,7 @@ pub async fn executar_sync_tiny(db: &Db, opts: SyncOptions) -> Result<SyncResumo
     }
     let _guard = SyncLockGuard;
 
-    let client = TinyEcommerceClient::from_env()?;
+    let client = TinyEcommerceClient::from_db(db).await?;
     let pool = db.pool();
 
     let run_id: i64 = sqlx::query_scalar(
@@ -99,7 +99,62 @@ pub async fn executar_sync_tiny(db: &Db, opts: SyncOptions) -> Result<SyncResumo
     .await
     .map_err(|e| format!("Erro ao registrar execução em ecommerce_sync_runs: {e}"))?;
 
-    let resultado = executar_sync_interno(pool, db, &client, &opts, run_id).await;
+    finalizar_execucao_run(pool, db, &client, &opts, run_id).await
+}
+
+/// Inicia sincronização em segundo plano e retorna `run_id` imediatamente (evita timeout HTTP em cargas de 90d).
+pub async fn iniciar_sync_tiny_background(pool: PgPool, opts: SyncOptions) -> Result<i64, String> {
+    if SYNC_TINY_RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Já existe uma sincronização do Tiny E-commerce em andamento.".to_string());
+    }
+
+    let db = Db::new(pool.clone());
+    let client = match TinyEcommerceClient::from_db(&db).await {
+        Ok(c) => c,
+        Err(e) => {
+            SYNC_TINY_RUNNING.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+    };
+
+    let run_id: i64 = match sqlx::query_scalar(
+        "INSERT INTO ecommerce_sync_runs (tipo, modo_previa, status)
+         VALUES ($1, $2, 'em_andamento')
+         RETURNING id",
+    )
+    .bind(opts.tipo)
+    .bind(opts.modo_previa)
+    .fetch_one(&pool)
+    .await
+    {
+        Ok(id) => id,
+        Err(e) => {
+            SYNC_TINY_RUNNING.store(false, Ordering::SeqCst);
+            return Err(format!("Erro ao registrar execução em ecommerce_sync_runs: {e}"));
+        }
+    };
+
+    tokio::spawn(async move {
+        let _guard = SyncLockGuard;
+        if let Err(e) = finalizar_execucao_run(&pool, &db, &client, &opts, run_id).await {
+            eprintln!("[Tiny E-commerce] Falha na carga em segundo plano (run={run_id}): {e}");
+        }
+    });
+
+    Ok(run_id)
+}
+
+async fn finalizar_execucao_run(
+    pool: &PgPool,
+    db: &Db,
+    client: &TinyEcommerceClient,
+    opts: &SyncOptions,
+    run_id: i64,
+) -> Result<SyncResumo, String> {
+    let resultado = executar_sync_interno(pool, db, client, opts, run_id).await;
 
     match resultado {
         Ok(resumo) => {
@@ -216,7 +271,9 @@ async fn executar_sync_interno(
             .collect()
     };
 
-    // Cache opcional de NFs do período para vincular por numero_ecommerce / id_venda quando pedido não traz id_nota_fiscal
+    // Cache opcional de NFs do período para vincular por id_nota_fiscal / numero_ecommerce / id_venda
+    // sem precisar chamar nota.fiscal.obter pedido a pedido.
+    let mut nfs_por_id: HashMap<i64, TinyNotaFiscal> = HashMap::new();
     let mut nfs_por_numero_ecom: HashMap<String, TinyNotaFiscal> = HashMap::new();
     let mut nfs_por_id_venda: HashMap<i64, TinyNotaFiscal> = HashMap::new();
     if opts.tiny_pedido_id_unico.is_none() && !pedido_ids.is_empty() {
@@ -225,6 +282,7 @@ async fn executar_sync_interno(
             .await
         {
             for nf in nfs {
+                nfs_por_id.insert(nf.tiny_nf_id, nf.clone());
                 if let Some(idv) = nf.id_venda {
                     nfs_por_id_venda.insert(idv, nf.clone());
                 }
@@ -235,15 +293,31 @@ async fn executar_sync_interno(
                 }
             }
         }
+        // Pré-carrega catálogo de produtos do Tiny (~15 req) quando cache de GTIN está vazio/pequeno
+        if gtin_cache.len() < 50 {
+            if let Ok(prods) = client.pesquisar_produtos().await {
+                for pr in prods {
+                    gtin_cache.insert(pr.id_produto_tiny, pr.gtin);
+                }
+            }
+        }
     }
 
     let pedidos_lidos = pedido_ids.len() as i64;
+    let _ = sqlx::query(
+        "UPDATE ecommerce_sync_runs SET pedidos_lidos = $2 WHERE id = $1",
+    )
+    .bind(run_id)
+    .bind(pedidos_lidos as i32)
+    .execute(pool)
+    .await;
+
     let mut pedidos_gravados = 0i64;
     let mut nfs_vinculadas = 0i64;
     let mut erros_count = 0i64;
     let mut ultimo_erro: Option<String> = None;
 
-    for tid in pedido_ids {
+    for (pos_idx, tid) in pedido_ids.into_iter().enumerate() {
         let detalhe = match client.obter_pedido(tid).await {
             Ok(d) => d,
             Err(e) => {
@@ -253,14 +327,18 @@ async fn executar_sync_interno(
             }
         };
 
-        // Resolve NF associada (leitura apenas para conferência)
+        // Resolve NF associada (usa cache de notas.fiscais.pesquisa primeiro; só chama nota.fiscal.obter se faltar)
         let mut nf_info: Option<TinyNotaFiscal> = None;
         if let Some(nf_id) = detalhe.tiny_nf_id {
-            match client.obter_nota_fiscal(nf_id).await {
-                Ok(nf) => nf_info = Some(nf),
-                Err(e) => {
-                    erros_count += 1;
-                    ultimo_erro = Some(format!("NF {nf_id} do pedido {tid}: {e}"));
+            if let Some(cached_nf) = nfs_por_id.get(&nf_id) {
+                nf_info = Some(cached_nf.clone());
+            } else {
+                match client.obter_nota_fiscal(nf_id).await {
+                    Ok(nf) => nf_info = Some(nf),
+                    Err(e) => {
+                        erros_count += 1;
+                        ultimo_erro = Some(format!("NF {nf_id} do pedido {tid}: {e}"));
+                    }
                 }
             }
         } else if let Some(nf) = nfs_por_id_venda.get(&detalhe.tiny_pedido_id) {
@@ -443,6 +521,24 @@ async fn executar_sync_interno(
         } else {
             pedidos_gravados += 1;
         }
+
+        if (pos_idx + 1) % 10 == 0 {
+            let _ = sqlx::query(
+                "UPDATE ecommerce_sync_runs
+                 SET pedidos_gravados = $2,
+                     nfs_vinculadas = $3,
+                     erros_count = $4,
+                     ultimo_erro = $5
+                 WHERE id = $1",
+            )
+            .bind(run_id)
+            .bind(pedidos_gravados as i32)
+            .bind(nfs_vinculadas as i32)
+            .bind(erros_count as i32)
+            .bind(&ultimo_erro)
+            .execute(pool)
+            .await;
+        }
     }
 
     let alertas_duplicados = recalcular_duplicados_e_itens(pool).await?;
@@ -574,11 +670,11 @@ pub async fn processar_webhook_tiny(db: &Db, payload: &Value) -> Result<Value, S
         }));
     };
 
-    if !tiny_token_configured() {
+    if resolver_token_tiny(db).await.is_none() {
         return Ok(json!({
             "aceito": false,
             "processado": false,
-            "motivo": "TINY_API_TOKEN não configurado no servidor."
+            "motivo": "Token da API Tiny (E-commerce) não configurado no servidor."
         }));
     }
 
@@ -603,14 +699,50 @@ pub async fn processar_webhook_tiny(db: &Db, payload: &Value) -> Result<Value, S
     }))
 }
 
-/// Job em background: sincroniza alterações do Tiny a cada 15 minutos quando `TINY_API_TOKEN` está configurado.
+/// Job em background: sincroniza alterações do Tiny a cada 15 minutos quando houver token configurado.
+/// Na subida, se a base estiver vazia e o token existir, dispara a primeira carga de 90d após 15s.
 pub async fn start_tiny_ecommerce_scheduler(state: Arc<AppState>) {
+    // Limpa eventuais runs que ficaram 'em_andamento' se o container reiniciou no meio
+    let _ = sqlx::query(
+        "UPDATE ecommerce_sync_runs
+         SET status = 'erro',
+             finalizado_em = NOW(),
+             ultimo_erro = COALESCE(ultimo_erro, 'Interrompido por reinício do servidor')
+         WHERE status = 'em_andamento'",
+    )
+    .execute(state.db.pool())
+    .await;
+
+    tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+    if resolver_token_tiny(&state.db).await.is_some() {
+        let qtd: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ecommerce_pedidos")
+            .fetch_one(state.db.pool())
+            .await
+            .unwrap_or(0);
+        if qtd == 0 {
+            if let Err(e) = executar_sync_tiny(
+                &state.db,
+                SyncOptions {
+                    tipo: "previa_90d",
+                    dias: 90,
+                    modo_previa: false,
+                    forcar_detalhe: false,
+                    tiny_pedido_id_unico: None,
+                },
+            )
+            .await
+            {
+                eprintln!("[Tiny E-commerce] Falha na carga inicial automática: {e}");
+            }
+        }
+    }
+
     let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15 * 60));
-    ticker.tick().await; // evita rajada no boot imediato
+    ticker.tick().await;
 
     loop {
         ticker.tick().await;
-        if !tiny_token_configured() {
+        if resolver_token_tiny(&state.db).await.is_none() {
             continue;
         }
         if let Err(e) = executar_sync_tiny(

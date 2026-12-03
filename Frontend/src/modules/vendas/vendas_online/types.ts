@@ -40,6 +40,7 @@ export interface DiagnosticoNfDgi {
 
 export interface ResumoEcommerce {
   tokenConfigurado: boolean;
+  tokenOrigem?: 'env' | 'arquivo' | 'settings' | string | null;
   ativadoNaProducao: boolean;
   dias: number;
   corteMesAtual: string;
