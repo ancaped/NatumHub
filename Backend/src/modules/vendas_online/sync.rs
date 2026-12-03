@@ -15,8 +15,8 @@ use crate::handlers::AppState;
 
 use super::impacto::{calcular_impacto_previa, diagnosticar_e_marcar_nf_dgi};
 use super::models::{
-    classificar_situacao_tiny, CanalContagem, DiagnosticoNfDgi, ImpactoProduto,
-    SkuDuplicadoAlerta, SkuSemMapaItem, TinyNotaFiscal,
+    classificar_situacao_tiny, exp_status_inicial_tiny, CanalContagem, DiagnosticoNfDgi,
+    ImpactoProduto, SkuDuplicadoAlerta, SkuSemMapaItem, TinyNotaFiscal,
 };
 use super::sku_map::{
     carregar_produtos_nexus, listar_skus_sem_mapa, recalcular_duplicados_e_itens,
@@ -238,12 +238,11 @@ async fn executar_sync_interno(
     let data_inicial = (hoje - Duration::days(dias as i64)).format("%d/%m/%Y").to_string();
     let data_final = hoje.format("%d/%m/%Y").to_string();
 
-    // Para job incremental (15 min), se já houve sync concluída antes, usa dataAtualizacao = ontem
-    let usa_incremental = opts.tipo == "job_15m" && !existentes.is_empty() && !opts.forcar_detalhe;
+    let usa_incremental = (opts.tipo == "job_15m" || opts.dias <= 7) && !existentes.is_empty() && !opts.forcar_detalhe;
     let pedido_ids: Vec<i64> = if let Some(unico) = opts.tiny_pedido_id_unico {
         vec![unico]
     } else if usa_incremental {
-        let desde_br = (hoje - Duration::days(1)).format("%d/%m/%Y").to_string();
+        let desde_br = (hoje - Duration::days(2)).format("%d/%m/%Y").to_string();
         let resumos = client
             .pesquisar_pedidos(None, None, Some(&desde_br))
             .await?;
@@ -277,8 +276,13 @@ async fn executar_sync_interno(
     let mut nfs_por_numero_ecom: HashMap<String, TinyNotaFiscal> = HashMap::new();
     let mut nfs_por_id_venda: HashMap<i64, TinyNotaFiscal> = HashMap::new();
     if opts.tiny_pedido_id_unico.is_none() && !pedido_ids.is_empty() {
+        let nf_inicio = if usa_incremental {
+            (hoje - Duration::days(3)).format("%d/%m/%Y").to_string()
+        } else {
+            data_inicial.clone()
+        };
         if let Ok(nfs) = client
-            .pesquisar_notas_fiscais(Some(&data_inicial), Some(&data_final), None)
+            .pesquisar_notas_fiscais(Some(&nf_inicio), Some(&data_final), None)
             .await
         {
             for nf in nfs {
@@ -385,6 +389,7 @@ async fn executar_sync_interno(
         }
 
         let grupo = classificar_situacao_tiny(&detalhe.situacao);
+        let exp_inicial = exp_status_inicial_tiny(&detalhe.situacao);
         let nf_id_final = nf_info.as_ref().map(|n| n.tiny_nf_id).or(detalhe.tiny_nf_id);
         let nf_num_final = nf_info
             .as_ref()
@@ -408,13 +413,15 @@ async fn executar_sync_interno(
                 tiny_pedido_id, numero, numero_ordem_compra, numero_ecommerce, canal,
                 data_pedido, data_atualizacao_tiny, situacao, situacao_grupo, cliente_nome,
                 valor_total, tiny_nf_id, nf_numero, nf_serie, nf_chave_acesso, nf_data_emissao,
-                nf_valor, nf_situacao, detalhe_sincronizado_em, sincronizado_em, atualizado_em
+                nf_valor, nf_situacao, forma_envio, transportadora_tiny, codigo_rastreio,
+                url_rastreamento, exp_status, detalhe_sincronizado_em, sincronizado_em, atualizado_em
             )
             VALUES (
                 $1, $2, $3, $4, $5,
                 $6::date, $7::timestamptz, $8, $9, $10,
                 $11, $12, $13, $14, $15, $16::date,
-                $17, $18, NOW(), NOW(), NOW()
+                $17, $18, $19, $20, $21,
+                $22, $23, NOW(), NOW(), NOW()
             )
             ON CONFLICT (tiny_pedido_id) DO UPDATE SET
                 numero = COALESCE(EXCLUDED.numero, ecommerce_pedidos.numero),
@@ -434,6 +441,15 @@ async fn executar_sync_interno(
                 nf_data_emissao = COALESCE(EXCLUDED.nf_data_emissao, ecommerce_pedidos.nf_data_emissao),
                 nf_valor = COALESCE(EXCLUDED.nf_valor, ecommerce_pedidos.nf_valor),
                 nf_situacao = COALESCE(EXCLUDED.nf_situacao, ecommerce_pedidos.nf_situacao),
+                forma_envio = COALESCE(EXCLUDED.forma_envio, ecommerce_pedidos.forma_envio),
+                transportadora_tiny = COALESCE(EXCLUDED.transportadora_tiny, ecommerce_pedidos.transportadora_tiny),
+                codigo_rastreio = COALESCE(EXCLUDED.codigo_rastreio, ecommerce_pedidos.codigo_rastreio),
+                url_rastreamento = COALESCE(EXCLUDED.url_rastreamento, ecommerce_pedidos.url_rastreamento),
+                exp_status = CASE
+                    WHEN EXCLUDED.situacao_grupo = 'cancelado' THEN 'Cancelado'
+                    WHEN EXCLUDED.exp_status = 'Despachado' AND ecommerce_pedidos.exp_status = 'Pendente' THEN 'Despachado'
+                    ELSE ecommerce_pedidos.exp_status
+                END,
                 detalhe_sincronizado_em = NOW(),
                 sincronizado_em = NOW(),
                 atualizado_em = NOW()",
@@ -456,6 +472,11 @@ async fn executar_sync_interno(
         .bind(nf_info.as_ref().and_then(|n| n.data_emissao.as_deref()))
         .bind(nf_info.as_ref().and_then(|n| n.valor))
         .bind(nf_info.as_ref().and_then(|n| n.situacao.as_deref()))
+        .bind(&detalhe.forma_envio)
+        .bind(&detalhe.transportadora_tiny)
+        .bind(&detalhe.codigo_rastreio)
+        .bind(&detalhe.url_rastreamento)
+        .bind(exp_inicial)
         .execute(&mut *tx)
         .await;
 

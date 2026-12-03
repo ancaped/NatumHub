@@ -209,15 +209,30 @@ pub async fn get_resumo(
         0.0
     };
 
-    let diag_nf = diagnosticar_e_marcar_nf_dgi(pool)
-        .await
-        .unwrap_or_else(|e| super::models::DiagnosticoNfDgi {
-            total_pedidos_com_nf: 0,
-            total_nfs_em_vendas_dgi: 0,
-            total_nfs_em_sales_orders_dgi: 0,
-            amostra_nfs_duplicadas: Vec::new(),
-            recomendacao: e,
-        });
+    let diag_stats = sqlx::query(
+        "SELECT COUNT(*) FILTER (WHERE nf_numero IS NOT NULL AND TRIM(nf_numero) <> '')::bigint,
+                COUNT(*) FILTER (WHERE dedup_dgi_nf = TRUE)::bigint
+         FROM ecommerce_pedidos",
+    )
+    .fetch_one(pool)
+    .await
+    .ok();
+    let (nf_total, nf_dup) = diag_stats
+        .map(|r| (r.get::<i64, _>(0), r.get::<i64, _>(1)))
+        .unwrap_or((0, 0));
+    let diag_nf = super::models::DiagnosticoNfDgi {
+        total_pedidos_com_nf: nf_total,
+        total_nfs_em_vendas_dgi: nf_dup,
+        total_nfs_em_sales_orders_dgi: 0,
+        amostra_nfs_duplicadas: Vec::new(),
+        recomendacao: if nf_total == 0 {
+            "Nenhuma NF vinculada aos pedidos Tiny ainda.".to_string()
+        } else if nf_dup == 0 {
+            "NF série 2 Realce separada do DGI — vendas somadas sem duplicidade.".to_string()
+        } else {
+            format!("{nf_dup} NF(s) deduplicadas por colisão com DGI.")
+        },
+    };
 
     let total_pedidos: i64 = por_canal.iter().map(|c| c.total_pedidos).sum();
     let total_abertos: i64 = por_canal.iter().map(|c| c.pedidos_abertos).sum();
@@ -290,7 +305,9 @@ pub async fn get_vendas_produtos(
             SELECT
                 CASE WHEN it.eh_kit THEN k.codigo_nexus ELSE it.codigo_nexus END AS codigo_nexus,
                 CASE WHEN it.eh_kit THEN it.quantidade * k.quantidade ELSE it.quantidade END AS qtd,
-                CASE WHEN it.eh_kit THEN it.valor_total ELSE it.valor_total END AS valor,
+                CASE WHEN it.eh_kit THEN
+                    it.valor_total * k.quantidade / NULLIF(SUM(k.quantidade) OVER (PARTITION BY it.id), 0)
+                ELSE it.valor_total END AS valor,
                 p.canal,
                 TO_CHAR(DATE_TRUNC('month', p.data_pedido), 'YYYY-MM') AS mes,
                 (p.data_pedido < $2) AS mes_fechado
@@ -490,7 +507,10 @@ pub async fn get_pedidos(
         "SELECT p.tiny_pedido_id, p.numero, p.numero_ecommerce, p.canal, p.data_pedido,
                 p.situacao, p.situacao_grupo, p.cliente_nome, p.valor_total::float8,
                 p.tiny_nf_id, p.nf_numero, p.nf_serie, p.nf_chave_acesso,
-                p.nf_data_emissao, p.nf_situacao, p.dedup_dgi_nf, p.sincronizado_em
+                p.nf_data_emissao, p.nf_situacao, p.dedup_dgi_nf, p.sincronizado_em,
+                COALESCE(p.exp_transportadora, p.forma_envio, p.transportadora_tiny),
+                COALESCE(p.exp_rastreio, p.codigo_rastreio),
+                p.exp_status
          FROM ecommerce_pedidos p
          WHERE ($1::text IS NULL OR p.canal = $1)
            AND ($2::text IS NULL OR p.situacao_grupo = $2)
@@ -581,6 +601,9 @@ pub async fn get_pedidos(
                 "nfSituacao": r.get::<Option<String>, _>(14),
                 "dedupDgiNf": r.get::<bool, _>(15),
                 "sincronizadoEm": r.get::<chrono::DateTime<chrono::Utc>, _>(16).to_rfc3339(),
+                "formaEnvio": r.get::<Option<String>, _>(17),
+                "codigoRastreio": r.get::<Option<String>, _>(18),
+                "expStatus": r.get::<String, _>(19),
                 "itens": itens_map.remove(&tid).unwrap_or_default(),
             })
         })
@@ -896,7 +919,16 @@ pub async fn post_sync_tiny(
     body: Option<Json<SyncRequestBody>>,
 ) -> Result<Response, ErroApi> {
     let req = body.map(|b| b.0).unwrap_or_default();
-    let dias = req.dias.unwrap_or(90).clamp(1, 365);
+    let dias = match req.dias {
+        Some(d) => d.clamp(1, 365),
+        None => {
+            let qtd: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ecommerce_pedidos")
+                .fetch_one(state.db.pool())
+                .await
+                .unwrap_or(0);
+            if qtd > 0 { 2 } else { 90 }
+        }
+    };
     let token_src = tiny_token_source(&state.db).await;
     let token_ok = token_src.is_some();
 

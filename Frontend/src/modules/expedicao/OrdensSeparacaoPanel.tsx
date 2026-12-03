@@ -202,7 +202,7 @@ export function OrdensSeparacaoPanel() {
                   <StatusBadge variante={salesOrderStatusVariante(o.statusNexus)}>
                     {salesOrderStatusLabel(o.statusNexus)}
                   </StatusBadge>
-                  <StatusBadge variante={o.origem === 'nexus' ? 'abundante' : 'apoio'}>
+                  <StatusBadge variante={o.origem === 'nexus' ? 'abundante' : 'descontinuado'}>
                     {origemPedidoLabel(o.origem)}
                   </StatusBadge>
                   <span className="text-xs text-zinc-500">

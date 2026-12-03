@@ -112,39 +112,6 @@ fn cell_to_datetime(cell: &Data) -> Option<DateTime<Utc>> {
     }
 }
 
-async fn ensure_ecommerce_orders_table(pool: &sqlx::PgPool) -> Result<(), String> {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS ecommerce_orders (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            data_emissao TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-            numero_nf VARCHAR(50) NOT NULL UNIQUE,
-            nome_cliente VARCHAR(255) NOT NULL,
-            observacoes TEXT,
-            plataforma VARCHAR(100) NOT NULL,
-            plataforma_envio VARCHAR(100) NOT NULL,
-            status VARCHAR(50) NOT NULL DEFAULT 'Pendente',
-            quem_separou VARCHAR(100),
-            pagamento_ok BOOLEAN NOT NULL DEFAULT FALSE,
-            frete_ok BOOLEAN NOT NULL DEFAULT FALSE,
-            data_envio TIMESTAMP WITH TIME ZONE,
-            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-        )"
-    )
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_ecommerce_orders_status ON ecommerce_orders(status)")
-        .execute(pool)
-        .await;
-    let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_ecommerce_orders_numero_nf ON ecommerce_orders(numero_nf)")
-        .execute(pool)
-        .await;
-
-    Ok(())
-}
-
 #[derive(Deserialize)]
 pub struct OrdersQuery {
     pub search: Option<String>,
@@ -158,9 +125,6 @@ pub async fn list_ecommerce_orders(
     Query(q): Query<OrdersQuery>,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
-    if let Err(e) = ensure_ecommerce_orders_table(pool).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
-    }
     
     let mut sql = "SELECT * FROM ecommerce_orders WHERE 1=1".to_string();
     let mut params = Vec::new();
@@ -217,10 +181,6 @@ pub async fn create_ecommerce_order(
     Json(input): Json<CreateEcommerceOrderInput>,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
-    if let Err(e) = ensure_ecommerce_orders_table(pool).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
-    }
-
     let data_envio = if input.status == "Enviado" {
         input.data_envio.or(Some(Utc::now()))
     } else {
@@ -278,10 +238,6 @@ pub async fn update_ecommerce_order(
     Json(input): Json<UpdateEcommerceOrderInput>,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
-    if let Err(e) = ensure_ecommerce_orders_table(pool).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
-    }
-
     let mut tx = match pool.begin().await {
         Ok(t) => t,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
@@ -373,9 +329,6 @@ pub async fn delete_ecommerce_order(
     axum::extract::Query(m): axum::extract::Query<crate::core::acao::Motivo>,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
-    if let Err(e) = ensure_ecommerce_orders_table(pool).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
-    }
     // Exclusão direta: motivo sempre obrigatório; a cópia do pedido vai para a auditoria.
     let copia = match crate::core::exclusao::preparar(
         pool,
@@ -411,10 +364,6 @@ pub async fn import_ecommerce_orders(
     mut multipart: Multipart,
 ) -> impl IntoResponse {
     let pool = state.db.pool();
-    if let Err(e) = ensure_ecommerce_orders_table(pool).await {
-        return (StatusCode::INTERNAL_SERVER_ERROR, e).into_response();
-    }
-
     let mut file_bytes = Vec::new();
     while let Ok(Some(field)) = multipart.next_field().await {
         if let Some(name) = field.name() {

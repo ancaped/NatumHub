@@ -111,6 +111,9 @@ export interface PedidoTiny {
   nfSituacao: string | null;
   dedupDgiNf: boolean;
   sincronizadoEm: string;
+  formaEnvio?: string | null;
+  codigoRastreio?: string | null;
+  expStatus?: string | null;
   itens: PedidoTinyItem[];
 }
 

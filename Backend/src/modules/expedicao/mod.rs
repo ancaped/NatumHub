@@ -4,6 +4,7 @@ pub mod lookup_models;
 pub mod lookup_handlers;
 pub mod alocacao;
 pub mod ordens_separacao;
+pub mod ecommerce_tiny;
 
 use std::sync::Arc;
 use axum::{
@@ -15,6 +16,8 @@ use crate::handlers::AppState;
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/expedicao/ecommerce", get(handlers::list_ecommerce_orders).post(handlers::create_ecommerce_order))
+        .route("/api/expedicao/ecommerce/fila", get(ecommerce_tiny::get_fila_ecommerce))
+        .route("/api/expedicao/ecommerce/tiny/:tiny_pedido_id/despachar", post(ecommerce_tiny::post_despachar_tiny))
         .route("/api/expedicao/ecommerce/:id", put(handlers::update_ecommerce_order).delete(handlers::delete_ecommerce_order))
         .route("/api/expedicao/ecommerce/import", post(handlers::import_ecommerce_orders))
         .route("/api/expedicao/lookups/platforms", get(lookup_handlers::list_platforms).post(lookup_handlers::create_platform))
@@ -89,6 +92,36 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
                 param("volumes", "corpo", "inteiro", false, "Quantidade de volumes."),
                 param("separadoPor", "corpo", "texto", false, "Nome do colaborador que separou."),
                 param("confirmar", "query", "booleano", false, "true confirma despacho e baixa estoque; ausente só devolve prévia."),
+            ],
+        )
+        .com_familias(&["expedicao_ecommerce", "expedicao_separacao"]),
+        Acao::leitura(
+            "listar_fila_ecommerce_expedicao",
+            "expedicao_ecommerce",
+            "Lista a fila integrada de separação e despacho do E-commerce (pedidos automáticos do Tiny ERP com kits explodidos e endereço de picking, além de pedidos avulsos).",
+            "/api/expedicao/ecommerce/fila",
+            vec![
+                param("status", "query", "texto", false, "a_separar, em_separacao, despachado, cancelado ou todos."),
+                param("canal", "query", "texto", false, "Canal de venda (Shopee, Shopify, Yampi, Mercado Livre)."),
+                param("search", "query", "texto", false, "Pedido Tiny, pedido loja, NF, cliente, rastreio ou SKU."),
+            ],
+        )
+        .com_familias(&["expedicao_ecommerce", "expedicao_separacao"]),
+        Acao::gravacao(
+            "despachar_ecommerce_tiny",
+            "expedicao_ecommerce",
+            "Registra conferência/separação/despacho operacional de pedido e-commerce Tiny no Nexus (sem gravar no Tiny e sem alterar estoque). Sem confirmar=true devolve apenas prévia.",
+            "POST",
+            "/api/expedicao/ecommerce/tiny/:tiny_pedido_id/despachar",
+            true,
+            vec![
+                param("tiny_pedido_id", "caminho", "inteiro", true, "ID do pedido no Tiny."),
+                param("status", "corpo", "texto", false, "Pendente, Em Separação ou Despachado."),
+                param("quemSeparou", "corpo", "texto", false, "Nome do colaborador que separou."),
+                param("transportadora", "corpo", "texto", false, "Forma de envio ou transportadora."),
+                param("codigoRastreio", "corpo", "texto", false, "Código de rastreio."),
+                param("volumes", "corpo", "inteiro", false, "Quantidade de volumes."),
+                param("confirmar", "query", "booleano", false, "true confirma atualização; omitido devolve prévia."),
             ],
         )
         .com_familias(&["expedicao_ecommerce", "expedicao_separacao"]),

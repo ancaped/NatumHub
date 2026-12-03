@@ -118,16 +118,16 @@ export function MapearSkuDrawer({ sku, onClose, onSalvar }: Props) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className={`tab-btn ${!ehKit ? 'active' : ''}`}
-            style={{ minHeight: 40, padding: '6px 12px', fontWeight: 700 }}
+            className={`tab-btn max-sm:min-h-[44px] ${!ehKit ? 'active' : ''}`}
+            style={{ padding: '6px 12px', fontWeight: 700 }}
             onClick={() => setEhKit(false)}
           >
             Produto simples (1:1)
           </button>
           <button
             type="button"
-            className={`tab-btn ${ehKit ? 'active' : ''}`}
-            style={{ minHeight: 40, padding: '6px 12px', fontWeight: 700 }}
+            className={`tab-btn max-sm:min-h-[44px] ${ehKit ? 'active' : ''}`}
+            style={{ padding: '6px 12px', fontWeight: 700 }}
             onClick={() => setEhKit(true)}
           >
             Kit (explodir em componentes)
@@ -177,7 +177,7 @@ export function MapearSkuDrawer({ sku, onClose, onSalvar }: Props) {
                     />
                     <button
                       type="button"
-                      className="p-2 text-zinc-500 hover:text-red-600"
+                      className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-zinc-500 hover:text-red-600 cursor-pointer"
                       title="Remover componente"
                       onClick={() =>
                         setComponentes((prev) => prev.filter((_, i) => i !== idx))
@@ -213,7 +213,7 @@ export function MapearSkuDrawer({ sku, onClose, onSalvar }: Props) {
                   key={p.codigo}
                   type="button"
                   onClick={() => (ehKit ? adicionarComponente(p.codigo) : setCodigoNexus(p.codigo))}
-                  className="w-full text-left px-3 py-2 hover:bg-zinc-50 flex items-center justify-between gap-2 min-h-[40px]"
+                  className="w-full text-left px-3 py-2 hover:bg-zinc-50 flex items-center justify-between gap-2 min-h-[44px] cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-zinc-900">{p.codigo}</div>

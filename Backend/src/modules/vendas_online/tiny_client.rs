@@ -581,6 +581,18 @@ pub fn parse_pedido_obter_retorno(val: &Value) -> Result<TinyPedidoDetalhe, Stri
     let tiny_nf_id = parse_tiny_i64(p.get("id_nota_fiscal")).filter(|&id| id > 0);
     let nf_numero = parse_tiny_str(p.get("numero_nf").or_else(|| p.get("nota_fiscal")));
 
+    let forma_envio = p
+        .get("forma_envio")
+        .and_then(|fe| parse_tiny_str(fe.get("nome")).or_else(|| parse_tiny_str(Some(fe))))
+        .or_else(|| parse_tiny_str(p.get("forma_frete")));
+    let transportadora_tiny = parse_tiny_str(p.get("nome_transportador"))
+        .or_else(|| {
+            p.get("transportador")
+                .and_then(|t| parse_tiny_str(t.get("nome")).or_else(|| parse_tiny_str(Some(t))))
+        });
+    let codigo_rastreio = parse_tiny_str(p.get("codigo_rastreamento"));
+    let url_rastreamento = parse_tiny_str(p.get("url_rastreamento"));
+
     let mut itens = Vec::new();
     if let Some(arr) = p.get("itens").and_then(|v| v.as_array()) {
         for entry in arr {
@@ -618,6 +630,10 @@ pub fn parse_pedido_obter_retorno(val: &Value) -> Result<TinyPedidoDetalhe, Stri
         valor_total,
         tiny_nf_id,
         nf_numero,
+        forma_envio,
+        transportadora_tiny,
+        codigo_rastreio,
+        url_rastreamento,
         itens,
     })
 }
@@ -701,6 +717,8 @@ mod tests {
                     "situacao": "Faturado",
                     "total_pedido": "189.90",
                     "id_nota_fiscal": "778899",
+                    "forma_envio": { "nome": "Total Express" },
+                    "codigo_rastreamento": "TR123456BR",
                     "cliente": {
                         "nome": "Maria Silva",
                         "cpf_cnpj": "000.000.000-00"
@@ -730,6 +748,8 @@ mod tests {
         assert_eq!(ped.data_pedido.as_deref(), Some("2026-11-15"));
         assert_eq!(ped.cliente_nome.as_deref(), Some("Maria Silva"));
         assert_eq!(ped.tiny_nf_id, Some(778899));
+        assert_eq!(ped.forma_envio.as_deref(), Some("Total Express"));
+        assert_eq!(ped.codigo_rastreio.as_deref(), Some("TR123456BR"));
         assert_eq!(ped.itens.len(), 1);
         assert_eq!(ped.itens[0].sku_tiny, "213063");
         assert!((ped.itens[0].quantidade - 2.0).abs() < 0.001);

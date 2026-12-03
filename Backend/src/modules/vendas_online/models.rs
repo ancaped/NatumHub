@@ -50,6 +50,20 @@ pub fn classificar_situacao_tiny(situacao: &str) -> SituacaoGrupo {
     }
 }
 
+/// Deriva o status inicial de expedição no Nexus a partir da situação lida no Tiny.
+pub fn exp_status_inicial_tiny(situacao: &str) -> &'static str {
+    let grupo = classificar_situacao_tiny(situacao);
+    if grupo == SituacaoGrupo::Cancelado {
+        return "Cancelado";
+    }
+    let s = situacao.trim().to_lowercase();
+    if s.contains("enviad") || s.contains("entreg") || s.contains("conclu") || s.contains("atendid") {
+        "Despachado"
+    } else {
+        "Pendente"
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TinyPedidoResumo {
@@ -89,6 +103,10 @@ pub struct TinyPedidoDetalhe {
     pub valor_total: f64,
     pub tiny_nf_id: Option<i64>,
     pub nf_numero: Option<String>,
+    pub forma_envio: Option<String>,
+    pub transportadora_tiny: Option<String>,
+    pub codigo_rastreio: Option<String>,
+    pub url_rastreamento: Option<String>,
     pub itens: Vec<TinyPedidoItem>,
 }
 

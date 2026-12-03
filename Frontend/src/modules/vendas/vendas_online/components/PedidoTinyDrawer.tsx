@@ -47,7 +47,15 @@ export function PedidoTinyDrawer({ pedido, onClose }: Props) {
           <div className="rounded-lg border border-zinc-200 bg-zinc-50/60 p-3 space-y-1">
             <div className="text-zinc-500 font-medium">Cliente</div>
             <div className="font-semibold text-zinc-900">{pedido.clienteNome || '—'}</div>
-            <div className="text-zinc-500">Pedido loja: {pedido.numeroEcommerce || '—'}</div>
+            <div className="text-zinc-500">
+              Pedido loja: {pedido.numeroEcommerce || '—'}
+              {pedido.formaEnvio ? ` · Envio: ${pedido.formaEnvio}` : ''}
+            </div>
+            {pedido.codigoRastreio && (
+              <div className="text-zinc-600 font-mono text-[11px]">
+                Rastreio: {pedido.codigoRastreio}
+              </div>
+            )}
           </div>
           <div className="rounded-lg border border-zinc-200 bg-zinc-50/60 p-3 space-y-1">
             <div className="flex items-center gap-1.5 text-zinc-500 font-medium">
