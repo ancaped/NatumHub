@@ -186,6 +186,7 @@ pub fn todas() -> Vec<Acao> {
     v.extend(crate::modules::hub_api::microbio::acoes());
     v.extend(crate::modules::hub_api::fisco::acoes());
     v.extend(crate::modules::ponte_dgi::acoes());
+    v.extend(crate::modules::vendas_online::acoes());
     v
 }
 
@@ -335,6 +336,7 @@ mod tests {
             include_str!("../modules/hub_api/microbio.rs"),
             include_str!("../modules/hub_api/fisco.rs"),
             include_str!("../modules/ponte_dgi/mod.rs"),
+            include_str!("../modules/vendas_online/mod.rs"),
             include_str!("../handlers/vendas.rs"),
             include_str!("../server.rs"),
         ]

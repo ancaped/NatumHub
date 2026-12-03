@@ -56,8 +56,8 @@ pub fn residual_sum_query(days: i32) -> String {
     )
 }
 
-/// Mapa produto → unidades em pedidos abertos (fonte única para Produção/Vendas).
-pub async fn fetch_residual_map(
+/// Mapa produto → unidades em pedidos abertos da fábrica (`sales_orders`, sem e-commerce Tiny).
+pub async fn fetch_residual_map_fabrica(
     pool: &PgPool,
     days: i32,
 ) -> Result<HashMap<String, i64>, sqlx::Error> {
@@ -68,6 +68,19 @@ pub async fn fetch_residual_map(
             row.get::<String, _>(0),
             crate::core::pg_row::pg_i64(&row, 1),
         );
+    }
+    Ok(map)
+}
+
+/// Mapa produto → unidades em pedidos abertos (fábrica + e-commerce Tiny). Fonte única para Produção/Estoque Futuro.
+pub async fn fetch_residual_map(
+    pool: &PgPool,
+    days: i32,
+) -> Result<HashMap<String, i64>, sqlx::Error> {
+    let mut map = fetch_residual_map_fabrica(pool, days).await?;
+    let ecom = crate::modules::vendas_online::impacto::fetch_ecommerce_open_demand_map(pool).await;
+    for (codigo, qtd) in ecom {
+        *map.entry(codigo).or_insert(0) += qtd;
     }
     Ok(map)
 }

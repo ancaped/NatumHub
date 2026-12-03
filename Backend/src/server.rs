@@ -239,6 +239,7 @@ fn build_router(state: Arc<handlers::AppState>) -> Router {
         .merge(modules::administrativo::router())
         .merge(modules::ferramentas::router())
         .merge(handlers::vendas::router())
+        .merge(modules::vendas_online::router())
         .route(
             "/api/produtos/:code/pedidos-pendentes",
             get(handlers::get_product_pending_orders),
@@ -408,6 +409,11 @@ where
     let backup_state = state.clone();
     tokio::spawn(async move {
         modules::geral::configuracoes::pg_backup::start_pg_backup_scheduler(backup_state).await;
+    });
+
+    let tiny_ecom_state = state.clone();
+    tokio::spawn(async move {
+        modules::vendas_online::sync::start_tiny_ecommerce_scheduler(tiny_ecom_state).await;
     });
 
     let app = build_router(state);

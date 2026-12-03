@@ -266,6 +266,40 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
         }
     }
 
+    // E-commerce (Tiny ERP): soma apenas meses fechados nas séries mensais e na média mensal da Produção.
+    let (ecom_fat_map, meses_ecom) =
+        crate::modules::vendas_online::impacto::fetch_ecommerce_closed_monthly_sales(
+            pool,
+            chrono::Local::now().date_naive(),
+        )
+        .await;
+    if meses_ecom > 0 && !ecom_fat_map.is_empty() {
+        let mut ecom_soma_por_limpo: HashMap<String, i64> = HashMap::with_capacity(ecom_fat_map.len());
+        for (codigo, meses) in &ecom_fat_map {
+            let entry = fat_map.entry(codigo.clone()).or_insert_with(|| vec![0; 12]);
+            let mut soma = 0i64;
+            for (i, &q) in meses.iter().enumerate() {
+                entry[i] += q;
+                soma += q;
+            }
+            if soma > 0 {
+                *ecom_soma_por_limpo
+                    .entry(clean_product_code(codigo))
+                    .or_insert(0) += soma;
+            }
+        }
+        for prod in &mut products {
+            if let Some(&soma_ecom) = ecom_soma_por_limpo.get(&clean_product_code(&prod.codigo)) {
+                prod.media_levantamento =
+                    crate::modules::vendas_online::impacto::combinar_media_mensal(
+                        prod.media_levantamento,
+                        soma_ecom,
+                        meses_ecom,
+                    );
+            }
+        }
+    }
+
     Ok((products, stocks, fat_map, configs, overrides, sales_faltas_map))
 }
 

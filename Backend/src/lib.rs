@@ -65,6 +65,7 @@ pub mod modules {
     pub mod administrativo;
     pub mod ferramentas;
     pub mod ponte_dgi;
+    pub mod vendas_online;
 }
 
 pub mod handlers;

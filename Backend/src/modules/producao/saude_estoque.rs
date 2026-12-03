@@ -553,6 +553,14 @@ async fn carregar_movimento(db: &Db, hoje: NaiveDate) -> Result<Movimento, Strin
             vendas_mes.entry(clean_product_code(&codigo)).or_insert_with(|| vec![0; 12])[(mes - 1) as usize] = qtd;
         }
     }
+    let (ecom_fat_map, _) =
+        crate::modules::vendas_online::impacto::fetch_ecommerce_closed_monthly_sales(pool, hoje).await;
+    for (codigo, meses) in ecom_fat_map {
+        let entry = vendas_mes.entry(clean_product_code(&codigo)).or_insert_with(|| vec![0; 12]);
+        for (i, q) in meses.into_iter().enumerate() {
+            entry[i] += q;
+        }
+    }
 
     // Última venda = pedido mais recente que não foi cancelado (em aberto ou faturado).
     let rows: Vec<(String, NaiveDate)> = sqlx::query_as(

@@ -1174,6 +1174,18 @@ pub async fn get_demands_query(
             }
         }
     }
+    let (ecom_fat_map, _) =
+        crate::modules::vendas_online::impacto::fetch_ecommerce_closed_monthly_sales(
+            &pool,
+            chrono::Local::now().date_naive(),
+        )
+        .await;
+    for (code, meses) in ecom_fat_map {
+        let entry = fat_map.entry(code).or_insert([0; 12]);
+        for (i, q) in meses.into_iter().enumerate() {
+            entry[i] += q;
+        }
+    }
 
     let mut lead_time_map: HashMap<String, i32> = HashMap::new();
     if item_configs.values().any(|c| c.use_lead_time)
