@@ -234,6 +234,12 @@ pub struct DemandResult {
     pub avg2025: f64,
     pub avg2026: f64,
     pub overall_avg: f64,
+    /// Média mensal de consumo nos últimos 3 meses fechados (P1b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumo_3m: Option<f64>,
+    /// Variação percentual positiva dos últimos 3 meses vs média geral (>= +35% em >= 2 meses).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tendencia_alta_pct: Option<f64>,
     pub future_stock_forecast: f64,
     pub estimated_duration_days: f64,
     pub recommended_qty: f64,

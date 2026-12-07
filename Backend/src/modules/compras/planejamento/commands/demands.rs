@@ -160,6 +160,71 @@ fn last_n_year_month_keys(n: i32) -> Vec<String> {
     last_n_closed_year_month_keys_from(chrono::Local::now().date_naive(), n)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AvaliacaoTendenciaInsumo {
+    pub consumo_3m: f64,
+    pub tendencia_alta_pct: Option<f64>,
+    pub media_efetiva: f64,
+}
+
+/// Avalia se o consumo dos últimos 3 meses fechados indica aceleração real (>= +35% com saída em >= 2 meses).
+pub fn avaliar_tendencia_insumo(
+    media_geral: f64,
+    ultimos_3m_saidas: &[f64],
+) -> AvaliacaoTendenciaInsumo {
+    let soma_3m: f64 = ultimos_3m_saidas.iter().copied().filter(|&v| v > 0.0).sum();
+    let consumo_3m = soma_3m / 3.0;
+    let meses_com_saida = ultimos_3m_saidas.iter().filter(|&&v| v > 0.0).count();
+
+    if media_geral > 0.0 && consumo_3m >= media_geral * 1.35 && meses_com_saida >= 2 {
+        let pct = ((consumo_3m / media_geral - 1.0) * 100.0).round();
+        let combinada = 0.6 * consumo_3m + 0.4 * media_geral;
+        return AvaliacaoTendenciaInsumo {
+            consumo_3m,
+            tendencia_alta_pct: Some(pct),
+            media_efetiva: combinada.max(media_geral),
+        };
+    }
+
+    AvaliacaoTendenciaInsumo {
+        consumo_3m,
+        tendencia_alta_pct: None,
+        media_efetiva: media_geral.max(0.0),
+    }
+}
+
+fn ultimos_3m_saidas(
+    monthly: &HashMap<String, HashMap<String, f64>>,
+    fat_map: &HashMap<String, [i64; 12]>,
+    code: &str,
+) -> Vec<f64> {
+    let clean = code.replace('.', "");
+    if let Some(months_map) = monthly.get(&clean).or_else(|| monthly.get(code)) {
+        let vals: Vec<f64> = last_n_year_month_keys(3)
+            .iter()
+            .map(|k| months_map.get(k).copied().unwrap_or(0.0))
+            .collect();
+        if vals.iter().any(|&v| v > 0.0) {
+            return vals;
+        }
+    }
+    if let Some(arr) = fat_map.get(&clean).or_else(|| fat_map.get(code)) {
+        use chrono::Datelike;
+        let current_mes = chrono::Local::now().date_naive().month() as i32;
+        return (1..=3)
+            .map(|back| {
+                let mut m = current_mes - back;
+                if m <= 0 {
+                    m += 12;
+                }
+                let idx = (m - 1).clamp(0, 11) as usize;
+                (arr[idx].max(0)) as f64
+            })
+            .collect();
+    }
+    vec![0.0; 3]
+}
+
 fn sum_movements_for_period(
     monthly: &HashMap<String, HashMap<String, f64>>,
     code: &str,
@@ -754,7 +819,9 @@ fn build_demand_result(
     } else {
         median_monthly
     };
-    let daily_avg = overall_avg / 30.0;
+    let saidas_3m = ultimos_3m_saidas(monthly_movements, fat_map, &code);
+    let tend = avaliar_tendencia_insumo(overall_avg, &saidas_3m);
+    let daily_avg = tend.media_efetiva / 30.0;
 
     // Estoque = recálculo de movimentos (igual à tela do ERP; já desconta reservas abertas).
     // Reserva (−R) = reserva aberta recalculada, informativa. Lotes só se o recálculo vier zerado.
@@ -892,6 +959,12 @@ fn build_demand_result(
         avg2025: avg25_corrected,
         avg2026: avg26_corrected,
         overall_avg,
+        consumo_3m: if tend.consumo_3m > 0.0 {
+            Some((tend.consumo_3m * 100.0).round() / 100.0)
+        } else {
+            None
+        },
+        tendencia_alta_pct: tend.tendencia_alta_pct,
         future_stock_forecast,
         estimated_duration_days,
         recommended_qty,
@@ -1327,6 +1400,31 @@ mod testes_trocas {
         // Estoque 100, compras em aberto 10, vendas em aberto 35 => net_orders_raw = -25
         let prev = calcular_previsao_futura(100.0, -25.0, 5.0, 2.0, 10.0);
         assert!((prev - 68.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tendencia_insumo_sobe_media_efetiva_com_2_meses_ativos() {
+        // média 12m = 100; últimos 3m = [160, 140, 180] => consumo_3m = 160 (>= 135, 3 meses ativos)
+        let r = avaliar_tendencia_insumo(100.0, &[160.0, 140.0, 180.0]);
+        assert!((r.consumo_3m - 160.0).abs() < 1e-9);
+        assert_eq!(r.tendencia_alta_pct, Some(60.0));
+        // 0.6 * 160 + 0.4 * 100 = 96 + 40 = 136
+        assert!((r.media_efetiva - 136.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tendencia_insumo_ignora_outlier_em_mes_unico() {
+        // Apenas 1 mês teve saída (outlier 450/3 = 150 >= 135, mas < 2 meses ativos)
+        let r = avaliar_tendencia_insumo(100.0, &[0.0, 0.0, 450.0]);
+        assert_eq!(r.tendencia_alta_pct, None);
+        assert!((r.media_efetiva - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tendencia_insumo_mantem_piso_na_media_geral_quando_cai() {
+        let r = avaliar_tendencia_insumo(100.0, &[20.0, 30.0, 10.0]);
+        assert_eq!(r.tendencia_alta_pct, None);
+        assert!((r.media_efetiva - 100.0).abs() < 1e-9);
     }
 
     #[test]

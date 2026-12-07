@@ -157,6 +157,10 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
   const [agruparFornecedor, setAgruparFornecedor] = useState(false);
 
   const [selectedItemCode, setSelectedItemCode] = useState<string | null>(null);
+  const selectedDemand = useMemo(
+    () => demands.find(d => d.itemCode === selectedItemCode) ?? null,
+    [demands, selectedItemCode]
+  );
   const [details, setDetails] = useState<InsumoDetalhes | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [syncingDrawerStock, setSyncingDrawerStock] = useState(false);
@@ -1213,7 +1217,19 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           P
                         </div>
                       </td>
-                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-medium text-zinc-700">{demand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {demand.unit}</td>
+                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-medium text-zinc-700">
+                        <div>{demand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {demand.unit}</div>
+                        {demand.tendenciaAltaPct != null && (
+                          <div className="mt-0.5">
+                            <span
+                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                              title={`Consumo últimos 3 meses fechados: ${(demand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${demand.unit}/mês (elevando cobertura e gatilho de compra).`}
+                            >
+                              ↑ +{Math.round(demand.tendenciaAltaPct)}% (3m)
+                            </span>
+                          </div>
+                        )}
+                      </td>
                       <td className="hidden 2xl:table-cell px-4 py-3 text-center">
                         <div className="text-[10px] text-zinc-400 bg-zinc-50 py-1 rounded">{demand.avg2024.toFixed(0)} | {demand.avg2025.toFixed(0)} | {demand.avg2026.toFixed(0)}</div>
                       </td>
@@ -1367,6 +1383,40 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         </span>
                       </div>
                     </div>
+
+                    {selectedDemand && (selectedDemand.consumo3m != null || selectedDemand.tendenciaAltaPct != null) && (
+                      <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                            Tendência de Consumo (3m vs. Média Geral)
+                          </span>
+                          {selectedDemand.tendenciaAltaPct != null && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                              ↑ +{Math.round(selectedDemand.tendenciaAltaPct)}% (3m)
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
+                            <span className="text-[10px] text-zinc-400 font-semibold block">Média Geral</span>
+                            <span className="font-bold text-zinc-800 tabular-nums">
+                              {selectedDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
+                            </span>
+                          </div>
+                          <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
+                            <span className="text-[10px] text-zinc-400 font-semibold block">Últimos 3 Meses</span>
+                            <span className="font-bold text-zinc-900 tabular-nums">
+                              {(selectedDemand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
+                            </span>
+                          </div>
+                        </div>
+                        {selectedDemand.tendenciaAltaPct != null && (
+                          <p className="text-[11px] text-zinc-600">
+                            Aceleração recente detectada: dias de cobertura e gatilho de compra usam média ponderada (60% 3m + 40% média geral).
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     {details.lastReceivedDate && (
                       <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm space-y-2.5 text-left">

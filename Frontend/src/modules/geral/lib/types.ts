@@ -200,6 +200,10 @@ export interface DemandResult {
   avg2025: number;
   avg2026: number;
   overallAvg: number;
+  /** Média mensal dos últimos 3 meses fechados (P1b). */
+  consumo3m?: number;
+  /** Variação positiva >= +35% dos últimos 3 meses vs média geral. */
+  tendenciaAltaPct?: number;
   futureStockForecast: number;
   estimatedDurationDays: number;
   recommendedQty: number;
