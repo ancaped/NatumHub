@@ -52,11 +52,11 @@ WHERE exp_conferido_em IS NULL
   );
 
 -- Atualiza conexões do mapa arquitetural entre Vendas Online (Tiny) e Expedição E-commerce.
-INSERT INTO mapa_edges (id, source_key, target_key, edge_type, description)
+INSERT INTO mapa_edges (id, from_key, to_key, kind, note)
 VALUES
     ('edge_vendas_online_exp_ecom', 'vendas_online', 'expedicao_ecommerce', 'flow', 'Pedidos Tiny importados alimentam a fila de separação e despacho da Expedição'),
     ('edge_exp_aloc_exp_ecom', 'expedicao_alocacao', 'expedicao_ecommerce', 'data', 'Endereços de picking do galpão orientam a separação de pedidos e-commerce')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 UPDATE mapa_modules
 SET detail = COALESCE(detail, '{}'::jsonb) || jsonb_build_object(
