@@ -26,6 +26,7 @@ use crate::modules::producao::gerenciamento::calculations::calculate_products;
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/products", get(list_products))
+        .route("/api/producao/tendencias", get(tendencias_handler))
         .route("/api/producao/recalcular/preview", get(preview_recalculation))
         .route("/api/producao/recalcular/ajustar", post(apply_recalculation_adjustment))
 }
@@ -51,8 +52,19 @@ pub fn acoes() -> Vec<Acao> {
             param("order", "query", "texto", false, "asc ou desc."),
             param("suspended_only", "query", "booleano", false, "Só os suspensos."),
             param("fixas_only", "query", "booleano", false, "Só produção fixa."),
+            param("tendencia", "query", "texto", false, "Filtra por tendência: acelerando, reprimido_por_falta, caindo_com_estoque ou nao_estavel."),
         ],
     ),
+        Acao::leitura(
+            "listar_tendencias_produtos",
+            "producao",
+            "Lista os produtos em tendência relevante (`acelerando`, `reprimido_por_falta`, `caindo_com_estoque`), ordenados por magnitude da variação (%) entre média 3 meses e média histórica, com estoque atual, média 12m, média 3m, vendas 30d e meses ativos.",
+            "/api/producao/tendencias",
+            vec![
+                param("status", "query", "texto", false, "acelerando, reprimido_por_falta, caindo_com_estoque (padrão: todos os não-estáveis)."),
+                param("limit", "query", "inteiro", false, "Máximo de itens retornados (padrão 60)."),
+            ],
+        ),
         Acao::leitura(
             "previa_recalculo_estoque_insumo",
             "producao",
@@ -124,9 +136,84 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
 )> {
     let pool = state.pool();
 
+    let tendencia_ativa = state
+        .get_setting("pcp_tendencia_ativa")
+        .await
+        .ok()
+        .flatten()
+        .map(|v| v.trim().to_lowercase() != "false" && v.trim() != "0")
+        .unwrap_or(true);
+    let tendencia_teto_mult = state
+        .get_setting("pcp_tendencia_teto_mult")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|&v| v.is_finite() && v >= 1.0)
+        .unwrap_or(2.5);
+
+    // Vendas correntes últimos 30 dias (B2B não cancelado + E-commerce Tiny mapeado).
+    let mut vendas_30d_map: HashMap<String, i64> = HashMap::new();
+    if let Ok(rows) = sqlx::query(
+        "SELECT TRIM(soi.c_cod_prod) AS cod, SUM(GREATEST(soi.n_qtde, 0))::bigint AS qtd
+         FROM sales_order_items soi
+         JOIN sales_orders so ON soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
+         WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado'
+           AND SUBSTRING(so.d_pedido FROM 1 FOR 10) ~ '^\\d{4}-\\d{2}-\\d{2}$'
+           AND SUBSTRING(so.d_pedido FROM 1 FOR 10)::date >= (CURRENT_DATE - INTERVAL '30 days')::date
+         GROUP BY TRIM(soi.c_cod_prod)",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for row in rows {
+            let cod: String = row.get(0);
+            let q = crate::core::pg_row::pg_i64(&row, 1);
+            *vendas_30d_map.entry(clean_product_code(&cod)).or_insert(0) += q;
+        }
+    }
+    if let Ok(rows) = sqlx::query(
+        "SELECT CASE WHEN it.eh_kit THEN k.codigo_nexus ELSE it.codigo_nexus END AS cod,
+                COALESCE(SUM(CASE WHEN it.eh_kit THEN it.quantidade * k.quantidade ELSE it.quantidade END), 0)::float8 AS qtd
+         FROM ecommerce_pedido_itens it
+         JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
+         LEFT JOIN ecommerce_sku_map_kits k ON it.eh_kit AND k.sku_tiny = it.sku_tiny
+         WHERE p.situacao_grupo <> 'cancelado'
+           AND p.dedup_dgi_nf = FALSE
+           AND p.data_pedido >= (CURRENT_DATE - INTERVAL '30 days')::date
+           AND it.status_mapeamento IN ('mapeado', 'kit_mapeado', 'duplicado')
+           AND (CASE WHEN it.eh_kit THEN k.codigo_nexus ELSE it.codigo_nexus END) IS NOT NULL
+         GROUP BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for row in rows {
+            let cod: String = row.get(0);
+            let q = crate::core::pg_row::pg_f64(&row, 1).round() as i64;
+            *vendas_30d_map.entry(clean_product_code(&cod)).or_insert(0) += q;
+        }
+    }
+
+    // Sinal de ruptura nos últimos 90d em historico_producao (snap_estoque <= 0)
+    let mut ruptura_90d_set: std::collections::HashSet<String> = std::collections::HashSet::new();
+    if let Ok(rows) = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT TRIM(codigo) FROM historico_producao
+         WHERE snap_estoque IS NOT NULL AND snap_estoque <= 0
+           AND SUBSTRING(data_producao FROM 1 FOR 10) ~ '^\\d{4}-\\d{2}-\\d{2}$'
+           AND SUBSTRING(data_producao FROM 1 FOR 10)::date >= (CURRENT_DATE - INTERVAL '90 days')::date",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for c in rows {
+            ruptura_90d_set.insert(clean_product_code(&c));
+        }
+    }
+
     let product_rows = sqlx::query(
         "SELECT codigo, descricao, linha_prefix, base, media_levantamento, base_codigo, \
-                tipo, familia, conteudo_valor::float8, conteudo_unidade FROM produtos",
+                tipo, familia, conteudo_valor::float8, conteudo_unidade, data_cadastro::text FROM produtos",
     )
     .fetch_all(pool)
     .await?;
@@ -135,7 +222,8 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
     let mut known_codes = std::collections::HashSet::new();
     for row in product_rows {
         let code: String = row.get(0);
-        known_codes.insert(clean_product_code(&code));
+        let clean = clean_product_code(&code);
+        known_codes.insert(clean.clone());
         products.push(Product {
             codigo: code,
             descricao: row.get(1),
@@ -147,6 +235,11 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
             familia: row.get(7),
             conteudo_valor: row.get(8),
             conteudo_unidade: row.get(9),
+            data_cadastro: row.get(10),
+            vendas_30d: vendas_30d_map.get(&clean).copied().unwrap_or(0),
+            ruptura_recente: ruptura_90d_set.contains(&clean),
+            tendencia_ativa: Some(tendencia_ativa),
+            tendencia_teto_mult: Some(tendencia_teto_mult),
         });
     }
 
@@ -183,6 +276,11 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
                     familia: None,
                     conteudo_valor: None,
                     conteudo_unidade: None,
+                    data_cadastro: None,
+                    vendas_30d: vendas_30d_map.get(&clean_k).copied().unwrap_or(0),
+                    ruptura_recente: ruptura_90d_set.contains(&clean_k),
+                    tendencia_ativa: Some(tendencia_ativa),
+                    tendencia_teto_mult: Some(tendencia_teto_mult),
                 });
             }
         }
@@ -941,6 +1039,18 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
         }
     }
 
+    if let Some(ref tend_filter) = params.tendencia {
+        let t = tend_filter.trim();
+        if !t.is_empty() && t != "ALL" {
+            if t == "nao_estavel" {
+                computed.retain(|p| p.tendencia_status != "estavel" && !p.tendencia_status.is_empty());
+            } else {
+                let allowed: Vec<&str> = t.split(',').map(str::trim).collect();
+                computed.retain(|p| allowed.contains(&p.tendencia_status.as_str()));
+            }
+        }
+    }
+
     // Apply sorting
     if let Some(ref sort_field) = params.sort {
         let is_desc = params.order.as_deref().unwrap_or("asc") == "desc";
@@ -1104,6 +1214,84 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
         },
         "bases": unique_bases,
     }))
+}
+
+// GET /api/producao/tendencias?status=&limit=
+#[derive(Debug, serde::Deserialize)]
+pub struct TendenciasQuery {
+    pub status: Option<String>,
+    pub limit: Option<usize>,
+}
+
+pub async fn tendencias_handler(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<TendenciasQuery>,
+) -> impl IntoResponse {
+    let params = QueryParams {
+        include_kits: Some(true),
+        include_all_regimes: Some(true),
+        tendencia: Some(
+            q.status
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("nao_estavel")
+                .to_string(),
+        ),
+        limit: Some(q.limit.unwrap_or(60).clamp(1, 300)),
+        page: Some(1),
+        ..Default::default()
+    };
+    match listar_produtos(&state.db, &params).await {
+        Ok(val) => {
+            let mut itens: Vec<ProductCalculationResult> = val
+                .get("items")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            itens.sort_by(|a, b| {
+                let imp_a = a.tendencia_pct.abs() * a.media_3m.max(a.media_12m).max(1.0);
+                let imp_b = b.tendencia_pct.abs() * b.media_3m.max(b.media_12m).max(1.0);
+                imp_b
+                    .partial_cmp(&imp_a)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let resumidos: Vec<serde_json::Value> = itens
+                .into_iter()
+                .map(|p| {
+                    json!({
+                        "codigo": p.codigo,
+                        "descricao": p.descricao,
+                        "nomeLinha": p.nome_linha,
+                        "dataCadastro": p.data_cadastro,
+                        "mesesAtivos": p.meses_ativos,
+                        "media12m": (p.media_12m * 10.0).round() / 10.0,
+                        "media3m": (p.media_3m * 10.0).round() / 10.0,
+                        "mediaEfetiva": (p.media_vendas * 10.0).round() / 10.0,
+                        "vendas30d": p.vendas_30d,
+                        "tendenciaStatus": p.tendencia_status,
+                        "tendenciaPct": (p.tendencia_pct * 10.0).round() / 10.0,
+                        "estoque": p.estoque,
+                        "estoqueFuturo": p.estoque_futuro_com_producao,
+                        "status": p.status,
+                        "producaoRecomendada": p.producao_recomendada,
+                    })
+                })
+                .collect();
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "total": resumidos.len(),
+                    "itens": resumidos,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
+    }
 }
 
 // GET /api/producao/recalcular/preview

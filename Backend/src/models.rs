@@ -36,6 +36,16 @@ pub struct Product {
     pub conteudo_valor: Option<f64>,
     #[serde(default)]
     pub conteudo_unidade: Option<String>,
+    #[serde(default)]
+    pub data_cadastro: Option<String>,
+    #[serde(default)]
+    pub vendas_30d: i64,
+    #[serde(default)]
+    pub ruptura_recente: bool,
+    #[serde(default)]
+    pub tendencia_ativa: Option<bool>,
+    #[serde(default)]
+    pub tendencia_teto_mult: Option<f64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -224,6 +234,22 @@ pub struct ProductCalculationResult {
     /// Saindo de linha: o que limitou a sugestão, "embalagem" ou "teto".
     #[serde(default)]
     pub saindo_limite: Option<String>,
+
+    // P1a: Ciclo de Vida & Motor de Tendências
+    #[serde(default)]
+    pub data_cadastro: Option<String>,
+    #[serde(default)]
+    pub meses_ativos: u8,
+    #[serde(default)]
+    pub media_12m: f64,
+    #[serde(default)]
+    pub media_3m: f64,
+    #[serde(default)]
+    pub vendas_30d: i64,
+    #[serde(default)]
+    pub tendencia_status: String,
+    #[serde(default)]
+    pub tendencia_pct: f64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -248,6 +274,7 @@ pub struct QueryParams {
     pub include_fixas: Option<bool>,
     pub include_all_regimes: Option<bool>,
     pub segment: Option<String>,
+    pub tendencia: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -816,6 +843,22 @@ pub struct ProductDetalhesResponse {
     pub last_lots: Vec<ProductionLote>,
     #[serde(default)]
     pub rotulagem_manual: Option<bool>,
+    #[serde(default)]
+    pub data_cadastro: Option<String>,
+    #[serde(default)]
+    pub meses_ativos: u8,
+    #[serde(default)]
+    pub media_12m: f64,
+    #[serde(default)]
+    pub media_3m: f64,
+    #[serde(default)]
+    pub vendas_30d: i64,
+    #[serde(default)]
+    pub tendencia_status: String,
+    #[serde(default)]
+    pub tendencia_pct: f64,
+    #[serde(default)]
+    pub media_vendas: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

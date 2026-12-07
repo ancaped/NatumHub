@@ -131,22 +131,38 @@ pub fn calculate_products(
             ovr.and_then(|o| o.visivel)
         };
 
-        // 1. Determine Média de Vendas
-        let base_media = if let Some(o) = ovr {
-            if let Some(m) = o.media_manual {
-                m
-            } else {
-                prod.media_levantamento
-            }
-        } else {
-            prod.media_levantamento
-        };
-
-        // 2. Calculate Standard Deviation and Launch status (incorporating manual overrides)
+        // 1. Ciclo de Vida + Motor de Tendências (P1a)
         let monthly_sales = fat_lookup.get(&prod.codigo)
             .or_else(|| fat_lookup.get(prod.codigo.trim()))
             .or_else(|| fat_lookup.get(&norm_prod_code))
             .copied();
+
+        let hoje = crate::modules::producao::cobertura::store::hoje_brasil();
+        let data_cad_parsed = prod
+            .data_cadastro
+            .as_deref()
+            .and_then(|s| s.get(..10))
+            .and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
+        let fat_slice: &[i64] = monthly_sales.map(|v| v.as_slice()).unwrap_or(&[]);
+        let media_manual = ovr.and_then(|o| o.media_manual);
+        let tend = crate::modules::producao::tendencia::avaliar_tendencia(
+            &crate::modules::producao::tendencia::TendenciaInput {
+                fat_raw_12m: fat_slice,
+                vendas_30d_correntes: prod.vendas_30d,
+                data_cadastro: data_cad_parsed,
+                hoje,
+                estoque_atual: stock.estoque,
+                pedidos_aberto: ovr.and_then(|o| o.pedidos_manual).unwrap_or(stock.pedidos_aberto),
+                ruptura_recente: prod.ruptura_recente,
+                media_levantamento_legada: prod.media_levantamento,
+                media_manual,
+                tendencia_ativa: prod.tendencia_ativa.unwrap_or(true),
+                teto_mult: prod.tendencia_teto_mult.unwrap_or(2.5),
+            },
+        );
+        let base_media = tend.demanda_efetiva;
+
+        // 2. Calculate Standard Deviation and Launch status (incorporating manual overrides)
         let (desvio_padrao, is_lancamento) = {
             // Lançamento = operador marcou (sim) ou o status efetivo do produto é "lancamento".
             // Sem venda não vira lançamento por conta própria.
@@ -373,6 +389,13 @@ pub fn calculate_products(
             saindo_sem_embalagem: None,
             saindo_teto_meses: None,
             saindo_limite: None,
+            data_cadastro: prod.data_cadastro.clone(),
+            meses_ativos: tend.meses_ativos,
+            media_12m: tend.media_12m,
+            media_3m: tend.media_3m,
+            vendas_30d: tend.vendas_30d,
+            tendencia_status: tend.tendencia_status.to_string(),
+            tendencia_pct: tend.tendencia_pct,
         });
     }
 
@@ -396,6 +419,11 @@ mod tests {
             familia: None,
             conteudo_valor: None,
             conteudo_unidade: None,
+            data_cadastro: None,
+            vendas_30d: 0,
+            ruptura_recente: false,
+            tendencia_ativa: Some(true),
+            tendencia_teto_mult: Some(2.5),
         };
         let s = Stock {
             codigo: "1.01.001".to_string(),

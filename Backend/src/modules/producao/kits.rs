@@ -384,6 +384,13 @@ pub async fn list_kits(
                     saindo_sem_embalagem: None,
                     saindo_teto_meses: None,
                     saindo_limite: None,
+                    data_cadastro: None,
+                    meses_ativos: 12,
+                    media_12m: ovr.and_then(|o| o.media_manual).unwrap_or(0.0),
+                    media_3m: ovr.and_then(|o| o.media_manual).unwrap_or(0.0),
+                    vendas_30d: 0,
+                    tendencia_status: "estavel".to_string(),
+                    tendencia_pct: 0.0,
                 }
             }
         };

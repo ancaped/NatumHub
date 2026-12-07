@@ -31,6 +31,76 @@ export function secoesFormulacao(linhas: any[]): { id: string; titulo: string; i
   ].filter(s => s.itens.length > 0);
 }
 
+export function CicloVidaTendenciaCard({ details }: { details: any }) {
+  if (!details) return null;
+  return (
+    <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl space-y-2.5 text-left">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="text-[10px] text-zinc-500 font-bold uppercase block">
+            Ciclo de Vida & Tendência (3m vs. 12m)
+          </span>
+          <span className="text-xs font-bold text-zinc-900">
+            Cadastrado em:{' '}
+            {details.dataCadastro
+              ? new Date(`${String(details.dataCadastro).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR')
+              : '—'}{' '}
+            <span className="text-zinc-500 font-normal">
+              ({details.mesesAtivos ?? 12} {(details.mesesAtivos ?? 12) === 1 ? 'mês ativo' : 'meses ativos'})
+            </span>
+          </span>
+        </div>
+        {details.tendenciaStatus && details.tendenciaStatus !== 'estavel' && (
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              details.tendenciaStatus === 'acelerando'
+                ? 'bg-zinc-900 text-white'
+                : details.tendenciaStatus === 'reprimido_por_falta'
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                  : 'bg-zinc-200 text-zinc-800'
+            }`}
+          >
+            {details.tendenciaStatus === 'acelerando'
+              ? `↑ Acelerando +${Math.round(Number(details.tendenciaPct) || 0)}%`
+              : details.tendenciaStatus === 'reprimido_por_falta'
+                ? 'Falta reprimiu vendas'
+                : `↓ Queda c/ estoque (${Math.round(Number(details.tendenciaPct) || 0)}%)`}
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        <div className="bg-white border border-zinc-200 rounded-lg px-2.5 py-2">
+          <span className="text-[10px] text-zinc-500 font-semibold block">Média 12m</span>
+          <span className="font-mono font-bold text-zinc-900">
+            {(Number(details.media12m) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/m
+          </span>
+        </div>
+        <div className="bg-white border border-zinc-200 rounded-lg px-2.5 py-2">
+          <span className="text-[10px] text-zinc-500 font-semibold block">Média 3m</span>
+          <span className="font-mono font-bold text-zinc-900">
+            {(Number(details.media3m) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/m
+          </span>
+        </div>
+        <div className="bg-white border border-zinc-200 rounded-lg px-2.5 py-2">
+          <span className="text-[10px] text-zinc-500 font-semibold block">Últimos 30d</span>
+          <span className="font-mono font-bold text-zinc-900">
+            {(Number(details.vendas30d) || 0).toLocaleString('pt-BR')} {details.unit || 'UN'}
+          </span>
+        </div>
+      </div>
+      <p className="text-[11px] text-zinc-600 leading-snug">
+        {details.tendenciaStatus === 'acelerando'
+          ? `Demanda recente superou o histórico e elevou a média efetiva para ${(Number(details.mediaVendas) || 0).toFixed(1)}/m (protegida por teto anti-outlier).`
+          : details.tendenciaStatus === 'reprimido_por_falta'
+            ? `Queda nos últimos meses ocorreu junto com falta de estoque; média efetiva (${(Number(details.mediaVendas) || 0).toFixed(1)}/m) preservada sem penalizar meses zerados.`
+            : details.tendenciaStatus === 'caindo_com_estoque'
+              ? 'Vendas recuaram nos últimos 3 meses com estoque disponível em prateleira — avaliar objetivo comercial da linha.'
+              : `Ritmo estável com média efetiva de ${(Number(details.mediaVendas) || 0).toFixed(1)}/m pelos ${details.mesesAtivos ?? 12} meses ativos.`}
+      </p>
+    </div>
+  );
+}
+
 interface ProductDetailsDrawerProps {
   productCode: string | null;
   isOpen: boolean;
@@ -203,6 +273,8 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
               </div>
 
               {/* Registro de Rotulagem do Produto */}
+              <CicloVidaTendenciaCard details={details} />
+
               <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Tag className="h-4 w-4 text-zinc-600" />

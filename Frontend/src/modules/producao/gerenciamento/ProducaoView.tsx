@@ -28,6 +28,7 @@ import { SettingsTab } from './components/SettingsTab';
 import { LotesTab } from './components/LotesTab';
 import { LotesCalendarTab } from './components/LotesCalendarTab';
 import { LoteDetailsDrawer } from './components/LoteDetailsDrawer';
+import { CicloVidaTendenciaCard } from './components/ProductDetailsDrawer';
 import KitCompositionDrawer from '../components/KitCompositionDrawer';
 import Drawer from '../../geral/components/ui/Drawer';
 import {
@@ -83,6 +84,7 @@ export default function ProducaoView({
   const [search, setSearch] = useState(buscaInicial ?? '');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [selectedBase, setSelectedBase] = useState('ALL');
+  const [selectedTendencia, setSelectedTendencia] = useState('ALL');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
@@ -556,6 +558,7 @@ export default function ProducaoView({
       if (activeTab !== 'ALL') params.append('linha', prefixosDaLinha(configs, activeTab).join(','));
       if (selectedStatus !== 'ALL') params.append('status', selectedStatus);
       if (selectedBase !== 'ALL') params.append('base', selectedBase);
+      if (selectedTendencia !== 'ALL') params.append('tendencia', selectedTendencia);
       if (showHidden) params.append('show_hidden', 'true');
       params.append('page', page.toString());
       params.append('limit', limitPerPage.toString());
@@ -591,7 +594,7 @@ export default function ProducaoView({
     } finally {
       setLoading(false);
     }
-  }, [configs, search, activeTab, selectedStatus, selectedBase, page, limitPerPage, showHidden, sortField, sortDir, inventorySegment]);
+  }, [configs, search, activeTab, selectedStatus, selectedBase, selectedTendencia, page, limitPerPage, showHidden, sortField, sortDir, inventorySegment]);
 
   // Fetch kits from API
   const fetchKits = useCallback(async () => {
@@ -1585,6 +1588,8 @@ export default function ProducaoView({
               setSelectedStatus={setSelectedStatus}
               selectedBase={selectedBase}
               setSelectedBase={setSelectedBase}
+              selectedTendencia={selectedTendencia}
+              setSelectedTendencia={setSelectedTendencia}
               showHidden={showHidden}
               setShowHidden={setShowHidden}
               page={page}
@@ -2479,6 +2484,8 @@ export default function ProducaoView({
                             </p>
                           </div>
                         </div>
+
+                        <CicloVidaTendenciaCard details={selectedProductDetails} />
 
                         {/* Registro de Rotulagem do Produto */}
                         <div className="bg-zinc-50 border border-zinc-200 p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-2">

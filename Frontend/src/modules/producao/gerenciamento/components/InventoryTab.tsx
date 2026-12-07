@@ -45,6 +45,8 @@ export function InventoryTab({
   setSelectedStatus,
   selectedBase,
   setSelectedBase,
+  selectedTendencia = 'ALL',
+  setSelectedTendencia,
   showHidden,
   setShowHidden,
   page,
@@ -609,6 +611,38 @@ export function InventoryTab({
             ))}
           </select>
 
+          {setSelectedTendencia && (
+            <>
+              <select
+                className="select-filter"
+                value={selectedTendencia}
+                onChange={(e) => { setSelectedTendencia(e.target.value); setPage(1); }}
+                title="Filtrar por tendência de vendas (3m vs histórico)"
+              >
+                <option value="ALL">Todas Tendências</option>
+                <option value="nao_estavel">Em Tendência (3m vs 12m)</option>
+                <option value="acelerando">↑ Acelerando</option>
+                <option value="reprimido_por_falta">Falta Reprimiu</option>
+                <option value="caindo_com_estoque">↓ Queda c/ Estoque</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTendencia(selectedTendencia === 'nao_estavel' ? 'ALL' : 'nao_estavel');
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  selectedTendencia === 'nao_estavel'
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+                }`}
+                title="Exibir rapidamente produtos acelerando, reprimidos por falta ou em queda"
+              >
+                Tendências
+              </button>
+            </>
+          )}
+
           <label className="toolbar-checkbox-wrapper select-none cursor-pointer flex items-center gap-1.5 text-[11px] font-semibold text-zinc-700" title="Ocultar produtos que já estão na Fila ou no Planejamento">
             <input 
               type="checkbox" 
@@ -833,8 +867,32 @@ export function InventoryTab({
                               style={{ width: `${pct}%` }}
                             ></div>
                           </div>
-                          <div className="flex justify-between text-[10px] text-zinc-400 font-mono mt-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-zinc-400 font-mono mt-0.5">
                             <span>Vendas: {p.demanda_ajustada.toFixed(1)}/m</span>
+                            {p.tendencia_status === 'acelerando' && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[9px] font-sans font-bold"
+                                title={`Média 3m: ${(p.media_3m ?? 0).toFixed(1)} | 12m: ${(p.media_12m ?? 0).toFixed(1)} | 30d: ${p.vendas_30d ?? 0}`}
+                              >
+                                ↑ +{Math.round(p.tendencia_pct ?? 0)}% (3m)
+                              </span>
+                            )}
+                            {p.tendencia_status === 'reprimido_por_falta' && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-sans font-bold"
+                                title="Vendas recuaram após falta em estoque; média protegida contra espiral da morte"
+                              >
+                                Falta reprimiu
+                              </span>
+                            )}
+                            {p.tendencia_status === 'caindo_com_estoque' && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-300 text-[9px] font-sans font-bold"
+                                title={`Queda comercial real com estoque disponível (${Math.round(p.tendencia_pct ?? 0)}%)`}
+                              >
+                                ↓ Queda c/ est.
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>

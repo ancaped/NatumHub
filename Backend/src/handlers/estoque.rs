@@ -664,6 +664,17 @@ pub async fn get_product_detalhes(
     .flatten()
     .flatten();
 
+    let calc_match = match fetch_calculation_data(&state.db).await {
+        Ok((prods, stks, f_map, cfgs, ovrs, _)) => {
+            let computed = calculate_products(&prods, &stks, &f_map, &cfgs, &ovrs);
+            let clean_target = crate::handlers::imports::clean_product_code(&prod_code);
+            computed
+                .into_iter()
+                .find(|p| p.codigo == prod_code || crate::handlers::imports::clean_product_code(&p.codigo) == clean_target)
+        }
+        Err(_) => None,
+    };
+
     (
         StatusCode::OK,
         Json(crate::models::ProductDetalhesResponse {
@@ -679,6 +690,17 @@ pub async fn get_product_detalhes(
             last_production_qty,
             last_lots,
             rotulagem_manual,
+            data_cadastro: calc_match.as_ref().and_then(|c| c.data_cadastro.clone()),
+            meses_ativos: calc_match.as_ref().map(|c| c.meses_ativos).unwrap_or(12),
+            media_12m: calc_match.as_ref().map(|c| c.media_12m).unwrap_or(0.0),
+            media_3m: calc_match.as_ref().map(|c| c.media_3m).unwrap_or(0.0),
+            vendas_30d: calc_match.as_ref().map(|c| c.vendas_30d).unwrap_or(0),
+            tendencia_status: calc_match
+                .as_ref()
+                .map(|c| c.tendencia_status.clone())
+                .unwrap_or_else(|| "estavel".to_string()),
+            tendencia_pct: calc_match.as_ref().map(|c| c.tendencia_pct).unwrap_or(0.0),
+            media_vendas: calc_match.as_ref().map(|c| c.media_vendas).unwrap_or(0.0),
         }),
     )
         .into_response()
