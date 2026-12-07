@@ -629,6 +629,10 @@ const SCHEMA_FILES: &[(&str, &str)] = &[
         "153_p4_acompanhamento_tempos_etapas.sql",
         include_str!("../../../../supabase/153_p4_acompanhamento_tempos_etapas.sql"),
     ),
+    (
+        "154_p5_pcp_capacidades_pos_reator.sql",
+        include_str!("../../../../supabase/154_p5_pcp_capacidades_pos_reator.sql"),
+    ),
 ];
 
 #[derive(Debug, Serialize)]

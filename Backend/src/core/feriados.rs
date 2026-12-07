@@ -58,6 +58,27 @@ pub fn dia_de_semana(data: NaiveDate) -> bool {
     !matches!(data.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
+/// Segunda a sexta e fora dos feriados nacionais.
+pub fn dia_util(data: NaiveDate) -> bool {
+    dia_de_semana(data) && feriado(data).is_none()
+}
+
+/// Propria `data` se for dia util, ou o proximo dia util subsequente.
+pub fn proximo_dia_util(mut data: NaiveDate) -> NaiveDate {
+    for _ in 0..30 {
+        if dia_util(data) {
+            return data;
+        }
+        data += Duration::days(1);
+    }
+    data
+}
+
+/// Proximo dia util estritamente posterior a `data` (util para D+1 de chegada/recebimento).
+pub fn proximo_dia_util_apos(data: NaiveDate) -> NaiveDate {
+    proximo_dia_util(data + Duration::days(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

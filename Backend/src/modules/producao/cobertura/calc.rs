@@ -1321,6 +1321,147 @@ pub fn agrupar_faltas(itens: Vec<ItemFalta>) -> Vec<FaltasLinha> {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PedidoChegadaRef {
+    pub pedido: i32,
+    pub fornecedor: String,
+    pub insumo_codigo: String,
+    pub data_chegada: NaiveDate,
+    pub quantidade: f64,
+}
+
+fn acumulado_consumido_ate(e: &EntradaSimulacao, ate: NaiveDate) -> HashMap<String, f64> {
+    let mut acc: HashMap<String, f64> = HashMap::new();
+    for o in &e.ordens {
+        let dt = data_efetiva(o.data, e.hoje);
+        if dt > ate {
+            continue;
+        }
+        let tem_lote = !o.lote_erp.as_deref().map(str::trim).unwrap_or("").is_empty();
+        if tem_lote && o.lote_no_erp {
+            continue;
+        }
+        if let Some(necs) = &o.necessidades {
+            for n in necs {
+                if !e.sem_controle.contains(&n.codigo) {
+                    *acc.entry(n.codigo.clone()).or_insert(0.0) += n.quantidade;
+                }
+            }
+        }
+    }
+    acc
+}
+
+/// Descobre a primeira data util entre `de` e `ate` em que todas as necessidades do produto estao
+/// cobertas pelo estoque livre + chegadas de pedidos de compra (`cobertura::Chegada`).
+/// Quando `necessidades_produto` vier vazio, tenta aproveitar e escalar a receita de `codigo_produto`
+/// presente em `e.ordens`. Ao depender de chegada em `d_chegada`, devolve `proximo_dia_util(d_chegada + 1)`
+/// para acomodar recebimento/conferencia de CQ.
+pub fn primeira_data_cobertura_com_chegadas(
+    e: &EntradaSimulacao,
+    codigo_produto: &str,
+    kg: f64,
+    necessidades_produto: &[Necessidade],
+    de: NaiveDate,
+    ate: NaiveDate,
+) -> Option<(NaiveDate, Vec<PedidoChegadaRef>)> {
+    let necs: Vec<Necessidade> = if !necessidades_produto.is_empty() {
+        necessidades_produto
+            .iter()
+            .filter(|n| !e.sem_controle.contains(&n.codigo) && n.quantidade > EPS)
+            .cloned()
+            .collect()
+    } else if let Some(ord) = e.ordens.iter().find(|o| o.codigo_produto == codigo_produto && o.kg > EPS) {
+        let fator = kg / ord.kg;
+        ord.necessidades
+            .as_ref()
+            .map(|v| {
+                v.iter()
+                    .filter(|n| !e.sem_controle.contains(&n.codigo) && n.quantidade > EPS)
+                    .map(|n| Necessidade {
+                        quantidade: n.quantidade * fator,
+                        ..n.clone()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    let d0 = de.max(e.hoje);
+    if d0 > ate {
+        return None;
+    }
+    if necs.is_empty() {
+        return Some((crate::core::feriados::proximo_dia_util(d0), Vec::new()));
+    }
+
+    let cons_d0 = acumulado_consumido_ate(e, d0);
+    let mut faltantes: Vec<&Necessidade> = Vec::new();
+    for n in &necs {
+        let disp = disponivel(&n.codigo, d0, true, e, &cons_d0);
+        if disp + EPS < n.quantidade {
+            faltantes.push(n);
+        }
+    }
+    if faltantes.is_empty() {
+        return Some((crate::core::feriados::proximo_dia_util(d0), Vec::new()));
+    }
+
+    let mut datas_chegada: Vec<NaiveDate> = Vec::new();
+    for n in &faltantes {
+        if let Some(lista) = e.chegadas.get(&n.codigo) {
+            for c in lista {
+                if let Some(dt) = c.data {
+                    let eff = data_efetiva(dt, e.hoje);
+                    if eff > d0 && eff <= ate {
+                        datas_chegada.push(eff);
+                    }
+                }
+            }
+        }
+    }
+    datas_chegada.sort();
+    datas_chegada.dedup();
+
+    for dc in datas_chegada {
+        let cons = acumulado_consumido_ate(e, dc);
+        let coberto = necs
+            .iter()
+            .all(|n| disponivel(&n.codigo, dc, true, e, &cons) + EPS >= n.quantidade);
+        if coberto {
+            let disp_data = crate::core::feriados::proximo_dia_util_apos(dc);
+            if disp_data > ate {
+                return None;
+            }
+            let mut refs = Vec::new();
+            for n in &faltantes {
+                if let Some(lista) = e.chegadas.get(&n.codigo) {
+                    for c in lista {
+                        if let Some(dt) = c.data {
+                            let eff = data_efetiva(dt, e.hoje);
+                            if eff <= dc && eff > d0 {
+                                refs.push(PedidoChegadaRef {
+                                    pedido: c.pedido,
+                                    fornecedor: c.fornecedor.clone(),
+                                    insumo_codigo: n.codigo.clone(),
+                                    data_chegada: dt,
+                                    quantidade: c.quantidade,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            return Some((disp_data, refs));
+        }
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2203,5 +2344,41 @@ mod tests {
         let conta = i2.estoque - i2.reserva + i2.chegadas + i2.manuais - i2.consumo_anterior;
         assert!((conta - i2.livre_na_data).abs() < 1e-9, "a conta explicada bate com o livre mostrado");
         assert!((i2.livre_na_data - 40.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cobertura_com_chegadas_encontra_data_apos_recebimento_compra() {
+        let mut e = base_entrada();
+        e.estoque.insert("A".into(), est(20.0, 0.0));
+        // 2026-10-23 (sexta) -> recebimento CQ no proximo dia util: 2026-10-26 (segunda)
+        e.chegadas.insert(
+            "A".into(),
+            vec![Chegada {
+                pedido: 42,
+                fornecedor: "Fornecedor Teste".into(),
+                data: Some(d("2026-10-23")),
+                quantidade: 100.0,
+                quantidade_pedido: 100.0,
+                nfs: Vec::new(),
+            }],
+        );
+        let necs = vec![nec("A", 80.0)];
+        // Hoje = 2026-10-21 (somente 20 disponivel), mas com chegada dia 23 fica livre em 26
+        let res = primeira_data_cobertura_com_chegadas(&e, "P1", 100.0, &necs, d("2026-10-21"), d("2026-11-05"));
+        let (dt, refs) = res.expect("deve prever cobertura apos chegada da OC 42");
+        assert_eq!(dt, d("2026-10-26"));
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].pedido, 42);
+    }
+
+    #[test]
+    fn cobertura_com_chegadas_retorna_de_quando_ja_coberto() {
+        let mut e = base_entrada();
+        e.estoque.insert("A".into(), est(200.0, 0.0));
+        let necs = vec![nec("A", 80.0)];
+        let res = primeira_data_cobertura_com_chegadas(&e, "P1", 100.0, &necs, d("2026-10-21"), d("2026-11-05"));
+        let (dt, refs) = res.expect("ja coberto em D");
+        assert_eq!(dt, d("2026-10-21"));
+        assert!(refs.is_empty());
     }
 }
