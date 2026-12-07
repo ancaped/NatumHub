@@ -514,6 +514,13 @@ async fn upsert_planejamento_item(
             .bind(clean)
             .execute(&mut *conn)
             .await?;
+
+        let _ = crate::modules::administrativo::acompanhamento_producao::eventos::backfill_lote_erp_em_eventos(
+            &mut *conn,
+            &item.id,
+            clean,
+        )
+        .await;
         sqlx::query("DELETE FROM lote_custom_status WHERE lote_number = $1")
             .bind(&item.id)
             .execute(&mut *conn)

@@ -60,8 +60,8 @@ export interface AcompanhamentoLote {
     updatedAt?: string | null;
   }> | null;
   etapas_status?: any | null;
-  /** Status efetivo por etapa calculado no servidor (conclusão automática às 18h, America/Sao_Paulo). */
-  etapasEfetivas?: Partial<Record<'pesagem' | 'producao' | 'rotulagem' | 'envase', { status: string; isEspera: boolean; isConcluido: boolean }>> | null;
+  /** Status efetivo por etapa calculado no servidor (P4: sem conclusão automática às 18h; indica isAtrasado). */
+  etapasEfetivas?: Partial<Record<'pesagem' | 'producao' | 'rotulagem' | 'envase', { status: string; isEspera: boolean; isConcluido: boolean; isAtrasado?: boolean }>> | null;
   /** A descrição do produto não traz medida: `quantity` (unidades) não foi calculada. */
   pesoDesconhecido?: boolean;
   planningOrdem?: number | null;
@@ -198,6 +198,7 @@ export interface LoteEtapaStatusResult {
   status: string;
   isEspera: boolean;
   isConcluido: boolean;
+  isAtrasado?: boolean;
   motivoEspera: string | null;
   insumoFaltanteCodigo: string | null;
   insumoFaltanteDescricao: string | null;

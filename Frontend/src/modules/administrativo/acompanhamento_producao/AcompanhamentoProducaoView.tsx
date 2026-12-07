@@ -15,7 +15,7 @@ import { PlanejamentoSemanalTab } from '../../producao/gerenciamento/components/
 import { CATEGORIAS_ENVASE, CORES_PREDEFINIDAS, REMOTE_LOOKUP_TTL_MS, REMOTE_LOTES_TTL_MS, MOTIVOS_PAUSA_PADRAO } from './lib/constantes';
 import { parseLoteDateToIso, formatDateOnly } from './lib/datas';
 
-import { getLotePlanningOrdem, inferCategoriaEnvase, inferCorProduto, loteMergeKey, stripLotePrefix, normalizeLoteSearch, deduplicateLotesByNumber, consolidateLotesForBatch, filterLotesBySearch, getEffectiveStatus, isLoteConcluido, isLoteParcial, isLoteOcultoNoQuadro, getLoteEtapaStatus, getEffectivePrevisao, isPastEndOfDay, getLoteScheduleDateIso, getLoteEsperaDetails, getPrevisaoBadge, rotuloLote, ehLotePlanejado } from './lib/lotes';
+import { getLotePlanningOrdem, inferCategoriaEnvase, inferCorProduto, loteMergeKey, stripLotePrefix, normalizeLoteSearch, deduplicateLotesByNumber, consolidateLotesForBatch, filterLotesBySearch, getEffectiveStatus, isLoteConcluido, isLoteParcial, isLoteOcultoNoQuadro, getLoteEtapaStatus, getEffectivePrevisao, getLoteScheduleDateIso, getLoteEsperaDetails, getPrevisaoBadge, rotuloLote, ehLotePlanejado } from './lib/lotes';
 import type { CaldeiraRegistro, AdiarModalItem, UnifiedQuadroHeaderProps, StatusHistoryEntry, AcompanhamentoLote, LoteAdiadoRegistro, TerceirizadoSolicitacao, ProgramacaoEnvaseItem, ProgramacaoRotulagemItem, KitAssemblyOrder, TabType, AcompanhamentoProducaoProps } from './lib/tipos';
 
 import { useEstadoServidor, paraSet, deSet } from './lib/estadoQuadros';
@@ -1916,7 +1916,6 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
   const totalEnvaseDisponivel = useMemo(() => {
     return programacaoEnvase.filter(it => {
       if (it.statusEnvase === 'CONCLUIDO') return false;
-      if (isPastEndOfDay(it.dataProgramada) && it.statusEnvase !== 'EM_ESPERA') return false;
       const realLote = lotes.find(l => (l.loteNumber || '').trim().toUpperCase() === (it.loteNumber || '').trim().toUpperCase());
       if (realLote && (isLoteConcluido(realLote) || isLoteOcultoNoQuadro(realLote, 'envase'))) return false;
       return true;
@@ -1927,7 +1926,6 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
   const totalRotulagemDisponivel = useMemo(() => {
     return programacaoRotulagem.filter(it => {
       if (it.statusRotulagem === 'CONCLUIDO') return false;
-      if (isPastEndOfDay(it.dataProgramada) && it.statusRotulagem !== 'EM_ESPERA') return false;
       const realLote = lotes.find(l => (l.loteNumber || '').trim().toUpperCase() === (it.loteNumber || '').trim().toUpperCase());
       if (realLote && (isLoteConcluido(realLote) || isLoteOcultoNoQuadro(realLote, 'rotulagem'))) return false;
       return true;

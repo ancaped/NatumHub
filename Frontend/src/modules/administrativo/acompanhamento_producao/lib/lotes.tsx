@@ -553,6 +553,7 @@ export function getLoteEtapaStatus(
       status: 'pendente',
       isEspera: false,
       isConcluido: false,
+      isAtrasado: false,
       motivoEspera: null,
       insumoFaltanteCodigo: null,
       insumoFaltanteDescricao: null,
@@ -563,21 +564,25 @@ export function getLoteEtapaStatus(
   const rawEtapas = l.etapasStatus || (l as any).etapas_status;
   const etapaEntry = rawEtapas?.[etapa];
   const schedDate = getLoteScheduleDateIso(l, etapa);
-  // A conclusão automática (data agendada passou / hoje depois das 18h) vem calculada do servidor; o relógio do
-  // navegador só vale como fallback quando o campo não veio.
+  // P4: o relógio nunca promove etapa para concluída; aponta isAtrasado até conclusão explícita.
   const efetivaServidor = l.etapasEfetivas?.[etapa];
-  const autoOk = efetivaServidor
-    ? efetivaServidor.isConcluido
-    : Boolean(schedDate && isPastEndOfDay(schedDate) && l.erpStatus !== 'CA');
 
   if (etapaEntry) {
     const isEspera = etapaEntry.status === 'Em Espera' || Boolean(etapaEntry.motivoEspera);
-    const isExplicitConcluido = etapaEntry.status === 'concluido' || etapaEntry.status === 'Concluído';
-    const isConcluido = isExplicitConcluido || (!isEspera && autoOk);
+    const isExplicitConcluido =
+      etapaEntry.status === 'concluido' ||
+      etapaEntry.status === 'Concluído' ||
+      efetivaServidor?.isConcluido === true;
+    const isConcluido = !isEspera && isExplicitConcluido;
+    const isAtrasado =
+      !isConcluido &&
+      !isEspera &&
+      (efetivaServidor?.isAtrasado ?? Boolean(schedDate && isPastEndOfDay(schedDate) && l.erpStatus !== 'CA'));
     return {
-      status: etapaEntry.status || (isConcluido ? 'concluido' : isEspera ? 'Em Espera' : 'ativo'),
+      status: etapaEntry.status || (isConcluido ? 'concluido' : isEspera ? 'Em Espera' : isAtrasado ? 'atrasado' : 'ativo'),
       isEspera,
       isConcluido,
+      isAtrasado,
       motivoEspera: isEspera ? (etapaEntry.motivoEspera || null) : null,
       insumoFaltanteCodigo: isEspera ? (etapaEntry.insumoFaltanteCodigo || null) : null,
       insumoFaltanteDescricao: isEspera ? (etapaEntry.insumoFaltanteDescricao || null) : null,
@@ -603,12 +608,17 @@ export function getLoteEtapaStatus(
     }
   }
 
-  const isConcluido = !isEsperaLegado && autoOk;
+  const isConcluido = !isEsperaLegado && efetivaServidor?.isConcluido === true;
+  const isAtrasado =
+    !isConcluido &&
+    !isEsperaLegado &&
+    (efetivaServidor?.isAtrasado ?? Boolean(schedDate && isPastEndOfDay(schedDate) && l.erpStatus !== 'CA'));
 
   return {
-    status: isEsperaLegado ? 'Em Espera' : (isConcluido ? 'concluido' : 'pendente'),
+    status: isEsperaLegado ? 'Em Espera' : (isConcluido ? 'concluido' : isAtrasado ? 'atrasado' : 'pendente'),
     isEspera: isEsperaLegado,
     isConcluido,
+    isAtrasado,
     motivoEspera: isEsperaLegado ? (l.motivoEspera || null) : null,
     insumoFaltanteCodigo: isEsperaLegado ? (l.insumoFaltanteCodigo || (l as any).insumo_faltante_codigo || null) : null,
     insumoFaltanteDescricao: isEsperaLegado ? (l.insumoFaltanteDescricao || (l as any).insumo_faltante_descricao || null) : null,

@@ -17,6 +17,8 @@ pub struct EtapaEfetiva {
     pub status: String,
     pub is_espera: bool,
     pub is_concluido: bool,
+    #[serde(default)]
+    pub is_atrasado: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
@@ -81,25 +83,31 @@ fn data_agendada(l: &AcompanhamentoLoteItem, etapa: &str) -> Option<String> {
 
 fn etapa_efetiva(l: &AcompanhamentoLoteItem, etapa: &str, hoje: &str, hora: u32) -> EtapaEfetiva {
     let agendada = data_agendada(l, etapa);
-    let auto_ok = agendada.as_deref().is_some_and(|d| passou_do_fim_do_dia(d, hoje, hora)) && l.erp_status != "CA";
+    let prazo_vencido = agendada.as_deref().is_some_and(|d| passou_do_fim_do_dia(d, hoje, hora)) && l.erp_status != "CA";
     let entrada = l.etapas_status.as_ref().and_then(|v| v.get(etapa)).filter(|v| !v.is_null());
 
     if let Some(e) = entrada {
-        let status = e.get("status").and_then(Value::as_str).unwrap_or("");
+        let status_raw = e.get("status").and_then(Value::as_str).unwrap_or("");
         let tem_motivo = e.get("motivoEspera").and_then(Value::as_str).is_some_and(|m| !m.is_empty());
-        let is_espera = status == "Em Espera" || tem_motivo;
-        let explicito = status == "concluido" || status == "Concluído";
-        let is_concluido = explicito || (!is_espera && auto_ok);
-        let status = if !status.is_empty() {
-            status.to_string()
+        let is_espera = status_raw == "Em Espera" || tem_motivo;
+        let is_concluido = status_raw == "concluido" || status_raw == "Concluído";
+        let is_atrasado = !is_concluido && !is_espera && prazo_vencido;
+        let status = if !status_raw.is_empty() {
+            if is_atrasado && (status_raw == "pendente" || status_raw == "Pendente") {
+                "atrasado".to_string()
+            } else {
+                status_raw.to_string()
+            }
         } else if is_concluido {
             "concluido".to_string()
         } else if is_espera {
             "Em Espera".to_string()
+        } else if is_atrasado {
+            "atrasado".to_string()
         } else {
             "ativo".to_string()
         };
-        return EtapaEfetiva { status, is_espera, is_concluido };
+        return EtapaEfetiva { status, is_espera, is_concluido, is_atrasado };
     }
 
     // Lote antigo, sem estrutura por etapa: só vale como espera se a pausa pertencia a esta etapa.
@@ -114,9 +122,16 @@ fn etapa_efetiva(l: &AcompanhamentoLoteItem, etapa: &str, hoje: &str, hora: u32)
             "envase" => matches!(cs, Some("Envase" | "Ordem Parcial")),
             _ => false,
         };
-    let is_concluido = !espera_legado && auto_ok;
-    let status = if espera_legado { "Em Espera" } else if is_concluido { "concluido" } else { "pendente" };
-    EtapaEfetiva { status: status.to_string(), is_espera: espera_legado, is_concluido }
+    let is_concluido = false;
+    let is_atrasado = !espera_legado && prazo_vencido;
+    let status = if espera_legado {
+        "Em Espera"
+    } else if is_atrasado {
+        "atrasado"
+    } else {
+        "pendente"
+    };
+    EtapaEfetiva { status: status.to_string(), is_espera: espera_legado, is_concluido, is_atrasado }
 }
 
 pub fn calcular(l: &AcompanhamentoLoteItem, hoje: &str, hora: u32) -> EtapasEfetivas {
@@ -151,22 +166,29 @@ mod tests {
     }
 
     #[test]
-    fn etapa_conclui_pelo_relogio_mas_nao_em_espera() {
+    fn etapa_atrasada_nao_conclui_pelo_relogio() {
         let l = lote("2026-10-24", json!({}));
-        assert!(!calcular(&l, "2026-10-24", 17).producao.is_concluido);
-        assert!(calcular(&l, "2026-10-24", 18).producao.is_concluido);
-        assert!(calcular(&l, "2026-10-25", 8).producao.is_concluido);
+        let antes = calcular(&l, "2026-10-24", 17).producao;
+        assert!(!antes.is_concluido && !antes.is_atrasado);
+
+        let fim_dia = calcular(&l, "2026-10-24", 18).producao;
+        assert!(!fim_dia.is_concluido && fim_dia.is_atrasado);
+        assert_eq!(fim_dia.status, "atrasado");
+
+        let dia_seguinte = calcular(&l, "2026-10-25", 8).producao;
+        assert!(!dia_seguinte.is_concluido && dia_seguinte.is_atrasado);
 
         let em_espera = lote("2026-10-20", json!({ "producao": { "status": "Em Espera", "motivoEspera": "falta insumo" } }));
         let e = calcular(&em_espera, "2026-10-25", 8).producao;
-        assert!(e.is_espera && !e.is_concluido, "em espera nunca conclui sozinha");
+        assert!(e.is_espera && !e.is_concluido && !e.is_atrasado, "em espera nunca conclui sozinha");
 
         let gravado = lote("2026-12-01", json!({ "producao": { "status": "concluido" } }));
         assert!(calcular(&gravado, "2026-10-24", 8).producao.is_concluido, "gravada como concluída");
 
         let mut cancelado = lote("2026-10-20", json!({}));
         cancelado.erp_status = "CA".into();
-        assert!(!calcular(&cancelado, "2026-10-25", 8).producao.is_concluido, "cancelado no ERP não conclui pelo relógio");
+        let c = calcular(&cancelado, "2026-10-25", 8).producao;
+        assert!(!c.is_concluido && !c.is_atrasado, "cancelado no ERP não marca concluído nem atrasado");
     }
 
     #[test]

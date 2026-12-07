@@ -624,7 +624,28 @@ pub async fn upsert_status_tx(tx: &mut Tx<'_>, payload: &SaveLoteCustomStatusPay
         payload.updated_by.as_deref(),
         history_notes.as_deref(),
     )
-    .await
+    .await?;
+
+    let motivo_evt = valor_novo(&payload.motivo_espera);
+    let insumo_evt = valor_novo(&payload.insumo_faltante_codigo);
+    let detalhe_evt = valor_novo(&payload.insumo_faltante_descricao).or_else(|| payload.notes.clone());
+    let etapa_evt = super::eventos::inferir_etapa_de_status(&normalized_status);
+    let acao_evt = super::eventos::mapear_evento_etapa(&normalized_status, motivo_evt.is_some());
+    let _ = super::eventos::registrar_evento_conn(
+        &mut **tx,
+        &super::eventos::EventoEtapaInput {
+            lote_number: &payload.lote_number,
+            codigo_produto: None,
+            etapa: etapa_evt,
+            evento: acao_evt,
+            motivo_codigo: motivo_evt.as_deref().or(insumo_evt.as_deref()),
+            detalhe: detalhe_evt.as_deref(),
+            operador: payload.updated_by.as_deref(),
+        },
+    )
+    .await;
+
+    Ok(())
 }
 
 pub async fn upsert_status(pool: &PgPool, payload: &SaveLoteCustomStatusPayload) -> Result<(), ErroApi> {
@@ -959,6 +980,21 @@ pub async fn save_lote_etapa_status(
     .bind(&dt_agendada_str)
     .execute(pool)
     .await?;
+
+    let acao_evt = super::eventos::mapear_evento_etapa(&status, motivo.is_some());
+    super::eventos::registrar_evento_pool(
+        pool,
+        &super::eventos::EventoEtapaInput {
+            lote_number,
+            codigo_produto: None,
+            etapa: &etapa,
+            evento: acao_evt,
+            motivo_codigo: motivo.as_deref().or(insumo_cod.as_deref()),
+            detalhe: insumo_desc.as_deref(),
+            operador: Some(&updated_by),
+        },
+    )
+    .await;
 
     Ok(())
 }
@@ -2285,6 +2321,24 @@ pub async fn save_programacao_envase(
             .await
             .map_err(|e| format!("Erro ao atualizar programação de envase: {e}"))?;
 
+            let st_envase: String = row.try_get("status_envase").unwrap_or_default();
+            if payload.status_envase.is_some() {
+                let acao_evt = super::eventos::mapear_evento_etapa(&st_envase, st_envase == "EM_ESPERA");
+                super::eventos::registrar_evento_pool(
+                    pool,
+                    &super::eventos::EventoEtapaInput {
+                        lote_number: &payload.lote_number,
+                        codigo_produto: Some(&payload.product_code),
+                        etapa: "envase",
+                        evento: acao_evt,
+                        motivo_codigo: payload.observacoes.as_deref(),
+                        detalhe: Some(&payload.linha),
+                        operador: payload.created_by.as_deref(),
+                    },
+                )
+                .await;
+            }
+
             return Ok(ProgramacaoEnvaseItem {
                 id: row.try_get::<i64, _>("id").or_else(|_| row.try_get::<i32, _>("id").map(|v| v as i64)).unwrap_or(0),
                 data_programada: row.try_get("data_programada").unwrap_or_default(),
@@ -2377,6 +2431,21 @@ pub async fn save_programacao_envase(
     .await
     .map_err(|e| format!("Erro ao inserir programação de envase: {e}"))?;
     tx.commit().await.map_err(|e| format!("Erro ao confirmar a programação de envase: {e}"))?;
+
+    let acao_evt = super::eventos::mapear_evento_etapa(status_envase, status_envase == "EM_ESPERA");
+    super::eventos::registrar_evento_pool(
+        pool,
+        &super::eventos::EventoEtapaInput {
+            lote_number: &payload.lote_number,
+            codigo_produto: Some(&payload.product_code),
+            etapa: "envase",
+            evento: acao_evt,
+            motivo_codigo: payload.observacoes.as_deref(),
+            detalhe: Some(&payload.linha),
+            operador: payload.created_by.as_deref(),
+        },
+    )
+    .await;
 
     Ok(ProgramacaoEnvaseItem {
         id: row.try_get::<i64, _>("id").or_else(|_| row.try_get::<i32, _>("id").map(|v| v as i64)).unwrap_or(0),
@@ -2717,6 +2786,23 @@ pub async fn save_programacao_rotulagem(
             .await
             .map_err(|e| format!("Erro ao atualizar programação de rotulagem: {e}"))?;
 
+            if payload.status_rotulagem.is_some() {
+                let acao_evt = super::eventos::mapear_evento_etapa(status_rotulagem, status_rotulagem == "EM_ESPERA");
+                super::eventos::registrar_evento_pool(
+                    pool,
+                    &super::eventos::EventoEtapaInput {
+                        lote_number: &payload.lote_number,
+                        codigo_produto: Some(&payload.product_code),
+                        etapa: "rotulagem",
+                        evento: acao_evt,
+                        motivo_codigo: payload.observacoes.as_deref(),
+                        detalhe: Some(&payload.tipo),
+                        operador: payload.created_by.as_deref(),
+                    },
+                )
+                .await;
+            }
+
             return Ok(ProgramacaoRotulagemItem {
                 id: row.try_get::<i64, _>("id").or_else(|_| row.try_get::<i32, _>("id").map(|v| v as i64)).unwrap_or(0),
                 data_programada: row.try_get("data_programada").unwrap_or_default(),
@@ -2798,6 +2884,21 @@ pub async fn save_programacao_rotulagem(
     .await
     .map_err(|e| format!("Erro ao criar programação de rotulagem: {e}"))?;
     tx.commit().await.map_err(|e| format!("Erro ao confirmar a programação de rotulagem: {e}"))?;
+
+    let acao_evt = super::eventos::mapear_evento_etapa(status_rotulagem, status_rotulagem == "EM_ESPERA");
+    super::eventos::registrar_evento_pool(
+        pool,
+        &super::eventos::EventoEtapaInput {
+            lote_number: &payload.lote_number,
+            codigo_produto: Some(&payload.product_code),
+            etapa: "rotulagem",
+            evento: acao_evt,
+            motivo_codigo: payload.observacoes.as_deref(),
+            detalhe: Some(&payload.tipo),
+            operador: payload.created_by.as_deref(),
+        },
+    )
+    .await;
 
     Ok(ProgramacaoRotulagemItem {
         id: row.try_get::<i64, _>("id").or_else(|_| row.try_get::<i32, _>("id").map(|v| v as i64)).unwrap_or(0),

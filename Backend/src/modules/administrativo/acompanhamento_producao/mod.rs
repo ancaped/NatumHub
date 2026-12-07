@@ -4,6 +4,7 @@ pub mod handlers;
 pub mod espera;
 pub mod quadros_estado;
 pub mod etapas_efetivas;
+pub mod eventos;
 
 use std::sync::Arc;
 use axum::{
@@ -21,6 +22,10 @@ pub fn router() -> Router<Arc<AppState>> {
         .route(
             "/api/administrativo/acompanhamento-producao/auditoria",
             get(handlers::get_auditoria_lotes),
+        )
+        .route(
+            "/api/administrativo/acompanhamento-producao/metricas-etapas",
+            get(eventos::get_metricas_etapas),
         )
         .route(
             "/api/administrativo/acompanhamento-producao/quadros-estado",
@@ -339,6 +344,15 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
             vec![
                 param("data", "query", "data", false, "Dia (AAAA-MM-DD; hoje por padrão)."),
                 param("tipo", "query", "texto", false, "Tipo de rotulagem."),
+            ],
+        ),
+        Acao::leitura(
+            "metricas_tempos_producao",
+            "admin_acompanhamento_producao",
+            "Métricas empíricas de lead time por etapa (pesagem, produção, envase e rotulagem), p90 total, taxa de espera e principais motivos de espera registrados em producao_etapa_eventos.",
+            "/api/administrativo/acompanhamento-producao/metricas-etapas",
+            vec![
+                param("dias", "query", "numero", false, "Janela de dias para apuração (padrão 60; entre 1 e 365)."),
             ],
         ),
     ]

@@ -194,7 +194,9 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                               ? "border-zinc-400 ring-2 ring-zinc-300/80 bg-zinc-50/40"
                               : isPesagemConcluida
                                 ? "border-emerald-300 bg-emerald-50/20 ring-1 ring-emerald-200"
-                                : "border-zinc-200 hover:border-zinc-300"
+                                : etapaPesagem.isAtrasado
+                                  ? "border-amber-300 bg-amber-50/20 ring-1 ring-amber-200"
+                                  : "border-zinc-200 hover:border-zinc-300"
                         )}
                       >
                         <div className="flex items-center justify-between gap-1 pb-1.5 border-b border-zinc-100">
@@ -206,6 +208,10 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                               <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 font-mono">
                                 <Check className="h-3 w-3 text-emerald-700" />
                                 Concluído
+                              </span>
+                            ) : etapaPesagem.isAtrasado ? (
+                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                                Pendente / Atrasado
                               </span>
                             ) : (
                               <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">

@@ -205,6 +205,10 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                                 <Check className="h-3.5 w-3.5 text-emerald-700" />
                                 Concluído
                               </span>
+                            ) : etapaProducao.isAtrasado ? (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
+                                Pendente / Atrasado
+                              </span>
                             ) : (
                               <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-800 border border-zinc-200">
                                 Em Fabricação (Reator)
@@ -479,6 +483,10 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                               <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-red-100 text-red-900 border border-red-300 animate-pulse flex items-center gap-1">
                                 <Flame className="h-3 w-3 fill-red-600 text-red-600" />
                                 Aquecendo
+                              </span>
+                            ) : etapaProducao.isAtrasado ? (
+                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
+                                Pendente / Atrasado
                               </span>
                             ) : (
                               <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
