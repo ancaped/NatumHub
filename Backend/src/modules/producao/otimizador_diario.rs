@@ -1111,7 +1111,38 @@ async fn otimizar_dia_rota(
     }
     let confirmar = body.confirmar || q.confirmar;
     match otimizar_dia(&state.db, &body, confirmar, &ctx.display_name).await {
-        Ok(r) => (StatusCode::OK, Json(corpo_acao(&r))).into_response(),
+        Ok(r) => {
+            if confirmar && ctx.role.is_agente() {
+                let qtd = r.resultado["bateladasPropostas"]
+                    .as_array()
+                    .map(|v| v.len())
+                    .unwrap_or(0);
+                let dt_iso = r.resultado["dataAlvo"].as_str().unwrap_or("");
+                let dt_br = NaiveDate::parse_from_str(dt_iso, "%Y-%m-%d")
+                    .map(|d| d.format("%d/%m").to_string())
+                    .unwrap_or_else(|_| dt_iso.to_string());
+                let folga = r.resultado["folgaPct"].as_f64().unwrap_or(15.0);
+                let meta_str = json!({
+                    "dataAlvo": dt_iso,
+                    "bateladas": qtd,
+                    "folgaPct": folga,
+                    "agente": ctx.display_name,
+                })
+                .to_string();
+                let _ = crate::modules::geral::notifications::store::create_notification(
+                    state.db.pool(),
+                    permissao::MODULO_PLANEJAMENTO,
+                    "info",
+                    &format!("Plano D+1 ({dt_br}) sugerido pelo Agente"),
+                    &format!(
+                        "Plano de amanha ({dt_br}) sugerido com {qtd} bateladas e {folga:.0}% de folga — pronto para conferencia."
+                    ),
+                    Some(meta_str.as_str()),
+                )
+                .await;
+            }
+            (StatusCode::OK, Json(corpo_acao(&r))).into_response()
+        }
         Err(e) => e.into_response(),
     }
 }

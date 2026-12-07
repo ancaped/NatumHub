@@ -17,7 +17,11 @@ use std::sync::Arc;
 use crate::core::acao::ErroApi;
 use crate::core::catalogo::Acao;
 use crate::handlers::AppState;
-use crate::modules::producao::{cobertura, contexto, fila, planejamento, regras, sequencia};
+use crate::modules::administrativo::acompanhamento_producao;
+use crate::modules::producao::{
+    calculo, cobertura, contexto, fila, kits, otimizador_diario, pcp_parametros, planejamento,
+    regras, sequencia, verificacao_pcp,
+};
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new().route("/api/producao/planejamento/roteiro", get(roteiro_rota))
@@ -35,12 +39,11 @@ pub fn acoes() -> Vec<Acao> {
 }
 
 const PASSOS: &[&str] = &[
-    "1. Leia este roteiro e as regras (`listar_regras_producao`). Regra geral só o Edson muda.",
-    "2. Leia a semana (`listar_planejamento_semana`), a fila (`listar_fila_demandas`: itens manuais e automáticos, cada um com a situação de insumos, disponivel ou aguardando_insumos) e a cobertura (`obter_cobertura_semana`).",
-    "3. Para cada candidato, leia o contexto do produto (`contexto_produto_producao`): estoque, vendas, últimos lotes, fila, regras e anotações.",
-    "4. Simule (`simular_candidatos_cobertura`) antes de propor: só entra no dia o que tem 100% dos insumos e embalagens cobertos.",
-    "5. Para preencher um dia pela fila, use `sugerir_sequencia_planejamento` com o dia em dias: sem confirmar mostra as bateladas propostas e os pulados (com o que falta); com confirmar=true grava. Para decidir item a item, grave em 2 passos, um dia por vez, com motivo: primeiro sem confirmar (prévia), depois com confirmar=true (`gravar_ordens_planejamento`, `enviar_para_fila`).",
-    "6. Registre o que aprendeu como anotação do produto (`criar_regra_producao` com tipo anotacao). Nunca mude regra geral sem o Edson.",
+    "1. Protocolo Diario PCP — Passo 1 (Ontem D-1 e Tempos Reais): chame `metricas_tempos_producao` para verificar o que atrasou, gargalos reais de etapas e se ordens anteriores receberam lote ERP.",
+    "2. Protocolo Diario PCP — Passo 2 (Tendencias e Higiene 80/20): chame `listar_tendencias_produtos` para identificar produtos em alta acelerada (ex.: Mascara Red) ou ruptura reprimida, e `verificar_cadastros_pcp` para checar pendencias cadastrais nao bloqueantes nos proximos 30 dias.",
+    "3. Protocolo Diario PCP — Passo 3 (Kits Prontos sem Reator): chame `listar_kits_prontos_para_montar` e destaque kits com pedido aberto que ja tem componentes em estoque para montar hoje na Central de Kits.",
+    "4. Protocolo Diario PCP — Passo 4 (Simular D+1 com Folga): chame `obter_parametros_pcp`, `listar_regras_producao` e `otimizar_dia_planejamento` (sem confirmar=true) para simular D+1 com folga (15% a 20%) nos tres cenarios (equilibrado, zerar_faltas, minimo_setup), validando gargalos pos-reator (rotulagem manual e envase), chegadas de compras e espaco na Expedicao. Se precisar de contexto especifico, use `contexto_produto_producao`, `obter_cobertura_semana`, `listar_fila_demandas` ou `listar_planejamento_semana`.",
+    "5. Protocolo Diario PCP — Passo 5 (Gravar para Conferencia): confirme em 2 passos via `otimizar_dia_planejamento` com confirmar=true e motivo claro (folga deixada, tendencias atendidas e itens aguardando chegada de compra); todas as ordens entram como planejado para revisao e aprovacao humana. Para ajustar produto pontualmente use `gravar_ordens_planejamento`, `sugerir_sequencia_planejamento`, `enviar_para_fila` ou `simular_candidatos_cobertura`, e registre aprendizados qualitativos com `criar_regra_producao` (nunca altere regras gerais sem o Edson).",
 ];
 
 fn linha_da_acao(a: &Acao) -> String {
@@ -51,6 +54,16 @@ fn linha_da_acao(a: &Acao) -> String {
 fn acoes_do_planejamento() -> Vec<Acao> {
     let mut v = Vec::new();
     v.extend(acoes());
+    v.extend(otimizador_diario::acoes());
+    v.extend(pcp_parametros::acoes());
+    v.extend(verificacao_pcp::acoes());
+    v.extend(calculo::acoes());
+    v.extend(kits::acoes());
+    v.extend(
+        acompanhamento_producao::acoes()
+            .into_iter()
+            .filter(|a| a.nome == "metricas_tempos_producao"),
+    );
     v.extend(regras::acoes());
     v.extend(contexto::acoes());
     v.extend(planejamento::acoes());
@@ -112,6 +125,12 @@ mod tests {
         let txt = blocos.last().unwrap()["itens"].to_string();
         for esperado in [
             "/api/producao/planejamento/roteiro",
+            "/api/producao/planejamento/otimizar-dia",
+            "/api/producao/pcp/parametros",
+            "/api/producao/pcp/verificacao-cadastros",
+            "/api/producao/tendencias",
+            "/api/producao/kits/prontos-para-montar",
+            "/api/administrativo/acompanhamento-producao/metricas-etapas",
             "/api/producao/regras",
             "/api/producao/produtos/:codigo/contexto",
             "/api/producao/planejamento-semanal/bulk",
