@@ -59,6 +59,7 @@ pub mod modules {
         pub mod tendencia;
         pub mod verificacao_pcp;
         pub mod pcp_parametros;
+        pub mod otimizador_diario;
     }
     pub mod compras;
     pub mod estoque;

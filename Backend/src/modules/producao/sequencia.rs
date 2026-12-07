@@ -117,7 +117,7 @@ pub struct Batelada {
 fn e_reator_shampoo(r: &ReatorPlano) -> bool {
     r.tipo == "caldeira_shampoo" || r.id == "R_1000_SHAMPOO" || r.id == "R_1000"
 }
-fn e_bombona(r: &ReatorPlano) -> bool {
+pub(crate) fn e_bombona(r: &ReatorPlano) -> bool {
     r.tipo == "bombona" || r.id == "BOMBONAS"
 }
 fn e_r40(r: &ReatorPlano) -> bool {
@@ -185,7 +185,7 @@ pub fn dividir_em_bateladas(kg: f64, capacidade: f64) -> Vec<f64> {
     partes
 }
 
-fn dimensionar(cenario: Cenario, reator: &ReatorPlano, b: f64) -> (f64, String) {
+pub(crate) fn dimensionar(cenario: Cenario, reator: &ReatorPlano, b: f64) -> (f64, String) {
     let cap = reator.capacidade_kg;
     match cenario {
         Cenario::Shampoo => (cap.min(b.round().max(1.0)), format!("Reator {cap}kg")),
@@ -205,7 +205,7 @@ fn dimensionar(cenario: Cenario, reator: &ReatorPlano, b: f64) -> (f64, String) 
     }
 }
 
-fn processo_de(cenario: Cenario, reator: &ReatorPlano, is_quente: bool) -> &'static str {
+pub(crate) fn processo_de(cenario: Cenario, reator: &ReatorPlano, is_quente: bool) -> &'static str {
     match cenario {
         Cenario::Shampoo | Cenario::BombonaFrio => "frio",
         Cenario::R40 => "quente",
@@ -532,7 +532,7 @@ fn texto_da_batelada(item: &ItemCalculado, b: &Batelada) -> String {
 }
 
 /// A batelada como ordem do quadro (mesmos campos que a tela gravava ao aceitar a sugestão).
-fn ordem_da_batelada(semana: &str, item: &ItemCalculado, b: &Batelada) -> PlanejamentoItemDto {
+pub(crate) fn ordem_da_batelada(semana: &str, item: &ItemCalculado, b: &Batelada) -> PlanejamentoItemDto {
     PlanejamentoItemDto {
         id: format!("SEQ_{semana}_{}_{}_{}_{}", b.reator_id, b.dia, canon(&item.codigo), b.parte),
         week_key: semana.to_string(),
@@ -564,13 +564,13 @@ fn ordem_da_batelada(semana: &str, item: &ItemCalculado, b: &Batelada) -> Planej
     }
 }
 
-fn reatores_do_plano(lista: Vec<reatores::ReatorConfigDto>) -> Vec<ReatorPlano> {
+pub(crate) fn reatores_do_plano(lista: Vec<reatores::ReatorConfigDto>) -> Vec<ReatorPlano> {
     lista.into_iter().map(|r| ReatorPlano { id: r.id, nome: r.nome, capacidade_kg: r.capacidade_kg, tipo: r.tipo, ordem: r.ordem, ativo: r.ativo }).collect()
 }
 
 /// Carga (kg) e ocupação por dia do quadro da semana, ponto de partida da distribuição. Dia que já tem ordem de produto
 /// exclusivo fica tomado: ninguém mais entra nele (a regra do cadastro manda; sem regra, AOX na descrição).
-fn estado_do_quadro(ctx: &Contexto, regras: &HashMap<String, RegrasProduto>) -> EstadoPlano {
+pub(crate) fn estado_do_quadro(ctx: &Contexto, regras: &HashMap<String, RegrasProduto>) -> EstadoPlano {
     let mut estado = EstadoPlano::default();
     for o in ctx.entrada.ordens.iter().filter(|o| o.da_semana) {
         *estado.carga.entry(o.data).or_insert(0.0) += o.kg;
@@ -601,7 +601,7 @@ fn avisos_de_divisao(item: &ItemSequencia, bateladas: &[Batelada], reatores: &[R
     ))
 }
 
-fn perfil_do_item(item: &ItemCalculado) -> PerfilProducao {
+pub(crate) fn perfil_do_item(item: &ItemCalculado) -> PerfilProducao {
     PerfilProducao {
         codigo: canon(&item.codigo),
         kg: item.quantidade_kg,

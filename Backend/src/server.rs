@@ -234,6 +234,7 @@ fn build_router(state: Arc<handlers::AppState>) -> Router {
         .merge(modules::producao::sequencia::router())
         .merge(modules::producao::verificacao_pcp::router())
         .merge(modules::producao::pcp_parametros::router())
+        .merge(modules::producao::otimizador_diario::router())
         .merge(modules::compras::router())
         .merge(modules::estoque::router())
         .merge(modules::financeiro::router())

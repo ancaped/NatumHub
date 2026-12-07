@@ -97,7 +97,7 @@ const TOLERANCIA_PCT_MESMA_FORMULA: f64 = 0.15;
 /// Consulta as linhas brutas de produtos com a mesma massa química de `code`: soma linhas
 /// repetidas do mesmo insumo (ex.: água dividida em etapas), ignora embalagem/rótulo (`UN`),
 /// usa proporção da quantidade quando `percentage` vier nulo/zerado e aplica pequena tolerância.
-async fn buscar_linhas_mesma_formulacao_em(
+pub async fn buscar_linhas_mesma_formulacao_em(
     conn: &mut sqlx::PgConnection,
     code: &str,
 ) -> Result<Vec<sqlx::postgres::PgRow>, sqlx::Error> {

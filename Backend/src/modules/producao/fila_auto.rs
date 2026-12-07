@@ -255,7 +255,7 @@ fn exclusivo_do_produto(p: Option<&ProductCalculationResult>, regras: Option<&Re
     exclusivo_efetivo(p.and_then(|p| p.exclusivo_no_dia).or(regras.and_then(|r| r.exclusivo_no_dia)), descricao)
 }
 
-fn item_manual(f: &FilaDemandaRow, p: Option<&ProductCalculationResult>, regras: Option<&RegrasProduto>) -> ItemCalculado {
+pub(crate) fn item_manual(f: &FilaDemandaRow, p: Option<&ProductCalculationResult>, regras: Option<&RegrasProduto>) -> ItemCalculado {
     let base = f.base_nome.as_deref().unwrap_or("");
     let processo = tipo_de_processo(&entrada_do_produto(
         &f.codigo_produto,
@@ -363,7 +363,7 @@ pub(crate) async fn itens_manuais(pool: &sqlx::PgPool) -> Result<Vec<FilaDemanda
 }
 
 /// Códigos (canônicos) com ordem não cancelada na semana consultada ou ainda aberta da semana atual em diante.
-async fn planejados_da_semana(pool: &sqlx::PgPool, semana: &str) -> Result<HashSet<String>, ErroApi> {
+pub(crate) async fn planejados_da_semana(pool: &sqlx::PgPool, semana: &str) -> Result<HashSet<String>, ErroApi> {
     let inicio_atual = store::intervalo_semana(&store::semana_de(store::hoje_brasil()))
         .map(|(ini, _)| ini)
         .unwrap_or_else(store::hoje_brasil);

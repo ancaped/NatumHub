@@ -38,6 +38,7 @@ import { ListaSemana } from './planejamento/ListaSemana';
 import { AvisoDesfazer, type DesfazerAcao } from './planejamento/AvisoDesfazer';
 import { OrdemDrawer } from './planejamento/OrdemDrawer';
 import { BarraSemana } from './planejamento/BarraSemana';
+import { PlanejarDiaDrawer } from './planejamento/PlanejarDiaDrawer';
 import { VerificacaoPcpDrawer, useVerificacaoPcp } from '../../components/VerificacaoPcpDrawer';
 import { ListaPorDia } from './planejamento/ListaPorDia';
 import { GradeSemanal } from './planejamento/GradeSemanal';
@@ -82,6 +83,7 @@ export function PlanejamentoSemanalTab({
   const [reatores, setReatores] = useState<ReatorConfig[]>(DEFAULT_REATORES);
   const verificacaoPcp = useVerificacaoPcp();
   const [verificacaoPcpAberta, setVerificacaoPcpAberta] = useState(false);
+  const [planejarDiaAberta, setPlanejarDiaAberta] = useState(false);
   const [loadingReatores, setLoadingReatores] = useState(false);
   const [reatoresModalOpen, setReatoresModalOpen] = useState(false);
 
@@ -1582,6 +1584,7 @@ export function PlanejamentoSemanalTab({
         setVisao={setVisao}
         verificacaoPcpTotal={verificacaoPcp.dados?.totalItensComPendencia ?? 0}
         onOpenVerificacaoPcp={() => setVerificacaoPcpAberta(true)}
+        onOpenPlanejarDia={() => setPlanejarDiaAberta(true)}
       />
 
       {/* ÁREA PRINCIPAL: GRADE DE REATORES + GAVETA LATERAL DE DEMANDAS */}
@@ -1775,6 +1778,17 @@ export function PlanejamentoSemanalTab({
           if (onShowDetails) onShowDetails(codigo);
           else setInternalDrawerCode(codigo);
           if (!onShowDetails) setInternalDrawerOpen(true);
+        }}
+      />
+
+      <PlanejarDiaDrawer
+        aberto={planejarDiaAberta}
+        onClose={() => setPlanejarDiaAberta(false)}
+        podeEditar={podeEditar}
+        onConfirmado={async (msg) => {
+          avisar(msg, 'sucesso');
+          await Promise.all([fetchPlanejamento(), fetchFila()]);
+          onScheduleChanged?.();
         }}
       />
 

@@ -37,12 +37,13 @@ interface BarraSemanaProps {
   setVisao: (v: 'grade' | 'lista') => void;
   verificacaoPcpTotal?: number;
   onOpenVerificacaoPcp?: () => void;
+  onOpenPlanejarDia?: () => void;
 }
 
 const BTN = 'max-md:min-h-11 max-md:min-w-11 max-md:justify-center px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs bg-white hover:bg-zinc-50 text-zinc-800 border border-zinc-300';
 
 /** Barra superior: navegação da semana e as quatro ações do dia a dia; o resto fica no menu "Mais". */
-export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, sugerindo, reatores, visao, setVisao, verificacaoPcpTotal = 0, onOpenVerificacaoPcp }: BarraSemanaProps) {
+export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, sugerindo, reatores, visao, setVisao, verificacaoPcpTotal = 0, onOpenVerificacaoPcp, onOpenPlanejarDia }: BarraSemanaProps) {
   const { currentWeekKey, weekDays, loadingPlan, plannedItems, filaTodos } = semana;
   const {
     handlePrevWeek, handleToday, handleNextWeek, fetchPlanejamento, fetchFila, handleOpenScheduleModal, handleRunHeuristic,
@@ -129,6 +130,17 @@ export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, sugerin
               <Sparkles size={14} className="text-zinc-500" />
               <span>{sugerindo ? 'Montando…' : 'Sugerir'}</span>
             </button>
+            {onOpenPlanejarDia && (
+              <button
+                type="button"
+                onClick={onOpenPlanejarDia}
+                className="max-md:min-h-11 max-md:min-w-11 max-md:justify-center px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs bg-zinc-900 hover:bg-zinc-800 text-white border border-zinc-900"
+                title="Simular e otimizar D+1 com folga, gargalos pós-reator e chegadas de compras"
+              >
+                <Sparkles size={14} />
+                <span>Planejar D+1</span>
+              </button>
+            )}
           </>
         )}
 
