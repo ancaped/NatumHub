@@ -164,6 +164,26 @@ export function FaltasTab({
                             {l.data ? ` · ${formatSalesDate(l.data)}` : ''} · {Math.round(l.unidades).toLocaleString('pt-BR')} un
                           </span>
                         ))}
+                        {subTab === 'ativas' && g.eh_kit && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {(g.kits_montaveis_agora ?? 0) > 0 ? (
+                              <StatusBadge
+                                variante="montar"
+                                title="Componentes em estoque líquido permitem montar imediatamente na Central de Kits"
+                              >
+                                Pronto p/ montar ({g.kits_montaveis_agora})
+                              </StatusBadge>
+                            ) : g.acao_sugerida === 'comprar_embalagem' ? (
+                              <StatusBadge variante="aguardando">
+                                Comprar embalagem
+                              </StatusBadge>
+                            ) : g.acao_sugerida === 'produzir_componentes' ? (
+                              <StatusBadge variante="aguardando">
+                                Produzir componentes
+                              </StatusBadge>
+                            ) : null}
+                          </div>
+                        )}
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700 }}>
                         {g.total_falta.toLocaleString('pt-BR')}

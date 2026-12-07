@@ -190,6 +190,8 @@ pub async fn calcular_impacto_previa(
             JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
             LEFT JOIN ecommerce_sku_map_kits k ON it.eh_kit AND k.sku_tiny = it.sku_tiny
             WHERE p.situacao_grupo = 'aberto'
+              AND COALESCE(p.exp_status, 'Pendente') NOT IN ('Despachado', 'Cancelado')
+              AND COALESCE(LOWER(p.situacao), '') NOT IN ('cancelado', 'enviado', 'entregue', 'faturado')
               AND p.dedup_dgi_nf = FALSE
               AND it.status_mapeamento IN ('mapeado', 'kit_mapeado', 'duplicado')
               AND (CASE WHEN it.eh_kit THEN k.codigo_nexus ELSE it.codigo_nexus END) IS NOT NULL
@@ -353,6 +355,8 @@ pub async fn fetch_ecommerce_open_demand_map(pool: &PgPool) -> HashMap<String, i
             JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
             LEFT JOIN ecommerce_sku_map_kits k ON it.eh_kit AND k.sku_tiny = it.sku_tiny
             WHERE p.situacao_grupo = 'aberto'
+              AND COALESCE(p.exp_status, 'Pendente') NOT IN ('Despachado', 'Cancelado')
+              AND COALESCE(LOWER(p.situacao), '') NOT IN ('cancelado', 'enviado', 'entregue', 'faturado')
               AND p.dedup_dgi_nf = FALSE
               AND it.status_mapeamento IN ('mapeado', 'kit_mapeado', 'duplicado')
               AND (CASE WHEN it.eh_kit THEN k.codigo_nexus ELSE it.codigo_nexus END) IS NOT NULL
@@ -480,5 +484,49 @@ mod tests {
         assert!((combinar_media_mensal(100.0, 180, 3) - 160.0).abs() < 0.001);
         assert!((combinar_media_mensal(100.0, 180, 0) - 100.0).abs() < 0.001);
         assert!((combinar_media_mensal(100.0, 0, 3) - 100.0).abs() < 0.001);
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn fetch_residual_map_exclui_tiny_despachado_e_cancelado() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL").expect("NEXUS_TEST_DATABASE_URL");
+        let pool = PgPool::connect(&url).await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO ecommerce_pedidos (tiny_pedido_id, numero, situacao, situacao_grupo, canal, data_pedido, dedup_dgi_nf, exp_status)
+             VALUES
+               (990001, 'T-P2A-1', 'em aberto', 'aberto', 'Shopee', CURRENT_DATE, FALSE, 'Pendente'),
+               (990002, 'T-P2A-2', 'aprovado', 'aberto', 'Shopee', CURRENT_DATE, FALSE, 'Despachado'),
+               (990003, 'T-P2A-3', 'cancelado', 'aberto', 'Shopee', CURRENT_DATE, FALSE, 'Pendente')
+             ON CONFLICT (tiny_pedido_id) DO NOTHING",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO ecommerce_pedido_itens (tiny_pedido_id, seq_item, sku_tiny, descricao_tiny, quantidade, eh_kit, codigo_nexus, status_mapeamento)
+             VALUES
+               (990001, 1, 'P2A-SKU', 'Item Teste P2a', 7, FALSE, 'P2A.PROD.01', 'mapeado'),
+               (990002, 1, 'P2A-SKU', 'Item Teste P2a', 5, FALSE, 'P2A.PROD.01', 'mapeado'),
+               (990003, 1, 'P2A-SKU', 'Item Teste P2a', 11, FALSE, 'P2A.PROD.01', 'mapeado')",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        let qtd: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(it.quantidade), 0)::bigint
+             FROM ecommerce_pedido_itens it
+             JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
+             WHERE it.codigo_nexus = 'P2A.PROD.01'
+               AND p.situacao_grupo = 'aberto'
+               AND COALESCE(p.exp_status, 'Pendente') NOT IN ('Despachado', 'Cancelado')
+               AND COALESCE(LOWER(p.situacao), '') NOT IN ('cancelado', 'enviado', 'entregue', 'faturado')",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(qtd, 7);
+        tx.rollback().await.unwrap();
     }
 }

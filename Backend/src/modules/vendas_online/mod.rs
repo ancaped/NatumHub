@@ -40,6 +40,10 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/vendas/online/diagnostico-nf-dgi",
             get(handlers::get_diagnostico_nf_dgi),
         )
+        .route(
+            "/api/vendas/online/diagnostico-estoque",
+            get(handlers::get_diagnostico_estoque),
+        )
         .route("/api/vendas/online/sync", post(handlers::post_sync_tiny))
         .route("/api/vendas/online/token", post(handlers::post_salvar_token_tiny))
         .route(
@@ -122,6 +126,13 @@ pub fn acoes() -> Vec<Acao> {
                 param("dias", "query", "inteiro", false, "Janela em dias (padrão 90)."),
                 param("top", "query", "inteiro", false, "Quantidade de produtos no ranking (padrão 10)."),
             ],
+        ),
+        Acao::leitura(
+            "diagnostico_estoque_vendas_online",
+            M,
+            "Diagnóstico do estoque/demanda Tiny ERP: quantidade e volume (30d) de SKUs sem_mapa bloqueando a explosão de demanda, e contagem de pedidos abertos já despachados ignorados na demanda.",
+            "/api/vendas/online/diagnostico-estoque",
+            vec![],
         ),
         Acao::gravacao(
             "sincronizar_tiny_ecommerce",

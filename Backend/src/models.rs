@@ -384,6 +384,12 @@ pub struct ProductFaltaGroup {
     /// O código é um kit (existe como `kit_codigo` em `kit_composicao`).
     #[serde(default)]
     pub eh_kit: bool,
+    /// Quantos kits podem ser montados agora com componentes líquidos em estoque (P2a).
+    #[serde(default)]
+    pub kits_montaveis_agora: i64,
+    /// Próxima ação recomendada para kits em falta: montar_kit | produzir_componentes | comprar_embalagem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acao_sugerida: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

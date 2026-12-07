@@ -646,6 +646,8 @@ pub async fn get_pedidos_abertos_produto(
             JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
             LEFT JOIN ecommerce_sku_map_kits k ON it.eh_kit AND k.sku_tiny = it.sku_tiny
             WHERE p.situacao_grupo = 'aberto'
+              AND COALESCE(p.exp_status, 'Pendente') NOT IN ('Despachado', 'Cancelado')
+              AND COALESCE(LOWER(p.situacao), '') NOT IN ('cancelado', 'enviado', 'entregue', 'faturado')
               AND p.dedup_dgi_nf = FALSE
               AND it.status_mapeamento IN ('mapeado', 'kit_mapeado', 'duplicado')
               AND (CASE WHEN it.eh_kit THEN k.codigo_nexus ELSE it.codigo_nexus END) IS NOT NULL
@@ -819,6 +821,82 @@ pub async fn get_diagnostico_nf_dgi(State(state): State<Arc<AppState>>) -> Resul
         .await
         .map_err(ErroApi::interno)?;
     Ok((StatusCode::OK, Json(diag)).into_response())
+}
+
+/// GET /api/vendas/online/diagnostico-estoque (P2a)
+pub async fn get_diagnostico_estoque(State(state): State<Arc<AppState>>) -> Result<Response, ErroApi> {
+    let pool = state.db.pool();
+
+    let resumo_row = sqlx::query(
+        "SELECT
+            COUNT(DISTINCT it.sku_tiny) FILTER (WHERE it.status_mapeamento = 'sem_mapa')::bigint AS skus_sem_mapa,
+            COALESCE(SUM(it.quantidade) FILTER (
+                WHERE it.status_mapeamento = 'sem_mapa'
+                  AND p.situacao_grupo <> 'cancelado'
+                  AND p.data_pedido >= (CURRENT_DATE - INTERVAL '30 days')
+            ), 0)::float8 AS volume_sem_mapa_30d
+         FROM ecommerce_pedido_itens it
+         JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id",
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| ErroApi::interno(format!("Erro ao diagnosticar SKUs sem_mapa: {e}")))?;
+
+    let (skus_sem_mapa_count, volume_sem_mapa_30d) = resumo_row
+        .map(|r| (r.get::<i64, _>(0), r.get::<f64, _>(1)))
+        .unwrap_or((0, 0.0));
+
+    let despachados_ignorados: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint
+         FROM ecommerce_pedidos
+         WHERE situacao_grupo = 'aberto'
+           AND COALESCE(exp_status, 'Pendente') IN ('Despachado', 'Cancelado')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
+
+    let amostra_rows = sqlx::query(
+        "SELECT it.sku_tiny,
+                MAX(it.descricao_tiny) AS descricao,
+                COALESCE(SUM(it.quantidade) FILTER (
+                    WHERE p.data_pedido >= (CURRENT_DATE - INTERVAL '30 days')
+                      AND p.situacao_grupo <> 'cancelado'
+                ), 0)::float8 AS vol_30d,
+                COUNT(DISTINCT it.tiny_pedido_id)::bigint AS pedidos
+         FROM ecommerce_pedido_itens it
+         JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
+         WHERE it.status_mapeamento = 'sem_mapa'
+         GROUP BY it.sku_tiny
+         ORDER BY vol_30d DESC, pedidos DESC
+         LIMIT 10",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    let amostra: Vec<Value> = amostra_rows
+        .into_iter()
+        .map(|r| {
+            json!({
+                "skuTiny": r.get::<String, _>(0),
+                "descricao": r.get::<Option<String>, _>(1),
+                "volume30d": r.get::<f64, _>(2),
+                "pedidos": r.get::<i64, _>(3),
+            })
+        })
+        .collect();
+
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "skusSemMapaCount": skus_sem_mapa_count,
+            "volumeSemMapa30d": volume_sem_mapa_30d,
+            "pedidosAbertosTinyIgnoradosDespachados": despachados_ignorados,
+            "amostraSemMapa": amostra,
+        })),
+    )
+        .into_response())
 }
 
 #[derive(Debug, Deserialize)]

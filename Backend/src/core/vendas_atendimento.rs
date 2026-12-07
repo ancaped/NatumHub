@@ -12,6 +12,180 @@ pub const COMPLETO: &str = "completo";
 pub const PARCIAL: &str = "parcial";
 pub const SEM_ESTOQUE: &str = "sem_estoque";
 
+/// Saldo disponível de um componente de kit já descontando reservas em `kit_assembly_orders`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KitComponenteSaldo {
+    pub codigo: String,
+    pub eh_embalagem: bool,
+    pub qtd_por_kit: f64,
+    pub fator_qtd: Option<f64>,
+    pub fator_kits: Option<i32>,
+    pub estoque_liquido: i64,
+}
+
+fn kits_possiveis_componente(c: &KitComponenteSaldo) -> i64 {
+    let saldo = c.estoque_liquido.max(0);
+    if let (Some(fq), Some(fk)) = (c.fator_qtd, c.fator_kits) {
+        if fq.is_finite() && fq > 0.0 && fk > 0 {
+            let lotes = (saldo as f64 / fq).floor() as i64;
+            return (lotes * fk as i64).max(0);
+        }
+    }
+    if c.qtd_por_kit <= 0.0 {
+        return i64::MAX;
+    }
+    ((saldo as f64 + 1e-9) / c.qtd_por_kit).floor().max(0.0) as i64
+}
+
+/// Calcula quantos kits podem ser montados com os componentes em estoque líquido e sugere a ação.
+pub fn calcular_kits_montaveis_e_acao(
+    eh_kit: bool,
+    componentes: &[KitComponenteSaldo],
+) -> (i64, Option<&'static str>) {
+    if !eh_kit || componentes.is_empty() {
+        return (0, None);
+    }
+    let min_kits = componentes
+        .iter()
+        .map(kits_possiveis_componente)
+        .min()
+        .unwrap_or(0);
+    let montaveis = if min_kits == i64::MAX { 0 } else { min_kits.max(0) };
+    if montaveis > 0 {
+        return (montaveis, Some("montar_kit"));
+    }
+    let gargalo_embalagem = componentes
+        .iter()
+        .any(|c| kits_possiveis_componente(c) == 0 && c.eh_embalagem);
+    if gargalo_embalagem {
+        (0, Some("comprar_embalagem"))
+    } else {
+        (0, Some("produzir_componentes"))
+    }
+}
+
+/// Carrega por `kit_codigo` `(kits_montaveis_agora, acao_sugerida)` cruzando `kit_composicao`,
+/// saldos (`estoque_atual` + `stock_snapshots`) e reservas em `kit_assembly_orders` abertas.
+pub async fn calcular_kits_montaveis_mapa(pool: &PgPool) -> HashMap<String, (i64, &'static str)> {
+    use sqlx::Row;
+    let Ok(comp_rows) = sqlx::query(
+        "SELECT TRIM(kc.kit_codigo) AS kit_codigo,
+                TRIM(kc.componente_codigo) AS comp_codigo,
+                kc.quantidade::float8 AS qtd,
+                kc.fator_proporcao_qtd::float8 AS fq,
+                kc.fator_proporcao_kits AS fk,
+                (p.codigo IS NULL AND (TRIM(kc.componente_codigo) LIKE '9.%' OR TRIM(kc.componente_codigo) LIKE '08.%' OR i.code IS NOT NULL)) AS eh_emb
+         FROM kit_composicao kc
+         LEFT JOIN produtos p ON TRIM(p.codigo) = TRIM(kc.componente_codigo)
+         LEFT JOIN items i ON TRIM(i.code) = TRIM(kc.componente_codigo)",
+    )
+    .fetch_all(pool)
+    .await
+    else {
+        return HashMap::new();
+    };
+
+    if comp_rows.is_empty() {
+        return HashMap::new();
+    }
+
+    #[derive(Clone)]
+    struct RawComp {
+        comp: String,
+        qtd: f64,
+        fq: Option<f64>,
+        fk: Option<i32>,
+        eh_emb: bool,
+    }
+    let mut por_kit: HashMap<String, Vec<RawComp>> = HashMap::new();
+    for r in comp_rows {
+        let kit: String = r.get(0);
+        por_kit.entry(kit).or_default().push(RawComp {
+            comp: r.get(1),
+            qtd: r.get(2),
+            fq: r.get(3),
+            fk: r.get(4),
+            eh_emb: r.get::<Option<bool>, _>(5).unwrap_or(false),
+        });
+    }
+
+    let mut estoque_comp: HashMap<String, i64> = HashMap::new();
+    if let Ok(rows) = sqlx::query("SELECT TRIM(codigo), COALESCE(estoque, 0)::float8 FROM estoque_atual")
+        .fetch_all(pool)
+        .await
+    {
+        for r in rows {
+            let cod: String = r.get(0);
+            let est: f64 = r.get(1);
+            estoque_comp.insert(cod, est.round() as i64);
+        }
+    }
+    if let Ok(rows) = sqlx::query(
+        "SELECT DISTINCT ON (TRIM(item_code)) TRIM(item_code), COALESCE(stock_qty, 0)::float8
+         FROM stock_snapshots
+         ORDER BY TRIM(item_code), snapshot_date DESC, id DESC",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for r in rows {
+            let cod: String = r.get(0);
+            let est: f64 = r.get(1);
+            estoque_comp.entry(cod).or_insert_with(|| est.round() as i64);
+        }
+    }
+
+    let mut reservado_comp: HashMap<String, i64> = HashMap::new();
+    if let Ok(ordens) = sqlx::query(
+        "SELECT TRIM(kit_product_code), COALESCE(quantity, 0)::float8
+         FROM kit_assembly_orders
+         WHERE UPPER(COALESCE(status, 'PENDING')) NOT IN ('COMPLETED', 'CONCLUIDO', 'CANCELLED', 'CANCELADO')",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for r in ordens {
+            let kit_cod: String = r.get(0);
+            let qtd_ord = (r.get::<f64, _>(1)).round() as i64;
+            if qtd_ord <= 0 {
+                continue;
+            }
+            if let Some(comps) = por_kit.get(&kit_cod) {
+                for c in comps {
+                    let nec = crate::modules::producao::kits::necessidade_componente(
+                        c.qtd, qtd_ord, c.fq, c.fk,
+                    );
+                    *reservado_comp.entry(c.comp.clone()).or_insert(0) += nec;
+                }
+            }
+        }
+    }
+
+    let mut out = HashMap::with_capacity(por_kit.len());
+    for (kit_cod, comps) in por_kit {
+        let saldos: Vec<KitComponenteSaldo> = comps
+            .into_iter()
+            .map(|c| {
+                let bruto = estoque_comp.get(&c.comp).copied().unwrap_or(0);
+                let res = reservado_comp.get(&c.comp).copied().unwrap_or(0);
+                KitComponenteSaldo {
+                    codigo: c.comp,
+                    eh_embalagem: c.eh_emb,
+                    qtd_por_kit: c.qtd,
+                    fator_qtd: c.fq,
+                    fator_kits: c.fk,
+                    estoque_liquido: (bruto - res).max(0),
+                }
+            })
+            .collect();
+        let (qtd, acao) = calcular_kits_montaveis_e_acao(true, &saldos);
+        if let Some(a) = acao {
+            out.insert(kit_cod, (qtd, a));
+        }
+    }
+    out
+}
+
 /// Pedido em aberto com os residuais por item (`n_qtde - n_qtde_fat`, só > 0).
 #[derive(Debug, Clone)]
 pub struct PedidoParaAtender {
@@ -171,5 +345,65 @@ mod tests {
         assert_eq!(r[&(4, "2026-10-01".into())].situacao, COMPLETO);
         assert_eq!(r[&(5, "2026-10-01".into())].situacao, SEM_ESTOQUE);
         assert!(!r.contains_key(&(6, "2026-10-01".into())));
+    }
+
+    #[test]
+    fn kit_montavel_e_acoes_respeitam_gargalos() {
+        let pronto = vec![
+            KitComponenteSaldo {
+                codigo: "1.01.001".into(),
+                eh_embalagem: false,
+                qtd_por_kit: 1.0,
+                fator_qtd: None,
+                fator_kits: None,
+                estoque_liquido: 18,
+            },
+            KitComponenteSaldo {
+                codigo: "9.04.001".into(),
+                eh_embalagem: true,
+                qtd_por_kit: 1.0,
+                fator_qtd: None,
+                fator_kits: None,
+                estoque_liquido: 12,
+            },
+        ];
+        assert_eq!(calcular_kits_montaveis_e_acao(true, &pronto), (12, Some("montar_kit")));
+
+        let falta_emb = vec![
+            KitComponenteSaldo {
+                codigo: "1.01.001".into(),
+                eh_embalagem: false,
+                qtd_por_kit: 1.0,
+                fator_qtd: None,
+                fator_kits: None,
+                estoque_liquido: 18,
+            },
+            KitComponenteSaldo {
+                codigo: "9.04.001".into(),
+                eh_embalagem: true,
+                qtd_por_kit: 1.0,
+                fator_qtd: None,
+                fator_kits: None,
+                estoque_liquido: 0,
+            },
+        ];
+        assert_eq!(
+            calcular_kits_montaveis_e_acao(true, &falta_emb),
+            (0, Some("comprar_embalagem"))
+        );
+
+        let falta_comp = vec![KitComponenteSaldo {
+            codigo: "1.01.001".into(),
+            eh_embalagem: false,
+            qtd_por_kit: 2.0,
+            fator_qtd: None,
+            fator_kits: None,
+            estoque_liquido: 1,
+        }];
+        assert_eq!(
+            calcular_kits_montaveis_e_acao(true, &falta_comp),
+            (0, Some("produzir_componentes"))
+        );
+        assert_eq!(calcular_kits_montaveis_e_acao(false, &pronto), (0, None));
     }
 }

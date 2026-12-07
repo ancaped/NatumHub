@@ -816,6 +816,7 @@ pub async fn list_sales_faltas(
             .unwrap_or_default()
             .into_iter()
             .collect();
+    let kits_montaveis = crate::core::vendas_atendimento::calcular_kits_montaveis_mapa(pool).await;
 
     let open_st = crate::core::sales_open::OPEN_STATUS_SQL;
     let join_linha = crate::core::regras_produto::JOIN_LINHA_EFETIVA_SQL;
@@ -913,6 +914,14 @@ pub async fn list_sales_faltas(
                 .cloned()
                 .unwrap_or_default();
             let eh_kit = kits.contains(code.trim());
+            let (kits_montaveis_agora, acao_sugerida) = if eh_kit {
+                match kits_montaveis.get(code.trim()) {
+                    Some((q, a)) => (*q, Some((*a).to_string())),
+                    None => (0, Some("produzir_componentes".to_string())),
+                }
+            } else {
+                (0, None)
+            };
             crate::models::ProductFaltaGroup {
                 c_cod_prod: code,
                 c_nome_prod: desc,
@@ -925,6 +934,8 @@ pub async fn list_sales_faltas(
                 falta_net: net,
                 lotes_abertos,
                 eh_kit,
+                kits_montaveis_agora,
+                acao_sugerida,
             }
         })
         .collect();
@@ -1020,6 +1031,8 @@ pub async fn list_sales_faltas(
             falta_net: 0,
             lotes_abertos: Vec::new(),
             eh_kit: false,
+            kits_montaveis_agora: 0,
+            acao_sugerida: None,
         })
         .collect();
     hist_groups.sort_by(|a, b| b.total_falta.cmp(&a.total_falta));

@@ -127,6 +127,8 @@ export interface ProductFaltaGroup {
   falta_net: number;
   lotes_abertos?: LoteAbertoResumo[];
   eh_kit?: boolean;
+  kits_montaveis_agora?: number;
+  acao_sugerida?: 'montar_kit' | 'produzir_componentes' | 'comprar_embalagem';
 }
 
 export interface PendingPurchaseOrderItem {
