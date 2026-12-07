@@ -38,6 +38,7 @@ import { ListaSemana } from './planejamento/ListaSemana';
 import { AvisoDesfazer, type DesfazerAcao } from './planejamento/AvisoDesfazer';
 import { OrdemDrawer } from './planejamento/OrdemDrawer';
 import { BarraSemana } from './planejamento/BarraSemana';
+import { VerificacaoPcpDrawer, useVerificacaoPcp } from '../../components/VerificacaoPcpDrawer';
 import { ListaPorDia } from './planejamento/ListaPorDia';
 import { GradeSemanal } from './planejamento/GradeSemanal';
 import { GavetaFila } from './planejamento/GavetaFila';
@@ -79,6 +80,8 @@ export function PlanejamentoSemanalTab({
   
   // Reatores
   const [reatores, setReatores] = useState<ReatorConfig[]>(DEFAULT_REATORES);
+  const verificacaoPcp = useVerificacaoPcp();
+  const [verificacaoPcpAberta, setVerificacaoPcpAberta] = useState(false);
   const [loadingReatores, setLoadingReatores] = useState(false);
   const [reatoresModalOpen, setReatoresModalOpen] = useState(false);
 
@@ -1577,6 +1580,8 @@ export function PlanejamentoSemanalTab({
         reatores={reatores}
         visao={visao}
         setVisao={setVisao}
+        verificacaoPcpTotal={verificacaoPcp.dados?.totalItensComPendencia ?? 0}
+        onOpenVerificacaoPcp={() => setVerificacaoPcpAberta(true)}
       />
 
       {/* ÁREA PRINCIPAL: GRADE DE REATORES + GAVETA LATERAL DE DEMANDAS */}
@@ -1758,6 +1763,19 @@ export function PlanejamentoSemanalTab({
         descreverOrdem={descreverOrdem}
         onVincular={handleVincularSugerido}
         onMudou={recarregarCobertura}
+      />
+
+      <VerificacaoPcpDrawer
+        aberto={verificacaoPcpAberta}
+        onClose={() => setVerificacaoPcpAberta(false)}
+        dados={verificacaoPcp.dados}
+        carregando={verificacaoPcp.carregando}
+        onAtualizar={verificacaoPcp.carregar}
+        onAbrirProduto={(codigo) => {
+          if (onShowDetails) onShowDetails(codigo);
+          else setInternalDrawerCode(codigo);
+          if (!onShowDetails) setInternalDrawerOpen(true);
+        }}
       />
 
       {/* Drawer autônomo de Detalhes do Produto */}

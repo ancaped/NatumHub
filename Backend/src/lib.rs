@@ -57,6 +57,7 @@ pub mod modules {
         pub mod saude_estoque;
         pub mod rotulagem_previsao;
         pub mod tendencia;
+        pub mod verificacao_pcp;
     }
     pub mod compras;
     pub mod estoque;

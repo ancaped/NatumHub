@@ -134,9 +134,10 @@ pub fn todas() -> Vec<Acao> {
         auditoria, bases, calculo, cobertura, decisoes, fila, historico, insumos_classificacao, kits, lotes, planejamento, proc,
         reatores, trocas,
     };
-    use crate::modules::producao::{contexto, regras, roteiro, sequencia};
+    use crate::modules::producao::{contexto, regras, roteiro, sequencia, verificacao_pcp};
     let mut v = Vec::new();
     v.extend(planejamento::acoes());
+    v.extend(verificacao_pcp::acoes());
     v.extend(fila::acoes());
     v.extend(crate::modules::producao::sem_peso::acoes());
     v.extend(reatores::acoes());
@@ -324,6 +325,7 @@ mod tests {
             include_str!("../modules/qualidade/documentacao/mod.rs"),
             include_str!("../modules/administrativo/acompanhamento_producao/mod.rs"),
             include_str!("../modules/producao/sem_peso.rs"),
+            include_str!("../modules/producao/verificacao_pcp.rs"),
             include_str!("../modules/producao/prevista.rs"),
             include_str!("../modules/producao/rotulagem_previsao.rs"),
             include_str!("../modules/producao/saude_estoque.rs"),

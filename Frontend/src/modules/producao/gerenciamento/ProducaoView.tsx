@@ -29,6 +29,7 @@ import { LotesTab } from './components/LotesTab';
 import { LotesCalendarTab } from './components/LotesCalendarTab';
 import { LoteDetailsDrawer } from './components/LoteDetailsDrawer';
 import { CicloVidaTendenciaCard } from './components/ProductDetailsDrawer';
+import { VerificacaoPcpDrawer, BotaoVerificacaoPcp, useVerificacaoPcp } from '../components/VerificacaoPcpDrawer';
 import KitCompositionDrawer from '../components/KitCompositionDrawer';
 import Drawer from '../../geral/components/ui/Drawer';
 import {
@@ -1554,7 +1555,15 @@ export default function ProducaoView({
     }
   };
 
-  const headerActions = null;
+  const verificacaoPcp = useVerificacaoPcp();
+  const [verificacaoPcpAberta, setVerificacaoPcpAberta] = useState(false);
+
+  const headerActions = (
+    <BotaoVerificacaoPcp
+      total={verificacaoPcp.dados?.totalItensComPendencia ?? 0}
+      onClick={() => setVerificacaoPcpAberta(true)}
+    />
+  );
 
   return (
     <AppLayout
@@ -1574,7 +1583,14 @@ export default function ProducaoView({
           
           {/* VIEW: STOCK & ALERTS */}
           {currentView === 'inventory' && (
-            <InventoryTab
+            <>
+              <div className="md:hidden mb-2 flex justify-end">
+                <BotaoVerificacaoPcp
+                  total={verificacaoPcp.dados?.totalItensComPendencia ?? 0}
+                  onClick={() => setVerificacaoPcpAberta(true)}
+                />
+              </div>
+              <InventoryTab
               onShowDetails={fetchProductDetails}
               products={products}
               allProducts={allProducts}
@@ -1625,6 +1641,7 @@ export default function ProducaoView({
               SortIcon={SortIcon}
               onToggleApenasKit={handleToggleComponentApenasKit}
             />
+            </>
           )}
 
           {currentView === 'lancamentos' && (
@@ -3038,6 +3055,15 @@ export default function ProducaoView({
         />
 
 
+
+        <VerificacaoPcpDrawer
+          aberto={verificacaoPcpAberta}
+          onClose={() => setVerificacaoPcpAberta(false)}
+          dados={verificacaoPcp.dados}
+          carregando={verificacaoPcp.carregando}
+          onAtualizar={verificacaoPcp.carregar}
+          onAbrirProduto={(codigo) => fetchProductDetails(codigo)}
+        />
 
       {previaElemento}
 
