@@ -1683,6 +1683,9 @@ export default function ProducaoView({
           {currentView === 'previsao_rotulagem' && (
             <PrevisaoRotulagemTab
               configs={configs}
+              tabOptions={tabOptions}
+              bases={bases}
+              SortIcon={SortIcon}
               onShowDetails={fetchProductDetails}
               podeEditar={canEdit(getAuthUser(), 'producao') || canEdit(getAuthUser(), 'planejamento_producao')}
             />

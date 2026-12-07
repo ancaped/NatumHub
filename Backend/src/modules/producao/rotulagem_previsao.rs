@@ -89,6 +89,8 @@ pub struct ItemPrevisaoRotulagem {
     pub descricao: String,
     pub linha_prefix: String,
     pub nome_linha: String,
+    pub base: Option<String>,
+    pub familia_produto: Option<String>,
     pub estoque: i64,
     pub em_producao: i64,
     pub pedidos_aberto: i64,
@@ -96,13 +98,33 @@ pub struct ItemPrevisaoRotulagem {
     pub media_vendas: f64,
     pub duracao_dias: Option<f64>,
     pub producao_recomendada: i64,
+    pub estoque_objetivo_un: i64,
     pub quantidade_prevista_un: i64,
+    pub precisa_no_periodo: bool,
+    pub regime: String,
     pub origem: String,
+    pub status: String,
+    pub status_label: String,
+    pub na_fila: bool,
+    pub planejado_semana: bool,
+    pub has_formulation: bool,
+    pub missing_ingredients: Vec<String>,
     pub data_prevista: Option<NaiveDate>,
     pub rotulagem_manual: Option<bool>,
     pub rotulagem_status: String,
     pub conteudo_valor: Option<f64>,
     pub conteudo_unidade: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContagensSegmentosPrevisao {
+    pub needed: usize,
+    pub normal: usize,
+    pub kit_mixed: usize,
+    pub kit_only: usize,
+    pub programadas: usize,
+    pub fixas: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -126,6 +148,7 @@ pub struct PrevisaoRotulagemResposta {
     pub de: NaiveDate,
     pub ate: NaiveDate,
     pub contagens: ContagensPrevisaoRotulagem,
+    pub segment_counts: ContagensSegmentosPrevisao,
     pub items: Vec<ItemPrevisaoRotulagem>,
 }
 
@@ -159,12 +182,70 @@ pub fn rotulagem_status_str(rotulagem_manual: Option<bool>) -> &'static str {
     }
 }
 
-/// Calcula a lista de previsão de produção em unidades para os próximos `dias`.
-/// Exclui bases/granel (não usam rótulo).
+pub fn resolver_categoria_raiz(cat_id: &str, parent_map: &HashMap<String, String>) -> String {
+    if cat_id.trim().is_empty() {
+        return String::new();
+    }
+    let mut current = cat_id.trim().to_string();
+    let mut visited = HashSet::new();
+    visited.insert(current.clone());
+    while let Some(parent) = parent_map.get(&current) {
+        if visited.contains(parent) {
+            break;
+        }
+        current = parent.clone();
+        visited.insert(current.clone());
+    }
+    current
+}
+
+/// Produtos excluídos de Previsão / Rotulagem: bases, kits, coloração e material de apoio.
+pub fn eh_excluido_rotulagem(p: &ProductCalculationResult, root_cat: &str) -> bool {
+    let st_prod = p.status_produto.as_deref().unwrap_or("");
+    if e_base(p.tipo.as_deref(), root_cat, st_prod) {
+        return true;
+    }
+    if p.is_kit == Some(true)
+        || root_cat == "kit"
+        || root_cat == "cat_kit"
+        || root_cat == "cat_kits"
+    {
+        return true;
+    }
+    let cod = p.codigo.trim();
+    if root_cat == "cat_coloracao" || cod.starts_with("1.34.") {
+        return true;
+    }
+    if root_cat == "cat_apoio" || cod.starts_with("1.30.") {
+        return true;
+    }
+    false
+}
+
+/// Calcula a lista de previsão de produção em unidades para os próximos `dias` (objetivo personalizado).
+/// Exclui bases/granel, kits, coloração e material de apoio; retorna todos os regimes elegíveis.
 pub fn calcular_previsao_rotulagem(
     produtos: &[ProductCalculationResult],
     planejados: &HashMap<String, OrdemPlanejadaResumo>,
     fila: &HashMap<String, FilaResumo>,
+    hoje: NaiveDate,
+    dias: i64,
+) -> PrevisaoRotulagemResposta {
+    calcular_previsao_rotulagem_com_categorias(
+        produtos,
+        planejados,
+        fila,
+        &HashMap::new(),
+        hoje,
+        dias,
+    )
+}
+
+pub fn calcular_previsao_rotulagem_com_categorias(
+    produtos: &[ProductCalculationResult],
+    planejados: &HashMap<String, OrdemPlanejadaResumo>,
+    fila: &HashMap<String, FilaResumo>,
+    category_parent_map: &HashMap<String, String>,
     hoje: NaiveDate,
     dias: i64,
 ) -> PrevisaoRotulagemResposta {
@@ -174,8 +255,8 @@ pub fn calcular_previsao_rotulagem(
 
     for p in produtos {
         let cat = p.categoria_produto.as_deref().unwrap_or("");
-        let st_prod = p.status_produto.as_deref().unwrap_or("");
-        if e_base(p.tipo.as_deref(), cat, st_prod) {
+        let root_cat = resolver_categoria_raiz(cat, category_parent_map);
+        if eh_excluido_rotulagem(p, &root_cat) {
             continue;
         }
 
@@ -195,33 +276,55 @@ pub fn calcular_previsao_rotulagem(
             })
             .unwrap_or(0);
 
+        let is_prog = p.is_producao_programada == Some(1);
+        let is_fixa = p.is_lancamento
+            || p.is_lancamento_manual == Some(1)
+            || p.lancamento_gatilho.unwrap_or(0) > 0
+            || p.lancamento_estoque_maximo.unwrap_or(0) > 0;
+        let is_kit_comp = p.is_kit_component.unwrap_or(false);
+        let only_kit = p.produzir_apenas_kit == Some(1);
+
+        let regime = if is_prog {
+            "programadas"
+        } else if is_fixa {
+            "fixas"
+        } else if is_kit_comp && only_kit {
+            "kit_only"
+        } else if is_kit_comp {
+            "kit_mixed"
+        } else {
+            "normal"
+        };
+
         let dur_valida = p.duracao_dias.is_finite() && p.media_vendas > 0.0 && p.duracao_dias < 900.0;
-        let cobre_no_periodo = dur_valida && p.duracao_dias <= dias as f64;
-        let est_futuro_negativo = p.estoque_futuro_com_producao < 0;
+        let estoque_objetivo_un = ((p.media_vendas.max(0.0) / 30.0) * dias as f64).ceil() as i64;
+        let deficit_periodo = (estoque_objetivo_un - p.estoque_futuro_com_producao).max(0);
+
+        let quantidade_prevista_un = if is_prog || is_fixa {
+            p.producao_recomendada
+                .max(0)
+                .max(deficit_periodo)
+                .max(qtd_planejada_un)
+                .max(qtd_fila_un)
+        } else {
+            deficit_periodo.max(qtd_planejada_un).max(qtd_fila_un)
+        };
+
+        let na_fila = fl.is_some() || p.na_fila.unwrap_or(false);
+        let planejado_semana = plan.is_some() || p.planejado_semana.unwrap_or(false);
+        let precisa_no_periodo = quantidade_prevista_un > 0 || na_fila || planejado_semana;
 
         let origem = if plan.is_some() {
             "planejado"
         } else if fl.is_some() {
             "fila"
-        } else if p.producao_recomendada > 0 {
-            "demanda_atual"
-        } else if cobre_no_periodo || est_futuro_negativo {
+        } else if deficit_periodo > 0 {
             "cobertura_periodo"
+        } else if (is_prog || is_fixa) && p.producao_recomendada > 0 {
+            "demanda_atual"
         } else {
-            continue;
+            "estoque_ok"
         };
-
-        let demanda_periodo = ((p.media_vendas.max(0.0) / 30.0) * dias as f64).ceil();
-        let deficit_periodo = (demanda_periodo - p.estoque_futuro_com_producao as f64)
-            .max(0.0)
-            .ceil() as i64;
-
-        let quantidade_prevista_un = p
-            .producao_recomendada
-            .max(0)
-            .max(deficit_periodo)
-            .max(qtd_planejada_un)
-            .max(qtd_fila_un);
 
         let data_prevista = plan.and_then(|o| o.menor_dia).or_else(|| {
             if dur_valida {
@@ -239,6 +342,8 @@ pub fn calcular_previsao_rotulagem(
             descricao: p.descricao.clone(),
             linha_prefix: p.linha_prefix.clone(),
             nome_linha: p.nome_linha.clone(),
+            base: p.base.clone(),
+            familia_produto: p.familia_produto.clone(),
             estoque: p.estoque,
             em_producao: p.producao,
             pedidos_aberto: p.pedidos_aberto,
@@ -246,8 +351,17 @@ pub fn calcular_previsao_rotulagem(
             media_vendas: p.media_vendas,
             duracao_dias: dur_valida.then(|| (p.duracao_dias * 10.0).round() / 10.0),
             producao_recomendada: p.producao_recomendada,
+            estoque_objetivo_un,
             quantidade_prevista_un,
+            precisa_no_periodo,
+            regime: regime.to_string(),
             origem: origem.to_string(),
+            status: p.status.clone(),
+            status_label: p.status_label.clone(),
+            na_fila,
+            planejado_semana,
+            has_formulation: p.has_formulation,
+            missing_ingredients: p.missing_ingredients.clone(),
             data_prevista,
             rotulagem_manual: p.rotulagem_manual,
             rotulagem_status,
@@ -257,33 +371,49 @@ pub fn calcular_previsao_rotulagem(
     }
 
     items.sort_by(|a, b| {
-        let da = a.duracao_dias.unwrap_or(f64::INFINITY);
-        let db = b.duracao_dias.unwrap_or(f64::INFINITY);
-        da.is_finite()
-            .cmp(&db.is_finite())
-            .reverse()
-            .then_with(|| da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal))
+        b.precisa_no_periodo
+            .cmp(&a.precisa_no_periodo)
             .then_with(|| b.quantidade_prevista_un.cmp(&a.quantidade_prevista_un))
+            .then_with(|| {
+                let da = a.duracao_dias.unwrap_or(f64::INFINITY);
+                let db = b.duracao_dias.unwrap_or(f64::INFINITY);
+                da.is_finite()
+                    .cmp(&db.is_finite())
+                    .reverse()
+                    .then_with(|| da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal))
+            })
             .then_with(|| a.descricao.cmp(&b.descricao))
     });
 
     let mut contagens = ContagensPrevisaoRotulagem::default();
-    contagens.total = items.len();
+    let mut segment_counts = ContagensSegmentosPrevisao::default();
     for it in &items {
-        contagens.total_unidades += it.quantidade_prevista_un;
-        match it.rotulagem_manual {
-            Some(true) => {
-                contagens.manual += 1;
-                contagens.unidades_manual += it.quantidade_prevista_un;
+        if it.precisa_no_periodo {
+            segment_counts.needed += 1;
+            contagens.total += 1;
+            contagens.total_unidades += it.quantidade_prevista_un;
+            match it.rotulagem_manual {
+                Some(true) => {
+                    contagens.manual += 1;
+                    contagens.unidades_manual += it.quantidade_prevista_un;
+                }
+                Some(false) => {
+                    contagens.automatica += 1;
+                    contagens.unidades_automatica += it.quantidade_prevista_un;
+                }
+                None => {
+                    contagens.a_definir += 1;
+                    contagens.unidades_a_definir += it.quantidade_prevista_un;
+                }
             }
-            Some(false) => {
-                contagens.automatica += 1;
-                contagens.unidades_automatica += it.quantidade_prevista_un;
-            }
-            None => {
-                contagens.a_definir += 1;
-                contagens.unidades_a_definir += it.quantidade_prevista_un;
-            }
+        }
+        match it.regime.as_str() {
+            "normal" => segment_counts.normal += 1,
+            "kit_mixed" => segment_counts.kit_mixed += 1,
+            "kit_only" => segment_counts.kit_only += 1,
+            "programadas" => segment_counts.programadas += 1,
+            "fixas" => segment_counts.fixas += 1,
+            _ => {}
         }
     }
 
@@ -293,6 +423,7 @@ pub fn calcular_previsao_rotulagem(
         de,
         ate,
         contagens,
+        segment_counts,
         items,
     }
 }
@@ -380,7 +511,7 @@ pub async fn listar_previsao_rotulagem(
 
     let params = QueryParams {
         include_all_regimes: Some(true),
-        include_kits: Some(true),
+        include_kits: None,
         include_bases: Some(false),
         show_hidden: Some(false),
         page: Some(1),
@@ -396,10 +527,29 @@ pub async fn listar_previsao_rotulagem(
     )
     .map_err(|e| ErroApi::interno(format!("Erro ao ler produtos para previsão: {e}")))?;
 
+    let mut category_parent_map: HashMap<String, String> = HashMap::new();
+    if let Ok(rows) = sqlx::query("SELECT id, parent_id FROM categories")
+        .fetch_all(pool)
+        .await
+    {
+        for row in rows {
+            if let Some(p_id) = row.get::<Option<String>, _>(1) {
+                category_parent_map.insert(row.get(0), p_id);
+            }
+        }
+    }
+
     let planejados = ordens_planejadas_periodo(pool, hoje, ate).await?;
     let fila_map = fila_manual_resumo(pool).await?;
 
-    Ok(calcular_previsao_rotulagem(&produtos, &planejados, &fila_map, hoje, dias))
+    Ok(calcular_previsao_rotulagem_com_categorias(
+        &produtos,
+        &planejados,
+        &fila_map,
+        &category_parent_map,
+        hoje,
+        dias,
+    ))
 }
 
 async fn get_previsao_rotulagem(
@@ -637,15 +787,46 @@ mod tests {
     }
 
     #[test]
-    fn calculo_respeita_30_vs_60_dias_exclui_bases_e_calcula_deficit() {
+    fn calculo_respeita_30_vs_60_dias_exclui_coloracao_apoio_kits_bases_e_separa_regimes() {
         let hoje = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
         let mut p_acab_45 = prod_teste("1.01.001", 450, 300.0, 45.0);
+        p_acab_45.producao_recomendada = 180; // mesmo com rec da meta de 60d, em objetivo de 30d (300 un) nao falta!
         p_acab_45.rotulagem_manual = Some(true);
+
         let mut p_base = prod_teste("1.00.001", 10, 300.0, 5.0);
         p_base.tipo = Some("base".into());
-        let p_plan = prod_teste("1.01.002", 500, 100.0, 150.0);
+
+        let mut p_color_cat = prod_teste("1.99.001", 10, 300.0, 5.0);
+        p_color_cat.categoria_produto = Some("cat_coloracao".into());
+        p_color_cat.is_producao_programada = Some(1);
+
+        let mut p_color_pref = prod_teste("1.34.010", 10, 300.0, 5.0);
+        p_color_pref.is_lancamento_manual = Some(1);
+
+        let mut p_apoio_cat = prod_teste("1.99.002", 10, 300.0, 5.0);
+        p_apoio_cat.categoria_produto = Some("cat_apoio".into());
+
+        let p_apoio_pref = prod_teste("1.30.005", 10, 300.0, 5.0);
+
+        let mut p_kit = prod_teste("9.01.001", 10, 300.0, 5.0);
+        p_kit.is_kit = Some(true);
+
+        let mut p_plan = prod_teste("1.01.002", 500, 100.0, 150.0);
+        p_plan.is_kit_component = Some(true);
+        p_plan.produzir_apenas_kit = Some(0);
+
         let mut p_fila = prod_teste("1.01.003", 500, 100.0, 150.0);
         p_fila.rotulagem_manual = Some(false);
+        p_fila.is_kit_component = Some(true);
+        p_fila.produzir_apenas_kit = Some(1);
+
+        let mut p_prog = prod_teste("1.01.004", 20, 60.0, 10.0);
+        p_prog.is_producao_programada = Some(1);
+        p_prog.producao_recomendada = 120;
+
+        let mut p_fixa = prod_teste("1.01.005", 100, 30.0, 100.0);
+        p_fixa.is_lancamento = true;
+        p_fixa.producao_recomendada = 0;
 
         let mut plan = HashMap::new();
         plan.insert(
@@ -664,25 +845,55 @@ mod tests {
             },
         );
 
-        let lista = vec![p_acab_45.clone(), p_base, p_plan, p_fila];
-        let r30 = calcular_previsao_rotulagem(&lista, &plan, &fila, hoje, 30);
-        assert_eq!(r30.items.len(), 2, "em 30d entram só planejado e fila; cobertura 45d e base ficam fora");
-        assert_eq!(r30.items[0].codigo, "1.01.002");
-        assert_eq!(r30.items[0].origem, "planejado");
-        assert_eq!(r30.items[0].quantidade_prevista_un, 200); // 100kg / 0.5kg
-        assert_eq!(r30.items[1].codigo, "1.01.003");
-        assert_eq!(r30.items[1].origem, "fila");
-        assert_eq!(r30.items[1].quantidade_prevista_un, 80);
+        let mut parent_map = HashMap::new();
+        parent_map.insert("sub_color".into(), "cat_coloracao".into());
+        p_color_cat.categoria_produto = Some("sub_color".into());
 
-        let r60 = calcular_previsao_rotulagem(&lista, &plan, &fila, hoje, 60);
-        assert_eq!(r60.items.len(), 3, "em 60d passa a incluir o item com 45d de cobertura");
-        let item_45 = r60.items.iter().find(|i| i.codigo == "1.01.001").unwrap();
-        assert_eq!(item_45.origem, "cobertura_periodo");
-        assert_eq!(item_45.quantidade_prevista_un, 150); // 60d * 10/d - 450 = 150
-        assert_eq!(item_45.rotulagem_status, "manual");
+        let lista = vec![
+            p_acab_45,
+            p_base,
+            p_color_cat,
+            p_color_pref,
+            p_apoio_cat,
+            p_apoio_pref,
+            p_kit,
+            p_plan,
+            p_fila,
+            p_prog,
+            p_fixa,
+        ];
+
+        let r30 = calcular_previsao_rotulagem_com_categorias(&lista, &plan, &fila, &parent_map, hoje, 30);
+        assert_eq!(r30.items.len(), 5, "só os 5 acabados elegíveis devem aparecer; coloração, apoio, kit e base fora");
+        assert!(!r30.items.iter().any(|i| i.codigo.starts_with("1.34.") || i.codigo.starts_with("1.30.") || i.codigo == "1.99.001" || i.codigo == "1.99.002" || i.codigo == "9.01.001" || i.codigo == "1.00.001"));
+
+        let item_45_30d = r30.items.iter().find(|i| i.codigo == "1.01.001").unwrap();
+        assert!(!item_45_30d.precisa_no_periodo, "45d de cobertura com objetivo 30d não precisa produzir");
+        assert_eq!(item_45_30d.estoque_objetivo_un, 300);
+        assert_eq!(item_45_30d.quantidade_prevista_un, 0);
+        assert_eq!(item_45_30d.regime, "normal");
+
+        assert_eq!(r30.items[0].codigo, "1.01.002");
+        assert_eq!(r30.items[0].regime, "kit_mixed");
+        assert_eq!(r30.items[0].quantidade_prevista_un, 200);
+        assert_eq!(r30.segment_counts.needed, 3);
+        assert_eq!(r30.segment_counts.normal, 1);
+        assert_eq!(r30.segment_counts.kit_mixed, 1);
+        assert_eq!(r30.segment_counts.kit_only, 1);
+        assert_eq!(r30.segment_counts.programadas, 1);
+        assert_eq!(r30.segment_counts.fixas, 1);
+
+        let r60 = calcular_previsao_rotulagem_com_categorias(&lista, &plan, &fila, &parent_map, hoje, 60);
+        let item_45_60d = r60.items.iter().find(|i| i.codigo == "1.01.001").unwrap();
+        assert!(item_45_60d.precisa_no_periodo);
+        assert_eq!(item_45_60d.estoque_objetivo_un, 600);
+        assert_eq!(item_45_60d.origem, "cobertura_periodo");
+        assert_eq!(item_45_60d.quantidade_prevista_un, 150);
+        assert_eq!(item_45_60d.rotulagem_status, "manual");
+        assert_eq!(r60.segment_counts.needed, 4);
         assert_eq!(r60.contagens.manual, 1);
         assert_eq!(r60.contagens.automatica, 1);
-        assert_eq!(r60.contagens.a_definir, 1);
+        assert_eq!(r60.contagens.a_definir, 2);
     }
 
     #[tokio::test]
