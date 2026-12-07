@@ -401,9 +401,97 @@ pub async fn fetch_calculation_data(state: &Db) -> anyhow::Result<(
     Ok((products, stocks, fat_map, configs, overrides, sales_faltas_map))
 }
 
+pub fn calcular_falta_liquida_kit(
+    kit: &ProductCalculationResult,
+    kits_em_montagem: i64,
+) -> i64 {
+    let rec = kit.producao_recomendada.max(0);
+    if rec == 0 {
+        return 0;
+    }
+    let em_montagem = kits_em_montagem.max(0);
+    if kit.estoque_ideal_manual.is_some() {
+        // Quando o objetivo foi definido manualmente, `calculate_products` não abateu estoque/produção.
+        (rec - kit.estoque.max(0) - em_montagem).max(0)
+    } else {
+        // O cálculo automático já descontou `kit.producao` do ERP; abater só montagens ainda não refletidas.
+        let em_montagem_extra = (em_montagem - kit.producao.max(0)).max(0);
+        (rec - em_montagem_extra).max(0)
+    }
+}
+
+/// Carrega contexto de deduplicação para kits em produção:
+/// 1) `kits_em_montagem`: soma aberta em `kit_assembly_orders` por `kit_product_code` limpo;
+/// 2) `tiny_explodido_via_kit`: soma aberta no Tiny (`eh_kit = true`) já explodida em `sales_open`
+///    por código de componente limpo (evita dupla contagem no componente misto).
+pub async fn fetch_kit_dedup_context(
+    pool: &sqlx::PgPool,
+) -> (HashMap<String, i64>, HashMap<String, i64>) {
+    let mut kits_em_montagem: HashMap<String, i64> = HashMap::new();
+    if let Ok(rows) = sqlx::query(
+        "SELECT TRIM(kit_product_code) AS cod,
+                COALESCE(SUM(GREATEST(quantity - COALESCE(quantity_assembled, 0), 0)), 0)::float8 AS qtd
+         FROM kit_assembly_orders
+         WHERE UPPER(COALESCE(status, 'PENDING')) NOT IN ('COMPLETED', 'CONCLUIDO', 'CANCELLED', 'CANCELADO')
+         GROUP BY TRIM(kit_product_code)",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for r in rows {
+            let cod: String = r.get(0);
+            let qtd = r.get::<f64, _>(1).ceil() as i64;
+            if qtd > 0 {
+                *kits_em_montagem.entry(clean_product_code(&cod)).or_insert(0) += qtd;
+            }
+        }
+    }
+
+    let mut tiny_explodido_via_kit: HashMap<String, i64> = HashMap::new();
+    if let Ok(rows) = sqlx::query(
+        "SELECT TRIM(k.codigo_nexus) AS codigo_nexus,
+                ROUND(COALESCE(SUM(it.quantidade * k.quantidade), 0))::bigint AS qtd
+         FROM ecommerce_pedido_itens it
+         JOIN ecommerce_pedidos p ON p.tiny_pedido_id = it.tiny_pedido_id
+         JOIN ecommerce_sku_map_kits k ON k.sku_tiny = it.sku_tiny
+         WHERE p.situacao_grupo = 'aberto'
+           AND COALESCE(p.exp_status, 'Pendente') NOT IN ('Despachado', 'Cancelado')
+           AND COALESCE(LOWER(p.situacao), '') NOT IN ('cancelado', 'enviado', 'entregue', 'faturado')
+           AND p.dedup_dgi_nf = FALSE
+           AND it.eh_kit = TRUE
+           AND it.status_mapeamento IN ('mapeado', 'kit_mapeado', 'duplicado')
+         GROUP BY TRIM(k.codigo_nexus)",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for r in rows {
+            let cod: String = r.get(0);
+            let qtd: i64 = r.get(1);
+            if qtd > 0 {
+                *tiny_explodido_via_kit
+                    .entry(clean_product_code(&cod))
+                    .or_insert(0) += qtd;
+            }
+        }
+    }
+
+    (kits_em_montagem, tiny_explodido_via_kit)
+}
+
 pub fn post_process_kit_only_production(
     computed: &mut [ProductCalculationResult],
     kit_composition: &HashMap<String, Vec<(String, f64, Option<f64>, Option<i32>)>>,
+) {
+    let vazio = HashMap::new();
+    post_process_kit_only_production_com_contexto(computed, kit_composition, &vazio, &vazio);
+}
+
+pub fn post_process_kit_only_production_com_contexto(
+    computed: &mut [ProductCalculationResult],
+    kit_composition: &HashMap<String, Vec<(String, f64, Option<f64>, Option<i32>)>>,
+    kits_em_montagem: &HashMap<String, i64>,
+    tiny_explodido_via_kit: &HashMap<String, i64>,
 ) {
     let mut kit_codes_set = std::collections::HashSet::new();
     for k in kit_composition.keys() {
@@ -459,9 +547,11 @@ pub fn post_process_kit_only_production(
                 seen_parent_kits.insert(kit_code.clone());
 
                 if let Some(&kit_idx) = code_to_idx.get(kit_code) {
-                    let kit_rec_prod = computed[kit_idx].producao_recomendada;
-                    if kit_rec_prod > 0 {
-                        let demand_from_kit = kit_rec_prod as f64 * (*qty_per_kit);
+                    let em_montagem = kits_em_montagem.get(kit_code).copied().unwrap_or(0);
+                    let falta_liquida_kit =
+                        calcular_falta_liquida_kit(&computed[kit_idx], em_montagem);
+                    if falta_liquida_kit > 0 {
+                        let demand_from_kit = falta_liquida_kit as f64 * (*qty_per_kit);
                         total_kit_demand += demand_from_kit;
                         parent_kit_labels.push(format!("{} ({} un)", kit_code, demand_from_kit.round() as i64));
                     } else {
@@ -494,17 +584,25 @@ pub fn post_process_kit_only_production(
                     computed[i].status_label = "Estoque OK (Apenas Kit)".to_string();
                 }
             } else if total_kit_demand > 0.0 {
-                // Item is sold individually AND used in kits.
-                // Total requirement = direct ideal stock + demand from kits!
-                let total_target = computed[i].estoque_ideal_qtd + total_kit_demand;
-                let efp = computed[i].estoque_futuro_com_producao;
-                let deficit = (total_target.round() as i64 - efp).max(0);
+                // Item is sold individually AND used in kits (produzir_apenas_kit == 0).
+                // Evita dupla contagem de kits abertos do Tiny que já vieram explodidos em `sales_open`.
+                let ja_em_sales_open = tiny_explodido_via_kit
+                    .get(&comp_code)
+                    .copied()
+                    .unwrap_or(0)
+                    .max(0) as f64;
+                let extra_kit_demand = (total_kit_demand - ja_em_sales_open).max(0.0);
+                if extra_kit_demand > 0.0 {
+                    let total_target = computed[i].estoque_ideal_qtd + extra_kit_demand;
+                    let efp = computed[i].estoque_futuro_com_producao;
+                    let deficit = (total_target.round() as i64 - efp).max(0);
 
-                if deficit > computed[i].producao_recomendada {
-                    computed[i].producao_recomendada = deficit;
-                    if computed[i].status == "saudavel" || computed[i].status == "abundante" {
-                        computed[i].status = "critico".to_string();
-                        computed[i].status_label = "Demanda de Kits".to_string();
+                    if deficit > computed[i].producao_recomendada {
+                        computed[i].producao_recomendada = deficit;
+                        if computed[i].status == "saudavel" || computed[i].status == "abundante" {
+                            computed[i].status = "critico".to_string();
+                            computed[i].status_label = "Demanda de Kits".to_string();
+                        }
                     }
                 }
             }
@@ -535,9 +633,15 @@ pub async fn listar_produtos(db: &Db, params: &QueryParams) -> Result<serde_json
     // Calculate all items in real time
     let mut computed = calculate_products(&products, &stocks, &fat_map, &configs, &overrides);
 
-    // Fetch kit composition and apply kit-only overrides
+    // Fetch kit composition and apply kit-only + deduplicated mixed-component overrides
     let kit_composition = db.get_kit_composition().await.unwrap_or_default();
-    post_process_kit_only_production(&mut computed, &kit_composition);
+    let (kits_em_montagem, tiny_explodido_via_kit) = fetch_kit_dedup_context(db.pool()).await;
+    post_process_kit_only_production_com_contexto(
+        &mut computed,
+        &kit_composition,
+        &kits_em_montagem,
+        &tiny_explodido_via_kit,
+    );
     // Saindo de linha: a sugestão passa a ser o que a embalagem exclusiva que sobrou permite produzir.
     crate::modules::producao::saindo_de_linha::aplicar_na_demanda(db, &mut computed).await;
 
@@ -1538,5 +1642,133 @@ mod testes_status_fixo {
         for r in &resultados {
             assert_eq!(r, &resultados[0], "a setting não pode mudar o resultado");
         }
+    }
+
+    fn item_calc_teste(codigo: &str, estoque: i64, pedidos_aberto: i64, producao_recomendada: i64) -> ProductCalculationResult {
+        ProductCalculationResult {
+            codigo: codigo.into(),
+            descricao: codigo.into(),
+            linha_prefix: "1.01".into(),
+            nome_linha: "Linha".into(),
+            base: None,
+            base_codigo: None,
+            fase: None,
+            tipo: None,
+            familia: None,
+            conteudo_valor: None,
+            conteudo_unidade: None,
+            estoque,
+            producao: 0,
+            pedidos_aberto,
+            estoque_futuro: estoque - pedidos_aberto,
+            estoque_futuro_com_producao: estoque - pedidos_aberto,
+            estoque_ideal_manual: None,
+            pedidos_manual: None,
+            media_manual: None,
+            is_lancamento_manual: None,
+            visivel: Some(1),
+            observacao: None,
+            linha_prefix_manual: None,
+            status_produto: Some("ativo".into()),
+            categoria_produto: Some("cat_acabado".into()),
+            produzir_apenas_kit: Some(0),
+            lancamento_meta_meses: None,
+            lancamento_data_inicio: None,
+            terceirizado_modo: None,
+            is_kit_component: None,
+            is_producao_programada: None,
+            producao_programada_disparo: None,
+            producao_programada_objetivo: None,
+            lancamento_gatilho: None,
+            lancamento_estoque_maximo: None,
+            familia_produto: None,
+            processo_termico: None,
+            exclusivo_no_dia: None,
+            permite_bombona: None,
+            dias_ate_envase: None,
+            producao_minima_kg: None,
+            rotulagem_manual: None,
+            media_vendas: 0.0,
+            desvio_padrao: 0.0,
+            demanda_ajustada: 0.0,
+            is_lancamento: false,
+            estoque_ideal_meses: 0.0,
+            abrir_ordem_meses: 0.0,
+            abrir_prod_meses: 0.0,
+            estoque_ideal_qtd: 0.0,
+            abrir_ordem_qtd: 0.0,
+            abrir_prod_qtd: 0.0,
+            duracao_meses: 0.0,
+            duracao_dias: 0.0,
+            status: "critico".into(),
+            status_label: "Produzir Urgente".into(),
+            producao_recomendada,
+            has_formulation: false,
+            missing_ingredients: Vec::new(),
+            faltas_ativas: None,
+            pedidos_compra_aberto: None,
+            sugestao_compra: None,
+            is_kit: None,
+            parent_kits: None,
+            na_fila: None,
+            planejado_semana: None,
+            conflito_regra: Some(false),
+            ate_acabar_embalagem: None,
+            embalagem_limitante: None,
+            saindo_sem_embalagem: None,
+            saindo_teto_meses: None,
+            saindo_limite: None,
+            data_cadastro: None,
+            meses_ativos: 12,
+            media_12m: 0.0,
+            media_3m: 0.0,
+            vendas_30d: 0,
+            tendencia_status: "estavel".into(),
+            tendencia_pct: 0.0,
+        }
+    }
+
+    #[test]
+    fn tiny_kits_explodidos_nao_duplicam_demanda_no_componente_misto() {
+        // P2b: 10 pedidos abertos de kit no Tiny já explodidos em `sales_open` do componente misto
+        // não podem ser contados duas vezes quando o kit também pede 10 unidades.
+        let mut computed = vec![
+            item_calc_teste("KIT.01", 0, 10, 10),
+            item_calc_teste("COMP.01", 0, 10, 10),
+        ];
+        let mut kit_comp = HashMap::new();
+        kit_comp.insert("KIT.01".into(), vec![("COMP.01".into(), 1.0, None, None)]);
+        let kits_em_montagem = HashMap::new();
+        let mut tiny_explodido = HashMap::new();
+        tiny_explodido.insert("COMP.01".into(), 10);
+
+        post_process_kit_only_production_com_contexto(
+            &mut computed,
+            &kit_comp,
+            &kits_em_montagem,
+            &tiny_explodido,
+        );
+        assert_eq!(computed[1].producao_recomendada, 10, "não deve dobrar para 20");
+    }
+
+    #[test]
+    fn falta_liquida_kit_abate_estoque_e_montagem() {
+        let mut kit = item_calc_teste("KIT.02", 4, 0, 10);
+        kit.estoque_ideal_manual = Some(10);
+        let mut computed = vec![kit, item_calc_teste("COMP.02", 0, 0, 0)];
+        computed[1].status = "saudavel".into();
+        let mut kit_comp = HashMap::new();
+        kit_comp.insert("KIT.02".into(), vec![("COMP.02".into(), 1.0, None, None)]);
+        let mut kits_em_montagem = HashMap::new();
+        kits_em_montagem.insert("KIT.02".into(), 2);
+
+        post_process_kit_only_production_com_contexto(
+            &mut computed,
+            &kit_comp,
+            &kits_em_montagem,
+            &HashMap::new(),
+        );
+        // 10 (necessidade) - 4 (estoque kit) - 2 (kits em montagem) = 4 unidades líquidas
+        assert_eq!(computed[1].producao_recomendada, 4);
     }
 }

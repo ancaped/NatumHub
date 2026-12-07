@@ -270,7 +270,13 @@ pub async fn sugestao_automatica(db: &Db) -> Result<Vec<SugestaoProduto>, ErroAp
     let mut computed =
         crate::modules::producao::gerenciamento::calculations::calculate_products(&products, &stocks, &fat_map, &configs, &overrides);
     let kits = db.get_kit_composition().await.unwrap_or_default();
-    calculo::post_process_kit_only_production(&mut computed, &kits);
+    let (kits_em_montagem, tiny_explodido_via_kit) = calculo::fetch_kit_dedup_context(db.pool()).await;
+    calculo::post_process_kit_only_production_com_contexto(
+        &mut computed,
+        &kits,
+        &kits_em_montagem,
+        &tiny_explodido_via_kit,
+    );
     crate::modules::producao::saindo_de_linha::aplicar_na_demanda(db, &mut computed).await;
     Ok(computed
         .iter()

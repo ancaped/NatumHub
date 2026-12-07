@@ -16,7 +16,9 @@ use std::sync::Arc;
 use crate::handlers::imports::clean_product_code;
 use crate::core::catalogo::{param, Acao};
 use crate::handlers::AppState;
-use crate::modules::producao::calculo::{fetch_calculation_data, post_process_kit_only_production};
+use crate::modules::producao::calculo::{
+    fetch_calculation_data, fetch_kit_dedup_context, post_process_kit_only_production_com_contexto,
+};
 use crate::modules::producao::gerenciamento::calculations::calculate_products;
 
 pub fn router() -> Router<Arc<AppState>> {
@@ -373,7 +375,13 @@ pub async fn get_bases_resumo(
 
     let mut computed = calculate_products(&products, &stocks, &fat_map, &configs, &overrides);
     let kit_composition = state.db.get_kit_composition().await.unwrap_or_default();
-    post_process_kit_only_production(&mut computed, &kit_composition);
+    let (kits_em_montagem, tiny_explodido_via_kit) = fetch_kit_dedup_context(state.db.pool()).await;
+    post_process_kit_only_production_com_contexto(
+        &mut computed,
+        &kit_composition,
+        &kits_em_montagem,
+        &tiny_explodido_via_kit,
+    );
 
     let pool = state.db.pool();
 

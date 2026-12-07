@@ -22,7 +22,9 @@ use crate::core::regras_produto::{e_base, peso_unitario_kg, unidades_do_lote};
 use crate::handlers::imports::clean_product_code;
 use crate::handlers::AppState;
 use crate::models::{ProductCalculationResult, QueryParams};
-use crate::modules::producao::calculo::{fetch_calculation_data, post_process_kit_only_production};
+use crate::modules::producao::calculo::{
+    fetch_calculation_data, fetch_kit_dedup_context, post_process_kit_only_production_com_contexto,
+};
 use crate::modules::producao::cobertura::store::{canon, hoje_brasil, intervalo_semana, semana_de};
 use crate::modules::producao::gerenciamento::calculations::calculate_products;
 use crate::modules::producao::{decisoes, lotes, regras};
@@ -276,7 +278,13 @@ pub async fn contexto_produto(db: &Db, codigo: &str) -> Result<Value, ErroApi> {
         .map_err(|e| ErroApi::interno(format!("Erro ao ler dados para cálculos: {e}")))?;
     let mut calculados = calculate_products(&products, &stocks, &fat_map, &configs, &overrides);
     let kits = db.get_kit_composition().await.unwrap_or_default();
-    post_process_kit_only_production(&mut calculados, &kits);
+    let (kits_em_montagem, tiny_explodido_via_kit) = fetch_kit_dedup_context(pool).await;
+    post_process_kit_only_production_com_contexto(
+        &mut calculados,
+        &kits,
+        &kits_em_montagem,
+        &tiny_explodido_via_kit,
+    );
     let p = calculados
         .iter()
         .find(|p| mesmo_codigo(&p.codigo, codigo))

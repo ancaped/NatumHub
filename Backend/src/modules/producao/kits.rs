@@ -15,7 +15,9 @@ use std::sync::Arc;
 use crate::core::catalogo::{param, Acao};
 use crate::handlers::imports::clean_product_code;
 use crate::handlers::AppState;
-use crate::modules::producao::calculo::{fetch_calculation_data, post_process_kit_only_production};
+use crate::modules::producao::calculo::{
+    fetch_calculation_data, fetch_kit_dedup_context, post_process_kit_only_production_com_contexto,
+};
 use crate::models::{KitCalculationResult, KitComponentDetail, ProductCalculationResult, QueryParams};
 use crate::modules::producao::gerenciamento::calculations::calculate_products;
 
@@ -24,6 +26,10 @@ pub fn router() -> Router<Arc<AppState>> {
         .merge(crate::modules::producao::kits_erp::router())
         .merge(crate::modules::producao::vira_erp::router())
         .route("/api/kits", get(list_kits))
+        .route(
+            "/api/producao/kits/prontos-para-montar",
+            get(list_kits_prontos_para_montar),
+        )
         .route("/api/producao/insumos-status/:code", get(get_insumos_status))
 }
 
@@ -44,6 +50,13 @@ pub fn acoes() -> Vec<Acao> {
                 param("page", "query", "inteiro", false, "Página."),
                 param("limit", "query", "inteiro", false, "Itens por página."),
             ],
+        ),
+        Acao::leitura(
+            "listar_kits_prontos_para_montar",
+            "producao",
+            "Lista kits com saldo físico completo para montagem imediata (`maxMontavelEstoque > 0`), ordenados por urgência comercial (pedidos em aberto e pedidos atrasados).",
+            "/api/producao/kits/prontos-para-montar",
+            vec![],
         ),
         Acao::leitura(
             "obter_status_insumos_produto",
@@ -236,7 +249,13 @@ pub async fn list_kits(
 
     // 3. Calculate all items in real time
     let mut computed = calculate_products(&products, &stocks, &fat_map, &configs, &overrides);
-    post_process_kit_only_production(&mut computed, &kit_composition);
+    let (kits_em_montagem, tiny_explodido_via_kit) = fetch_kit_dedup_context(pool).await;
+    post_process_kit_only_production_com_contexto(
+        &mut computed,
+        &kit_composition,
+        &kits_em_montagem,
+        &tiny_explodido_via_kit,
+    );
 
     // Create a HashMap of computed products for fast lookup of component details
     let mut computed_map: HashMap<String, ProductCalculationResult> = HashMap::new();
@@ -940,6 +959,178 @@ pub async fn get_insumos_status(
         }),
     )
         .into_response()
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KitProntoParaMontar {
+    pub codigo: String,
+    pub descricao: String,
+    pub linha_prefix: String,
+    pub linha: String,
+    pub estoque_atual: i64,
+    pub max_montavel_estoque: i64,
+    pub em_montagem: i64,
+    pub pedidos_abertos_qtd: i64,
+    pub pedidos_abertos_count: i64,
+    pub pedidos_atrasados_count: i64,
+    pub menor_previsao: Option<String>,
+    pub faltam_montar: i64,
+}
+
+/// Serviço: lista kits prontos para montar (`max_montavel_estoque > 0`) ordenados por pedidos atrasados/abertos.
+pub async fn carregar_kits_prontos_para_montar(
+    pool: &PgPool,
+) -> Result<Vec<KitProntoParaMontar>, String> {
+    let kits_montaveis = crate::core::vendas_atendimento::calcular_kits_montaveis_mapa(pool).await;
+    if kits_montaveis.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let prod_rows = sqlx::query(
+        "SELECT TRIM(p.codigo), p.descricao, COALESCE(p.linha_prefix, ''), COALESCE(cl.nome_linha, 'Kits'),
+                COALESCE(ea.estoque, 0)::float8
+         FROM produtos p
+         LEFT JOIN config_linhas cl ON cl.linha_prefix = p.linha_prefix
+         LEFT JOIN estoque_atual ea ON TRIM(ea.codigo) = TRIM(p.codigo)",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Erro ao listar produtos de kit: {e}"))?;
+
+    let mut prod_info: HashMap<String, (String, String, String, i64)> = HashMap::new();
+    for r in prod_rows {
+        let cod: String = r.get(0);
+        prod_info.insert(
+            clean_product_code(&cod),
+            (
+                r.get(1),
+                r.get(2),
+                r.get(3),
+                r.get::<f64, _>(4).round() as i64,
+            ),
+        );
+    }
+
+    let mut em_montagem_map: HashMap<String, i64> = HashMap::new();
+    if let Ok(rows) = sqlx::query(
+        "SELECT TRIM(kit_product_code),
+                COALESCE(SUM(GREATEST(quantity - COALESCE(quantity_assembled, 0), 0)), 0)::float8
+         FROM kit_assembly_orders
+         WHERE UPPER(COALESCE(status, 'PENDING')) NOT IN ('COMPLETED', 'CONCLUIDO', 'CANCELLED', 'CANCELADO')
+         GROUP BY TRIM(kit_product_code)",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for r in rows {
+            let cod: String = r.get(0);
+            em_montagem_map.insert(
+                clean_product_code(&cod),
+                r.get::<f64, _>(1).ceil() as i64,
+            );
+        }
+    }
+
+    let open_st = crate::core::sales_open::OPEN_STATUS_SQL;
+    let hoje = crate::modules::producao::cobertura::store::hoje_brasil();
+    let sales_sql = format!(
+        "SELECT TRIM(soi.c_cod_prod),
+                GREATEST(soi.n_qtde - soi.n_qtde_fat, 0)::float8,
+                so.d_previsao,
+                so.c_status
+         FROM sales_order_items soi
+         JOIN sales_orders so ON soi.n_pedido = so.n_pedido AND soi.d_pedido = so.d_pedido
+         WHERE {open_st} AND (soi.n_qtde > soi.n_qtde_fat)"
+    );
+    #[derive(Clone, Default)]
+    struct SalesAgg {
+        qtd: i64,
+        count: i64,
+        atrasados: i64,
+        menor_previsao: Option<String>,
+    }
+    let mut sales_by_kit: HashMap<String, SalesAgg> = HashMap::new();
+    if let Ok(rows) = sqlx::query(&sales_sql).fetch_all(pool).await {
+        for r in rows {
+            let cod = clean_product_code(&r.get::<String, _>(0));
+            let res = r.get::<f64, _>(1).round() as i64;
+            let prev: Option<String> = r.get(2);
+            let agg = sales_by_kit.entry(cod).or_default();
+            agg.qtd += res;
+            agg.count += 1;
+            if crate::core::sales_open::pedido_atrasado(true, res, prev.as_deref(), hoje) {
+                agg.atrasados += 1;
+            }
+            if let Some(ref p) = prev {
+                let p10: String = p.trim().chars().take(10).collect();
+                if !p10.is_empty()
+                    && agg
+                        .menor_previsao
+                        .as_ref()
+                        .map(|m| &p10 < m)
+                        .unwrap_or(true)
+                {
+                    agg.menor_previsao = Some(p10);
+                }
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for (kit_cod, (max_montavel, _acao)) in kits_montaveis {
+        if max_montavel <= 0 {
+            continue;
+        }
+        let clean = clean_product_code(&kit_cod);
+        let (desc, lp, linha, est) = prod_info
+            .get(&clean)
+            .cloned()
+            .unwrap_or_else(|| (kit_cod.clone(), String::new(), "Kits".into(), 0));
+        let em_montagem = em_montagem_map.get(&clean).copied().unwrap_or(0);
+        let sales = sales_by_kit.get(&clean).cloned().unwrap_or_default();
+        let faltam_montar = (sales.qtd - est - em_montagem).max(0);
+        out.push(KitProntoParaMontar {
+            codigo: kit_cod,
+            descricao: desc,
+            linha_prefix: lp,
+            linha,
+            estoque_atual: est,
+            max_montavel_estoque: max_montavel,
+            em_montagem,
+            pedidos_abertos_qtd: sales.qtd,
+            pedidos_abertos_count: sales.count,
+            pedidos_atrasados_count: sales.atrasados,
+            menor_previsao: sales.menor_previsao,
+            faltam_montar,
+        });
+    }
+
+    out.sort_by(|a, b| {
+        b.pedidos_atrasados_count
+            .cmp(&a.pedidos_atrasados_count)
+            .then_with(|| b.pedidos_abertos_qtd.cmp(&a.pedidos_abertos_qtd))
+            .then_with(|| b.max_montavel_estoque.cmp(&a.max_montavel_estoque))
+            .then_with(|| a.codigo.cmp(&b.codigo))
+    });
+    Ok(out)
+}
+
+/// GET /api/producao/kits/prontos-para-montar (P2b)
+pub async fn list_kits_prontos_para_montar(
+    State(state): State<Arc<AppState>>,
+) -> Result<impl IntoResponse, crate::core::acao::ErroApi> {
+    let items = carregar_kits_prontos_para_montar(state.db.pool())
+        .await
+        .map_err(crate::core::acao::ErroApi::interno)?;
+    let total = items.len();
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "items": items,
+            "total": total,
+        })),
+    ))
 }
 
 #[cfg(test)]

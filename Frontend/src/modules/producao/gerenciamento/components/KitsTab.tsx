@@ -339,6 +339,7 @@ export function KitsTab({
 
   const [kitsAll, setKitsAll] = useState<KitResumo[]>([]);
   const [prods, setProds] = useState<Map<string, any>>(new Map());
+  const [prontosInfo, setProntosInfo] = useState<Map<string, { pedidosAbertosQtd: number; pedidosAtrasadosCount: number; maxMontavelEstoque: number }>>(new Map());
   const [carregando, setCarregando] = useState(true);
   const [situacaoSel, setSituacaoSel] = useState<SituacaoKit | 'todos'>('montar');
   const [visao, setVisao] = useState<'kit' | 'comp'>('kit');
@@ -348,9 +349,10 @@ export function KitsTab({
 
   const carregar = useCallback(async () => {
     try {
-      const [rk, rp] = await Promise.all([
+      const [rk, rp, rProntos] = await Promise.all([
         apiFetch('/kits?limit=500&page=1'),
         apiFetch('/products?include_all_regimes=true&page=1&limit=9999'),
+        apiFetch('/producao/kits/prontos-para-montar'),
       ]);
       if (rk.ok) {
         const jk = await rk.json();
@@ -359,6 +361,18 @@ export function KitsTab({
       if (rp.ok) {
         const jp = await rp.json();
         setProds(new Map((jp.items || []).map((p: any) => [p.codigo, p])));
+      }
+      if (rProntos.ok) {
+        const jPr = await rProntos.json();
+        const m = new Map<string, { pedidosAbertosQtd: number; pedidosAtrasadosCount: number; maxMontavelEstoque: number }>();
+        for (const it of jPr.items || []) {
+          m.set(String(it.codigo).trim(), {
+            pedidosAbertosQtd: Number(it.pedidosAbertosQtd) || 0,
+            pedidosAtrasadosCount: Number(it.pedidosAtrasadosCount) || 0,
+            maxMontavelEstoque: Number(it.maxMontavelEstoque) || 0,
+          });
+        }
+        setProntosInfo(m);
       }
     } catch {
       /* mantém o que já estava na tela */
@@ -389,9 +403,19 @@ export function KitsTab({
     return kitsAll
       .filter((k) => (linha === 'Todos' || k.nome_linha === linha) && passaBusca(k.codigo, k.descricao))
       .filter((k) => situacaoSel === 'todos' || situacao(k) === situacaoSel)
-      .sort((a, b) => ordem[situacao(a)] - ordem[situacao(b)] || necessidade(b) - necessidade(a));
+      .sort((a, b) => {
+        const dOrd = ordem[situacao(a)] - ordem[situacao(b)];
+        if (dOrd !== 0) return dOrd;
+        const pa = prontosInfo.get(String(a.codigo).trim());
+        const pb = prontosInfo.get(String(b.codigo).trim());
+        const dAtr = (pb?.pedidosAtrasadosCount ?? 0) - (pa?.pedidosAtrasadosCount ?? 0);
+        if (dAtr !== 0) return dAtr;
+        const dPed = (pb?.pedidosAbertosQtd ?? 0) - (pa?.pedidosAbertosQtd ?? 0);
+        if (dPed !== 0) return dPed;
+        return necessidade(b) - necessidade(a);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kitsAll, linha, busca, situacaoSel]);
+  }, [kitsAll, linha, busca, situacaoSel, prontosInfo]);
 
   const listaComps = useMemo(
     () => componentesAProduzir(kitsAll, prods)
@@ -451,6 +475,7 @@ export function KitsTab({
     const montavel = Number(k.max_montavel_estoque) || 0;
     const comps = k.componentes || [];
     const mostraTrava = s !== 'ok' && s !== 'montar' && lim;
+    const prontoInfo = prontosInfo.get(String(k.codigo).trim());
     const kAny: any = k;
     return (
       <React.Fragment key={k.codigo}>
@@ -463,6 +488,15 @@ export function KitsTab({
             <div className="flex flex-wrap gap-1.5 mt-1 items-center">
               <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {k.nome_linha || 'Kits'}</span>
               <span className="text-[10px] text-zinc-600 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">{comps.length} componentes</span>
+              {montavel > 0 && prontoInfo && prontoInfo.pedidosAtrasadosCount > 0 ? (
+                <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-red-50 text-red-700 border-red-200">
+                  {prontoInfo.pedidosAtrasadosCount} ped. atrasado · {prontoInfo.pedidosAbertosQtd} un
+                </span>
+              ) : montavel > 0 && prontoInfo && prontoInfo.pedidosAbertosQtd > 0 ? (
+                <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-amber-50 text-amber-800 border-amber-200">
+                  Ped. aberto: {prontoInfo.pedidosAbertosQtd} un
+                </span>
+              ) : null}
               {mostraTrava && lim && (
                 <span className={`px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded ${ehEmbalagem(lim.codigo) ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
                   Trava: {String(lim.descricao || '').slice(0, 34)}{Number(lim.estoque) < 0 ? ` (${lim.estoque})` : ''}
@@ -595,6 +629,7 @@ export function KitsTab({
     const montavel = Number(k.max_montavel_estoque) || 0;
     const comps = k.componentes || [];
     const mostraTrava = s !== 'ok' && s !== 'montar' && lim;
+    const prontoInfo = prontosInfo.get(String(k.codigo).trim());
     const kAny: any = k;
     return (
       <div key={k.codigo} role="button" tabIndex={0} onClick={() => setKitDetalhe(k.codigo)} onKeyDown={(e) => { if (e.key === 'Enter') setKitDetalhe(k.codigo); }} className="p-3 space-y-2.5 cursor-pointer active:bg-zinc-50">
@@ -611,6 +646,15 @@ export function KitsTab({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Pill classe={SITUACAO_INFO[s].pill}>{SITUACAO_INFO[s].rotulo}</Pill>
+          {montavel > 0 && prontoInfo && prontoInfo.pedidosAtrasadosCount > 0 ? (
+            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-red-50 text-red-700 border-red-200">
+              {prontoInfo.pedidosAtrasadosCount} ped. atrasado · {prontoInfo.pedidosAbertosQtd} un
+            </span>
+          ) : montavel > 0 && prontoInfo && prontoInfo.pedidosAbertosQtd > 0 ? (
+            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-amber-50 text-amber-800 border-amber-200">
+              Ped. aberto: {prontoInfo.pedidosAbertosQtd} un
+            </span>
+          ) : null}
           {mostraTrava && lim && (
             <span className={`px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded ${ehEmbalagem(lim.codigo) ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
               Trava: {String(lim.descricao || '').slice(0, 30)}
