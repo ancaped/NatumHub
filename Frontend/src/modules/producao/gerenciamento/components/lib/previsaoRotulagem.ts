@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import type { LinhaBase } from '../../../../geral/lib/linhas';
 import { linhaCasa } from '../../../lib/linhasProducao';
 
-export type StatusRotulagem = 'a_definir' | 'manual' | 'automatica';
+export type StatusRotulagem = 'a_definir' | 'manual' | 'maquina';
 
 export type SegmentoPrevisao =
   | 'needed'
@@ -16,8 +16,11 @@ export type CampoOrdenacaoPrevisao =
   | 'codigo'
   | 'descricao'
   | 'estoqueFuturo'
+  | 'estoqueFuturoProjetado'
   | 'mediaVendas'
   | 'duracaoDias'
+  | 'duracaoMesesProjetada'
+  | 'statusProjetado'
   | 'estoqueObjetivoUn'
   | 'quantidadePrevistaUn'
   | 'dataPrevista'
@@ -36,8 +39,14 @@ export interface ItemPrevisaoRotulagem {
   emProducao: number;
   pedidosAberto: number;
   estoqueFuturo: number;
+  estoqueFuturoProjetado: number;
   mediaVendas: number;
+  demandaAjustada: number;
+  duracaoMesesAtual: number;
+  duracaoMesesProjetada: number;
   duracaoDias: number | null;
+  estoqueIdealMeses: number;
+  estoqueIdealQtd: number;
   producaoRecomendada: number;
   estoqueObjetivoUn: number;
   quantidadePrevistaUn: number;
@@ -46,6 +55,8 @@ export interface ItemPrevisaoRotulagem {
   origem: string;
   status: string;
   statusLabel: string;
+  statusProjetado: string;
+  statusLabelProjetado: string;
   naFila: boolean;
   planejadoSemana: boolean;
   hasFormulation: boolean;
@@ -60,11 +71,11 @@ export interface ItemPrevisaoRotulagem {
 export interface ContagensPrevisaoRotulagem {
   total: number;
   manual: number;
-  automatica: number;
+  maquina: number;
   aDefinir: number;
   totalUnidades: number;
   unidadesManual: number;
-  unidadesAutomatica: number;
+  unidadesMaquina: number;
   unidadesADefinir: number;
 }
 
@@ -120,7 +131,7 @@ export function rotuloOrigemPrevisao(origem: string): string {
     case 'demanda_atual':
       return 'Demanda atual';
     case 'cobertura_periodo':
-      return 'Cobertura no período';
+      return 'Entra em falta no prazo';
     case 'estoque_ok':
       return 'Estoque OK';
     default:
@@ -132,8 +143,9 @@ export function rotuloStatusRotulagem(status: StatusRotulagem | string): string 
   switch (status) {
     case 'manual':
       return 'Manual';
+    case 'maquina':
     case 'automatica':
-      return 'Automática';
+      return 'Máquina';
     default:
       return 'A definir';
   }
@@ -187,7 +199,7 @@ export function filtrarPrevisaoRotulagem(
         if (it.hasFormulation) return false;
       } else if (statusAlerta === 'ERR_MISSING_MATS') {
         if (!it.missingIngredients || it.missingIngredients.length === 0) return false;
-      } else if (it.status !== statusAlerta) {
+      } else if ((it.statusProjetado || it.status) !== statusAlerta) {
         return false;
       }
     }
@@ -233,6 +245,13 @@ function compararOpcionalTexto(a: string | null, b: string | null, direcao: Dire
   return direcao === 'desc' ? -cmp : cmp;
 }
 
+const ORDEM_STATUS: Record<string, number> = {
+  critico: 0,
+  ordem: 1,
+  saudavel: 2,
+  abundante: 3,
+};
+
 export function ordenarPrevisaoRotulagem(
   itens: ItemPrevisaoRotulagem[],
   campo: CampoOrdenacaoPrevisao,
@@ -253,12 +272,27 @@ export function ordenarPrevisaoRotulagem(
       case 'estoqueFuturo':
         cmp = (a.estoqueFuturo - b.estoqueFuturo) * fator;
         break;
+      case 'estoqueFuturoProjetado':
+        cmp = (a.estoqueFuturoProjetado - b.estoqueFuturoProjetado) * fator;
+        break;
       case 'mediaVendas':
         cmp = (a.mediaVendas - b.mediaVendas) * fator;
         break;
       case 'duracaoDias':
         cmp = compararOpcionalNumero(a.duracaoDias, b.duracaoDias, direcao);
         break;
+      case 'duracaoMesesProjetada': {
+        const va = a.duracaoDias !== null ? a.duracaoMesesProjetada : null;
+        const vb = b.duracaoDias !== null ? b.duracaoMesesProjetada : null;
+        cmp = compararOpcionalNumero(va, vb, direcao);
+        break;
+      }
+      case 'statusProjetado': {
+        const pa = ORDEM_STATUS[a.statusProjetado] ?? 9;
+        const pb = ORDEM_STATUS[b.statusProjetado] ?? 9;
+        cmp = (pa - pb) * fator;
+        break;
+      }
       case 'estoqueObjetivoUn':
         cmp = (a.estoqueObjetivoUn - b.estoqueObjetivoUn) * fator;
         break;
@@ -269,10 +303,11 @@ export function ordenarPrevisaoRotulagem(
         cmp = compararOpcionalTexto(a.dataPrevista, b.dataPrevista, direcao);
         break;
       case 'rotulagemStatus':
-        cmp = rotuloStatusRotulagem(a.rotulagemStatus).localeCompare(
-          rotuloStatusRotulagem(b.rotulagemStatus),
-          'pt-BR',
-        ) * fator;
+        cmp =
+          rotuloStatusRotulagem(a.rotulagemStatus).localeCompare(
+            rotuloStatusRotulagem(b.rotulagemStatus),
+            'pt-BR',
+          ) * fator;
         break;
     }
 
@@ -287,21 +322,18 @@ export function ordenarPrevisaoRotulagem(
 }
 
 export function linhasExportacaoRotulagem(itens: ItemPrevisaoRotulagem[], dias = 30) {
-  const colObjetivo = `Objetivo (${dias}d)`;
   return itens.map((it) => ({
     'Código': it.codigo,
     'Produto': it.descricao,
     'Linha': it.nomeLinha || it.linhaPrefix,
-    [colObjetivo]: it.estoqueObjetivoUn,
-    'Qtd. Prevista (un)': it.quantidadePrevistaUn,
-    'Cobertura (dias)': it.duracaoDias !== null ? Math.round(it.duracaoDias) : '',
-    'Previsão': formatarDataBr(it.dataPrevista),
-    'EFP': it.estoqueFuturo,
-    'Estoque Atual': it.estoque,
-    'Em Produção': it.emProducao,
-    'Pedidos': it.pedidosAberto,
+    [`EFP (${dias}d)`]: it.estoqueFuturoProjetado,
+    'EFP Hoje': it.estoqueFuturo,
+    [`Duração (${dias}d)`]: it.duracaoDias !== null ? `${it.duracaoMesesProjetada.toFixed(1)}m` : '—',
+    'Duração Hoje': it.duracaoDias !== null ? `${it.duracaoMesesAtual.toFixed(1)}m` : '—',
+    [`Status (${dias}d)`]: it.statusLabelProjetado,
+    'Sug. Prod. (un)': it.quantidadePrevistaUn,
+    'Estoque Ideal (un)': it.estoqueIdealQtd,
     'Média/mês': Math.round(it.mediaVendas),
-    'Origem': rotuloOrigemPrevisao(it.origem),
     'Rotulagem': rotuloStatusRotulagem(it.rotulagemStatus),
   }));
 }
@@ -313,16 +345,14 @@ export function exportarPrevisaoRotulagemXlsx(itens: ItemPrevisaoRotulagem[], di
     { wch: 12 },
     { wch: 44 },
     { wch: 18 },
-    { wch: 14 },
-    { wch: 16 },
-    { wch: 15 },
     { wch: 12 },
-    { wch: 11 },
+    { wch: 12 },
     { wch: 13 },
     { wch: 13 },
-    { wch: 10 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 16 },
     { wch: 11 },
-    { wch: 20 },
     { wch: 14 },
   ];
   const wb = XLSX.utils.book_new();
@@ -350,19 +380,18 @@ export function montarHtmlImpressaoRotulagem(
       const marcacao =
         it.rotulagemStatus === 'manual'
           ? '<strong>Manual</strong>'
-          : it.rotulagemStatus === 'automatica'
-            ? 'Automática'
-            : '[ ] Manual &nbsp;&nbsp; [ ] Automática';
-      const cob = it.duracaoDias !== null ? `${Math.round(it.duracaoDias)}d` : '—';
+          : it.rotulagemStatus === 'maquina'
+            ? 'Máquina'
+            : '[ ] Manual &nbsp;&nbsp; [ ] Máquina';
+      const dur = it.duracaoDias !== null ? `${it.duracaoMesesProjetada.toFixed(1)}m` : '—';
       return `<tr>
         <td class="mono">${escaparHtml(it.codigo)}</td>
         <td>${escaparHtml(it.descricao)}</td>
         <td>${escaparHtml(it.nomeLinha || it.linhaPrefix)}</td>
-        <td class="num">${Number(it.estoqueObjetivoUn || 0).toLocaleString('pt-BR')}</td>
+        <td class="num">${Number(it.estoqueFuturoProjetado || 0).toLocaleString('pt-BR')}</td>
+        <td class="num">${dur}</td>
+        <td>${escaparHtml(it.statusLabelProjetado)}</td>
         <td class="num"><strong>${Number(it.quantidadePrevistaUn).toLocaleString('pt-BR')}</strong></td>
-        <td class="num">${cob}</td>
-        <td class="num">${escaparHtml(formatarDataBr(it.dataPrevista))}</td>
-        <td>${escaparHtml(rotuloOrigemPrevisao(it.origem))}</td>
         <td class="marca">${marcacao}</td>
       </tr>`;
     })
@@ -389,9 +418,9 @@ export function montarHtmlImpressaoRotulagem(
 </style>
 </head>
 <body>
-  <h1>Previsão de Produção — Definição de Rotulagem (Objetivo ${meta.dias} dias)</h1>
+  <h1>Previsão de Produção — Definição de Rotulagem (${meta.dias} dias)</h1>
   <div class="sub">
-    Período: ${escaparHtml(formatarDataBr(meta.de))} a ${escaparHtml(formatarDataBr(meta.ate))}
+    Horizonte: ${escaparHtml(formatarDataBr(meta.de))} a ${escaparHtml(formatarDataBr(meta.ate))}
     · ${itens.length} produto(s) · ${totalUn.toLocaleString('pt-BR')} un previstas
     ${meta.filtroLabel ? ` · Filtro: ${escaparHtml(meta.filtroLabel)}` : ''}
   </div>
@@ -401,21 +430,20 @@ export function montarHtmlImpressaoRotulagem(
         <th>Código</th>
         <th>Produto</th>
         <th>Linha</th>
-        <th class="num">Obj. (${meta.dias}d)</th>
-        <th class="num">Qtd. (un)</th>
-        <th class="num">Cobert.</th>
-        <th class="num">Prev.</th>
-        <th>Origem</th>
+        <th class="num">EFP (${meta.dias}d)</th>
+        <th class="num">Dur. (${meta.dias}d)</th>
+        <th>Status</th>
+        <th class="num">Sug. Prod. (un)</th>
         <th>Rotulagem</th>
       </tr>
     </thead>
     <tbody>
-      ${linhasHtml || '<tr><td colspan="9" style="text-align:center;color:#71717a;">Nenhum produto para o filtro selecionado.</td></tr>'}
+      ${linhasHtml || '<tr><td colspan="8" style="text-align:center;color:#71717a;">Nenhum produto para o filtro selecionado.</td></tr>'}
     </tbody>
   </table>
   <div class="rodape">
     <span>Emitido em ${new Date().toLocaleString('pt-BR')}</span>
-    <span>Marcar: Manual ou Automática e devolver ao PCP</span>
+    <span>Marcar: Manual ou Máquina e devolver ao PCP</span>
   </div>
 </body>
 </html>`;

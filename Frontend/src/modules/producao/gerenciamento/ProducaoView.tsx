@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import AppLayout from '../../geral/components/layout/AppLayout';
-import { apiFetch } from '../../geral/lib/http';
+import { apiFetch, apiJson } from '../../geral/lib/http';
 import { canEdit, getAuthUser } from '../../geral/lib/auth';
 import { usePreviaServidor } from '../lib/usePreviaServidor';
 import { DIAS_COMERCIAIS_PADRAO, LIMITE_POR_PAGINA_PADRAO, resolverSettingNumerica } from '../../geral/lib/regrasProduto';
@@ -123,6 +123,7 @@ export default function ProducaoView({
   const [overrideExclusivoNoDia, setOverrideExclusivoNoDia] = useState('');
   const [overrideDiasEnvase, setOverrideDiasEnvase] = useState('');
   const [overrideProducaoMinimaKg, setOverrideProducaoMinimaKg] = useState('');
+  const [overrideRotulagem, setOverrideRotulagem] = useState<'' | 'manual' | 'maquina'>('');
   const [overrideLancamentoMaximo, setOverrideLancamentoMaximo] = useState('');
   const [lancamentosTick, setLancamentosTick] = useState(0);
   const [overrideProgramadaDisparo, setOverrideProgramadaDisparo] = useState('');
@@ -206,6 +207,8 @@ export default function ProducaoView({
   const [sameFormulaLoading, setSameFormulaLoading] = useState(false);
   const [enviandoMesmaFormulaCodigo, setEnviandoMesmaFormulaCodigo] = useState<string | null>(null);
   const [simulatedBatchQty, setSimulatedBatchQty] = useState<number>(100);
+  const [salvandoRotulagemDetalhe, setSalvandoRotulagemDetalhe] = useState<boolean>(false);
+  const [rotulagemVersion, setRotulagemVersion] = useState<number>(0);
 
   // Suspended Products States
   const [suspendedProducts, setSuspendedProducts] = useState([]);
@@ -1306,6 +1309,7 @@ export default function ProducaoView({
     setOverrideExclusivoNoDia(triBool(prod.exclusivo_no_dia));
     setOverrideDiasEnvase(prod.dias_ate_envase != null ? String(prod.dias_ate_envase) : '');
     setOverrideProducaoMinimaKg(prod.producao_minima_kg != null ? String(prod.producao_minima_kg) : '');
+    setOverrideRotulagem(prod.rotulagem_manual === true ? 'manual' : prod.rotulagem_manual === false ? 'maquina' : '');
   };
 
   const handleSaveOverrides = async () => {
@@ -1333,6 +1337,7 @@ export default function ProducaoView({
       lancamento_data_inicio: overrideDataFixo.trim() === '' ? null : overrideDataFixo.trim(),
       familia_produto: overrideFamilia.trim() === '' ? '-' : overrideFamilia.trim(),
       producao_minima_kg: overrideProducaoMinimaKg.trim() === '' ? null : Math.max(0, parseFloat(overrideProducaoMinimaKg.replace(',', '.')) || 0),
+      rotulagem_manual: overrideRotulagem === '' ? null : overrideRotulagem === 'manual',
     };
 
     // Regras de reator: dono é a Produção, ação própria (2 passos; salvar na tela é a confirmação) com auditoria.
@@ -1686,6 +1691,7 @@ export default function ProducaoView({
               tabOptions={tabOptions}
               bases={bases}
               SortIcon={SortIcon}
+              reloadKey={rotulagemVersion}
               onShowDetails={fetchProductDetails}
               podeEditar={canEdit(getAuthUser(), 'producao') || canEdit(getAuthUser(), 'planejamento_producao')}
             />
@@ -2181,7 +2187,7 @@ export default function ProducaoView({
                 4. Classificação, Kits e Visibilidade
               </h4>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
                     Linha de Produto (Prefixo)
@@ -2211,6 +2217,21 @@ export default function ProducaoView({
                   >
                     <option value="VISIBLE">Ativo / Visível nas Demandas</option>
                     <option value="HIDDEN">Suspenso / Oculto (Enviar p/ Suspensos)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Rotulagem
+                  </label>
+                  <select
+                    className="w-full px-2.5 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white text-zinc-900"
+                    value={overrideRotulagem}
+                    onChange={(e) => setOverrideRotulagem(e.target.value as '' | 'manual' | 'maquina')}
+                  >
+                    <option value="">A definir</option>
+                    <option value="manual">Manual</option>
+                    <option value="maquina">Máquina</option>
                   </select>
                 </div>
               </div>
@@ -2456,6 +2477,76 @@ export default function ProducaoView({
                             <p className="text-lg font-extrabold text-zinc-900 mt-1.5 font-mono">
                               {selectedProductDetails.code}
                             </p>
+                          </div>
+                        </div>
+
+                        {/* Registro de Rotulagem do Produto */}
+                        <div className="bg-zinc-50 border border-zinc-200 p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Tag className="h-4 w-4 text-zinc-600" />
+                            <div>
+                              <span className="text-[10px] text-zinc-500 font-bold uppercase block">Rotulagem do Produto</span>
+                              <span className="text-xs font-bold text-zinc-800">
+                                {selectedProductDetails.rotulagemManual === true
+                                  ? 'Manual'
+                                  : selectedProductDetails.rotulagemManual === false
+                                    ? 'Máquina'
+                                    : 'A definir'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5">
+                            {(
+                              [
+                                { id: 'a_definir', rotulo: 'A definir', val: null },
+                                { id: 'manual', rotulo: 'Manual', val: true },
+                                { id: 'maquina', rotulo: 'Máquina', val: false },
+                              ] as const
+                            ).map((op) => {
+                              const podeEditarRotulagem = canEdit(getAuthUser(), 'producao') || canEdit(getAuthUser(), 'planejamento_producao');
+                              const ativo = (selectedProductDetails.rotulagemManual ?? null) === op.val;
+                              const classeAtivo =
+                                op.val === true
+                                  ? 'bg-amber-600 text-white'
+                                  : op.val === false
+                                    ? 'bg-zinc-900 text-white'
+                                    : 'bg-zinc-200 text-zinc-900';
+                              return (
+                                <button
+                                  key={op.id}
+                                  type="button"
+                                  disabled={!podeEditarRotulagem || salvandoRotulagemDetalhe}
+                                  onClick={async () => {
+                                    if (!selectedProductDetails?.code || salvandoRotulagemDetalhe) return;
+                                    if ((selectedProductDetails.rotulagemManual ?? null) === op.val) return;
+                                    const anterior = selectedProductDetails.rotulagemManual ?? null;
+                                    setSalvandoRotulagemDetalhe(true);
+                                    setSelectedProductDetails((prev: any) => prev ? { ...prev, rotulagemManual: op.val } : prev);
+                                    try {
+                                      await apiJson('/producao/produtos/rotulagem-manual?confirmar=true', {
+                                        method: 'POST',
+                                        body: JSON.stringify({
+                                          codigo: selectedProductDetails.code,
+                                          rotulagemManual: op.val,
+                                        }),
+                                      });
+                                      setRotulagemVersion((v) => v + 1);
+                                      fetchProducts();
+                                    } catch (e) {
+                                      setSelectedProductDetails((prev: any) => prev ? { ...prev, rotulagemManual: anterior } : prev);
+                                      showToast(e instanceof Error ? e.message : 'Erro ao salvar rotulagem.', 'error');
+                                    } finally {
+                                      setSalvandoRotulagemDetalhe(false);
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 max-md:min-h-11 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 ${
+                                    ativo ? classeAtivo : 'text-zinc-500 hover:text-zinc-900'
+                                  }`}
+                                >
+                                  {op.rotulo}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 

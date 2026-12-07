@@ -5,6 +5,7 @@ import {
   linhasExportacaoRotulagem,
   montarHtmlImpressaoRotulagem,
   ordenarPrevisaoRotulagem,
+  rotuloStatusRotulagem,
   type ItemPrevisaoRotulagem,
 } from '../../src/modules/producao/gerenciamento/components/lib/previsaoRotulagem';
 
@@ -20,16 +21,24 @@ function itemBase(parcial: Partial<ItemPrevisaoRotulagem>): ItemPrevisaoRotulage
     emProducao: 0,
     pedidosAberto: 10,
     estoqueFuturo: 40,
+    estoqueFuturoProjetado: 20,
     mediaVendas: 120,
-    duracaoDias: 10,
+    demandaAjustada: 120,
+    duracaoMesesAtual: 0.3,
+    duracaoMesesProjetada: 0.2,
+    duracaoDias: 5,
+    estoqueIdealMeses: 6,
+    estoqueIdealQtd: 720,
     producaoRecomendada: 200,
-    estoqueObjetivoUn: 240,
-    quantidadePrevistaUn: 200,
+    estoqueObjetivoUn: 720,
+    quantidadePrevistaUn: 700,
     precisaNoPeriodo: true,
     regime: 'normal',
     origem: 'cobertura_periodo',
     status: 'critico',
-    statusLabel: 'Crítico',
+    statusLabel: 'Produzir Urgente',
+    statusProjetado: 'critico',
+    statusLabelProjetado: 'Produzir Urgente',
     naFila: false,
     planejadoSemana: false,
     hasFormulation: true,
@@ -43,7 +52,7 @@ function itemBase(parcial: Partial<ItemPrevisaoRotulagem>): ItemPrevisaoRotulage
   };
 }
 
-test('filtrarPrevisaoRotulagem filtra por segmento, sublinha, alerta, base, agendados e busca', () => {
+test('filtrarPrevisaoRotulagem filtra por segmento, sublinha, alerta projetado, base, agendados e busca', () => {
   const configs = [
     { linha_prefix: '1', nome_linha: 'Natum', linha_principal: null },
     { linha_prefix: '1A', nome_linha: 'Natum Extra', linha_principal: '1' },
@@ -57,6 +66,7 @@ test('filtrarPrevisaoRotulagem filtra por segmento, sublinha, alerta, base, agen
       linhaPrefix: '1',
       regime: 'normal',
       precisaNoPeriodo: true,
+      statusProjetado: 'critico',
       rotulagemStatus: 'a_definir',
     }),
     itemBase({
@@ -67,7 +77,7 @@ test('filtrarPrevisaoRotulagem filtra por segmento, sublinha, alerta, base, agen
       regime: 'kit_mixed',
       precisaNoPeriodo: true,
       naFila: true,
-      status: 'ordem',
+      statusProjetado: 'ordem',
       base: null,
       rotulagemStatus: 'manual',
       rotulagemManual: true,
@@ -80,22 +90,23 @@ test('filtrarPrevisaoRotulagem filtra por segmento, sublinha, alerta, base, agen
       regime: 'normal',
       precisaNoPeriodo: false,
       quantidadePrevistaUn: 0,
-      status: 'saudavel',
+      statusProjetado: 'abundante',
       hasFormulation: false,
-      rotulagemStatus: 'automatica',
+      rotulagemStatus: 'maquina',
       rotulagemManual: false,
     }),
   ];
 
+  assert.equal(rotuloStatusRotulagem('maquina'), 'Máquina');
   assert.equal(filtrarPrevisaoRotulagem(itens, { segmento: 'needed' }).length, 2);
   assert.equal(filtrarPrevisaoRotulagem(itens, { segmento: 'normal' }).length, 2);
   assert.equal(filtrarPrevisaoRotulagem(itens, { segmento: 'kit_mixed' }).length, 1);
 
-  // Linha principal '1' inclui sublinha '1A'
   assert.equal(filtrarPrevisaoRotulagem(itens, { linha: '1', configs }).length, 2);
   assert.equal(filtrarPrevisaoRotulagem(itens, { linha: '1A', configs }).length, 1);
 
-  assert.equal(filtrarPrevisaoRotulagem(itens, { status: 'manual' }).length, 1);
+  assert.equal(filtrarPrevisaoRotulagem(itens, { status: 'maquina' }).length, 1);
+  assert.equal(filtrarPrevisaoRotulagem(itens, { statusAlerta: 'ordem' }).length, 1);
   assert.equal(filtrarPrevisaoRotulagem(itens, { statusAlerta: 'ERR_NO_FORMULA' }).length, 1);
   assert.equal(filtrarPrevisaoRotulagem(itens, { base: 'NO_BASE' }).length, 1);
   assert.equal(filtrarPrevisaoRotulagem(itens, { base: 'HAS_BASE' }).length, 2);
@@ -106,57 +117,59 @@ test('filtrarPrevisaoRotulagem filtra por segmento, sublinha, alerta, base, agen
   assert.equal(busca[0].codigo, '2.01.002');
 });
 
-test('ordenarPrevisaoRotulagem ordena do maior para o menor e do menor para o maior mantendo nulos por último', () => {
+test('ordenarPrevisaoRotulagem ordena por duração projetada e previsão mantendo nulos por último', () => {
   const itens = [
-    itemBase({ codigo: '1.01.001', descricao: 'B', quantidadePrevistaUn: 100, duracaoDias: null }),
-    itemBase({ codigo: '1.01.002', descricao: 'A', quantidadePrevistaUn: 500, duracaoDias: 15 }),
-    itemBase({ codigo: '1.01.003', descricao: 'C', quantidadePrevistaUn: 250, duracaoDias: 5 }),
+    itemBase({ codigo: '1.01.001', descricao: 'B', duracaoMesesProjetada: 0, duracaoDias: null, quantidadePrevistaUn: 100 }),
+    itemBase({ codigo: '1.01.002', descricao: 'A', duracaoMesesProjetada: 2.4, duracaoDias: 72, quantidadePrevistaUn: 500 }),
+    itemBase({ codigo: '1.01.003', descricao: 'C', duracaoMesesProjetada: 0.5, duracaoDias: 15, quantidadePrevistaUn: 250 }),
   ];
+
+  const durAsc = ordenarPrevisaoRotulagem(itens, 'duracaoMesesProjetada', 'asc');
+  assert.deepEqual(durAsc.map((i) => i.codigo), ['1.01.003', '1.01.002', '1.01.001']);
 
   const desc = ordenarPrevisaoRotulagem(itens, 'quantidadePrevistaUn', 'desc');
   assert.deepEqual(desc.map((i) => i.codigo), ['1.01.002', '1.01.003', '1.01.001']);
-
-  const asc = ordenarPrevisaoRotulagem(itens, 'quantidadePrevistaUn', 'asc');
-  assert.deepEqual(asc.map((i) => i.codigo), ['1.01.001', '1.01.003', '1.01.002']);
-
-  const cobAsc = ordenarPrevisaoRotulagem(itens, 'duracaoDias', 'asc');
-  assert.deepEqual(cobAsc.map((i) => i.codigo), ['1.01.003', '1.01.002', '1.01.001']);
 });
 
-test('linhasExportacaoRotulagem e montarHtmlImpressaoRotulagem trazem objetivo, previsão e marcação', () => {
+test('linhasExportacaoRotulagem e montarHtmlImpressaoRotulagem trazem Máquina, EFP projetado e duração', () => {
   const itens = [
     itemBase({
       codigo: '1.01.001',
       descricao: 'SHAMPOO <A&B>',
-      estoqueObjetivoUn: 400,
+      estoqueFuturoProjetado: 150,
+      duracaoMesesProjetada: 2.4,
+      statusLabelProjetado: 'Produzir Urgente',
       quantidadePrevistaUn: 350,
       rotulagemStatus: 'a_definir',
     }),
     itemBase({
       codigo: '2.01.002',
       descricao: 'MASCARA 500G',
-      estoqueObjetivoUn: 200,
+      estoqueFuturoProjetado: 90,
+      duracaoMesesProjetada: 1.2,
+      statusLabelProjetado: 'Abrir Ordem',
       quantidadePrevistaUn: 120,
-      rotulagemStatus: 'manual',
-      rotulagemManual: true,
+      rotulagemStatus: 'maquina',
+      rotulagemManual: false,
     }),
   ];
 
   const linhas = linhasExportacaoRotulagem(itens, 60);
   assert.equal(linhas[0]['Código'], '1.01.001');
-  assert.equal(linhas[0]['Objetivo (60d)'], 400);
-  assert.equal(linhas[0]['Qtd. Prevista (un)'], 350);
+  assert.equal(linhas[0]['EFP (60d)'], 150);
+  assert.equal(linhas[0]['Duração (60d)'], '2.4m');
+  assert.equal(linhas[0]['Sug. Prod. (un)'], 350);
   assert.equal(linhas[0]['Rotulagem'], 'A definir');
-  assert.equal(linhas[1]['Rotulagem'], 'Manual');
+  assert.equal(linhas[1]['Rotulagem'], 'Máquina');
 
   const html = montarHtmlImpressaoRotulagem(itens, {
     dias: 60,
     de: '2026-12-07',
     ate: '2027-02-05',
   });
-  assert.match(html, /Objetivo 60 dias/);
-  assert.match(html, /Obj\. \(60d\)/);
+  assert.match(html, /60 dias/);
   assert.match(html, /SHAMPOO &lt;A&amp;B&gt;/);
   assert.match(html, /\[ \] Manual/);
-  assert.match(html, /<strong>Manual<\/strong>/);
+  assert.match(html, /\[ \] Máquina/);
+  assert.match(html, />Máquina</);
 });

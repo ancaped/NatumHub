@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -29,7 +30,6 @@ import {
   imprimirPrevisaoRotulagem,
   inferirFamiliaProduto,
   ordenarPrevisaoRotulagem,
-  rotuloOrigemPrevisao,
   type CampoOrdenacaoPrevisao,
   type DirecaoOrdenacao,
   type ItemPrevisaoRotulagem,
@@ -54,6 +54,7 @@ interface PrevisaoRotulagemTabProps {
   tabOptions?: TabOption[];
   bases?: string[];
   SortIcon?: React.ComponentType<SortIconProps>;
+  reloadKey?: number;
   onShowDetails: (code: string) => void;
   podeEditar: boolean;
 }
@@ -63,7 +64,7 @@ const PERIODOS_RAPIDOS = [30, 60, 90] as const;
 const OPCOES_ROTULAGEM: Array<{ valor: StatusRotulagem; rotulo: string; bool: boolean | null }> = [
   { valor: 'a_definir', rotulo: 'A definir', bool: null },
   { valor: 'manual', rotulo: 'Manual', bool: true },
-  { valor: 'automatica', rotulo: 'Automática', bool: false },
+  { valor: 'maquina', rotulo: 'Máquina', bool: false },
 ];
 
 const OPCOES_ORDENACAO: Array<{
@@ -72,12 +73,12 @@ const OPCOES_ORDENACAO: Array<{
   campo: CampoOrdenacaoPrevisao;
   dir: DirecaoOrdenacao;
 }> = [
+  { valor: 'duracaoMesesProjetada:asc', rotulo: 'Menor duração → maior', campo: 'duracaoMesesProjetada', dir: 'asc' },
+  { valor: 'duracaoMesesProjetada:desc', rotulo: 'Maior duração → menor', campo: 'duracaoMesesProjetada', dir: 'desc' },
   { valor: 'quantidadePrevistaUn:desc', rotulo: 'Maior previsão → menor', campo: 'quantidadePrevistaUn', dir: 'desc' },
   { valor: 'quantidadePrevistaUn:asc', rotulo: 'Menor previsão → maior', campo: 'quantidadePrevistaUn', dir: 'asc' },
-  { valor: 'duracaoDias:asc', rotulo: 'Menor cobertura → maior', campo: 'duracaoDias', dir: 'asc' },
-  { valor: 'duracaoDias:desc', rotulo: 'Maior cobertura → menor', campo: 'duracaoDias', dir: 'desc' },
-  { valor: 'estoqueFuturo:asc', rotulo: 'Menor EFP → maior', campo: 'estoqueFuturo', dir: 'asc' },
-  { valor: 'estoqueFuturo:desc', rotulo: 'Maior EFP → menor', campo: 'estoqueFuturo', dir: 'desc' },
+  { valor: 'estoqueFuturoProjetado:asc', rotulo: 'Menor EFP → maior', campo: 'estoqueFuturoProjetado', dir: 'asc' },
+  { valor: 'estoqueFuturoProjetado:desc', rotulo: 'Maior EFP → menor', campo: 'estoqueFuturoProjetado', dir: 'desc' },
   { valor: 'mediaVendas:desc', rotulo: 'Maior média/mês → menor', campo: 'mediaVendas', dir: 'desc' },
   { valor: 'descricao:asc', rotulo: 'Produto A → Z', campo: 'descricao', dir: 'asc' },
   { valor: 'codigo:asc', rotulo: 'Código A → Z', campo: 'codigo', dir: 'asc' },
@@ -92,19 +93,21 @@ const ROTULOS_SEGMENTOS: Record<SegmentoPrevisao, string> = {
   fixas: 'Fixas / Metas',
 };
 
-function corOrigemBadge(origem: string): string {
-  switch (origem) {
-    case 'planejado':
-      return 'bg-zinc-900 text-white border-zinc-900';
-    case 'fila':
-      return 'bg-zinc-100 text-zinc-800 border-zinc-300';
-    case 'demanda_atual':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
-    case 'estoque_ok':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    default:
-      return 'bg-zinc-50 text-zinc-600 border-zinc-200';
-  }
+function classeBadgeStatus(status: string): string {
+  if (status === 'critico') return 'bg-red-50 text-red-700 border border-red-200';
+  if (status === 'ordem') return 'bg-amber-50 text-amber-700 border border-amber-200';
+  return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+}
+
+function classeBarraDuracao(status: string): string {
+  if (status === 'critico') return 'bg-red-500';
+  if (status === 'ordem') return 'bg-amber-500';
+  return 'bg-emerald-500';
+}
+
+function porcentagemBarra(duracaoMeses: number, estoqueIdealMeses: number): number {
+  const ideal = estoqueIdealMeses > 0 ? estoqueIdealMeses : 1;
+  return Math.min(100, Math.max(5, (Math.max(0, duracaoMeses) / ideal) * 100));
 }
 
 function SortIconFallback({ field, activeField, activeDir }: SortIconProps) {
@@ -122,6 +125,7 @@ export function PrevisaoRotulagemTab({
   tabOptions,
   bases = [],
   SortIcon,
+  reloadKey = 0,
   onShowDetails,
   podeEditar,
 }: PrevisaoRotulagemTabProps) {
@@ -142,8 +146,8 @@ export function PrevisaoRotulagemTab({
   const [ocultarAgendados, setOcultarAgendados] = useState<boolean>(false);
   const [busca, setBusca] = useState<string>('');
 
-  const [sortField, setSortField] = useState<CampoOrdenacaoPrevisao>('quantidadePrevistaUn');
-  const [sortDir, setSortDir] = useState<DirecaoOrdenacao>('desc');
+  const [sortField, setSortField] = useState<CampoOrdenacaoPrevisao>('duracaoMesesProjetada');
+  const [sortDir, setSortDir] = useState<DirecaoOrdenacao>('asc');
 
   const [carregando, setCarregando] = useState<boolean>(false);
   const [erro, setErro] = useState<string>('');
@@ -170,7 +174,7 @@ export function PrevisaoRotulagemTab({
 
   useEffect(() => {
     carregarPrevisao(dias);
-  }, [dias, carregarPrevisao]);
+  }, [dias, reloadKey, carregarPrevisao]);
 
   const selecionarPeriodo = (novoDias: number) => {
     const limitado = Math.max(1, Math.min(365, Math.round(novoDias)));
@@ -186,7 +190,7 @@ export function PrevisaoRotulagemTab({
     e.preventDefault();
     const num = Number(diasInput);
     if (!Number.isFinite(num) || num < 1 || num > 365) {
-      setErro('Informe um objetivo válido entre 1 e 365 dias.');
+      setErro('Informe um horizonte válido entre 1 e 365 dias.');
       return;
     }
     selecionarPeriodo(num);
@@ -199,7 +203,7 @@ export function PrevisaoRotulagemTab({
     const statusAnterior = item.rotulagemStatus;
     const valorAnterior = item.rotulagemManual;
     const novoStatus: StatusRotulagem =
-      novoValor === true ? 'manual' : novoValor === false ? 'automatica' : 'a_definir';
+      novoValor === true ? 'manual' : novoValor === false ? 'maquina' : 'a_definir';
 
     setErro('');
     setSalvandoCodigo(item.codigo);
@@ -316,14 +320,14 @@ export function PrevisaoRotulagemTab({
     let total = 0;
     let aDefinir = 0;
     let manual = 0;
-    let automatica = 0;
+    let maquina = 0;
     for (const it of baseFiltradaSemStatusRotulagem) {
       total += 1;
       if (it.rotulagemStatus === 'manual') manual += 1;
-      else if (it.rotulagemStatus === 'automatica') automatica += 1;
+      else if (it.rotulagemStatus === 'maquina') maquina += 1;
       else aDefinir += 1;
     }
-    return { total, aDefinir, manual, automatica };
+    return { total, aDefinir, manual, maquina };
   }, [baseFiltradaSemStatusRotulagem]);
 
   const filtrados = useMemo(() => {
@@ -374,8 +378,8 @@ export function PrevisaoRotulagemTab({
         titulo="Previsão de Produção e Rotulagem"
         subtitulo={
           de && ate
-            ? `Objetivo de estoque: ${dias} dias (${formatarDataBr(de)} a ${formatarDataBr(ate)}) · ${filtrados.length} produto(s) · ${unidadesFiltradas.toLocaleString('pt-BR')} un previstas`
-            : `Objetivo de estoque: ${dias} dias · ${filtrados.length} produto(s)`
+            ? `Produtos que entram em Abrir Ordem / Produzir em até ${dias} dias (${formatarDataBr(de)} a ${formatarDataBr(ate)}) · ${filtrados.length} produto(s) · ${unidadesFiltradas.toLocaleString('pt-BR')} un`
+            : `Horizonte de previsão: ${dias} dias · ${filtrados.length} produto(s)`
         }
         acoes={
           <div className="flex flex-wrap items-center gap-1.5">
@@ -409,12 +413,12 @@ export function PrevisaoRotulagemTab({
         }
       />
 
-      {/* Objetivo de estoque personalizado (30, 60, 90 ou N dias) */}
+      {/* Seletor de horizonte de previsão (30, 60, 90 ou N dias) */}
       <div className="panel-card p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 mr-1">
             <Calendar size={14} className="text-zinc-500" />
-            Objetivo de estoque:
+            Horizonte de previsão:
           </span>
           {PERIODOS_RAPIDOS.map((d) => (
             <button
@@ -434,7 +438,7 @@ export function PrevisaoRotulagemTab({
 
         <form onSubmit={aplicarPeriodoCustomizado} className="flex flex-wrap items-center gap-1.5">
           <label className="flex items-center gap-1.5 text-xs text-zinc-600">
-            <span>Outro objetivo:</span>
+            <span>Outro prazo:</span>
             <input
               type="number"
               min={1}
@@ -442,7 +446,7 @@ export function PrevisaoRotulagemTab({
               value={diasInput}
               onChange={(e) => setDiasInput(e.target.value)}
               className="w-20 px-2 py-1 max-md:min-h-11 border border-zinc-200 rounded-lg text-xs font-bold text-zinc-900 bg-white text-right"
-              aria-label="Objetivo de estoque em dias"
+              aria-label="Horizonte em dias"
             />
             <span>dias</span>
           </label>
@@ -566,7 +570,7 @@ export function PrevisaoRotulagemTab({
         </div>
       </div>
 
-      {/* Abas de Linhas de Produtos (iguais às de Demandas de Produção) */}
+      {/* Abas de Linhas de Produtos */}
       <div className="tabs-container">
         {abasLinhas.map((opt) => (
           <button
@@ -581,7 +585,7 @@ export function PrevisaoRotulagemTab({
         ))}
       </div>
 
-      {/* Filtro rápido por status de rotulagem */}
+      {/* Filtro rápido por tipo de rotulagem */}
       <ReportTabs
         ativa={abaRotulagem}
         onChange={(id) => setAbaRotulagem(id as 'ALL' | StatusRotulagem)}
@@ -589,7 +593,7 @@ export function PrevisaoRotulagemTab({
           { id: 'ALL', label: 'Todos', contagem: contagensRotulagem.total },
           { id: 'a_definir', label: 'A definir', contagem: contagensRotulagem.aDefinir },
           { id: 'manual', label: 'Manual', contagem: contagensRotulagem.manual },
-          { id: 'automatica', label: 'Automática', contagem: contagensRotulagem.automatica },
+          { id: 'maquina', label: 'Máquina', contagem: contagensRotulagem.maquina },
         ]}
       />
 
@@ -678,7 +682,9 @@ export function PrevisaoRotulagemTab({
               </option>
             ))}
             {!temOpcaoOrdenacaoExata && (
-              <option value="custom">Ordenação da coluna ({sortDir === 'desc' ? 'maior → menor' : 'menor → maior'})</option>
+              <option value="custom">
+                Ordenação da coluna ({sortDir === 'desc' ? 'maior → menor' : 'menor → maior'})
+              </option>
             )}
           </select>
 
@@ -698,7 +704,7 @@ export function PrevisaoRotulagemTab({
 
       {carregando ? (
         <div className="panel-card p-8 text-center text-xs text-zinc-500">
-          Calculando previsão para objetivo de {dias} dias...
+          Calculando previsão para os próximos {dias} dias...
         </div>
       ) : filtrados.length === 0 ? (
         <div className="panel-card p-8 text-center text-xs text-zinc-500">
@@ -706,7 +712,7 @@ export function PrevisaoRotulagemTab({
         </div>
       ) : (
         <>
-          {/* Desktop: tabela ordenável por coluna */}
+          {/* Desktop: tabela espelhada em Demandas de Produção */}
           <div className="hidden md:block">
             <TabelaPainel>
               <thead>
@@ -732,52 +738,41 @@ export function PrevisaoRotulagemTab({
                   <th
                     className="cursor-pointer select-none hover:bg-zinc-100 transition-colors"
                     style={{ textAlign: 'right' }}
-                    onClick={() => toggleSortColuna('estoqueFuturo', 'asc')}
-                    title="EFP = Estoque + Produção − Pedidos"
+                    onClick={() => toggleSortColuna('estoqueFuturoProjetado', 'asc')}
+                    title={`EFP projetado em ${dias} dias = (Estoque + Produção − Pedidos) − consumo do período`}
                   >
                     <div className="flex items-center justify-end gap-1">
-                      EFP
-                      <IconeOrdenacao field="estoqueFuturo" activeField={sortField} activeDir={sortDir} />
+                      EFP ({dias}d)
+                      <IconeOrdenacao field="estoqueFuturoProjetado" activeField={sortField} activeDir={sortDir} />
+                    </div>
+                  </th>
+                  <th
+                    className="cursor-pointer select-none hover:bg-zinc-100 transition-colors min-w-[155px]"
+                    onClick={() => toggleSortColuna('duracaoMesesProjetada', 'asc')}
+                    title={`Duração projetada em ${dias} dias comparada ao estoque ideal do produto`}
+                  >
+                    <div className="flex items-center gap-1">
+                      Duração ({dias}d)
+                      <IconeOrdenacao field="duracaoMesesProjetada" activeField={sortField} activeDir={sortDir} />
                     </div>
                   </th>
                   <th
                     className="cursor-pointer select-none hover:bg-zinc-100 transition-colors"
-                    style={{ textAlign: 'right' }}
-                    onClick={() => toggleSortColuna('mediaVendas', 'desc')}
+                    onClick={() => toggleSortColuna('statusProjetado', 'asc')}
                   >
-                    <div className="flex items-center justify-end gap-1">
-                      Média/mês
-                      <IconeOrdenacao field="mediaVendas" activeField={sortField} activeDir={sortDir} />
-                    </div>
-                  </th>
-                  <th
-                    className="cursor-pointer select-none hover:bg-zinc-100 transition-colors"
-                    style={{ textAlign: 'right' }}
-                    onClick={() => toggleSortColuna('duracaoDias', 'asc')}
-                  >
-                    <div className="flex items-center justify-end gap-1">
-                      Cobertura
-                      <IconeOrdenacao field="duracaoDias" activeField={sortField} activeDir={sortDir} />
-                    </div>
-                  </th>
-                  <th
-                    className="cursor-pointer select-none hover:bg-zinc-100 transition-colors"
-                    style={{ textAlign: 'right' }}
-                    onClick={() => toggleSortColuna('estoqueObjetivoUn', 'desc')}
-                    title={`Estoque necessário para cobrir ${dias} dias`}
-                  >
-                    <div className="flex items-center justify-end gap-1">
-                      Obj. {dias}d
-                      <IconeOrdenacao field="estoqueObjetivoUn" activeField={sortField} activeDir={sortDir} />
+                    <div className="flex items-center gap-1">
+                      Status
+                      <IconeOrdenacao field="statusProjetado" activeField={sortField} activeDir={sortDir} />
                     </div>
                   </th>
                   <th
                     className="cursor-pointer select-none hover:bg-zinc-100 transition-colors"
                     style={{ textAlign: 'right' }}
                     onClick={() => toggleSortColuna('quantidadePrevistaUn', 'desc')}
+                    title="Quantidade sugerida para atingir o estoque ideal do produto"
                   >
                     <div className="flex items-center justify-end gap-1">
-                      Previsto (un)
+                      Sug. Prod.
                       <IconeOrdenacao field="quantidadePrevistaUn" activeField={sortField} activeDir={sortDir} />
                     </div>
                   </th>
@@ -797,6 +792,7 @@ export function PrevisaoRotulagemTab({
                 {filtrados.map((item) => {
                   const busy = salvandoCodigo === item.codigo;
                   const labelLinha = rotuloLinhaProducao(configs, item.linhaPrefix, item.nomeLinha);
+                  const pct = porcentagemBarra(item.duracaoMesesProjetada, item.estoqueIdealMeses);
                   return (
                     <tr key={item.codigo}>
                       <td className="font-mono font-bold text-zinc-700 whitespace-nowrap">
@@ -820,44 +816,79 @@ export function PrevisaoRotulagemTab({
                           <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-medium">
                             {labelLinha || item.linhaPrefix}
                           </span>
-                          <span
-                            className={`inline-flex items-center px-1.5 py-0.2 rounded border text-[10px] font-bold ${corOrigemBadge(item.origem)}`}
-                          >
-                            {rotuloOrigemPrevisao(item.origem)}
-                          </span>
-                          {item.naFila && item.origem !== 'fila' && (
+                          {item.base && (
+                            <span className="px-1.5 py-0.2 rounded bg-zinc-50 text-zinc-600 border border-zinc-200">
+                              Base: {item.base}
+                            </span>
+                          )}
+                          {item.naFila && (
                             <span className="px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[10px] font-bold">
                               Na Fila
                             </span>
                           )}
-                          {item.planejadoSemana && item.origem !== 'planejado' && (
+                          {item.planejadoSemana && (
                             <span className="px-1.5 py-0.2 rounded bg-zinc-700 text-white text-[10px] font-bold">
                               Planejado
                             </span>
                           )}
-                          {item.dataPrevista && <span>Prev. {formatarDataBr(item.dataPrevista)}</span>}
+                          {!item.hasFormulation && (
+                            <span className="px-1.5 py-0.2 rounded bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold">
+                              Sem Fórmula
+                            </span>
+                          )}
+                          {item.missingIngredients.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                              <AlertTriangle size={10} />
+                              Falta Insumos ({item.missingIngredients.length})
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td style={{ textAlign: 'right' }} className="font-mono text-xs whitespace-nowrap">
-                        <span className={`font-bold ${item.estoqueFuturo < 0 ? 'text-red-600' : 'text-zinc-900'}`}>
-                          {item.estoqueFuturo.toLocaleString('pt-BR')}
+                        <span className={`font-bold ${item.estoqueFuturoProjetado < 0 ? 'text-red-600' : 'text-zinc-900'}`}>
+                          {item.estoqueFuturoProjetado.toLocaleString('pt-BR')}
                         </span>
                         <span className="block text-[10px] text-zinc-500">
-                          Est {item.estoque.toLocaleString('pt-BR')} · Prod {item.emProducao.toLocaleString('pt-BR')} · Ped {item.pedidosAberto.toLocaleString('pt-BR')}
+                          Hoje: {item.estoqueFuturo.toLocaleString('pt-BR')} (Est {item.estoque.toLocaleString('pt-BR')} · Prod {item.emProducao.toLocaleString('pt-BR')} · Ped {item.pedidosAberto.toLocaleString('pt-BR')})
                         </span>
                       </td>
-                      <td style={{ textAlign: 'right' }} className="font-mono text-xs text-zinc-700">
-                        {Math.round(item.mediaVendas).toLocaleString('pt-BR')}
+                      <td>
+                        {item.duracaoDias !== null ? (
+                          <div className="flex flex-col gap-1 min-w-[140px]">
+                            <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[10px]">
+                              <span>{item.duracaoMesesProjetada.toFixed(1)}m</span>
+                              <span>{Math.round(item.duracaoDias)}d</span>
+                            </div>
+                            <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${classeBarraDuracao(item.statusProjetado)}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="flex justify-between gap-2 text-[10px] text-zinc-400 font-mono whitespace-nowrap">
+                              <span>Vendas: {item.demandaAjustada.toFixed(1)}/m</span>
+                              <span>Hoje: {item.duracaoMesesAtual.toFixed(1)}m</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-zinc-400 font-mono">Sem consumo</span>
+                        )}
                       </td>
-                      <td style={{ textAlign: 'right' }} className="font-mono text-xs whitespace-nowrap">
-                        {item.duracaoDias !== null ? `${Math.round(item.duracaoDias)}d` : '—'}
+                      <td className="whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${classeBadgeStatus(item.statusProjetado)}`}
+                        >
+                          {item.statusLabelProjetado}
+                        </span>
                       </td>
-                      <td style={{ textAlign: 'right' }} className="font-mono text-xs text-zinc-700 whitespace-nowrap">
-                        {item.estoqueObjetivoUn.toLocaleString('pt-BR')}
-                      </td>
-                      <td style={{ textAlign: 'right' }} className="font-mono font-bold text-zinc-900 whitespace-nowrap">
-                        {item.quantidadePrevistaUn.toLocaleString('pt-BR')}{' '}
-                        <span className="text-[10px] font-normal text-zinc-500">un</span>
+                      <td style={{ textAlign: 'right' }} className="whitespace-nowrap">
+                        <div className="font-mono font-bold text-zinc-900">
+                          {item.quantidadePrevistaUn.toLocaleString('pt-BR')}{' '}
+                          <span className="text-[10px] font-normal text-zinc-500">un</span>
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-mono">
+                          Obj: {item.estoqueIdealMeses}m ({item.estoqueIdealQtd.toLocaleString('pt-BR')})
+                        </div>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
@@ -866,7 +897,7 @@ export function PrevisaoRotulagemTab({
                             const classeAtivo =
                               op.valor === 'manual'
                                 ? 'bg-amber-600 text-white'
-                                : op.valor === 'automatica'
+                                : op.valor === 'maquina'
                                   ? 'bg-zinc-900 text-white'
                                   : 'bg-white text-zinc-800 shadow-2xs';
                             return (
@@ -897,6 +928,7 @@ export function PrevisaoRotulagemTab({
             {filtrados.map((item) => {
               const busy = salvandoCodigo === item.codigo;
               const labelLinha = rotuloLinhaProducao(configs, item.linhaPrefix, item.nomeLinha);
+              const pct = porcentagemBarra(item.duracaoMesesProjetada, item.estoqueIdealMeses);
               return (
                 <div key={item.codigo} className="panel-card p-3 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -917,38 +949,54 @@ export function PrevisaoRotulagemTab({
                       {labelLinha || item.linhaPrefix}
                     </span>
                     <span
-                      className={`px-1.5 py-0.5 rounded border font-bold ${corOrigemBadge(item.origem)}`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${classeBadgeStatus(item.statusProjetado)}`}
                     >
-                      {rotuloOrigemPrevisao(item.origem)}
+                      {item.statusLabelProjetado}
                     </span>
-                    {item.dataPrevista && (
-                      <span className="text-zinc-500">Prev. {formatarDataBr(item.dataPrevista)}</span>
+                    {item.naFila && (
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[10px] font-bold">
+                        Na Fila
+                      </span>
+                    )}
+                    {item.planejadoSemana && (
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-700 text-white text-[10px] font-bold">
+                        Planejado
+                      </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-4 gap-1.5 bg-zinc-50 rounded-lg p-2 border border-zinc-200/70 text-[11px]">
+                  {item.duracaoDias !== null && (
+                    <div className="space-y-1 bg-zinc-50 rounded-lg p-2 border border-zinc-200/70">
+                      <div className="flex justify-between font-mono text-[11px] font-semibold text-zinc-700">
+                        <span>Em {dias}d: {item.duracaoMesesProjetada.toFixed(1)}m ({Math.round(item.duracaoDias)}d)</span>
+                        <span className="text-zinc-500">Hoje: {item.duracaoMesesAtual.toFixed(1)}m</span>
+                      </div>
+                      <div className="h-1.5 bg-zinc-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${classeBarraDuracao(item.statusProjetado)}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-1.5 bg-zinc-50 rounded-lg p-2 border border-zinc-200/70 text-[11px]">
                     <div>
-                      <span className="text-zinc-500 block">EFP</span>
-                      <strong className={`font-mono ${item.estoqueFuturo < 0 ? 'text-red-600' : 'text-zinc-900'}`}>
-                        {item.estoqueFuturo.toLocaleString('pt-BR')}
+                      <span className="text-zinc-500 block">EFP ({dias}d)</span>
+                      <strong className={`font-mono ${item.estoqueFuturoProjetado < 0 ? 'text-red-600' : 'text-zinc-900'}`}>
+                        {item.estoqueFuturoProjetado.toLocaleString('pt-BR')}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-zinc-500 block">Obj. {dias}d</span>
+                      <span className="text-zinc-500 block">Ideal ({item.estoqueIdealMeses}m)</span>
                       <strong className="font-mono text-zinc-900">
-                        {item.estoqueObjetivoUn.toLocaleString('pt-BR')}
+                        {item.estoqueIdealQtd.toLocaleString('pt-BR')}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-zinc-500 block">Previsto</span>
+                      <span className="text-zinc-500 block">Sug. Prod.</span>
                       <strong className="font-mono text-zinc-900">
-                        {item.quantidadePrevistaUn.toLocaleString('pt-BR')}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-zinc-500 block">Cobert.</span>
-                      <strong className="font-mono text-zinc-900">
-                        {item.duracaoDias !== null ? `${Math.round(item.duracaoDias)}d` : '—'}
+                        {item.quantidadePrevistaUn.toLocaleString('pt-BR')} un
                       </strong>
                     </div>
                   </div>
@@ -959,7 +1007,7 @@ export function PrevisaoRotulagemTab({
                       const classeAtivo =
                         op.valor === 'manual'
                           ? 'bg-amber-600 text-white border-amber-600'
-                          : op.valor === 'automatica'
+                          : op.valor === 'maquina'
                             ? 'bg-zinc-900 text-white border-zinc-900'
                             : 'bg-zinc-200 text-zinc-900 border-zinc-300';
                       return (

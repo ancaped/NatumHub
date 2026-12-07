@@ -654,6 +654,16 @@ pub async fn get_product_detalhes(
         }
     }
 
+    let rotulagem_manual: Option<bool> = sqlx::query_scalar(
+        "SELECT rotulagem_manual FROM overrides_produtos WHERE codigo = $1",
+    )
+    .bind(&prod_code)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .flatten();
+
     (
         StatusCode::OK,
         Json(crate::models::ProductDetalhesResponse {
@@ -668,6 +678,7 @@ pub async fn get_product_detalhes(
             last_production_date,
             last_production_qty,
             last_lots,
+            rotulagem_manual,
         }),
     )
         .into_response()

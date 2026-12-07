@@ -814,6 +814,8 @@ pub struct ProductDetalhesResponse {
     pub last_production_date: Option<String>,
     pub last_production_qty: Option<f64>,
     pub last_lots: Vec<ProductionLote>,
+    #[serde(default)]
+    pub rotulagem_manual: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

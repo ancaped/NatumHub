@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Drawer from '../../../geral/components/ui/Drawer';
-import { apiFetch } from '../../../geral/lib/http';
+import { apiFetch, apiJson } from '../../../geral/lib/http';
 import { canEdit, getAuthUser } from '../../../geral/lib/auth';
 import RegrasPanel from './RegrasPanel';
 import {
@@ -10,7 +10,7 @@ import {
   type ProdutoMesmaFormula,
 } from './MesmaFormulaPanel';
 import { 
-  TrendingUp, Layers, ClipboardList, Package, FlaskConical, StickyNote 
+  TrendingUp, Layers, ClipboardList, Package, FlaskConical, StickyNote, Tag 
 } from 'lucide-react';
 
 /** Raiz da categoria do insumo (`categoryId`, já resolvida no servidor): embalagens, matéria-prima (inclui sem categoria) ou outras. */
@@ -55,8 +55,34 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
   const [enviandoFilaCodigo, setEnviandoFilaCodigo] = useState<string | null>(null);
   const [erroFila, setErroFila] = useState<string | null>(null);
   const [simulatedQty, setSimulatedQty] = useState(100);
+  const [salvandoRotulagem, setSalvandoRotulagem] = useState(false);
+  const [erroRotulagem, setErroRotulagem] = useState<string | null>(null);
 
   const podeEditarPlanejamento = canEdit(getAuthUser(), 'planejamento_producao');
+  const podeEditarRotulagem = canEdit(getAuthUser(), 'producao') || podeEditarPlanejamento;
+
+  const alterarRotulagemProduto = async (novoValor: boolean | null) => {
+    if (!details?.code || !podeEditarRotulagem || salvandoRotulagem) return;
+    if ((details.rotulagemManual ?? null) === novoValor) return;
+    const anterior = details.rotulagemManual ?? null;
+    setErroRotulagem(null);
+    setSalvandoRotulagem(true);
+    setDetails((prev: any) => (prev ? { ...prev, rotulagemManual: novoValor } : prev));
+    try {
+      await apiJson('/producao/produtos/rotulagem-manual?confirmar=true', {
+        method: 'POST',
+        body: JSON.stringify({
+          codigo: details.code,
+          rotulagemManual: novoValor,
+        }),
+      });
+    } catch (e) {
+      setDetails((prev: any) => (prev ? { ...prev, rotulagemManual: anterior } : prev));
+      setErroRotulagem(e instanceof Error ? e.message : 'Erro ao salvar rotulagem.');
+    } finally {
+      setSalvandoRotulagem(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen || !productCode) {
@@ -174,6 +200,56 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                     {details.code}
                   </p>
                 </div>
+              </div>
+
+              {/* Registro de Rotulagem do Produto */}
+              <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Tag className="h-4 w-4 text-zinc-600" />
+                  <div>
+                    <span className="text-[10px] text-zinc-500 font-bold uppercase block">Rotulagem do Produto</span>
+                    <span className="text-xs font-bold text-zinc-800">
+                      {details.rotulagemManual === true
+                        ? 'Manual'
+                        : details.rotulagemManual === false
+                          ? 'Máquina'
+                          : 'A definir'}
+                    </span>
+                  </div>
+                </div>
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5">
+                  {(
+                    [
+                      { id: 'a_definir', rotulo: 'A definir', val: null },
+                      { id: 'manual', rotulo: 'Manual', val: true },
+                      { id: 'maquina', rotulo: 'Máquina', val: false },
+                    ] as const
+                  ).map((op) => {
+                    const ativo = (details.rotulagemManual ?? null) === op.val;
+                    const classeAtivo =
+                      op.val === true
+                        ? 'bg-amber-600 text-white'
+                        : op.val === false
+                          ? 'bg-zinc-900 text-white'
+                          : 'bg-zinc-200 text-zinc-900';
+                    return (
+                      <button
+                        key={op.id}
+                        type="button"
+                        disabled={!podeEditarRotulagem || salvandoRotulagem}
+                        onClick={() => alterarRotulagemProduto(op.val)}
+                        className={`px-2.5 py-1 max-md:min-h-11 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 ${
+                          ativo ? classeAtivo : 'text-zinc-500 hover:text-zinc-900'
+                        }`}
+                      >
+                        {op.rotulo}
+                      </button>
+                    );
+                  })}
+                </div>
+                {erroRotulagem && (
+                  <p className="w-full text-[11px] font-semibold text-red-600">{erroRotulagem}</p>
+                )}
               </div>
 
               {/* Vendas Ano a Ano */}
