@@ -342,6 +342,7 @@ pub fn calculate_products(
             permite_bombona: ovr.and_then(|o| o.permite_bombona.clone()),
             dias_ate_envase: ovr.and_then(|o| o.dias_ate_envase.clone()),
             producao_minima_kg: ovr.and_then(|o| o.producao_minima_kg.clone()),
+            rotulagem_manual: ovr.and_then(|o| o.rotulagem_manual),
             media_vendas: base_media,
             desvio_padrao,
             demanda_ajustada,

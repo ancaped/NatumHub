@@ -353,6 +353,7 @@ pub async fn list_kits(
                     permite_bombona: ovr.and_then(|o| o.permite_bombona.clone()),
                     dias_ate_envase: ovr.and_then(|o| o.dias_ate_envase.clone()),
                     producao_minima_kg: ovr.and_then(|o| o.producao_minima_kg.clone()),
+                    rotulagem_manual: ovr.and_then(|o| o.rotulagem_manual),
                     media_vendas: ovr.and_then(|o| o.media_manual).unwrap_or(0.0),
                     desvio_padrao: 0.0,
                     demanda_ajustada: ovr.and_then(|o| o.media_manual).unwrap_or(0.0),

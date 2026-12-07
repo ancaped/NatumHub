@@ -97,6 +97,8 @@ pub struct ProductOverride {
     pub dias_ate_envase: Option<i32>,
     #[serde(default)]
     pub producao_minima_kg: Option<f64>,
+    #[serde(default)]
+    pub rotulagem_manual: Option<bool>,
     /// Preenchido pela rota: chaves presentes no corpo. Só essas colunas são gravadas
     /// (`null` limpa); as ausentes mantêm o valor atual.
     #[serde(skip)]
@@ -164,6 +166,8 @@ pub struct ProductCalculationResult {
     pub dias_ate_envase: Option<i32>,
     #[serde(default)]
     pub producao_minima_kg: Option<f64>,
+    #[serde(default)]
+    pub rotulagem_manual: Option<bool>,
 
     // Sales Statistics
     pub media_vendas: f64,          // Mean of sales

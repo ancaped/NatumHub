@@ -4,7 +4,7 @@ import {
   ArrowUpDown, ArrowUp, ArrowDown, LayoutDashboard, Table, Layers, History,
   Settings, ArrowLeft, ClipboardList, User, TrendingUp, BarChart3,
   Scale, Package, FileText, EyeOff, HelpCircle, Info, Search, ClipboardCheck, Calendar, Boxes,
-  Target, FlaskConical
+  Target, FlaskConical, Tag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import AppLayout from '../../geral/components/layout/AppLayout';
@@ -17,6 +17,7 @@ import { salesOrderStatusLabel } from '../../geral/lib/salesOrderStatus';
 
 // Import subcomponents
 import { InventoryTab } from './components/InventoryTab';
+import { PrevisaoRotulagemTab } from './components/PrevisaoRotulagemTab';
 import { ProgramadasTab } from './components/ProgramadasTab';
 import { ProducoesFixasTab } from './components/ProducoesFixasTab';
 import { KitsTab } from './components/KitsTab';
@@ -59,6 +60,7 @@ export default function ProducaoView({
   useEffect(() => {
     const viewLabels = {
       inventory: 'Demandas de Produção',
+      previsao_rotulagem: 'Previsão / Rotulagem',
       kits: 'Central de Kits',
       bases: 'Bases (Granel)',
       history: 'Histórico de Lotes',
@@ -1481,6 +1483,7 @@ export default function ProducaoView({
 
   const gerenciamentoSidebarItems = [
     { id: 'inventory', label: 'Demandas de Produção', icon: Table },
+    { id: 'previsao_rotulagem', label: 'Previsão / Rotulagem', icon: Tag },
     { id: 'kits', label: 'Central de Kits', icon: Package },
     { id: 'bases', label: 'Bases (Granel)', icon: Scale },
     { id: 'history', label: 'Histórico de Lotes', icon: History },
@@ -1673,6 +1676,15 @@ export default function ProducaoView({
               onEditOverrides={openEditModal}
               onShowDetails={fetchProductDetails}
               onRefresh={fetchProducts}
+            />
+          )}
+
+          {/* VIEW: PREVISÃO DE PRODUÇÃO E ROTULAGEM */}
+          {currentView === 'previsao_rotulagem' && (
+            <PrevisaoRotulagemTab
+              configs={configs}
+              onShowDetails={fetchProductDetails}
+              podeEditar={canEdit(getAuthUser(), 'producao') || canEdit(getAuthUser(), 'planejamento_producao')}
             />
           )}
 

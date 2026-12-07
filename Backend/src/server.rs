@@ -212,6 +212,7 @@ fn build_router(state: Arc<handlers::AppState>) -> Router {
         .merge(modules::producao::proc::router())
         .merge(modules::producao::cobertura::router())
         .merge(modules::producao::prevista::router())
+        .merge(modules::producao::rotulagem_previsao::router())
         .merge(modules::producao::saude_estoque::router())
         .merge(modules::producao::decisoes::router())
         .merge(modules::producao::fila::router())
