@@ -1223,9 +1223,9 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           <div className="mt-0.5">
                             <span
                               className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
-                              title={`Consumo últimos 3 meses fechados: ${(demand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${demand.unit}/mês (elevando cobertura e gatilho de compra).`}
+                              title={`Consumo médio nos últimos 3 meses: ${(demand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${demand.unit}/mês`}
                             >
-                              ↑ +{Math.round(demand.tendenciaAltaPct)}% (3m)
+                              ↑ +{Math.round(demand.tendenciaAltaPct)}%
                             </span>
                           </div>
                         )}
@@ -1388,11 +1388,11 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
-                            Tendência de Consumo (3m vs. Média Geral)
+                            Consumo recente
                           </span>
                           {selectedDemand.tendenciaAltaPct != null && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                              ↑ +{Math.round(selectedDemand.tendenciaAltaPct)}% (3m)
+                              ↑ +{Math.round(selectedDemand.tendenciaAltaPct)}%
                             </span>
                           )}
                         </div>
@@ -1412,7 +1412,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         </div>
                         {selectedDemand.tendenciaAltaPct != null && (
                           <p className="text-[11px] text-zinc-600">
-                            Aceleração recente detectada: dias de cobertura e gatilho de compra usam média ponderada (60% 3m + 40% média geral).
+                            O consumo subiu nos últimos 3 meses — a cobertura e a sugestão de compra já consideram esse ritmo maior.
                           </p>
                         )}
                       </div>
