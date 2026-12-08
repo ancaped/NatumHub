@@ -114,9 +114,9 @@ pub struct LoteEtiquetaItem {
     pub quantidade_estimada: bool,
     pub data_producao: Option<String>,
     pub quantidade_caixa: Option<i32>,
-    /// EAN-13 do produto (o coletor lê esse; o DUN-14 é longo demais para a etiqueta).
+    /// EAN-13 do produto (unitário).
     pub codigo_barras: Option<String>,
-    /// Código da caixa (DUN-14) derivado do EAN-13.
+    /// Código da caixa (DUN-14) importado do ERP (Produtos.cCodBarrasCX).
     pub codigo_barras_caixa: Option<String>,
     /// Caixas do lote: quantidade produzida / unidades por caixa, arredondado para cima.
     pub caixas: Option<i32>,

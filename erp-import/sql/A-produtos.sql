@@ -2,7 +2,7 @@
 -- Destino: produtos, estoque_atual
 -- Estoque: nQtdeEstoque / nQtdeProducao / nPedidos como FLOAT (não truncar decimais)
 -- Atenção: o saldo gravado em estoque_atual NÃO é este nQtdeEstoque (cache do ERP): vem do D7-estoque-produtos.sql.
--- Código de barras: Produtos.cCodBarras (EAN unitário). CX/CX2 = caixas (fora do escopo).
+-- Código de barras: Produtos.cCodBarras (EAN unitário) e Produtos.cCodBarrasCX (caixa DUN-14). CX2 = fora do escopo.
 
 SELECT 
     p.cCodProd COLLATE Latin1_General_CI_AS as cCodProd,
@@ -24,7 +24,8 @@ SELECT
     CAST(ISNULL(v.M10, 0) AS INT) as M10,
     CAST(ISNULL(v.M11, 0) AS INT) as M11,
     CAST(ISNULL(v.M12, 0) AS INT) as M12,
-    NULLIF(LTRIM(RTRIM(p.cCodBarras COLLATE Latin1_General_CI_AS)), '') as cCodBarras
+    NULLIF(LTRIM(RTRIM(p.cCodBarras COLLATE Latin1_General_CI_AS)), '') as cCodBarras,
+    NULLIF(LTRIM(RTRIM(p.cCodBarrasCX COLLATE Latin1_General_CI_AS)), '') as cCodBarrasCX
 FROM Produtos p WITH (NOLOCK)
 LEFT JOIN (
     SELECT 

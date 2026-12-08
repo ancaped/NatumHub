@@ -522,11 +522,12 @@ export default function EditorEtiquetasView({
   const displayTemplate = useMemo(() => {
     if (!previewMode) return template;
 
+    const temItem = Boolean(selectedPreviewLot || selectedPreviewProduct);
     const pCode = selectedPreviewLot?.codigo || selectedPreviewProduct?.codigo || '1.13.035';
     const pName = selectedPreviewLot?.descricao || selectedPreviewProduct?.descricao || 'MÁSCARA THERMO RESTORE 250G';
     const pLot = selectedPreviewLot?.lote || '15527';
-    const pEan = selectedPreviewProduct?.codigo_barras || '7898553231964';
-    const pDun = selectedPreviewProduct?.codigo_barras_caixa || `1${pEan.slice(0, 12)}`;
+    const pEan = selectedPreviewLot?.codigo_barras || selectedPreviewProduct?.codigo_barras || (temItem ? '' : '7898553231964');
+    const pDun = selectedPreviewLot?.codigo_barras_caixa || selectedPreviewProduct?.codigo_barras_caixa || (temItem ? '' : '17898553231961');
     const pBoxQty = selectedPreviewProduct?.quantidade_caixa
       ? `${selectedPreviewProduct.quantidade_caixa} un.`
       : '';

@@ -637,6 +637,10 @@ const SCHEMA_FILES: &[(&str, &str)] = &[
         "155_p8_pcp_sem_teto_artificial_bateladas.sql",
         include_str!("../../../../supabase/155_p8_pcp_sem_teto_artificial_bateladas.sql"),
     ),
+    (
+        "156_produtos_codigo_barras_caixa.sql",
+        include_str!("../../../../supabase/156_produtos_codigo_barras_caixa.sql"),
+    ),
 ];
 
 #[derive(Debug, Serialize)]

@@ -11,10 +11,11 @@ export interface DadosDoSistema {
 
 /** Troca os campos do sistema do modelo (produto, lote, datas, caixa) pelos dados escolhidos. */
 export function hidratarModelo(template: LabelTemplate, d: DadosDoSistema): LabelTemplate {
+  const semProduto = !d.produto;
   const pCode = d.produto?.codigo || '1.00.001';
   const pName = d.produto?.descricao || 'PRODUTO NÁTUM COSMÉTICOS';
-  const pEan = d.produto?.codigo_barras || '7898912345678';
-  const pDun = d.produto?.codigo_barras_caixa || (pEan.length === 13 ? `1${pEan.slice(0, 12)}` : pEan);
+  const pEan = semProduto ? '7898912345678' : d.produto?.codigo_barras || '';
+  const pDun = semProduto ? '17898912345675' : d.produto?.codigo_barras_caixa || '';
   const pLine = d.produto?.linha || 'Linha Profissional';
 
   const elements_json: LabelElement[] = template.elements_json.map((el) => {
@@ -52,7 +53,7 @@ export function hidratarModelo(template: LabelTemplate, d: DadosDoSistema): Labe
         val = pCode;
       } else if (val.includes('{lot}')) {
         val = d.lote;
-      } else if (pEan) {
+      } else if (semProduto || pEan || pDun) {
         val = template.category === 'expedicao' || template.name.toLowerCase().includes('caixa') ? pDun : pEan;
       }
       cloned.props.value = val;

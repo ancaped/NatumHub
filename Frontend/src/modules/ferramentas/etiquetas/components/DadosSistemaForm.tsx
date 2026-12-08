@@ -67,8 +67,14 @@ export default function DadosSistemaForm({ dados, onDados, qtd, onQtd }: Props) 
           </button>
         </div>
       ) : null}
-      {dados.produto && !trocando && !dados.produto.codigo_barras && (
-        <p className="dados-sis-aviso">Produto sem EAN no cadastro: o código de barras sairá com um número de exemplo.</p>
+      {dados.produto && !trocando && (!dados.produto.codigo_barras || !dados.produto.codigo_barras_caixa) && (
+        <p className="dados-sis-aviso">
+          {!dados.produto.codigo_barras && !dados.produto.codigo_barras_caixa
+            ? 'Produto sem EAN nem DUN-14 no ERP: o código de barras ficará em branco.'
+            : !dados.produto.codigo_barras
+              ? 'Produto sem EAN no ERP: a barra de produto ficará em branco.'
+              : 'Produto sem DUN-14 (caixa) no ERP: a barra da caixa ficará em branco.'}
+        </p>
       )}
 
       {mostrarLista && (

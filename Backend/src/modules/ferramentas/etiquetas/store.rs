@@ -345,7 +345,8 @@ pub async fn list_catalog_products(pool: &PgPool) -> Result<Vec<CatalogProductIn
             p.codigo,
             p.descricao,
             {},
-            p.codigo_barras,
+            NULLIF(TRIM(p.codigo_barras), ''),
+            NULLIF(TRIM(p.codigo_barras_caixa), ''),
             o.categoria_produto,
             NULLIF(p.qtde_cx, 0),
             p.validade_meses
@@ -356,21 +357,18 @@ pub async fn list_catalog_products(pool: &PgPool) -> Result<Vec<CatalogProductIn
         "#,
         crate::core::regras_produto::LINHA_EFETIVA_SQL
     );
-    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<String>, Option<i32>, Option<i32>)>(&sql)
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<String>, Option<String>, Option<i32>, Option<i32>)>(&sql)
     .fetch_all(pool)
     .await?;
 
     let list = rows
         .into_iter()
-        .map(|(codigo, descricao, linha, codigo_barras, categoria, qtde_cx, validade_meses)| {
-            // Gerar DUN-14 derivado se EAN existir (prefixo 1 + 12 digitos + checksum)
-            let box_barcode = codigo_barras.as_deref().and_then(dun14);
-
+        .map(|(codigo, descricao, linha, codigo_barras, codigo_barras_caixa, categoria, qtde_cx, validade_meses)| {
             CatalogProductInfo {
                 codigo,
                 descricao,
                 codigo_barras,
-                codigo_barras_caixa: box_barcode,
+                codigo_barras_caixa,
                 quantidade_caixa: qtde_cx.filter(|n| *n > 0),
                 linha,
                 categoria,
@@ -383,7 +381,7 @@ pub async fn list_catalog_products(pool: &PgPool) -> Result<Vec<CatalogProductIn
 }
 
 pub async fn list_production_lots(pool: &PgPool) -> Result<Vec<super::models::ProductionLotItem>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (i32, String, Option<String>, Option<String>, i32, Option<String>, Option<String>)>(
+    let rows = sqlx::query_as::<_, (i32, String, Option<String>, Option<String>, i32, Option<String>, Option<String>, Option<String>)>(
         r#"
         SELECT 
             h.id,
@@ -392,7 +390,8 @@ pub async fn list_production_lots(pool: &PgPool) -> Result<Vec<super::models::Pr
             COALESCE(h.lote_erp, 'LOTE-' || h.id::text) as lote,
             h.quantidade,
             h.data_producao,
-            p.codigo_barras
+            NULLIF(TRIM(p.codigo_barras), ''),
+            NULLIF(TRIM(p.codigo_barras_caixa), '')
         FROM historico_producao h
         LEFT JOIN produtos p ON p.codigo = h.codigo
         ORDER BY h.id DESC
@@ -404,9 +403,7 @@ pub async fn list_production_lots(pool: &PgPool) -> Result<Vec<super::models::Pr
 
     let list = rows
         .into_iter()
-        .map(|(id, codigo, descricao, lote, quantidade, data_producao, codigo_barras)| {
-            let dun = codigo_barras.as_deref().and_then(dun14);
-
+        .map(|(id, codigo, descricao, lote, quantidade, data_producao, codigo_barras, codigo_barras_caixa)| {
             super::models::ProductionLotItem {
                 id,
                 descricao: descricao.unwrap_or_else(|| codigo.clone()),
@@ -415,7 +412,7 @@ pub async fn list_production_lots(pool: &PgPool) -> Result<Vec<super::models::Pr
                 quantidade,
                 data_producao,
                 codigo_barras,
-                codigo_barras_caixa: dun,
+                codigo_barras_caixa,
             }
         })
         .collect();
@@ -434,7 +431,7 @@ pub async fn list_lotes_etiqueta(
     let pais = crate::core::regras_produto::carregar_pais_categorias(pool).await?;
     // Uma linha por item de cada ordem do ERP (entradas de produto): ordem com 2 ou mais itens mostra todos,
     // cada um com a própria quantidade. As etiquetas impressas contam por lote + produto.
-    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<i32>, Option<String>, i64, Option<String>, f64, Option<String>, Option<String>, Option<f64>, Option<String>, Option<String>, Option<String>)>(
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, Option<String>, Option<i32>, Option<String>, Option<String>, i64, Option<String>, f64, Option<String>, Option<String>, Option<f64>, Option<String>, Option<String>, Option<String>)>(
         r#"
         WITH ent AS (
             SELECT m.document_number AS lote, m.item_code AS codigo,
@@ -453,6 +450,7 @@ pub async fn list_lotes_etiqueta(
             ent.data,
             NULLIF(p.qtde_cx, 0),
             NULLIF(TRIM(p.codigo_barras), ''),
+            NULLIF(TRIM(p.codigo_barras_caixa), ''),
             COALESCE(e.copias, 0)::bigint,
             e.ultima,
             ent.kg,
@@ -487,33 +485,18 @@ pub async fn list_lotes_etiqueta(
 
     Ok(rows
         .into_iter()
-        .map(|(lote, codigo, descricao, data_producao, qtde_cx, ean, impressas, ultima, kg, det, tipo, cv, cu, cat, st)| {
+        .map(|(lote, codigo, descricao, data_producao, qtde_cx, ean, box_barcode, impressas, ultima, kg, det, tipo, cv, cu, cat, st)| {
             // O lote do ERP entra em kg. Unidades: as conferidas no envase ("Unidades: N" nos detalhes)
             // ou, sem conferência, kg / peso da unidade cadastrado em `produtos`.
             let root_cat = crate::core::regras_produto::categoria_raiz(cat.as_deref().unwrap_or(""), &pais);
             let eh_base = crate::core::regras_produto::e_base(tipo.as_deref(), &root_cat, st.as_deref().unwrap_or(""));
             let peso_unit = crate::core::regras_produto::peso_unitario_kg(eh_base, cv, cu.as_deref());
             let (unidades, estimada) = unidades_do_lote(kg, det.as_deref(), peso_unit);
-            let mut item = item_etiqueta(lote, codigo, descricao, unidades, data_producao, qtde_cx, ean, impressas, ultima, None);
+            let mut item = item_etiqueta(lote, codigo, descricao, unidades, data_producao, qtde_cx, ean, box_barcode, impressas, ultima, None);
             item.quantidade_estimada = estimada;
             item
         })
         .collect())
-}
-
-/// Código da caixa (DUN-14 GS1): indicador 1 + 12 primeiros dígitos do EAN-13 do produto + dígito verificador.
-pub(crate) fn dun14(ean: &str) -> Option<String> {
-    let ean = ean.trim();
-    if ean.len() != 13 || !ean.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let base = format!("1{}", &ean[0..12]);
-    let soma: u32 = base
-        .bytes()
-        .enumerate()
-        .map(|(i, b)| (b - b'0') as u32 * if i % 2 == 0 { 3 } else { 1 })
-        .sum();
-    Some(format!("{}{}", base, (10 - soma % 10) % 10))
 }
 
 /// Unidades do item de um lote e se foram estimadas (kg / peso cadastrado) em vez de conferidas no envase.
@@ -543,6 +526,7 @@ fn item_etiqueta(
     data_producao: Option<String>,
     qtde_cx: Option<i32>,
     ean: Option<String>,
+    box_barcode: Option<String>,
     impressas: i64,
     ultima: Option<String>,
     status: Option<String>,
@@ -558,7 +542,8 @@ fn item_etiqueta(
         quantidade,
         data_producao,
         quantidade_caixa: qtde_cx,
-        codigo_barras_caixa: ean.as_deref().and_then(dun14),
+        // Usa o código de caixa vindo do ERP (Produtos.cCodBarrasCX); se vazio, fica em branco (nunca calcula 1+EAN).
+        codigo_barras_caixa: box_barcode.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
         codigo_barras: ean.filter(|e| e.len() == 13),
         quantidade_estimada: false,
         etiquetas_sugeridas: caixas.map(|n| n + 1),
@@ -576,7 +561,7 @@ pub async fn list_kits_etiqueta(
     limit: i64,
 ) -> Result<Vec<super::models::LoteEtiquetaItem>, sqlx::Error> {
     let termo = q.map(str::trim).filter(|t| !t.is_empty()).map(|t| format!("%{}%", t));
-    let rows = sqlx::query_as::<_, (String, String, String, i32, String, String, Option<i32>, Option<String>, i64, Option<String>)>(
+    let rows = sqlx::query_as::<_, (String, String, String, i32, String, String, Option<i32>, Option<String>, Option<String>, i64, Option<String>)>(
         r#"
         SELECT
             o.order_number,
@@ -587,6 +572,7 @@ pub async fn list_kits_etiqueta(
             o.status,
             NULLIF(p.qtde_cx, 0),
             NULLIF(TRIM(p.codigo_barras), ''),
+            NULLIF(TRIM(p.codigo_barras_caixa), ''),
             COALESCE(e.copias, 0)::bigint,
             e.ultima
         FROM kit_assembly_orders o
@@ -612,8 +598,8 @@ pub async fn list_kits_etiqueta(
 
     Ok(rows
         .into_iter()
-        .map(|(lote, codigo, descricao, quantidade, criada, status, qtde_cx, ean, impressas, ultima)| {
-            item_etiqueta(lote, codigo, Some(descricao), quantidade, Some(criada), qtde_cx, ean, impressas, ultima, Some(status))
+        .map(|(lote, codigo, descricao, quantidade, criada, status, qtde_cx, ean, box_barcode, impressas, ultima)| {
+            item_etiqueta(lote, codigo, Some(descricao), quantidade, Some(criada), qtde_cx, ean, box_barcode, impressas, ultima, Some(status))
         })
         .collect())
 }
@@ -626,7 +612,7 @@ pub async fn list_coloracoes_etiqueta(
 ) -> Result<Vec<super::models::ColoracaoEtiquetaItem>, sqlx::Error> {
     let termo = q.map(str::trim).filter(|t| !t.is_empty()).map(|t| format!("%{}%", t));
     // A categoria do produto pode ser uma subcategoria de Coloração (árvore em `categories`), como na Compras.
-    let rows = sqlx::query_as::<_, (String, String, String, Option<i32>, Option<String>, i64, Option<String>)>(
+    let rows = sqlx::query_as::<_, (String, String, String, Option<i32>, Option<String>, Option<String>, i64, Option<String>)>(
         r#"
         WITH RECURSIVE arvore AS (
             SELECT id FROM categories WHERE id = 'cat_coloracao'
@@ -646,6 +632,7 @@ pub async fn list_coloracoes_etiqueta(
             ),
             NULLIF(p.qtde_cx, 0),
             NULLIF(TRIM(p.codigo_barras), ''),
+            NULLIF(TRIM(p.codigo_barras_caixa), ''),
             COALESCE(e.copias, 0)::bigint,
             e.ultima
         FROM produtos p
@@ -673,12 +660,12 @@ pub async fn list_coloracoes_etiqueta(
 
     Ok(rows
         .into_iter()
-        .map(|(codigo, descricao, tipo, qtde_cx, ean, impressas, ultima)| super::models::ColoracaoEtiquetaItem {
+        .map(|(codigo, descricao, tipo, qtde_cx, ean, box_barcode, impressas, ultima)| super::models::ColoracaoEtiquetaItem {
             tipo,
             codigo,
             descricao,
             quantidade_caixa: qtde_cx,
-            codigo_barras_caixa: ean.as_deref().and_then(dun14),
+            codigo_barras_caixa: box_barcode,
             codigo_barras: ean.filter(|e| e.len() == 13),
             etiquetas_impressas: impressas,
             ultima_impressao: ultima,
@@ -688,13 +675,40 @@ pub async fn list_coloracoes_etiqueta(
 
 #[cfg(test)]
 mod testes_lotes {
-    use super::{dun14, unidades_do_lote};
+    use super::{item_etiqueta, unidades_do_lote};
 
     #[test]
-    fn dun14_usa_indicador_1_e_digito_verificador_gs1() {
-        assert_eq!(dun14("7891000100103").as_deref(), Some("17891000100100"));
-        assert_eq!(dun14("123"), None);
-        assert_eq!(dun14("78910001001AB"), None);
+    fn item_etiqueta_usa_codigo_caixa_do_erp_sem_derivar_do_ean() {
+        let item = item_etiqueta(
+            "15941".into(),
+            "1.33.013".into(),
+            Some("DESCOLORANTE PO ABSOLUT PLEX 500 G".into()),
+            800,
+            None,
+            Some(10),
+            Some("7898553237249".into()),
+            Some("27898553237243".into()),
+            0,
+            None,
+            None,
+        );
+        assert_eq!(item.codigo_barras_caixa.as_deref(), Some("27898553237243"));
+
+        // Sem código de caixa cadastrado no ERP: fica vazio em vez de calcular 1 + EAN.
+        let sem_cx = item_etiqueta(
+            "15941".into(),
+            "1.33.013".into(),
+            None,
+            800,
+            None,
+            Some(10),
+            Some("7898553237249".into()),
+            None,
+            0,
+            None,
+            None,
+        );
+        assert_eq!(sem_cx.codigo_barras_caixa, None);
     }
 
     #[test]

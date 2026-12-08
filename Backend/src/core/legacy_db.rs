@@ -82,6 +82,7 @@ struct ProductRow {
     fase: Option<String>,
     m_sales: [i32; 12],
     codigo_barras: Option<String>,
+    codigo_barras_caixa: Option<String>,
     qtde_cx: i32,
 }
 
@@ -1487,7 +1488,8 @@ SELECT
     CAST(ISNULL(v.M11, 0) AS INT) as M11,
     CAST(ISNULL(v.M12, 0) AS INT) as M12,
     NULLIF(LTRIM(RTRIM(p.cCodBarras COLLATE Latin1_General_CI_AS)), '') as cCodBarras,
-    CAST(ISNULL(p.nQtdeCx, 0) AS INT) as nQtdeCx
+    CAST(ISNULL(p.nQtdeCx, 0) AS INT) as nQtdeCx,
+    NULLIF(LTRIM(RTRIM(p.cCodBarrasCX COLLATE Latin1_General_CI_AS)), '') as cCodBarrasCX
 FROM Produtos p WITH (NOLOCK)
 LEFT JOIN (
     SELECT 
@@ -1528,6 +1530,10 @@ WHERE p.cInativo = 'N' OR p.cInativo IS NULL;
             .get(19)
             .map(|s: &str| s.trim().to_string())
             .filter(|s| !s.is_empty());
+        let codigo_barras_caixa = row
+            .get(21)
+            .map(|s: &str| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         products_list.push(ProductRow {
             codigo: codigo.trim().to_string(),
             descricao: raw_descricao.trim().to_string(),
@@ -1538,6 +1544,7 @@ WHERE p.cInativo = 'N' OR p.cInativo IS NULL;
             fase: row.get(6).map(|s: &str| s.trim().to_string()).filter(|s| !s.is_empty()),
             m_sales,
             codigo_barras,
+            codigo_barras_caixa,
             qtde_cx: row.get(20).unwrap_or(0),
         });
     }
@@ -2394,6 +2401,7 @@ WHERE {so2_date_filter};
     let mut hist_meses: Vec<i32> = Vec::with_capacity(count_prod * 12);
     let mut hist_qtds: Vec<i32> = Vec::with_capacity(count_prod * 12);
     let mut codigos_barras: Vec<Option<String>> = Vec::with_capacity(count_prod);
+    let mut codigos_barras_caixa: Vec<Option<String>> = Vec::with_capacity(count_prod);
     let mut qtde_cxs: Vec<i32> = Vec::with_capacity(count_prod);
 
     for p in &products_list {
@@ -2404,6 +2412,7 @@ WHERE {so2_date_filter};
         bases.push(p.base.clone());
         medias.push(p.media_lev());
         codigos_barras.push(p.codigo_barras.clone());
+        codigos_barras_caixa.push(p.codigo_barras_caixa.clone());
         qtde_cxs.push(p.qtde_cx);
         estoques.push(p.estoque);
         producoes.push(p.producao);
@@ -2429,6 +2438,7 @@ WHERE {so2_date_filter};
             &bases[chunk_start..end],
             &medias[chunk_start..end],
             &codigos_barras[chunk_start..end],
+            &codigos_barras_caixa[chunk_start..end],
             &qtde_cxs[chunk_start..end],
             &estoques[chunk_start..end],
             &producoes[chunk_start..end],
@@ -5131,6 +5141,7 @@ async fn upsert_produtos_sync_chunk(
     bases: &[Option<String>],
     medias: &[f64],
     codigos_barras: &[Option<String>],
+    codigos_barras_caixa: &[Option<String>],
     qtde_cxs: &[i32],
     estoques: &[f64],
     producoes: &[f64],
@@ -5139,16 +5150,17 @@ async fn upsert_produtos_sync_chunk(
 ) -> anyhow::Result<()> {
     sqlx::query(
         r#"
-        INSERT INTO produtos (codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, qtde_cx, origem)
-        SELECT v.codigo, v.descricao, v.linha_prefix, v.base, v.media_levantamento, v.codigo_barras, v.qtde_cx, 'erp'
-        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::float8[], $6::text[], $7::int4[])
-            AS v(codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, qtde_cx)
+        INSERT INTO produtos (codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, codigo_barras_caixa, qtde_cx, origem)
+        SELECT v.codigo, v.descricao, v.linha_prefix, v.base, v.media_levantamento, v.codigo_barras, v.codigo_barras_caixa, v.qtde_cx, 'erp'
+        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::float8[], $6::text[], $7::text[], $8::int4[])
+            AS v(codigo, descricao, linha_prefix, base, media_levantamento, codigo_barras, codigo_barras_caixa, qtde_cx)
         ON CONFLICT (codigo) DO UPDATE SET
             descricao = EXCLUDED.descricao,
             linha_prefix = EXCLUDED.linha_prefix,
             base = EXCLUDED.base,
             media_levantamento = EXCLUDED.media_levantamento,
             codigo_barras = EXCLUDED.codigo_barras,
+            codigo_barras_caixa = EXCLUDED.codigo_barras_caixa,
             qtde_cx = EXCLUDED.qtde_cx
         WHERE COALESCE(produtos.origem, 'erp') <> 'nexus'
         "#,
@@ -5159,6 +5171,7 @@ async fn upsert_produtos_sync_chunk(
     .bind(bases)
     .bind(medias)
     .bind(codigos_barras)
+    .bind(codigos_barras_caixa)
     .bind(qtde_cxs)
     .execute(&mut **tx)
     .await?;
@@ -5264,6 +5277,7 @@ mod ponte_dgi_sync_tests {
             &["DEFAULT".into(), "DEFAULT".into()],
             &[None, None],
             &[0.0, 0.0],
+            &[None, None],
             &[None, None],
             &[1, 1],
             &[999.0, 77.0],
