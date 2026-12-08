@@ -657,10 +657,11 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requer PostgreSQL com migrações aplicadas"]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn pcp_parametros_persistencia_e_expedicao_postgres() {
-        let url = std::env::var("DATABASE_URL")
-            .unwrap_or_else(|_| "postgres://postgres:postgres@127.0.0.1:5433/natumhub_p5_test".into());
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL")
+            .or_else(|_| std::env::var("DATABASE_URL"))
+            .expect("NEXUS_TEST_DATABASE_URL");
         let pool = PgPool::connect(&url).await.expect("conectar PostgreSQL");
 
         let p = carregar_parametros_pcp(&pool).await.expect("carregar parametros");

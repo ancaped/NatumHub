@@ -438,10 +438,11 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requer PostgreSQL com migrações aplicadas"]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn eventos_etapa_persistem_e_backfill_funciona() {
-        let url = std::env::var("DATABASE_URL")
-            .unwrap_or_else(|_| "postgres://postgres:postgres@127.0.0.1:5433/natumhub_p4_test".into());
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL")
+            .or_else(|_| std::env::var("DATABASE_URL"))
+            .expect("NEXUS_TEST_DATABASE_URL");
         let pool = sqlx::PgPool::connect(&url).await.expect("conectar PostgreSQL");
 
         sqlx::query("DELETE FROM producao_etapa_eventos WHERE lote_key IN ('PLAN_P4_TEST', '9999P4')")

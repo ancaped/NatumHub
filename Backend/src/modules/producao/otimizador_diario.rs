@@ -1184,10 +1184,11 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requer PostgreSQL com migrações aplicadas"]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn otimizador_diario_previa_nao_grava_e_confirmar_grava_postgres() {
-        let url = std::env::var("DATABASE_URL")
-            .unwrap_or_else(|_| "postgres://postgres:postgres@127.0.0.1:5433/natumhub_p6_test".into());
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL")
+            .or_else(|_| std::env::var("DATABASE_URL"))
+            .expect("NEXUS_TEST_DATABASE_URL");
         let pool_conn = sqlx::PgPool::connect(&url).await.expect("conectar PostgreSQL");
         let db = Db::new(pool_conn);
         let pool = db.pool();
@@ -1231,9 +1232,13 @@ mod tests {
             .fetch_one(pool).await.unwrap();
         assert_eq!(cnt_depois, 1);
 
+        sqlx::query("DELETE FROM producao_auditoria WHERE acao = 'otimizar_dia_planejamento' AND detalhe->>'motivo' = 'Teste integracao P6'").execute(pool).await.ok();
         sqlx::query("DELETE FROM producao_planejamento_semanal WHERE codigo_produto = '1.01.P6T'").execute(pool).await.ok();
         sqlx::query("DELETE FROM producao_fila_demandas WHERE id = 'FILA_P6_TEST'").execute(pool).await.ok();
         sqlx::query("DELETE FROM formulations WHERE product_code = '1.01.P6T'").execute(pool).await.ok();
         sqlx::query("DELETE FROM stock_snapshots WHERE id = 'SNAP_P6_1'").execute(pool).await.ok();
+        sqlx::query("DELETE FROM stock_imports WHERE id = 'IMP_P6_TEST'").execute(pool).await.ok();
+        sqlx::query("DELETE FROM produtos WHERE codigo = '1.01.P6T'").execute(pool).await.ok();
+        sqlx::query("DELETE FROM items WHERE code = 'MP-P6-1'").execute(pool).await.ok();
     }
 }
