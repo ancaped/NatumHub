@@ -58,6 +58,8 @@ interface InsumoDetalhes {
     productCode: string;
     description: string;
     quantity: number;
+    mediaVendas?: number;
+    estoquePronto?: number;
   }[];
   pendingOrders: {
     nPedido: number;
@@ -1219,14 +1221,24 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-medium text-zinc-700">
                         <div>{demand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {demand.unit}</div>
-                        {demand.tendenciaAltaPct != null && (
-                          <div className="mt-0.5">
-                            <span
-                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
-                              title={`Consumo médio nos últimos 3 meses: ${(demand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${demand.unit}/mês`}
-                            >
-                              ↑ +{Math.round(demand.tendenciaAltaPct)}%
-                            </span>
+                        {(demand.tendenciaAltaPct != null || demand.sazonalAltaPct != null) && (
+                          <div className="mt-0.5 flex flex-wrap justify-end gap-1">
+                            {demand.tendenciaAltaPct != null && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                title={`Consumo médio nos últimos 3 meses: ${(demand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${demand.unit}/mês`}
+                              >
+                                ↑ +{Math.round(demand.tendenciaAltaPct)}%
+                              </span>
+                            )}
+                            {demand.sazonalAltaPct != null && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200"
+                                title={`Pico sazonal histórico nos próximos meses eleva a previsão em +${Math.round(demand.sazonalAltaPct)}%`}
+                              >
+                                Sazonal +{Math.round(demand.sazonalAltaPct)}%
+                              </span>
+                            )}
                           </div>
                         )}
                       </td>
@@ -1245,18 +1257,38 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           <span className="text-zinc-300">-</span>
                         )}
                       </td>
-                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-medium text-zinc-900">{demand.futureStockForecast.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {demand.unit}</td>
+                      <td
+                        className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-medium text-zinc-900"
+                        title={
+                          demand.origemDemanda === 'vendas_produtos'
+                            ? `Simulação atual: ${Math.round(demand.simProducao ?? 0).toLocaleString('pt-BR')} · Adicional até ${demand.targetDays ?? targetDaysInput} dias: ${Math.round(demand.adicionalAlemSim ?? 0).toLocaleString('pt-BR')} · Estoque já pronto nos produtos: ${Math.round(demand.estoqueProntoProdutos ?? 0).toLocaleString('pt-BR')} ${demand.unit}`
+                            : undefined
+                        }
+                      >
+                        {demand.futureStockForecast.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {demand.unit}
+                      </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-center">
                         <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-[11px] 2xl:text-xs font-medium", demand.urgency === 'critical' && "bg-red-100 text-red-800", demand.urgency === 'warning' && "bg-amber-100 text-amber-800", demand.urgency === 'ok' && "bg-emerald-100 text-emerald-800")}>
                           {demand.estimatedDurationDays === 9999 ? '∞' : `${demand.estimatedDurationDays} dias`}
                         </span>
                       </td>
-                      <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right">
+                      <td
+                        className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right"
+                        title={
+                          demand.origemDemanda === 'vendas_produtos'
+                            ? `Simulação atual: ${Math.round(demand.simProducao ?? 0).toLocaleString('pt-BR')} · Adicional até ${demand.targetDays ?? targetDaysInput} dias: ${Math.round(demand.adicionalAlemSim ?? 0).toLocaleString('pt-BR')} · Estoque já pronto nos produtos: ${Math.round(demand.estoqueProntoProdutos ?? 0).toLocaleString('pt-BR')} ${demand.unit}`
+                            : undefined
+                        }
+                      >
                         {demand.semControle ? (
                           <span className="text-zinc-300" title="Sem controle de estoque: não recomendado para compra">-</span>
                         ) : demand.recommendedQty <= 0 ? (
                           (demand.qtdAteObjetivo ?? 0) > 0 ? (
-                            <span title="Fora do gatilho: quanto falta para chegar ao objetivo (não entra em Recomendados)">
+                            <span title={
+                              demand.origemDemanda === 'vendas_produtos'
+                                ? `Fora do gatilho (não entra em Recomendados) · Simulação atual: ${Math.round(demand.simProducao ?? 0).toLocaleString('pt-BR')} · Adicional até ${demand.targetDays ?? targetDaysInput} dias: ${Math.round(demand.adicionalAlemSim ?? 0).toLocaleString('pt-BR')} · Estoque já pronto nos produtos: ${Math.round(demand.estoqueProntoProdutos ?? 0).toLocaleString('pt-BR')} ${demand.unit}`
+                                : 'Fora do gatilho: quanto falta para chegar ao objetivo (não entra em Recomendados)'
+                            }>
                               <span className="font-medium text-zinc-400">{(demand.qtdAteObjetivo ?? 0).toLocaleString('pt-BR')}</span>
                               <span className="text-[11px] text-zinc-400 ml-1">{demand.unit}</span>
                             </span>
@@ -1384,38 +1416,87 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       </div>
                     </div>
 
-                    {selectedDemand && (selectedDemand.consumo3m != null || selectedDemand.tendenciaAltaPct != null) && (
-                      <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2">
+                    {selectedDemand && selectedDemand.origemDemanda === 'vendas_produtos' ? (
+                      <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
-                            Consumo recente
+                            Demanda pelos produtos
                           </span>
-                          {selectedDemand.tendenciaAltaPct != null && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                              ↑ +{Math.round(selectedDemand.tendenciaAltaPct)}%
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
-                            <span className="text-[10px] text-zinc-400 font-semibold block">Média Geral</span>
-                            <span className="font-bold text-zinc-800 tabular-nums">
-                              {selectedDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
-                            </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {selectedDemand.tendenciaAltaPct != null && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                ↑ +{Math.round(selectedDemand.tendenciaAltaPct)}%
+                              </span>
+                            )}
+                            {selectedDemand.sazonalAltaPct != null && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
+                                Sazonal +{Math.round(selectedDemand.sazonalAltaPct)}%
+                              </span>
+                            )}
                           </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                           <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
-                            <span className="text-[10px] text-zinc-400 font-semibold block">Últimos 3 Meses</span>
+                            <span className="text-[10px] text-zinc-400 font-semibold block">Venda dos produtos</span>
                             <span className="font-bold text-zinc-900 tabular-nums">
-                              {(selectedDemand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
+                              {selectedDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/mês
+                            </span>
+                          </div>
+                          <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
+                            <span className="text-[10px] text-zinc-400 font-semibold block">Baixa no estoque (12m)</span>
+                            <span className="font-bold text-zinc-800 tabular-nums">
+                              {(selectedDemand.mediaBaixaHistorica ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/mês
                             </span>
                           </div>
                         </div>
-                        {selectedDemand.tendenciaAltaPct != null && (
-                          <p className="text-[11px] text-zinc-600">
-                            O consumo subiu nos últimos 3 meses — a cobertura e a sugestão de compra já consideram esse ritmo maior.
+                        <p className="text-[11px] text-zinc-600 tabular-nums">
+                          Necessidade em {selectedDemand.targetDays ?? targetDaysInput} dias: Simulação ({(selectedDemand.simProducao ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}) + Adicional p/ fechar {selectedDemand.targetDays ?? targetDaysInput} dias ({(selectedDemand.adicionalAlemSim ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}) = <strong>{((selectedDemand.simProducao ?? 0) + (selectedDemand.adicionalAlemSim ?? 0)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}</strong>
+                          {(selectedDemand.estoqueProntoProdutos ?? 0) > 0 && (
+                            <span className="text-zinc-500"> · Estoque já pronto nos produtos: {Math.round(selectedDemand.estoqueProntoProdutos ?? 0).toLocaleString('pt-BR')} {details.unit}</span>
+                          )}
+                        </p>
+                        {selectedDemand.desvioPerdaPct != null && (
+                          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-medium">
+                            {selectedDemand.desvioPerdaPct > 999
+                              ? 'Baixa física muito acima das vendas dos produtos — verificar perda na linha ou fórmula.'
+                              : `Baixa física ${Math.round(selectedDemand.desvioPerdaPct)}% acima das vendas dos produtos — verificar perda na linha ou fórmula.`}
                           </p>
                         )}
                       </div>
+                    ) : (
+                      selectedDemand && (selectedDemand.consumo3m != null || selectedDemand.tendenciaAltaPct != null) && (
+                        <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                              Consumo recente
+                            </span>
+                            {selectedDemand.tendenciaAltaPct != null && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                ↑ +{Math.round(selectedDemand.tendenciaAltaPct)}%
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-3 text-xs">
+                            <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
+                              <span className="text-[10px] text-zinc-400 font-semibold block">Média Geral</span>
+                              <span className="font-bold text-zinc-800 tabular-nums">
+                                {selectedDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
+                              </span>
+                            </div>
+                            <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
+                              <span className="text-[10px] text-zinc-400 font-semibold block">Últimos 3 Meses</span>
+                              <span className="font-bold text-zinc-900 tabular-nums">
+                                {(selectedDemand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
+                              </span>
+                            </div>
+                          </div>
+                          {selectedDemand.tendenciaAltaPct != null && (
+                            <p className="text-[11px] text-zinc-600">
+                              O consumo subiu nos últimos 3 meses — a cobertura e a sugestão de compra já consideram esse ritmo maior.
+                            </p>
+                          )}
+                        </div>
+                      )
                     )}
 
                     {details.lastReceivedDate && (
@@ -1515,22 +1596,30 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       {!details.productsUsedIn || details.productsUsedIn.length === 0 ? (
                         <p className="text-xs text-zinc-400 py-2">Este insumo não está cadastrado em nenhuma fórmula de produto ativo.</p>
                       ) : (
-                        <div className="bg-white border border-zinc-150 rounded-xl overflow-hidden shadow-sm max-h-48 overflow-y-auto">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-150 sticky top-0">
+                        <div className="bg-white border border-zinc-200 rounded-xl overflow-x-auto shadow-sm max-h-56 overflow-y-auto">
+                          <table className="w-full text-left text-xs whitespace-nowrap">
+                            <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-200 sticky top-0">
                               <tr>
-                                <th className="px-4 py-2.5">Código</th>
-                                <th className="px-4 py-2.5">Produto</th>
-                                <th className="px-4 py-2.5 text-right">Qtd na Fórmula</th>
+                                <th className="px-2.5 py-2">Código</th>
+                                <th className="px-2.5 py-2">Produto</th>
+                                <th className="px-2.5 py-2 text-right" title="Quantidade do insumo por unidade na fórmula">Qtd/un</th>
+                                <th className="px-2.5 py-2 text-right">Venda/mês</th>
+                                <th className="px-2.5 py-2 text-right" title="Estoque acabado líquido já pronto no produto">Pronto</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100">
                               {details.productsUsedIn.map((p) => (
                                 <tr key={p.productCode} className="hover:bg-zinc-50/50 transition-colors">
-                                  <td className="px-4 py-2 font-bold text-zinc-500 font-mono">{p.productCode}</td>
-                                  <td className="px-4 py-2 font-semibold text-zinc-800">{p.description}</td>
-                                  <td className="px-4 py-2 text-right font-medium text-zinc-900">
+                                  <td className="px-2.5 py-2 font-bold text-zinc-500 font-mono">{p.productCode}</td>
+                                  <td className="px-2.5 py-2 font-semibold text-zinc-800 max-w-[170px] sm:max-w-[205px] truncate" title={p.description}>{p.description}</td>
+                                  <td className="px-2.5 py-2 text-right font-medium text-zinc-900 tabular-nums">
                                     {p.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-right font-medium text-zinc-700 tabular-nums">
+                                    {(p.mediaVendas ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-right font-semibold text-zinc-900 tabular-nums">
+                                    {(p.estoquePronto ?? 0).toLocaleString('pt-BR')}
                                   </td>
                                 </tr>
                               ))}

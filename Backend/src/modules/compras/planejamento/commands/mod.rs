@@ -1,6 +1,7 @@
 mod categories;
 mod items;
 mod demands;
+pub mod demanda_derivada;
 mod imports;
 mod quotations;
 mod suppliers;

@@ -1074,35 +1074,49 @@ pub async fn get_insumo_detalhes(
         }
     }
 
-    let mut products_used_in: Vec<crate::models::InsumoUsedInProductItem> = Vec::new();
-    if let Ok(rows) = sqlx::query(
-        "SELECT f.product_code, p.descricao, f.quantity 
-         FROM formulations f
-         LEFT JOIN produtos p ON (
-             f.product_code = p.codigo OR
-             (f.product_code LIKE '0%' AND SUBSTR(f.product_code, 2) = p.codigo) OR
-             (p.codigo LIKE '0%' AND f.product_code = SUBSTR(p.codigo, 2))
-         )
-         WHERE f.ingredient_code = $1
-         ORDER BY f.product_code ASC",
-    )
-    .bind(&code)
-    .fetch_all(&pool)
-    .await
-    {
-        for row in &rows {
-            let item = crate::models::InsumoUsedInProductItem {
-                product_code: row.get(0),
-                description: row.get::<Option<String>, _>(1).unwrap_or_default(),
-                quantity: row.get(2),
-            };
-            if let Some(existing) = products_used_in
-                .iter_mut()
-                .find(|x| x.product_code == item.product_code)
-            {
-                existing.quantity += item.quantity;
-            } else {
-                products_used_in.push(item);
+    let vinculados = crate::modules::compras::planejamento::commands::demanda_derivada::listar_produtos_vinculados_ao_insumo(&pool, &code).await;
+    let mut products_used_in: Vec<crate::models::InsumoUsedInProductItem> = vinculados
+        .into_iter()
+        .map(|p| crate::models::InsumoUsedInProductItem {
+            product_code: p.product_code,
+            description: p.description,
+            quantity: p.quantity,
+            media_vendas: p.media_vendas,
+            estoque_pronto: p.estoque_pronto,
+        })
+        .collect();
+    if products_used_in.is_empty() {
+        if let Ok(rows) = sqlx::query(
+            "SELECT f.product_code, p.descricao, f.quantity 
+             FROM formulations f
+             LEFT JOIN produtos p ON (
+                 f.product_code = p.codigo OR
+                 (f.product_code LIKE '0%' AND SUBSTR(f.product_code, 2) = p.codigo) OR
+                 (p.codigo LIKE '0%' AND f.product_code = SUBSTR(p.codigo, 2))
+             )
+             WHERE f.ingredient_code = $1
+             ORDER BY f.product_code ASC",
+        )
+        .bind(&code)
+        .fetch_all(&pool)
+        .await
+        {
+            for row in &rows {
+                let item = crate::models::InsumoUsedInProductItem {
+                    product_code: row.get(0),
+                    description: row.get::<Option<String>, _>(1).unwrap_or_default(),
+                    quantity: row.get(2),
+                    media_vendas: 0.0,
+                    estoque_pronto: 0.0,
+                };
+                if let Some(existing) = products_used_in
+                    .iter_mut()
+                    .find(|x| x.product_code == item.product_code)
+                {
+                    existing.quantity += item.quantity;
+                } else {
+                    products_used_in.push(item);
+                }
             }
         }
     }

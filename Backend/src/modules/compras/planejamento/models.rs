@@ -278,6 +278,24 @@ pub struct DemandResult {
     /// Para `trocado`: descrição do insumo que substitui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub classificacao_detalhe: Option<String>,
+    /// `"vendas_produtos"` (demanda derivada dos produtos ativos) ou `"historico_baixa"` (fallback/Coloração/Apoio).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origem_demanda: Option<String>,
+    /// Quanto além da `sim_producao` atual falta para fechar o horizonte (`target_days`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adicional_alem_sim: Option<f64>,
+    /// Equivalente em unidade do insumo do estoque acabado líquido já pronto nos produtos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estoque_pronto_produtos: Option<f64>,
+    /// Média histórica de baixa física (`stock_movements`) para comparativo de perda no Drawer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_baixa_historica: Option<f64>,
+    /// Percentual acima da venda dos produtos quando a baixa física supera em > +25%.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desvio_perda_pct: Option<f64>,
+    /// Percentual positivo quando a janela futura dos produtos tem pico sazonal >= +25%.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sazonal_alta_pct: Option<f64>,
 }
 
 

@@ -773,6 +773,10 @@ pub struct InsumoUsedInProductItem {
     pub product_code: String,
     pub description: String,
     pub quantity: f64,
+    #[serde(default)]
+    pub media_vendas: f64,
+    #[serde(default)]
+    pub estoque_pronto: f64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

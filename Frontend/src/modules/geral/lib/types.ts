@@ -204,6 +204,18 @@ export interface DemandResult {
   consumo3m?: number;
   /** Variação positiva >= +35% dos últimos 3 meses vs média geral. */
   tendenciaAltaPct?: number;
+  /** Origem do cálculo da demanda (`vendas_produtos` ou fallback `historico_baixa`). */
+  origemDemanda?: 'vendas_produtos' | 'historico_baixa';
+  /** Quanto além da `simProducao` atual falta para fechar o horizonte (`targetDays`). */
+  adicionalAlemSim?: number;
+  /** Estoque acabado líquido já pronto nos produtos (equivalente na unidade do insumo). */
+  estoqueProntoProdutos?: number;
+  /** Média histórica de baixa física (`stock_movements`) para comparativo no Drawer. */
+  mediaBaixaHistorica?: number;
+  /** Percentual acima das vendas dos produtos quando a baixa física supera em > +25%. */
+  desvioPerdaPct?: number;
+  /** Pico sazonal nos próximos meses do calendário em produtos vinculados. */
+  sazonalAltaPct?: number;
   futureStockForecast: number;
   estimatedDurationDays: number;
   recommendedQty: number;

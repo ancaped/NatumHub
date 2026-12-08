@@ -529,11 +529,12 @@ pub fn aplicar_trocas_contribuicoes(
     }
 }
 
-/// Demanda de insumos prevista (Produção Prevista: ordens sem lote, fila manual e sugestão automática).
-async fn compute_sim_producao_map(pool: &PgPool) -> HashMap<String, f64> {
+/// Agrega o mapa de consumo da simulação prevista por insumo a partir das contribuições já coletadas.
+fn sim_producao_map_de_contribuicoes(contribs: &[SimProducaoContribution]) -> HashMap<String, f64> {
     let mut map: HashMap<String, f64> = HashMap::new();
-    for c in collect_sim_producao_contributions(pool).await {
-        *map.entry(c.ingredient_code).or_default() += c.insumo_qty;
+    for c in contribs {
+        let key = crate::modules::producao::cobertura::store::canon(&c.ingredient_code);
+        *map.entry(key).or_default() += c.insumo_qty;
     }
     map
 }
@@ -694,6 +695,7 @@ fn calcular_previsao_futura(
     current_stock + net_orders_raw + manual_in - manual_out - sim_producao
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_demand_result(
     row: sqlx::postgres::PgRow,
     target_days: i32,
@@ -710,6 +712,7 @@ fn build_demand_result(
     override_period: Option<i32>,
     manual_pending: &HashMap<String, (f64, f64)>,
     sim_producao_map: &HashMap<String, f64>,
+    derivada_map: &HashMap<String, super::demanda_derivada::DemandaInsumoDerivada>,
 ) -> Result<DemandResult, String> {
     let code: String = row.get(0);
     let desc: String = row.get(1);
@@ -812,48 +815,35 @@ fn build_demand_result(
     };
     let sum_qty = sum_movements_for_period(monthly_movements, &code, resolved_period);
 
-    let overall_avg = if sum_qty > 0.0 {
+    let overall_avg_hist = if sum_qty > 0.0 {
         sum_qty / (resolved_period as f64)
     } else if let Some(fat_avg) = avg_from_faturamento_map(fat_map, &code, resolved_period) {
         fat_avg
     } else {
         median_monthly
     };
-    let saidas_3m = ultimos_3m_saidas(monthly_movements, fat_map, &code);
-    let tend = avaliar_tendencia_insumo(overall_avg, &saidas_3m);
-    let daily_avg = tend.media_efetiva / 30.0;
+    let saidas_3m_hist = ultimos_3m_saidas(monthly_movements, fat_map, &code);
+    let tend_hist = avaliar_tendencia_insumo(overall_avg_hist, &saidas_3m_hist);
 
-    // Estoque = recálculo de movimentos (igual à tela do ERP; já desconta reservas abertas).
-    // Reserva (−R) = reserva aberta recalculada, informativa. Lotes só se o recálculo vier zerado.
-    // Não descontar a reserva de novo.
-    // pedidos (+P) = POs abertos (em Coloração/Apoio, `net_orders_raw` já desconta faltas de venda em aberto).
-    // Prev. Futura = estoque + saldo pedidos/vendas + manuais − consumo da Produção Prevista.
+    let canon_code = crate::modules::producao::cobertura::store::canon(&code);
     let (manual_in, manual_out) = manual_pending
         .get(&code)
         .copied()
         .unwrap_or((0.0, 0.0));
     let sim_producao = sim_producao_map
-        .get(&code)
+        .get(&canon_code)
+        .or_else(|| sim_producao_map.get(&code))
         .copied()
         .unwrap_or(0.0)
         .max(0.0);
+    let disponivel_antes_sim = current_stock + net_orders_raw + manual_in - manual_out;
     let future_stock_forecast =
         calcular_previsao_futura(current_stock, net_orders_raw, manual_in, manual_out, sim_producao);
-    let max_forecast = if future_stock_forecast > 0.0 {
-        future_stock_forecast
-    } else {
-        0.0
-    };
+    let max_forecast = future_stock_forecast.max(0.0);
 
     // Reserva mostrada = reserva calculada pelos lotes abertos (a mesma da cobertura); a do ERP só informa.
     let reserved_qty_erp = Some(reserved_qty_imported);
     let reserved_display = reserva_calculada;
-
-    let estimated_duration_days = if daily_avg > 0.0 {
-        (max_forecast / daily_avg).round()
-    } else {
-        9999.0
-    };
 
     let mut active_config = None;
     let mut config_level = "default".to_string();
@@ -887,56 +877,140 @@ fn build_demand_result(
         }
     }
 
-    let trigger_point = (trigger_days as f64) * daily_avg;
+    let is_produto_direto = global_config_key_for_category(cat_id_ref, cat_parent_map) != "compras_main"
+        || code.starts_with("1.34.")
+        || code.starts_with("1.30.");
 
-    let target_stock_base = (target_days_val as f64) * daily_avg;
-    let mut target_stock = target_stock_base;
-    if let Some(cfg) = active_config {
-        match cfg.objetivo_tipo.as_str() {
-            "porcentagem" => {
-                target_stock = target_stock_base * (1.0 + cfg.objetivo_valor / 100.0);
-            }
-            "desvio_padrao" => {
-                let std_dev = std_dev_from_monthly_map(monthly_movements, &code);
-                target_stock = target_stock_base + std_dev;
-            }
-            "multiplicador" => {
-                let std_dev = std_dev_from_monthly_map(monthly_movements, &code);
-                target_stock = target_stock_base + cfg.objetivo_valor * std_dev;
-            }
-            _ => {}
-        }
-    }
-
-    // Usa Prev. Futura real (pode ser negativa por sim_producao). Clamp em max_forecast
-    // só para duração — senão o déficit da simulação some da compra recomendada.
-    let recommended_qty = if daily_avg <= 0.0 {
-        0.0
-    } else if estimated_duration_days >= (target_days_val as f64) {
-        0.0
+    let deriv_ativa = if !is_produto_direto {
+        derivada_map.get(&canon_code).filter(|d| d.tem_vinculo_formula)
     } else {
-        let raw_rec = target_stock - future_stock_forecast;
-        if raw_rec > 0.0 {
-            raw_rec.round()
+        None
+    };
+
+    let (
+        overall_avg,
+        consumo_3m,
+        tendencia_alta_pct,
+        estimated_duration_days,
+        trigger_point,
+        target_stock,
+        recommended_qty,
+        qtd_ate_objetivo,
+        urgency,
+        origem_demanda,
+        adicional_alem_sim,
+        estoque_pronto_produtos,
+        media_baixa_historica,
+        desvio_perda_pct,
+        sazonal_alta_pct,
+    ) = if let Some(deriv) = deriv_ativa {
+        let (obj_tipo, obj_valor) = active_config
+            .map(|c| (c.objetivo_tipo.as_str(), c.objetivo_valor))
+            .unwrap_or(("padrao", 0.0));
+        let std_dev_mensal = if obj_tipo == "desvio_padrao" || obj_tipo == "multiplicador" {
+            std_dev_from_monthly_map(monthly_movements, &code)
         } else {
             0.0
+        };
+        let rec = super::demanda_derivada::calcular_recomendacao_derivada(
+            deriv,
+            disponivel_antes_sim,
+            sim_producao,
+            trigger_days,
+            target_days_val,
+            obj_tipo,
+            obj_valor,
+            std_dev_mensal,
+        );
+        let media_hist_opt = if overall_avg_hist > 0.0 {
+            Some((overall_avg_hist * 100.0).round() / 100.0)
+        } else {
+            None
+        };
+        let desvio_pct = if deriv.produtos_ativos_count > 0
+            && deriv.media_derivada_mensal > 0.0
+            && overall_avg_hist >= 10.0
+            && overall_avg_hist > deriv.media_derivada_mensal * 1.25
+        {
+            Some(((overall_avg_hist / deriv.media_derivada_mensal - 1.0) * 100.0).round())
+        } else {
+            None
+        };
+        let c3m = if deriv.consumo_3m_derivado > 0.0 {
+            Some((deriv.consumo_3m_derivado * 100.0).round() / 100.0)
+        } else {
+            None
+        };
+        (
+            deriv.media_derivada_mensal,
+            c3m,
+            deriv.tendencia_alta_pct,
+            rec.estimated_duration_days,
+            rec.trigger_point,
+            rec.target_stock,
+            rec.recommended_qty,
+            rec.qtd_ate_objetivo,
+            rec.urgency,
+            Some("vendas_produtos".to_string()),
+            Some((rec.adicional_alem_sim * 100.0).round() / 100.0),
+            Some((deriv.estoque_pronto_insumo_eq * 100.0).round() / 100.0),
+            media_hist_opt,
+            desvio_pct,
+            deriv.sazonal_alta_pct,
+        )
+    } else {
+        let daily_avg = tend_hist.media_efetiva / 30.0;
+        let est_dur = if daily_avg > 0.0 { (max_forecast / daily_avg).round() } else { 9999.0 };
+        let trig_pt = (trigger_days as f64) * daily_avg;
+        let tgt_base = (target_days_val as f64) * daily_avg;
+        let mut tgt = tgt_base;
+        if let Some(cfg) = active_config {
+            match cfg.objetivo_tipo.as_str() {
+                "porcentagem" => tgt = tgt_base * (1.0 + cfg.objetivo_valor / 100.0),
+                "desvio_padrao" => tgt = tgt_base + std_dev_from_monthly_map(monthly_movements, &code),
+                "multiplicador" => tgt = tgt_base + cfg.objetivo_valor * std_dev_from_monthly_map(monthly_movements, &code),
+                _ => {}
+            }
         }
-    };
-
-    // Fora do gatilho a recomendação é 0; este campo mostra o quanto falta até o objetivo.
-    let qtd_ate_objetivo = if daily_avg <= 0.0 {
-        0.0
-    } else {
-        let raw = target_stock - future_stock_forecast;
-        if raw > 0.0 { raw.round() } else { 0.0 }
-    };
-
-    let urgency = if estimated_duration_days < (trigger_days as f64) {
-        "critical".to_string()
-    } else if estimated_duration_days < (target_days_val as f64) {
-        "warning".to_string()
-    } else {
-        "ok".to_string()
+        let rec_q = if daily_avg <= 0.0 || est_dur >= (target_days_val as f64) {
+            0.0
+        } else {
+            (tgt - future_stock_forecast).max(0.0).round()
+        };
+        let qtd_obj = if daily_avg <= 0.0 {
+            0.0
+        } else {
+            (tgt - future_stock_forecast).max(0.0).round()
+        };
+        let urg = if est_dur < (trigger_days as f64) {
+            "critical".to_string()
+        } else if est_dur < (target_days_val as f64) {
+            "warning".to_string()
+        } else {
+            "ok".to_string()
+        };
+        let c3m = if tend_hist.consumo_3m > 0.0 {
+            Some((tend_hist.consumo_3m * 100.0).round() / 100.0)
+        } else {
+            None
+        };
+        (
+            overall_avg_hist,
+            c3m,
+            tend_hist.tendencia_alta_pct,
+            est_dur,
+            trig_pt,
+            tgt,
+            rec_q,
+            qtd_obj,
+            urg,
+            Some("historico_baixa".to_string()),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
     };
 
     let last_supplier_invoice = last_supplier_invoice_map.get(&code).cloned();
@@ -959,12 +1033,8 @@ fn build_demand_result(
         avg2025: avg25_corrected,
         avg2026: avg26_corrected,
         overall_avg,
-        consumo_3m: if tend.consumo_3m > 0.0 {
-            Some((tend.consumo_3m * 100.0).round() / 100.0)
-        } else {
-            None
-        },
-        tendencia_alta_pct: tend.tendencia_alta_pct,
+        consumo_3m,
+        tendencia_alta_pct,
         future_stock_forecast,
         estimated_duration_days,
         recommended_qty,
@@ -984,6 +1054,12 @@ fn build_demand_result(
         sem_controle: false,
         classificacao: None,
         classificacao_detalhe: None,
+        origem_demanda,
+        adicional_alem_sim,
+        estoque_pronto_produtos,
+        media_baixa_historica,
+        desvio_perda_pct,
+        sazonal_alta_pct,
     })
 }
 
@@ -1293,7 +1369,14 @@ pub async fn get_demands_query(
     .map_err(|e| e.to_string())?;
 
     let auto_ignored = get_auto_ignored_ingredients_query(pool.clone()).await?;
-    let sim_producao_map = compute_sim_producao_map(&pool).await;
+    let sim_contribs = collect_sim_producao_contributions(&pool).await;
+    let sim_producao_map = sim_producao_map_de_contribuicoes(&sim_contribs);
+    let carregar_derivada = !matches!(category_id.as_deref(), Some("cat_coloracao") | Some("cat_apoio"));
+    let derivada_map = if carregar_derivada {
+        super::demanda_derivada::carregar_demanda_derivada_para_insumos(&pool, &sim_contribs, target_days).await
+    } else {
+        HashMap::new()
+    };
     // Decisões do Edson (se falhar, a tabela segue sem esses campos).
     let classes = crate::modules::producao::insumos_classificacao::carregar_por_tipo(&pool).await.unwrap_or_default();
     let mut trocados: HashMap<String, String> = HashMap::new();
@@ -1320,6 +1403,7 @@ pub async fn get_demands_query(
             override_period,
             &manual_pending,
             &sim_producao_map,
+            &derivada_map,
         )?;
         if !auto_ignored.contains_key(&item.item_code) {
             let mut item = item;
@@ -1334,6 +1418,9 @@ pub async fn get_demands_query(
                 item.classificacao = Some(classe.clone());
                 item.recommended_qty = 0.0;
                 item.qtd_ate_objetivo = 0.0;
+                if item.adicional_alem_sim.is_some() {
+                    item.adicional_alem_sim = Some(0.0);
+                }
             } else if let Some(para) = trocados.get(&chave) {
                 item.classificacao = Some("trocado".to_string());
                 item.classificacao_detalhe = Some(para.clone());
