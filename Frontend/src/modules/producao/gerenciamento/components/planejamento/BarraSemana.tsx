@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarClock, RefreshCw, ChevronLeft, ChevronRight, Package, Plus, Sparkles, ShieldCheck, Printer, Settings, Trash2, MoreHorizontal, LayoutGrid, List, ClipboardCheck } from 'lucide-react';
+import { CalendarClock, RefreshCw, ChevronLeft, ChevronRight, Package, Plus, Sparkles, ShieldCheck, Printer, Settings, Trash2, MoreHorizontal, LayoutGrid, List } from 'lucide-react';
 import type { ReatorConfig, PlanejamentoItem } from './lib/planejamentoSemanal';
 import type { DiaSemana } from './tiposDrawers';
 
@@ -18,7 +18,6 @@ export interface AcoesBarra {
   fetchPlanejamento: () => void;
   fetchFila: () => void;
   handleOpenScheduleModal: (product: any | null, targetDate?: string, targetReator?: string) => void;
-  handleRunHeuristic: () => void;
   handlePrintWeeklyPlan: () => void;
   handleClearWeek: () => void;
   setCoberturaAberta: (v: boolean) => void;
@@ -31,22 +30,19 @@ interface BarraSemanaProps {
   acoes: AcoesBarra;
   podeEditar: boolean;
   demandBankOpen: boolean;
-  sugerindo: boolean;
   reatores: ReatorConfig[];
   visao: 'grade' | 'lista';
   setVisao: (v: 'grade' | 'lista') => void;
-  verificacaoPcpTotal?: number;
-  onOpenVerificacaoPcp?: () => void;
-  onOpenPlanejarDia?: () => void;
+  onOpenSugerir?: () => void;
 }
 
 const BTN = 'max-md:min-h-11 max-md:min-w-11 max-md:justify-center px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs bg-white hover:bg-zinc-50 text-zinc-800 border border-zinc-300';
 
 /** Barra superior: navegação da semana e as quatro ações do dia a dia; o resto fica no menu "Mais". */
-export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, sugerindo, reatores, visao, setVisao, verificacaoPcpTotal = 0, onOpenVerificacaoPcp, onOpenPlanejarDia }: BarraSemanaProps) {
+export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, reatores, visao, setVisao, onOpenSugerir }: BarraSemanaProps) {
   const { currentWeekKey, weekDays, loadingPlan, plannedItems, filaTodos } = semana;
   const {
-    handlePrevWeek, handleToday, handleNextWeek, fetchPlanejamento, fetchFila, handleOpenScheduleModal, handleRunHeuristic,
+    handlePrevWeek, handleToday, handleNextWeek, fetchPlanejamento, fetchFila, handleOpenScheduleModal,
     handlePrintWeeklyPlan, handleClearWeek, setCoberturaAberta, setReatoresModalOpen, setDemandBankOpen,
   } = acoes;
   const [maisAberto, setMaisAberto] = useState(false);
@@ -126,19 +122,15 @@ export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, sugerin
               <Plus size={14} className="text-zinc-600" />
               <span>Agendar</span>
             </button>
-            <button onClick={handleRunHeuristic} disabled={sugerindo} className={BTN} title="Sugerir a semana a partir da lista Tudo p/ Produzir Hoje, por urgência">
-              <Sparkles size={14} className="text-zinc-500" />
-              <span>{sugerindo ? 'Montando…' : 'Sugerir'}</span>
-            </button>
-            {onOpenPlanejarDia && (
+            {onOpenSugerir && (
               <button
                 type="button"
-                onClick={onOpenPlanejarDia}
+                onClick={onOpenSugerir}
                 className="max-md:min-h-11 max-md:min-w-11 max-md:justify-center px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs bg-zinc-900 hover:bg-zinc-800 text-white border border-zinc-900"
-                title="Simular e otimizar D+1 com folga, gargalos pós-reator e chegadas de compras"
+                title="Sugerir produção por dia ou para a semana inteira"
               >
                 <Sparkles size={14} />
-                <span>Planejar D+1</span>
+                <span>Sugerir</span>
               </button>
             )}
           </>
@@ -148,21 +140,6 @@ export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, sugerin
           <ShieldCheck size={14} className="text-zinc-500" />
           <span>Insumos</span>
         </button>
-
-        {onOpenVerificacaoPcp && (
-          <button
-            type="button"
-            onClick={onOpenVerificacaoPcp}
-            className={BTN}
-            title="Auditoria 80/20 de cadastros críticos dos itens ativos (não bloqueante)"
-          >
-            <ClipboardCheck size={14} className={verificacaoPcpTotal > 0 ? 'text-amber-600' : 'text-emerald-600'} />
-            <span>Verificação PCP</span>
-            <span className={`font-mono px-1.5 rounded text-[11px] md:text-[10px] ${verificacaoPcpTotal > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-zinc-100 text-zinc-800'}`}>
-              {verificacaoPcpTotal}
-            </span>
-          </button>
-        )}
 
         <div className="relative" ref={maisRef}>
           <button onClick={() => setMaisAberto(v => !v)} className={BTN} aria-haspopup="menu" aria-expanded={maisAberto} title="Mais ações">

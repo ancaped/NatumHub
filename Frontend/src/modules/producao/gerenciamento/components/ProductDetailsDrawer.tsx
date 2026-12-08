@@ -38,7 +38,7 @@ export function CicloVidaTendenciaCard({ details }: { details: any }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="text-[10px] text-zinc-500 font-bold uppercase block">
-            Ciclo de Vida & Tendência (3m vs. 12m)
+            Ritmo de vendas
           </span>
           <span className="text-xs font-bold text-zinc-900">
             Cadastrado em:{' '}
@@ -61,10 +61,10 @@ export function CicloVidaTendenciaCard({ details }: { details: any }) {
             }`}
           >
             {details.tendenciaStatus === 'acelerando'
-              ? `↑ Acelerando +${Math.round(Number(details.tendenciaPct) || 0)}%`
+              ? `Vendas em alta (+${Math.round(Number(details.tendenciaPct) || 0)}%)`
               : details.tendenciaStatus === 'reprimido_por_falta'
-                ? 'Falta reprimiu vendas'
-                : `↓ Queda c/ estoque (${Math.round(Number(details.tendenciaPct) || 0)}%)`}
+                ? 'Faltou estoque'
+                : `Vendas em queda (${Math.round(Number(details.tendenciaPct) || 0)}%)`}
           </span>
         )}
       </div>
@@ -90,12 +90,12 @@ export function CicloVidaTendenciaCard({ details }: { details: any }) {
       </div>
       <p className="text-[11px] text-zinc-600 leading-snug">
         {details.tendenciaStatus === 'acelerando'
-          ? `Demanda recente superou o histórico e elevou a média efetiva para ${(Number(details.mediaVendas) || 0).toFixed(1)}/m (protegida por teto anti-outlier).`
+          ? `Vendas recentes acima do histórico; média efetiva ajustada para ${(Number(details.mediaVendas) || 0).toFixed(1)}/m.`
           : details.tendenciaStatus === 'reprimido_por_falta'
-            ? `Queda nos últimos meses ocorreu junto com falta de estoque; média efetiva (${(Number(details.mediaVendas) || 0).toFixed(1)}/m) preservada sem penalizar meses zerados.`
+            ? `Queda recente por falta de estoque; média efetiva (${(Number(details.mediaVendas) || 0).toFixed(1)}/m) preservada.`
             : details.tendenciaStatus === 'caindo_com_estoque'
-              ? 'Vendas recuaram nos últimos 3 meses com estoque disponível em prateleira — avaliar objetivo comercial da linha.'
-              : `Ritmo estável com média efetiva de ${(Number(details.mediaVendas) || 0).toFixed(1)}/m pelos ${details.mesesAtivos ?? 12} meses ativos.`}
+              ? 'Vendas recuaram nos últimos 3 meses mesmo com estoque disponível.'
+              : `Ritmo estável com média efetiva de ${(Number(details.mediaVendas) || 0).toFixed(1)}/m em ${details.mesesAtivos ?? 12} meses ativos.`}
       </p>
     </div>
   );

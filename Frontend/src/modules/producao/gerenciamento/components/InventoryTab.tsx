@@ -620,10 +620,10 @@ export function InventoryTab({
                 title="Filtrar por tendência de vendas (3m vs histórico)"
               >
                 <option value="ALL">Todas Tendências</option>
-                <option value="nao_estavel">Em Tendência (3m vs 12m)</option>
-                <option value="acelerando">↑ Acelerando</option>
-                <option value="reprimido_por_falta">Falta Reprimiu</option>
-                <option value="caindo_com_estoque">↓ Queda c/ Estoque</option>
+                <option value="nao_estavel">Em Tendência</option>
+                <option value="acelerando">Vendas em alta</option>
+                <option value="reprimido_por_falta">Faltou estoque</option>
+                <option value="caindo_com_estoque">Vendas em queda</option>
               </select>
               <button
                 type="button"
@@ -880,17 +880,17 @@ export function InventoryTab({
                             {p.tendencia_status === 'reprimido_por_falta' && (
                               <span
                                 className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-sans font-bold"
-                                title="Vendas recuaram após falta em estoque; média protegida contra espiral da morte"
+                                title="As vendas caíram por falta de estoque; a média continua preservada"
                               >
-                                Falta reprimiu
+                                Faltou estoque
                               </span>
                             )}
                             {p.tendencia_status === 'caindo_com_estoque' && (
                               <span
                                 className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-300 text-[9px] font-sans font-bold"
-                                title={`Queda comercial real com estoque disponível (${Math.round(p.tendencia_pct ?? 0)}%)`}
+                                title={`Queda de vendas com estoque disponível (${Math.round(p.tendencia_pct ?? 0)}%)`}
                               >
-                                ↓ Queda c/ est.
+                                Em queda
                               </span>
                             )}
                           </div>

@@ -38,8 +38,7 @@ import { ListaSemana } from './planejamento/ListaSemana';
 import { AvisoDesfazer, type DesfazerAcao } from './planejamento/AvisoDesfazer';
 import { OrdemDrawer } from './planejamento/OrdemDrawer';
 import { BarraSemana } from './planejamento/BarraSemana';
-import { PlanejarDiaDrawer } from './planejamento/PlanejarDiaDrawer';
-import { VerificacaoPcpDrawer, useVerificacaoPcp } from '../../components/VerificacaoPcpDrawer';
+import { SugerirProducaoDrawer } from './planejamento/SugerirProducaoDrawer';
 import { ListaPorDia } from './planejamento/ListaPorDia';
 import { GradeSemanal } from './planejamento/GradeSemanal';
 import { GavetaFila } from './planejamento/GavetaFila';
@@ -81,9 +80,7 @@ export function PlanejamentoSemanalTab({
   
   // Reatores
   const [reatores, setReatores] = useState<ReatorConfig[]>(DEFAULT_REATORES);
-  const verificacaoPcp = useVerificacaoPcp();
-  const [verificacaoPcpAberta, setVerificacaoPcpAberta] = useState(false);
-  const [planejarDiaAberta, setPlanejarDiaAberta] = useState(false);
+  const [sugerirAberto, setSugerirAberto] = useState(false);
   const [loadingReatores, setLoadingReatores] = useState(false);
   const [reatoresModalOpen, setReatoresModalOpen] = useState(false);
 
@@ -203,8 +200,6 @@ export function PlanejamentoSemanalTab({
     }
   }, [onShowDetails]);
 
-  // "Sugerir Sequência": a prévia e a gravação vêm do servidor (2 passos).
-  const [sugerindo, setSugerindo] = useState(false);
   const { pedir: pedirPrevia, elemento: previaServidor } = usePreviaServidor(avisar);
 
   // Datas da semana de Segunda a Sexta
@@ -1441,46 +1436,6 @@ export function PlanejamentoSemanalTab({
   // 1. IMPRESSÃO DA PROGRAMAÇÃO SEMANAL DE PRODUÇÃO (A4 COMPACTO E DIRETO)
   const handlePrintWeeklyPlan = () => imprimirPlanejamentoSemanal({ currentWeekKey, weekDays, plannedItems, reatores, weekStats, avisar });
 
-  // Sugestão da semana ("Seguir sequência"): o servidor percorre a fila (manuais por prioridade, depois automáticos por EFP)
-  // e só propõe o que tem 100% dos insumos e embalagens cobertos, contando o quadro e o que a própria sequência já colocou.
-  // Aqui só se mostra a prévia (bateladas e pulados) e se grava no OK.
-  const handleRunHeuristic = async () => {
-    setSugerindo(true);
-    try {
-      const dm = (iso: string) => iso.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
-      await pedirPrevia({
-        url: '/producao/planejamento/sugerir-sequencia',
-        init: {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ week: currentWeekKey, motivo: 'Seguir sequência (tela do Planejamento)' }),
-        },
-        titulo: `Seguir sequência — semana ${currentWeekKey.split('-W')[1]}`,
-        confirmarRotulo: 'Gravar sequência',
-        linhas: (d) => (d?.bateladas ?? []).map((b: any) => ({
-          titulo: `${b.descricao || b.produto}${b.partes > 1 ? ` (batelada ${b.parte}/${b.partes})` : ''}`,
-          detalhe: `${dm(String(b.dia))} · ${getShortReatorName(b.reator, undefined, reatores)} · ${Number(b.kg).toLocaleString('pt-BR')} kg · ${b.recipiente} · ${b.origem === 'automatica' ? 'automático' : 'manual'}`,
-        })),
-        avisos: (d) => [
-          ...(d?.bateladas ?? []).length === 0 ? ['Nenhum item da fila tem os insumos 100% cobertos para entrar na semana.'] : [],
-          ...(d?.avisos ?? []),
-          ...(d?.pulados ?? []).slice(0, 12).map((p: any) => `${p.codigo} ${p.descricao}: ${p.detalhe}`),
-          ...((d?.pulados ?? []).length > 12 ? [`E mais ${(d.pulados.length - 12)} item(ns) pulado(s).`] : []),
-        ],
-        erroPadrao: 'Não foi possível montar a sugestão da semana.',
-        aoConcluir: async () => {
-          await fetchPlanejamento();
-          await fetchFila();
-          avisar('Planejamento semanal aplicado.', 'sucesso');
-          window.dispatchEvent(new CustomEvent('natum:refresh-acompanhamento'));
-          onScheduleChanged?.();
-        },
-      });
-    } finally {
-      setSugerindo(false);
-    }
-  };
-
   // Fixa um item automático da fila: vira item manual (rota existente, 2 passos) e passa a mandar sobre o automático.
   const handleFixarNaFila = (prod: any) => {
     void pedirPrevia({
@@ -1573,18 +1528,15 @@ export function PlanejamentoSemanalTab({
       <BarraSemana
         semana={{ currentWeekKey, weekDays, loadingPlan, plannedItems, filaTodos }}
         acoes={{
-          handlePrevWeek, handleToday, handleNextWeek, fetchPlanejamento, fetchFila, handleOpenScheduleModal, handleRunHeuristic,
+          handlePrevWeek, handleToday, handleNextWeek, fetchPlanejamento, fetchFila, handleOpenScheduleModal,
           handlePrintWeeklyPlan, handleClearWeek, setCoberturaAberta, setReatoresModalOpen, setDemandBankOpen,
         }}
         podeEditar={podeEditar}
         demandBankOpen={demandBankOpen}
-        sugerindo={sugerindo}
         reatores={reatores}
         visao={visao}
         setVisao={setVisao}
-        verificacaoPcpTotal={verificacaoPcp.dados?.totalItensComPendencia ?? 0}
-        onOpenVerificacaoPcp={() => setVerificacaoPcpAberta(true)}
-        onOpenPlanejarDia={() => setPlanejarDiaAberta(true)}
+        onOpenSugerir={() => setSugerirAberto(true)}
       />
 
       {/* ÁREA PRINCIPAL: GRADE DE REATORES + GAVETA LATERAL DE DEMANDAS */}
@@ -1768,26 +1720,27 @@ export function PlanejamentoSemanalTab({
         onMudou={recarregarCobertura}
       />
 
-      <VerificacaoPcpDrawer
-        aberto={verificacaoPcpAberta}
-        onClose={() => setVerificacaoPcpAberta(false)}
-        dados={verificacaoPcp.dados}
-        carregando={verificacaoPcp.carregando}
-        onAtualizar={verificacaoPcp.carregar}
-        onAbrirProduto={(codigo) => {
-          if (onShowDetails) onShowDetails(codigo);
-          else setInternalDrawerCode(codigo);
-          if (!onShowDetails) setInternalDrawerOpen(true);
-        }}
-      />
-
-      <PlanejarDiaDrawer
-        aberto={planejarDiaAberta}
-        onClose={() => setPlanejarDiaAberta(false)}
+      <SugerirProducaoDrawer
+        aberto={sugerirAberto}
+        onClose={() => setSugerirAberto(false)}
         podeEditar={podeEditar}
-        onConfirmado={async (msg) => {
+        semanaAtual={currentWeekKey}
+        diasSemana={weekDays}
+        reatores={reatores}
+        onAplicado={async (msg, dataAplicada) => {
           avisar(msg, 'sucesso');
-          await Promise.all([fetchPlanejamento(), fetchFila()]);
+          let mudouSemana = false;
+          if (dataAplicada) {
+            const dAlvo = new Date(`${dataAplicada.slice(0, 10)}T12:00:00`);
+            if (!Number.isNaN(dAlvo.getTime()) && getWeekKey(dAlvo) !== currentWeekKey) {
+              setCurrentDate(dAlvo);
+              mudouSemana = true;
+            }
+          }
+          if (!mudouSemana) {
+            await Promise.all([fetchPlanejamento(), fetchFila()]);
+          }
+          window.dispatchEvent(new CustomEvent('natum:refresh-acompanhamento'));
           onScheduleChanged?.();
         }}
       />

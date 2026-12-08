@@ -86,6 +86,10 @@ pub struct OtimizarDiaBody {
     pub incluir_oportunidades_mesma_formula: Option<bool>,
     #[serde(default, alias = "modoCenario")]
     pub modo_cenario: Option<String>,
+    #[serde(default, alias = "ignorarOcultacaoAutomatica")]
+    pub ignorar_ocultacao_automatica: Option<bool>,
+    #[serde(default, alias = "codigosIncluidos")]
+    pub codigos_incluidos: Option<Vec<String>>,
     pub motivo: Option<String>,
     #[serde(default)]
     pub confirmar: bool,
@@ -154,6 +158,9 @@ pub struct BateladaProposta {
     pub origem: &'static str,
     pub score: f64,
     pub tendencia_status: String,
+    pub motivo_humano: &'static str,
+    pub aviso_pos_reator: Option<String>,
+    pub dias_pos_reator: i32,
     pub reator_id: String,
     pub reator_nome: String,
     pub dia: NaiveDate,
@@ -168,6 +175,93 @@ pub struct BateladaProposta {
     pub dia_pos_cq: NaiveDate,
     pub usou_folga: bool,
     pub observacoes: String,
+}
+
+pub fn motivo_humano_item(
+    eh_manual: bool,
+    estoque_futuro: i64,
+    faltas_ativas: i64,
+    status: &str,
+    tendencia_status: &str,
+) -> &'static str {
+    if eh_manual {
+        "Fila manual"
+    } else if estoque_futuro < 0 || faltas_ativas > 0 {
+        "Pedido em falta"
+    } else if status == "critico" && tendencia_status == "acelerando" {
+        "Estoque crítico · vendas em alta"
+    } else if status == "critico" {
+        "Estoque crítico"
+    } else if tendencia_status == "acelerando" {
+        "Reposição · vendas em alta"
+    } else {
+        "Reposição de estoque"
+    }
+}
+
+/// Distribui uma carga (unidades) pelos dias uteis a partir de `inicio`, respeitando o
+/// orcamento diario, e retorna quantos dias uteis serao necessarios.
+pub fn distribuir_carga_pos_reator(
+    usado_por_dia: &mut HashMap<NaiveDate, i64>,
+    inicio: NaiveDate,
+    total_un: i64,
+    orcamento_dia: f64,
+) -> i32 {
+    if total_un <= 0 {
+        return 0;
+    }
+    let cap_dia = if orcamento_dia >= 1.0 {
+        orcamento_dia.floor() as i64
+    } else {
+        total_un
+    };
+    let mut restante = total_un;
+    let mut dia = inicio;
+    let mut passos = 0;
+    let mut primeiro_alocado: Option<i32> = None;
+    let mut ultimo_alocado = 0;
+    while restante > 0 && passos < 30 {
+        let usado = usado_por_dia.get(&dia).copied().unwrap_or(0);
+        let livre = (cap_dia - usado).max(0);
+        let alocar = if passos == 0 && usado == 0 && livre == 0 {
+            restante
+        } else {
+            restante.min(livre)
+        };
+        if alocar > 0 {
+            *usado_por_dia.entry(dia).or_insert(0) += alocar;
+            restante -= alocar;
+            if primeiro_alocado.is_none() {
+                primeiro_alocado = Some(passos);
+            }
+            ultimo_alocado = passos;
+        }
+        passos += 1;
+        if restante > 0 {
+            dia = feriados::proximo_dia_util_apos(dia);
+        }
+    }
+    if restante > 0 {
+        *usado_por_dia.entry(dia).or_insert(0) += restante;
+        if primeiro_alocado.is_none() {
+            primeiro_alocado = Some(passos);
+        }
+        ultimo_alocado = passos;
+    }
+    match primeiro_alocado {
+        Some(ini) => (ultimo_alocado - ini + 1).max(1),
+        None => 1,
+    }
+}
+
+/// Decisao deterministica P8a para admissao pos-reator:
+/// - Nunca descarta batelada unica porque seu volume (>100% de 1 dia) exige varios dias pos-CQ.
+/// - Itens manuais, com falta (`estoque_futuro < 0` / `faltas_ativas > 0`), criticos ou em modo
+///   `zerar_faltas` nunca sao bloqueados por carga pos-reator.
+/// - Reposicao ordinaria (`status == "ordem"`) so aguarda o proximo dia se o dia pos-CQ ja
+///   estiver >= 85% ocupado antes desta batelada.
+pub fn dia_pos_cq_saturado_para_ordem(usado_atual: i64, orcamento_dia: f64) -> bool {
+    orcamento_dia > 0.0 && usado_atual >= (orcamento_dia * 0.85).round() as i64
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -237,7 +331,9 @@ struct CandidatoAvaliacao<'a> {
     rot_manual: bool,
     dias_cq: Option<i32>,
     linha_envase: String,
+    status_prod: String,
     tendencia_status: String,
+    motivo_humano: &'static str,
     espaco_status: String,
     estouro_abundante: bool,
 }
@@ -371,6 +467,9 @@ pub async fn otimizar_dia(
     let (escolhidos_idx, _) =
         escolher_automaticos(&resumo_nec, &codigos_manuais, &planejados_semana, &descartados);
     let automatica_oculta = crate::modules::producao::fila::fila_automatica_oculta(pool).await?;
+    let incluir_automaticos = !automatica_oculta
+        || corpo.ignorar_ocultacao_automatica.unwrap_or(true)
+        || manuais.is_empty();
 
     let mut itens_fila: Vec<ItemCalculado> = manuais
         .iter()
@@ -379,12 +478,16 @@ pub async fn otimizar_dia(
             item_manual(m, calc_map.get(&c), regras.get(&c))
         })
         .collect();
-    if !automatica_oculta {
+    if incluir_automaticos {
         itens_fila.extend(
             escolhidos_idx
                 .iter()
                 .map(|i| item_automatico(&necessarios[*i], regras.get(&canon(&necessarios[*i].codigo)))),
         );
+    }
+    if let Some(incluidos) = corpo.codigos_incluidos.as_ref() {
+        let filtro: HashSet<String> = incluidos.iter().map(|c| canon(c)).collect();
+        itens_fila.retain(|i| filtro.contains(&canon(&i.codigo)));
     }
 
     // Adiciona itens ja existentes em [data_alvo - 5 .. data_alvo + 5] para contabilizar carga pos-reator
@@ -392,12 +495,15 @@ pub async fn otimizar_dia(
         "SELECT id, data_planejada, reator_id, codigo_produto, quantidade_planejada::float8, linha_envase, COALESCE(batch_id, id) AS grupo
          FROM producao_planejamento_semanal
          WHERE COALESCE(ordem_status, 'planejado') <> 'cancelado'
-           AND data_planejada BETWEEN $1 AND $2",
+           AND data_planejada BETWEEN $1 AND $2
+         ORDER BY data_planejada ASC, id ASC",
     )
     .bind(data_alvo - Duration::days(5))
     .bind(data_alvo + Duration::days(5))
     .fetch_all(pool)
     .await?;
+
+    let cap_rot_liq = (params_db.cap_rotulagem_manual_un_dia * fator_util).floor();
 
     let mut grupos_no_dia_alvo: HashSet<String> = HashSet::new();
     let mut bases_no_dia_alvo: HashSet<String> = HashSet::new();
@@ -412,7 +518,7 @@ pub async fn otimizar_dia(
     }
     let _ = &bases_no_dia_alvo;
     let mut rot_usada_dia: HashMap<NaiveDate, i64> = HashMap::new();
-    let mut envase_usado_dia: HashMap<(NaiveDate, String), i64> = HashMap::new();
+    let mut envase_usado_por_linha: HashMap<String, HashMap<NaiveDate, i64>> = HashMap::new();
     for r in &existentes_rows {
         let dia: NaiveDate = r.get("data_planejada");
         let rid: String = r.get("reator_id");
@@ -448,12 +554,17 @@ pub async fn otimizar_dia(
             &params_sim,
         );
         if proj.consome_rotulagem_manual_un > 0 {
-            *rot_usada_dia.entry(proj.dia_pos_cq).or_insert(0) += proj.consome_rotulagem_manual_un;
+            distribuir_carga_pos_reator(
+                &mut rot_usada_dia,
+                proj.dia_pos_cq,
+                proj.consome_rotulagem_manual_un,
+                cap_rot_liq,
+            );
         }
         if proj.consome_envase_un > 0 {
-            *envase_usado_dia
-                .entry((proj.dia_pos_cq, proj.linha_envase))
-                .or_insert(0) += proj.consome_envase_un;
+            let cap_l = (capacidade_envase_da_linha(&proj.linha_envase, &params_db) * fator_util).floor();
+            let mapa_linha = envase_usado_por_linha.entry(proj.linha_envase).or_default();
+            distribuir_carga_pos_reator(mapa_linha, proj.dia_pos_cq, proj.consome_envase_un, cap_l);
         }
     }
 
@@ -548,6 +659,13 @@ pub async fn otimizar_dia(
             && estoque_futuro >= 0
             && faltas_ativas <= 0;
 
+        let motivo_hum = motivo_humano_item(
+            !item.automatico,
+            estoque_futuro,
+            faltas_ativas,
+            &status_prod,
+            &tend_status,
+        );
         candidatos.push(CandidatoAvaliacao {
             linha_envase: normalizar_linha_envase(item.linha_envase.as_deref()).to_string(),
             item,
@@ -556,7 +674,9 @@ pub async fn otimizar_dia(
             peso_un_kg: peso_un,
             rot_manual: rot_raw.unwrap_or(false),
             dias_cq: calc.and_then(|p| p.dias_ate_envase),
+            status_prod,
             tendencia_status: tend_status,
+            motivo_humano: motivo_hum,
             espaco_status,
             estouro_abundante,
         });
@@ -578,7 +698,6 @@ pub async fn otimizar_dia(
     let mut bateladas_usadas = grupos_no_dia_alvo.len();
     let mut conn = pool.acquire().await?;
 
-    let cap_rot_liq = (params_db.cap_rotulagem_manual_un_dia * fator_util).floor();
     let cap_rot_teto = params_db.cap_rotulagem_manual_un_dia.floor();
 
     for cand in &candidatos {
@@ -717,7 +836,7 @@ pub async fn otimizar_dia(
             continue;
         }
 
-        // Projecao pos-reator (rotulagem manual + envase no dia apos CQ)
+        // Projecao pos-reator (rotulagem manual + envase no dia apos CQ com transbordo em dias uteis)
         let kg_total: f64 = bats.iter().map(|b| b.kg).sum();
         let proj = projetar_etapas_pos_reator(
             data_alvo,
@@ -728,62 +847,62 @@ pub async fn otimizar_dia(
             Some(&cand.linha_envase),
             &params_sim,
         );
-        let mut usou_folga = false;
+        let eh_prioritario = !cand.item.automatico || urg_falta || cenario_modo == "zerar_faltas";
+        let eh_ordem_ordinaria = !eh_prioritario && cand.status_prod == "ordem";
         let rot_atual = rot_usada_dia.get(&proj.dia_pos_cq).copied().unwrap_or(0);
-        if proj.consome_rotulagem_manual_un > 0 && (rot_atual + proj.consome_rotulagem_manual_un) as f64 > cap_rot_liq {
-            let dentro_teto = cenario_modo == "zerar_faltas"
-                && urg_falta
-                && (rot_atual + proj.consome_rotulagem_manual_un) as f64 <= cap_rot_teto;
-            if dentro_teto {
-                usou_folga = true;
-            } else {
-                pulados.push(PuladoDia {
-                    codigo,
-                    descricao: cand.item.descricao.clone(),
-                    origem,
-                    score: cand.score,
-                    motivo: "gargalo_rotulagem_manual",
-                    detalhe: format!(
-                        "Rotulagem manual em {} ja soma {rot_atual} un; +{} un passaria do orcamento ({cap_rot_liq:.0} un).",
-                        proj.dia_pos_cq, proj.consome_rotulagem_manual_un
-                    ),
-                    disponivel_a_partir_de: None,
-                    pedidos_compra: Vec::new(),
-                    falta: Vec::new(),
-                });
-                continue;
-            }
+        if proj.consome_rotulagem_manual_un > 0
+            && eh_ordem_ordinaria
+            && dia_pos_cq_saturado_para_ordem(rot_atual, cap_rot_liq)
+        {
+            pulados.push(PuladoDia {
+                codigo,
+                descricao: cand.item.descricao.clone(),
+                origem,
+                score: cand.score,
+                motivo: "gargalo_rotulagem_manual",
+                detalhe: format!(
+                    "Rotulagem manual em {} já está quase cheia ({rot_atual}/{cap_rot_liq:.0} un); este item aguarda o próximo dia.",
+                    proj.dia_pos_cq.format("%d/%m")
+                ),
+                disponivel_a_partir_de: None,
+                pedidos_compra: Vec::new(),
+                falta: Vec::new(),
+            });
+            continue;
         }
         let env_cap_liq = (capacidade_envase_da_linha(&proj.linha_envase, &params_db) * fator_util).floor();
-        let env_cap_teto = capacidade_envase_da_linha(&proj.linha_envase, &params_db).floor();
-        let env_atual = envase_usado_dia
-            .get(&(proj.dia_pos_cq, proj.linha_envase.clone()))
+        let env_atual = envase_usado_por_linha
+            .get(&proj.linha_envase)
+            .and_then(|m| m.get(&proj.dia_pos_cq))
             .copied()
             .unwrap_or(0);
-        if proj.consome_envase_un > 0 && env_cap_liq > 0.0 && (env_atual + proj.consome_envase_un) as f64 > env_cap_liq {
-            let dentro_teto = cenario_modo == "zerar_faltas"
-                && urg_falta
-                && (env_atual + proj.consome_envase_un) as f64 <= env_cap_teto;
-            if dentro_teto {
-                usou_folga = true;
-            } else {
-                pulados.push(PuladoDia {
-                    codigo,
-                    descricao: cand.item.descricao.clone(),
-                    origem,
-                    score: cand.score,
-                    motivo: "gargalo_envase",
-                    detalhe: format!(
-                        "Envase {} em {} ja soma {env_atual} un; +{} un passaria do orcamento ({env_cap_liq:.0} un).",
-                        proj.linha_envase, proj.dia_pos_cq, proj.consome_envase_un
-                    ),
-                    disponivel_a_partir_de: None,
-                    pedidos_compra: Vec::new(),
-                    falta: Vec::new(),
-                });
-                continue;
-            }
+        if proj.consome_envase_un > 0
+            && eh_ordem_ordinaria
+            && dia_pos_cq_saturado_para_ordem(env_atual, env_cap_liq)
+        {
+            pulados.push(PuladoDia {
+                codigo,
+                descricao: cand.item.descricao.clone(),
+                origem,
+                score: cand.score,
+                motivo: "gargalo_envase",
+                detalhe: format!(
+                    "Envase {} em {} já está quase cheio ({env_atual}/{env_cap_liq:.0} un); este item aguarda o próximo dia.",
+                    proj.linha_envase,
+                    proj.dia_pos_cq.format("%d/%m")
+                ),
+                disponivel_a_partir_de: None,
+                pedidos_compra: Vec::new(),
+                falta: Vec::new(),
+            });
+            continue;
         }
+        let usou_folga = (proj.consome_rotulagem_manual_un > 0
+            && cap_rot_liq > 0.0
+            && (rot_atual + proj.consome_rotulagem_manual_un) as f64 > cap_rot_liq)
+            || (proj.consome_envase_un > 0
+                && env_cap_liq > 0.0
+                && (env_atual + proj.consome_envase_un) as f64 > env_cap_liq);
 
         // Checagem 100% insumos / embalagens acumulada via cobertura::Simulador
         let propostas: Vec<Proposta> = bats
@@ -866,14 +985,44 @@ pub async fn otimizar_dia(
         if perfil.exclusivo {
             estado_quadro.dias_exclusivos.insert(data_alvo);
         }
-        if proj.consome_rotulagem_manual_un > 0 {
-            *rot_usada_dia.entry(proj.dia_pos_cq).or_insert(0) += proj.consome_rotulagem_manual_un;
-        }
-        if proj.consome_envase_un > 0 {
-            *envase_usado_dia
-                .entry((proj.dia_pos_cq, proj.linha_envase.clone()))
-                .or_insert(0) += proj.consome_envase_un;
-        }
+        let dias_rot = if proj.consome_rotulagem_manual_un > 0 {
+            distribuir_carga_pos_reator(
+                &mut rot_usada_dia,
+                proj.dia_pos_cq,
+                proj.consome_rotulagem_manual_un,
+                cap_rot_liq,
+            )
+        } else {
+            0
+        };
+        let dias_env = if proj.consome_envase_un > 0 {
+            let mapa_linha = envase_usado_por_linha
+                .entry(proj.linha_envase.clone())
+                .or_default();
+            distribuir_carga_pos_reator(
+                mapa_linha,
+                proj.dia_pos_cq,
+                proj.consome_envase_un,
+                env_cap_liq,
+            )
+        } else {
+            0
+        };
+        let dias_pos_reator = dias_rot.max(dias_env).max(1);
+        let aviso_pos_reator = match (dias_rot > 1, dias_env > 1) {
+            (true, true) => Some(format!(
+                "Rotulagem manual estimada em ~{dias_rot} dias e envase {} em ~{dias_env} dias após o CQ.",
+                proj.linha_envase
+            )),
+            (true, false) => Some(format!(
+                "Rotulagem manual estimada em ~{dias_rot} dias após o CQ."
+            )),
+            (false, true) => Some(format!(
+                "Envase ({}) estimado em ~{dias_env} dias após o CQ.",
+                proj.linha_envase
+            )),
+            (false, false) => None,
+        };
 
         if let Some(fid) = &cand.item.fila_id {
             consumos_fila.push(PedidoConsumoFila {
@@ -885,12 +1034,13 @@ pub async fn otimizar_dia(
         for b in &bats {
             let mut ordem = ordem_da_batelada(&semana, &cand.item, b);
             ordem.id = format!("OPT_{data_alvo}_{}_{}_{}", b.reator_id, codigo, b.parte);
-            ordem.observacoes = Some(format!(
-                "{} | Score {:.0} ({})",
-                ordem.observacoes.clone().unwrap_or_default(),
-                cand.score,
-                cenario_modo
-            ));
+            ordem.observacoes = cand
+                .item
+                .observacoes
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
             let reator_nome = reator_nome_por_id
                 .get(&b.reator_id)
                 .cloned()
@@ -907,6 +1057,9 @@ pub async fn otimizar_dia(
                 origem,
                 score: cand.score,
                 tendencia_status: cand.tendencia_status.clone(),
+                motivo_humano: cand.motivo_humano,
+                aviso_pos_reator: aviso_pos_reator.clone(),
+                dias_pos_reator,
                 reator_id: b.reator_id.clone(),
                 reator_nome,
                 dia: b.dia,
@@ -934,7 +1087,7 @@ pub async fn otimizar_dia(
             dia_pos_cq: proj.dia_pos_cq,
             rotulagem_manual: proj.rotulagem_manual,
             unidades_rotulagem: proj.consome_rotulagem_manual_un,
-            dias_rotulagem_manual: proj.dias_rotulagem_manual,
+            dias_rotulagem_manual: dias_rot.max(proj.dias_rotulagem_manual),
             linha_envase: proj.linha_envase.clone(),
             unidades_envase: proj.consome_envase_un,
             status_espaco_expedicao: cand.espaco_status.clone(),
@@ -1023,7 +1176,11 @@ pub async fn otimizar_dia(
     for l in ["L1", "L2", "L3"] {
         let cap_t = capacidade_envase_da_linha(l, &params_db).floor();
         let cap_l = (cap_t * fator_util).floor();
-        let usado = envase_usado_dia.get(&(dia_pos_padrao, l.to_string())).copied().unwrap_or(0);
+        let usado = envase_usado_por_linha
+            .get(l)
+            .and_then(|m| m.get(&dia_pos_padrao))
+            .copied()
+            .unwrap_or(0);
         let rest_pct = if cap_l > 0.0 {
             (((cap_l - usado as f64) / cap_l) * 100.0).max(0.0)
         } else {
@@ -1080,6 +1237,7 @@ pub async fn otimizar_dia(
         "modoCenario": cenario_modo,
         "folgaPct": folga_pct,
         "motivo": motivo,
+        "filaAutomaticaEstavaOculta": automatica_oculta,
         "bateladasPropostas": bateladas_propostas,
         "cronogramaPosReator": cronograma_pos,
         "folgaRestante": folga_restante,
@@ -1183,6 +1341,144 @@ mod tests {
         assert!(calcular_score_prioridade(&abundante_cheio) < 0.0);
     }
 
+    #[test]
+    fn distribuir_carga_pos_reator_divide_batelada_1000kg_e_rotulagem_3600un_sem_bloquear() {
+        let dia_cq = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+        let mut rot_usada: HashMap<NaiveDate, i64> = HashMap::new();
+        // Simula carga residual de batelada anterior (09/12 -> 10/12 -> transbordo parcial)
+        // Orcamento a 15% de folga = floor(4000 * 0.85) = 3400 un/dia
+        let cap_rot_liq = 3400.0;
+        let dias_rot = distribuir_carga_pos_reator(&mut rot_usada, dia_cq, 3600, cap_rot_liq);
+        assert_eq!(dias_rot, 2);
+        assert_eq!(rot_usada.get(&dia_cq).copied(), Some(3400));
+        let prox_dia = feriados::proximo_dia_util_apos(dia_cq);
+        assert_eq!(rot_usada.get(&prox_dia).copied(), Some(200));
+
+        // Regra dos 85%: com 0 usado, nao bloqueia; com >= 85% usado (2890+), bloqueia apenas ordem ordinaria
+        assert!(!dia_pos_cq_saturado_para_ordem(0, cap_rot_liq));
+        assert!(!dia_pos_cq_saturado_para_ordem(2800, cap_rot_liq));
+        assert!(dia_pos_cq_saturado_para_ordem(2890, cap_rot_liq));
+
+        // Caso Mascara 250g 1.000 kg (4.000 un) na L2 (cap 5000 * 0.85 = 4250): com 1.200 un pre-existentes
+        // no dia pos-CQ (< 85%), deve aceitar e distribuir o excedente (950 un) para o dia seguinte
+        let mut l2_usada: HashMap<NaiveDate, i64> = HashMap::new();
+        l2_usada.insert(dia_cq, 1200);
+        let cap_l2_liq = 4250.0;
+        assert!(!dia_pos_cq_saturado_para_ordem(1200, cap_l2_liq));
+        let dias_l2 = distribuir_carga_pos_reator(&mut l2_usada, dia_cq, 4000, cap_l2_liq);
+        assert_eq!(dias_l2, 2);
+        assert_eq!(l2_usada.get(&dia_cq).copied(), Some(4250));
+        assert_eq!(l2_usada.get(&prox_dia).copied(), Some(950));
+    }
+
+    #[tokio::test]
+    #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
+    async fn otimizador_diario_caso_10_12_automatica_oculta_e_obs_limpa() {
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL")
+            .or_else(|_| std::env::var("DATABASE_URL"))
+            .expect("NEXUS_TEST_DATABASE_URL");
+        let pool_conn = sqlx::PgPool::connect(&url).await.expect("conectar PostgreSQL");
+        let db = Db::new(pool_conn);
+        let pool = db.pool();
+
+        sqlx::query("INSERT INTO config_linhas (linha_prefix, nome_linha) VALUES ('1.09', 'Linha P8a') ON CONFLICT (linha_prefix) DO NOTHING")
+            .execute(pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix, tipo, conteudo_valor, conteudo_unidade, peso_bruto_kg, origem)
+             VALUES
+               ('1.09.P8M', 'Mascara Teste P8a 250g', '1.09', 'acabado', 250, 'g', 0.25, 'nexus'),
+               ('1.09.P8O', 'Oleo Teste P8a 60ml', '1.09', 'acabado', 60, 'ml', 0.06, 'nexus'),
+               ('1.09.P8P', 'Oleo Previo P8a 60ml', '1.09', 'acabado', 60, 'ml', 0.06, 'nexus')
+             ON CONFLICT (codigo) DO UPDATE SET conteudo_valor = EXCLUDED.conteudo_valor, conteudo_unidade = EXCLUDED.conteudo_unidade, peso_bruto_kg = EXCLUDED.peso_bruto_kg",
+        )
+        .execute(pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO overrides_produtos (codigo, rotulagem_manual)
+             VALUES ('1.09.P8O', TRUE), ('1.09.P8P', TRUE)
+             ON CONFLICT (codigo) DO UPDATE SET rotulagem_manual = TRUE",
+        )
+        .execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO items (code, description, unit) VALUES ('MP-P8-BASE', 'Base Teste P8a', 'kg') ON CONFLICT (code) DO NOTHING")
+            .execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM formulations WHERE product_code IN ('1.09.P8M', '1.09.P8O', '1.09.P8P')")
+            .execute(pool).await.ok();
+        sqlx::query(
+            "INSERT INTO formulations (product_code, ingredient_code, description, quantity, percentage)
+             VALUES
+               ('1.09.P8M', 'MP-P8-BASE', 'Base Teste P8a', 1.0, 100.0),
+               ('1.09.P8O', 'MP-P8-BASE', 'Base Teste P8a', 1.0, 100.0),
+               ('1.09.P8P', 'MP-P8-BASE', 'Base Teste P8a', 1.0, 100.0)",
+        )
+        .execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO stock_imports (id, filename) VALUES ('IMP_P8A_TEST', 'seed.xlsx') ON CONFLICT (id) DO NOTHING")
+            .execute(pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO stock_snapshots (id, import_id, item_code, stock_qty, reserved_qty)
+             VALUES ('SNAP_P8A_1', 'IMP_P8A_TEST', 'MP-P8-BASE', 5000.0, 0.0)
+             ON CONFLICT (id) DO UPDATE SET stock_qty = 5000.0",
+        )
+        .execute(pool).await.unwrap();
+        sqlx::query("DELETE FROM producao_planejamento_semanal WHERE codigo_produto IN ('1.09.P8M', '1.09.P8O', '1.09.P8P')")
+            .execute(pool).await.ok();
+        sqlx::query("DELETE FROM producao_fila_demandas WHERE codigo_produto IN ('1.09.P8M', '1.09.P8O', '1.09.P8P')")
+            .execute(pool).await.ok();
+        // Ordem pre-existente em 09/12/2026 consumindo rotulagem em 10/12 e sobrando para 11/12
+        sqlx::query(
+            "INSERT INTO producao_planejamento_semanal
+                (id, week_key, data_planejada, reator_id, codigo_produto, quantidade_planejada, recipiente_detalhe, ordem_status, linha_envase)
+             VALUES
+                ('P8A_PRE_0912', '2026-W50', '2026-12-09', 'R_1000_MISTO', '1.09.P8P', 240.0, 'Reator', 'planejado', 'L1')",
+        )
+        .execute(pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO producao_fila_demandas (id, codigo_produto, descricao, quantidade, unidade, quantidade_kg, origem_demanda, prioridade, linha_envase)
+             VALUES
+               ('FILA_P8A_M', '1.09.P8M', 'Mascara Teste P8a 250g', 4000, 'un', 1000, 'manual', 1, 'L2'),
+               ('FILA_P8A_O', '1.09.P8O', 'Oleo Teste P8a 60ml', 3600, 'un', 216, 'manual', 2, 'L1')",
+        )
+        .execute(pool).await.unwrap();
+
+        let body = OtimizarDiaBody {
+            data_alvo: Some("2026-12-10".into()),
+            folga_pct: Some(15.0),
+            incluir_oportunidades_mesma_formula: Some(false),
+            modo_cenario: Some("equilibrado".into()),
+            ignorar_ocultacao_automatica: Some(true),
+            codigos_incluidos: None,
+            motivo: Some("Caso 10/12 P8a".into()),
+            confirmar: true,
+        };
+        let conf = otimizar_dia(&db, &body, true, "Tester").await.expect("caso 10/12");
+        let propos = conf.resultado["bateladasPropostas"].as_array().expect("bateladas");
+        assert!(
+            propos.iter().any(|b| b["codigo"] == "1.09.P8M"),
+            "Mascara 1.000 kg (4.000 un) deveria entrar em 10/12: {propos:?}"
+        );
+        assert!(
+            propos.iter().any(|b| b["codigo"] == "1.09.P8O"),
+            "Oleo 3.600 un rotulagem manual deveria entrar em 10/12 com transbordo: {propos:?}"
+        );
+        let obs_gravadas: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT observacoes FROM producao_planejamento_semanal WHERE data_planejada = '2026-12-10' AND codigo_produto IN ('1.09.P8M', '1.09.P8O')",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        for o in obs_gravadas {
+            let txt = o.unwrap_or_default();
+            assert!(!txt.contains("Score"), "observacoes nao pode conter Score: {txt}");
+        }
+
+        sqlx::query("DELETE FROM producao_auditoria WHERE acao = 'otimizar_dia_planejamento' AND detalhe->>'motivo' = 'Caso 10/12 P8a'").execute(pool).await.ok();
+        sqlx::query("DELETE FROM producao_planejamento_semanal WHERE codigo_produto IN ('1.09.P8M', '1.09.P8O', '1.09.P8P')").execute(pool).await.ok();
+        sqlx::query("DELETE FROM producao_fila_demandas WHERE id IN ('FILA_P8A_M', 'FILA_P8A_O')").execute(pool).await.ok();
+        sqlx::query("DELETE FROM formulations WHERE product_code IN ('1.09.P8M', '1.09.P8O', '1.09.P8P')").execute(pool).await.ok();
+        sqlx::query("DELETE FROM stock_snapshots WHERE id = 'SNAP_P8A_1'").execute(pool).await.ok();
+        sqlx::query("DELETE FROM stock_imports WHERE id = 'IMP_P8A_TEST'").execute(pool).await.ok();
+        sqlx::query("DELETE FROM produtos WHERE codigo IN ('1.09.P8M', '1.09.P8O', '1.09.P8P')").execute(pool).await.ok();
+        sqlx::query("DELETE FROM items WHERE code = 'MP-P8-BASE'").execute(pool).await.ok();
+    }
+
     #[tokio::test]
     #[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]
     async fn otimizador_diario_previa_nao_grava_e_confirmar_grava_postgres() {
@@ -1216,6 +1512,8 @@ mod tests {
             folga_pct: Some(15.0),
             incluir_oportunidades_mesma_formula: Some(true),
             modo_cenario: Some("equilibrado".into()),
+            ignorar_ocultacao_automatica: None,
+            codigos_incluidos: None,
             motivo: Some("Teste integracao P6".into()),
             confirmar: false,
         };

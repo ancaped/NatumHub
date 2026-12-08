@@ -63,7 +63,7 @@ impl Default for ParametrosPcp {
             cap_envase_l2_un_dia: 5000.0,
             cap_envase_l3_un_dia: 4000.0,
             cap_montagem_kits_un_dia: 1500.0,
-            max_bateladas_turno_dia: 8.0,
+            max_bateladas_turno_dia: 0.0,
             dias_ate_envase_padrao: 1,
             atualizado_por: None,
             atualizado_em: None,
@@ -454,7 +454,7 @@ pub async fn carregar_restricoes_espaco_expedicao(
         return Ok(HashMap::new());
     }
 
-    // Estoque atual e unidades por produto
+    // Estoque atual e unidades por produto (com fallback da caixa 9.04.% na formula)
     let prod_rows = sqlx::query(
         r#"
         SELECT
@@ -463,13 +463,17 @@ pub async fn carregar_restricoes_espaco_expedicao(
             p.qtde_cx,
             p.conteudo_valor,
             p.conteudo_unidade,
-            p.peso_bruto_kg,
             p.tipo,
             epc.qtde_cx_manual,
-            c.largura_cm,
             c.comprimento_cm,
-            c.altura_cm,
-            c.empilhamento_max
+            (
+                SELECT ROUND(1.0 / f.quantity)::integer
+                FROM formulations f
+                WHERE TRIM(f.product_code) = TRIM(p.codigo)
+                  AND TRIM(f.ingredient_code) LIKE '9.04.%'
+                  AND f.quantity > 0
+                LIMIT 1
+            ) AS caixa_formula_un
         FROM produtos p
         LEFT JOIN estoque_atual ea ON ea.codigo = p.codigo
         LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = p.codigo
@@ -542,12 +546,17 @@ pub async fn carregar_restricoes_espaco_expedicao(
         let est: f64 = r.get::<f64, _>("estoque_atual").max(0.0);
         let qtde_cx: Option<i32> = r.get("qtde_cx");
         let qtde_cx_manual: Option<i32> = r.get("qtde_cx_manual");
+        let caixa_formula_un: Option<i32> = r.get("caixa_formula_un");
         let cv: Option<f64> = r.get("conteudo_valor");
         let cu: Option<String> = r.get("conteudo_unidade");
         let tipo: String = r.get::<Option<String>, _>("tipo").unwrap_or_default();
         let caixa_comp: Option<f64> = r.get("comprimento_cm");
 
-        let un_por_cx = qtde_cx_manual.or(qtde_cx).filter(|&v| v > 0).unwrap_or(1) as f64;
+        let un_por_cx = qtde_cx_manual
+            .or(qtde_cx)
+            .or(caixa_formula_un)
+            .filter(|&v| v > 0)
+            .unwrap_or(1) as f64;
         let peso_un = if tipo == "base" {
             Some(1.0)
         } else {
