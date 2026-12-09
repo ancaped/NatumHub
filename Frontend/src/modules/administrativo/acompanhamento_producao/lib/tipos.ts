@@ -282,6 +282,14 @@ export interface UnifiedQuadroHeaderProps {
 
 export type ConferenciaStatus = 'pendente' | 'ok' | 'parado' | 'parcial';
 
+export interface ConferenciaEtiquetaQuadro {
+  etapa: string;
+  status: string;
+  texto: string;
+  data?: string | null;
+  local?: string | null;
+}
+
 export interface ConferenciaItem {
   id: number;
   loteNumber: string;
@@ -289,11 +297,13 @@ export interface ConferenciaItem {
   productDescription: string;
   quantityUn: number;
   quantityKg: number;
+  pesoDesconhecido?: boolean;
   dataLote?: string | null;
   erpStatus: string;
   statusConferencia: ConferenciaStatus;
   motivo?: string | null;
   quantidadeParcial?: number | null;
+  etiquetasQuadro?: ConferenciaEtiquetaQuadro[];
   adicionadoPor?: string | null;
   adicionadoEm?: string | null;
   atualizadoPor?: string | null;
@@ -329,9 +339,11 @@ export interface LoteLookupProduto {
   productDescription: string;
   quantityUn: number;
   quantityKg: number;
+  pesoDesconhecido?: boolean;
   dataLote?: string | null;
   erpStatus: string;
   jaNoQuadro: boolean;
+  etiquetasQuadro?: ConferenciaEtiquetaQuadro[];
 }
 
 export interface LoteLookupConferencia {

@@ -28,27 +28,32 @@ export function calcularBaseLotesFilaPesagem({ isLoteTerceirizado, lotes, manual
         const isManual = (manualFilasAdicionados.pesagem || []).includes(l.loteNumber);
         if (isConcluidoPesagem && !isManual) return false;
 
-        // REQUISITO: Se o lote for do Planejamento Semanal / PCP, ele vai DIRETO para o Quadro de Pesagem, NÃO aparece na fila!
-        const isPlanned = Boolean(l.details?.includes('Planejamento Semanal'));
+        // Inclui na Fila apenas ordens paradas/em espera desta etapa, explícitas em fila ou manuais
         const esperaDetails = getLoteEsperaDetails(l, programacaoEnvase, programacaoRotulagem);
-        // REGRA REQUISITADA: Lotes em espera não aparecem na execução da fábrica (vão para PCP / Fila de Demandas)
-        if (esperaDetails.isEmEspera || etapaStatus.isEspera || l.customStatus === 'Em Espera' || Boolean(l.motivoEspera) || l.erpStatus === 'ES') {
-          return false;
-        }
+        const isParadaEmEspera =
+          etapaStatus.isEspera ||
+          (esperaDetails.isEmEspera && esperaDetails.etapa === 'pesagem') ||
+          (!esperaDetails.etapa &&
+            (l.customStatus === 'Em Espera' || Boolean(l.motivoEspera) || l.erpStatus === 'ES') &&
+            !l.dataProducao &&
+            !l.dataLiberadoEnvase &&
+            !l.dataEnvase &&
+            !l.dataRotulagem);
 
         const isFilaExplicit = etapaStatus.status === 'fila' || l.customStatus === 'Fila Pesagem';
-        const isOrdemParada = isFilaExplicit;
+        const isOrdemParada = isFilaExplicit || isParadaEmEspera;
 
-        // Se for planejado e NÃO for ordem parada/espera/fila e NÃO for manual, NÃO entra na fila!
+        // Lote do Planejamento Semanal só entra na fila se estiver parado/em espera ou em fila explícita/manual
+        const isPlanned = Boolean(l.details?.includes('Planejamento Semanal'));
         if (isPlanned && !isOrdemParada && !isManual) {
           return false;
         }
 
-        // Se o lote já estiver no quadro de Pesagem Ativa (na balança), NÃO pode estar na fila
-        const isNaBalanca = sortedLotesPesando.some(p => p.loteNumber === l.loteNumber);
+        // Se o lote já estiver ativo na balança (sem estar parado), não duplica na fila
+        const isNaBalanca = !isParadaEmEspera && sortedLotesPesando.some(p => p.loteNumber === l.loteNumber);
         if (isNaBalanca) return false;
 
-        // Fila de pesagem deve conter apenas ordens paradas (espera), em fila, ou adicionadas manualmente
+        // Fila de pesagem serve para identificar ordens paradas (e motivo), em fila ou manuais
         if (!isOrdemParada && !isManual) {
           return false;
         }

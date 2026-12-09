@@ -46,7 +46,8 @@ pub fn router() -> Router<Arc<AppState>> {
         )
         .route(
             "/api/administrativo/conferencia-lotes/itens/:id",
-            post(conferencia::post_atualizar_item_conferencia),
+            post(conferencia::post_atualizar_item_conferencia)
+                .delete(conferencia::delete_item_conferencia_rota),
         )
         .route(
             "/api/administrativo/conferencia-lotes/:lote_number",
@@ -440,6 +441,17 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
             "/api/administrativo/conferencia-lotes/:lote_number",
             vec![
                 param("lote_number", "caminho", "texto", true, "Número do lote."),
+                param("confirmar", "query", "booleano", false, "true para gravar de fato (sem ele só mostra a prévia)."),
+            ],
+        ),
+        Acao::exclusao(
+            "remover_item_conferencia",
+            "admin_acompanhamento_producao",
+            "Remove (soft-delete) um item específico (produto) de um lote na Conferência de Lotes e Embalagens. Exige `motivo` ao confirmar (registrado na auditoria); agentes não podem usar. Sem `confirmar=true` mostra só a prévia.",
+            "DELETE",
+            "/api/administrativo/conferencia-lotes/itens/:id",
+            vec![
+                param("id", "caminho", "inteiro", true, "Id do item da conferência."),
                 param("confirmar", "query", "booleano", false, "true para gravar de fato (sem ele só mostra a prévia)."),
             ],
         ),

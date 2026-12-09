@@ -287,10 +287,35 @@ export default function ConferenciaAdicionarDrawer({
                             {p.productDescription || 'Sem descrição'}
                           </p>
                           <div className="text-[11px] font-mono text-zinc-500 mt-0.5 flex items-center gap-2 flex-wrap">
-                            <span>{Math.round(p.quantityUn || 0).toLocaleString('pt-BR')} un</span>
+                            {p.pesoDesconhecido ? (
+                              <span title="Produto sem peso unitário cadastrado">—</span>
+                            ) : (
+                              <span>{Math.round(p.quantityUn || 0).toLocaleString('pt-BR')} un</span>
+                            )}
                             <span>•</span>
                             <span>{Number(p.quantityKg || 0).toLocaleString('pt-BR')} kg</span>
                           </div>
+                          {Array.isArray(p.etiquetasQuadro) && p.etiquetasQuadro.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {p.etiquetasQuadro.map((tag, tidx) => (
+                                <span
+                                  key={`${tag.etapa}-${tidx}`}
+                                  className={cn(
+                                    'text-[10px] font-bold px-1.5 py-0.5 rounded border',
+                                    tag.status === 'concluido' || tag.status === 'liberado'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : tag.status === 'parado'
+                                      ? 'bg-red-50 text-red-700 border-red-200'
+                                      : tag.status === 'em_andamento'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : 'bg-sky-50 text-sky-800 border-sky-200'
+                                  )}
+                                >
+                                  {tag.texto}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlaskConical, Flame, Check, FastForward, Undo2, ArrowUp, ArrowDown, CalendarPlus, Eye, CheckCircle2, Scale, Plus, Search, X, PauseCircle, Play, Pencil } from 'lucide-react';
+import { FlaskConical, Flame, Check, FastForward, Undo2, ArrowUp, ArrowDown, CalendarPlus, Eye, CheckCircle2, Scale, Plus, Search, X, PauseCircle, Play, Pencil, EyeOff } from 'lucide-react';
 import { cn } from '../../../geral/lib/utils';
 import { getLoteEtapaStatus, loteRowKey, isLoteParcial, renderCardTimelineDates, formatarUnidadesLote, getLoteEsperaDetails } from '../lib/lotes';
 import { formatDateOnly, parseLoteDateToIso } from '../lib/datas';
@@ -30,6 +30,7 @@ export interface QuadroProducaoProps {
   insumosFaltantesList: { codigo: string; descricao: string; count: number; }[];
   loading: boolean;
   lotesCaldeira: AcompanhamentoLote[];
+  lotesEsperaProducaoCount: number;
   lotesFilaProducao: AcompanhamentoLote[];
   lotesReatoresNormais: AcompanhamentoLote[];
   multiProductLoteNumbers: Set<string>;
@@ -60,15 +61,17 @@ export interface QuadroProducaoProps {
   setProducaoShowAllDates: React.Dispatch<React.SetStateAction<boolean>>;
   setSelectedInsumoFaltanteFilter: React.Dispatch<React.SetStateAction<string>>;
   setSelectedLoteDetails: React.Dispatch<React.SetStateAction<{ lote: AcompanhamentoLote | ProgramacaoEnvaseItem | ProgramacaoRotulagemItem; etapa: 'pesagem' | 'producao' | 'rotulagem' | 'envase' | 'ordens'; }>>;
+  setShowFilaProducao: React.Dispatch<React.SetStateAction<boolean>>;
+  showFilaProducao: boolean;
   showToast: (text: string, type?: 'success' | 'error') => void;
 }
 
-export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, currentUser, dragOverTarget, fetchLotes, filteredLotesCaldeira, filteredLotesReatoresNormais, getLoteAdiadoInfo, handleCancelAdiarLote, handleDropProducao, handleMoveLoteNextDay, handleMoverParaCaldeira, handleOpenAddLoteModal, handleOpenEditTimestamps, handleOpenPauseModal, handleRemoverDaFila, handleReorderProducao, handleResumeLote, handleToggleCaldeiraLote, insumosFaltantesList, loading, lotesCaldeira, lotesFilaProducao, lotesReatoresNormais, multiProductLoteNumbers, performRemoteLookup, producaoConcluidosLotes, producaoFilaFilter, producaoFilaSearch, producaoSearch, producaoSelectedDate, producaoShowAllDates, programacaoEnvase, programacaoRotulagem, renderLoteEsperaBadge, renderLoteNumberBadge, renderLoteProblemaBanner, renderLoteProductsInfo, renderUnifiedQuadroHeader, saveEtapaStatus, selectedInsumoFaltanteFilter, setDragCardInfo, setDragOverTarget, setLotes, setProducaoConcluidosLotes, setProducaoFilaFilter, setProducaoFilaSearch, setProducaoOrderOverrides, setProducaoSelectedDate, setProducaoShowAllDates, setSelectedInsumoFaltanteFilter, setSelectedLoteDetails, showToast }: QuadroProducaoProps) {
+export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, currentUser, dragOverTarget, fetchLotes, filteredLotesCaldeira, filteredLotesReatoresNormais, getLoteAdiadoInfo, handleCancelAdiarLote, handleDropProducao, handleMoveLoteNextDay, handleMoverParaCaldeira, handleOpenAddLoteModal, handleOpenEditTimestamps, handleOpenPauseModal, handleRemoverDaFila, handleReorderProducao, handleResumeLote, handleToggleCaldeiraLote, insumosFaltantesList, loading, lotesCaldeira, lotesEsperaProducaoCount, lotesFilaProducao, lotesReatoresNormais, multiProductLoteNumbers, performRemoteLookup, producaoConcluidosLotes, producaoFilaFilter, producaoFilaSearch, producaoSearch, producaoSelectedDate, producaoShowAllDates, programacaoEnvase, programacaoRotulagem, renderLoteEsperaBadge, renderLoteNumberBadge, renderLoteProblemaBanner, renderLoteProductsInfo, renderUnifiedQuadroHeader, saveEtapaStatus, selectedInsumoFaltanteFilter, setDragCardInfo, setDragOverTarget, setLotes, setProducaoConcluidosLotes, setProducaoFilaFilter, setProducaoFilaSearch, setProducaoOrderOverrides, setProducaoSelectedDate, setProducaoShowAllDates, setSelectedInsumoFaltanteFilter, setSelectedLoteDetails, setShowFilaProducao, showFilaProducao, showToast }: QuadroProducaoProps) {
   return (
 <div className="space-y-4">
           {renderUnifiedQuadroHeader({
             title: "Quadro de Produção & Caldeira",
-            subtitle: "Acompanhamento da produção nos reatores, processos térmicos na caldeira e fila de produção.",
+            subtitle: "Acompanhamento da produção nos reatores e processos térmicos na caldeira.",
             icon: <FlaskConical className="h-6 w-6 text-white" />,
             selectedDate: producaoSelectedDate,
             setSelectedDate: setProducaoSelectedDate,
@@ -78,6 +81,36 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
             badgeKg: lotesReatoresNormais.reduce((s, l) => s + (Number(l.quantityKg) || 0), 0) + lotesCaldeira.reduce((s, l) => s + (Number(l.quantityKg) || 0), 0) + lotesFilaProducao.reduce((s, l) => s + (Number(l.quantityKg) || 0), 0),
             onRefresh: fetchLotes,
             isRefreshing: loading,
+            actionButtons: (
+              <button
+                type="button"
+                onClick={() => setShowFilaProducao(prev => !prev)}
+                className={cn(
+                  "min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs",
+                  showFilaProducao
+                    ? "bg-zinc-900 text-white border-zinc-900 hover:bg-black"
+                    : lotesEsperaProducaoCount > 0 || baseLotesFilaProducao.length > 0
+                    ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
+                    : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50"
+                )}
+                title={showFilaProducao ? "Ocultar fila / ordens paradas" : "Mostrar ordens paradas e motivo"}
+              >
+                {showFilaProducao ? <EyeOff className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
+                <span>{showFilaProducao ? 'Ocultar fila' : 'Ordens paradas / Fila'}</span>
+                <span
+                  className={cn(
+                    "font-mono text-[11px] px-1.5 py-0.2 rounded-full",
+                    showFilaProducao
+                      ? "bg-white/20 text-white"
+                      : lotesEsperaProducaoCount > 0 || baseLotesFilaProducao.length > 0
+                      ? "bg-amber-200/80 text-amber-950"
+                      : "bg-zinc-100 text-zinc-700"
+                  )}
+                >
+                  {baseLotesFilaProducao.length}
+                </span>
+              </button>
+            ),
             operationalMetrics: (
               <>
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 font-bold">
@@ -97,17 +130,23 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                 </div>
 
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-800 font-bold">
-                  <span>Fila:</span>
-                  <span className="font-mono text-zinc-900">{lotesFilaProducao.length} lotes</span>
+                  <span>Paradas / Fila:</span>
+                  <span className="font-mono text-zinc-900">{baseLotesFilaProducao.length} lotes</span>
+                  {lotesEsperaProducaoCount > 0 && (
+                    <span className="text-xs font-semibold text-amber-700 font-mono">({lotesEsperaProducaoCount} em espera)</span>
+                  )}
                 </div>
               </>
             ),
           })}
 
-          {/* QUADRO PRINCIPAL COM 3 COLUNAS LADO A LADO: REATORES | CALDEIRA | FILA */}
+          {/* QUADRO PRINCIPAL: REATORES | CALDEIRA (6+6 quando fila oculta, 4+4+4 quando aberta) */}
           <div className="grid grid-cols-12 gap-4 items-start">
-            {/* COLUNA 1: QUADRO DE PRODUÇÃO (4 COLUNAS) */}
-            <div className="col-span-12 xl:col-span-4 lg:col-span-4 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col">
+            {/* COLUNA 1: QUADRO DE PRODUÇÃO */}
+            <div className={cn(
+              "col-span-12 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col",
+              showFilaProducao ? "xl:col-span-4 lg:col-span-4" : "xl:col-span-6 lg:col-span-6"
+            )}>
               <div className="bg-zinc-900 px-4 py-3 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <FlaskConical className="h-4 w-4 text-white" />
@@ -372,8 +411,11 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
               </div>
             </div>
 
-            {/* COLUNA 2: QUADRO DE CALDEIRA (4 COLUNAS - LADO A LADO) */}
-            <div className="col-span-12 xl:col-span-4 lg:col-span-4 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col">
+            {/* COLUNA 2: QUADRO DE CALDEIRA */}
+            <div className={cn(
+              "col-span-12 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col",
+              showFilaProducao ? "xl:col-span-4 lg:col-span-4" : "xl:col-span-6 lg:col-span-6"
+            )}>
               <div className="bg-zinc-900 px-4 py-3 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className={cn(
@@ -613,12 +655,13 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
               </div>
             </div>
 
-            {/* COLUNA 3: FILA DE PRODUÇÃO (AGUARDANDO INÍCIO) */}
+            {/* COLUNA 3: FILA DE PRODUÇÃO (ORDENS PARADAS E MOTIVO) - OCULTA POR PADRÃO */}
+            {showFilaProducao && (
             <div className="col-span-12 xl:col-span-4 lg:col-span-4 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col">
               <div className="bg-zinc-900 px-4 py-3 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Scale className="h-4 w-4 text-zinc-300" />
-                  <span className="font-extrabold text-sm tracking-tight">Fila de Produção</span>
+                  <PauseCircle className="h-4 w-4 text-zinc-300" />
+                  <span className="font-extrabold text-sm tracking-tight">Ordens Paradas / Fila</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -976,6 +1019,7 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                 )}
               </div>
             </div>
+            )}
           </div>
         </div>
   );

@@ -21,30 +21,32 @@ export function calcularBaseLotesFilaProducao({ isLoteTerceirizado, lotes, lotes
         if (isLoteTerceirizado(l)) return false;
         if (isLoteOcultoNoQuadro(l, 'producao')) return false;
 
-        // REQUISITO: Se o lote for do Planejamento Semanal / PCP, ele vai DIRETO para o Quadro de Produção (reatores/caldeira), NÃO aparece na fila!
-        const isPlanned = Boolean(l.details?.includes('Planejamento Semanal'));
+        // Inclui na Fila apenas ordens paradas/em espera desta etapa, explícitas em fila, parciais ou manuais
         const esperaDetails = getLoteEsperaDetails(l, programacaoEnvase, programacaoRotulagem);
         const etapaStatus = getLoteEtapaStatus(l, 'producao');
-        // REGRA REQUISITADA: Lotes em espera não aparecem na execução da fábrica (vão para PCP / Fila de Demandas)
-        if (esperaDetails.isEmEspera || etapaStatus.isEspera || l.customStatus === 'Em Espera' || Boolean(l.motivoEspera) || l.erpStatus === 'ES') {
-          return false;
-        }
+        const isParadaEmEspera =
+          etapaStatus.isEspera ||
+          (esperaDetails.isEmEspera && esperaDetails.etapa === 'producao') ||
+          (!esperaDetails.etapa &&
+            (l.customStatus === 'Em Espera' || Boolean(l.motivoEspera) || l.erpStatus === 'ES') &&
+            !l.dataLiberadoEnvase &&
+            !l.dataEnvase &&
+            !l.dataRotulagem);
 
         const isFilaExplicit = etapaStatus.status === 'fila' || l.customStatus === 'Fila Produção';
-        const isOrdemParada = isFilaExplicit;
+        const isOrdemParada = isFilaExplicit || isParadaEmEspera;
         const isManual = (manualFilasAdicionados.producao || []).includes(l.loteNumber);
         const isParcial = isLoteParcial(l);
 
-        // Se for planejado e não for parada/espera/fila, parcial ou manual, NÃO entra na fila!
+        const isPlanned = Boolean(l.details?.includes('Planejamento Semanal'));
         if (isPlanned && !isOrdemParada && !isManual && !isParcial) {
           return false;
         }
 
-        // Se o lote já estiver no quadro de Produção (reatores ou caldeira), NÃO pode estar na fila
-        const isNaProducaoAtiva = lotesProducao.some(p => p.loteNumber === l.loteNumber);
+        const isNaProducaoAtiva = !isParadaEmEspera && lotesProducao.some(p => p.loteNumber === l.loteNumber);
         if (isNaProducaoAtiva) return false;
 
-        // Fila de produção deve conter apenas ordens paradas (espera), ordens parciais, ou adicionadas manualmente
+        // Fila de produção serve para identificar ordens paradas (e motivo), parciais ou manuais
         if (!isOrdemParada && !isParcial && !isManual) {
           return false;
         }

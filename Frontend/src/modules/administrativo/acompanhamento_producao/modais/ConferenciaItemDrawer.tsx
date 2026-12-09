@@ -147,7 +147,7 @@ export default function ConferenciaItemDrawer({
             <p className="text-zinc-600 mt-0.5">{item.productDescription || 'Sem descrição'}</p>
           </div>
           <div className="font-mono text-zinc-700 font-semibold">
-            {Math.round(item.quantityUn || 0).toLocaleString('pt-BR')} un •{' '}
+            {item.pesoDesconhecido ? '—' : `${Math.round(item.quantityUn || 0).toLocaleString('pt-BR')} un`} •{' '}
             {Number(item.quantityKg || 0).toLocaleString('pt-BR')} kg
           </div>
         </div>
@@ -196,7 +196,7 @@ export default function ConferenciaItemDrawer({
               value={qtdParcial}
               onChange={(e) => setQtdParcial(e.target.value)}
               placeholder={
-                item.quantityUn > 0
+                !item.pesoDesconhecido && item.quantityUn > 0
                   ? `De ${Math.round(item.quantityUn).toLocaleString('pt-BR')} un`
                   : 'Quantidade em unidades'
               }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Scale, Check, FastForward, Undo2, ArrowUp, ArrowDown, CalendarPlus, Eye, CheckCircle2, Plus, Search, X, PauseCircle, Play, Pencil } from 'lucide-react';
+import { Scale, Check, FastForward, Undo2, ArrowUp, ArrowDown, CalendarPlus, Eye, CheckCircle2, Plus, Search, X, PauseCircle, Play, Pencil, EyeOff } from 'lucide-react';
 import { cn } from '../../../geral/lib/utils';
 import { getLoteEtapaStatus, loteRowKey, renderCardTimelineDates, formatarUnidadesLote, getLoteEsperaDetails } from '../lib/lotes';
 import { formatDateOnly, parseLoteDateToIso } from '../lib/datas';
@@ -55,11 +55,13 @@ export interface QuadroPesagemProps {
   setPesagemShowAllDates: React.Dispatch<React.SetStateAction<boolean>>;
   setSelectedInsumoFaltanteFilter: React.Dispatch<React.SetStateAction<string>>;
   setSelectedLoteDetails: React.Dispatch<React.SetStateAction<{ lote: AcompanhamentoLote | ProgramacaoEnvaseItem | ProgramacaoRotulagemItem; etapa: 'pesagem' | 'producao' | 'rotulagem' | 'envase' | 'ordens'; }>>;
+  setShowFilaPesagem: React.Dispatch<React.SetStateAction<boolean>>;
+  showFilaPesagem: boolean;
   showToast: (text: string, type?: 'success' | 'error') => void;
   sortedLotesPesando: AcompanhamentoLote[];
 }
 
-export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragOverTarget, fetchLotes, filteredLotesPesando, getLoteAdiadoInfo, handleCancelAdiarLote, handleDropPesagem, handleMoveLoteNextDay, handleOpenAddLoteModal, handleOpenEditTimestamps, handleOpenPauseModal, handleRemoverDaFila, handleReorderPesagem, handleResumeLote, insumosFaltantesList, loading, lotesEsperaPesagemCount, lotesFilaPesagem, manualFilasAdicionados, multiProductLoteNumbers, performRemoteLookup, pesagemConcluidosLotes, pesagemFilaFilter, pesagemFilaSearch, pesagemSearch, pesagemSelectedDate, pesagemShowAllDates, programacaoEnvase, programacaoRotulagem, renderLoteEsperaBadge, renderLoteNumberBadge, renderLoteProblemaBanner, renderLoteProductsInfo, renderUnifiedQuadroHeader, saveEtapaStatus, selectedInsumoFaltanteFilter, setDragCardInfo, setDragOverTarget, setLotes, setPesagemConcluidosLotes, setPesagemFilaFilter, setPesagemFilaSearch, setPesagemOrderOverrides, setPesagemSelectedDate, setPesagemShowAllDates, setSelectedInsumoFaltanteFilter, setSelectedLoteDetails, showToast, sortedLotesPesando }: QuadroPesagemProps) {
+export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragOverTarget, fetchLotes, filteredLotesPesando, getLoteAdiadoInfo, handleCancelAdiarLote, handleDropPesagem, handleMoveLoteNextDay, handleOpenAddLoteModal, handleOpenEditTimestamps, handleOpenPauseModal, handleRemoverDaFila, handleReorderPesagem, handleResumeLote, insumosFaltantesList, loading, lotesEsperaPesagemCount, lotesFilaPesagem, manualFilasAdicionados, multiProductLoteNumbers, performRemoteLookup, pesagemConcluidosLotes, pesagemFilaFilter, pesagemFilaSearch, pesagemSearch, pesagemSelectedDate, pesagemShowAllDates, programacaoEnvase, programacaoRotulagem, renderLoteEsperaBadge, renderLoteNumberBadge, renderLoteProblemaBanner, renderLoteProductsInfo, renderUnifiedQuadroHeader, saveEtapaStatus, selectedInsumoFaltanteFilter, setDragCardInfo, setDragOverTarget, setLotes, setPesagemConcluidosLotes, setPesagemFilaFilter, setPesagemFilaSearch, setPesagemOrderOverrides, setPesagemSelectedDate, setPesagemShowAllDates, setSelectedInsumoFaltanteFilter, setSelectedLoteDetails, setShowFilaPesagem, showFilaPesagem, showToast, sortedLotesPesando }: QuadroPesagemProps) {
   return (
 <div className="space-y-4">
           {renderUnifiedQuadroHeader({
@@ -74,6 +76,36 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
             badgeKg: sortedLotesPesando.reduce((s, l) => s + (Number(l.quantityKg) || 0), 0) + baseLotesFilaPesagem.reduce((s, l) => s + (Number(l.quantityKg) || 0), 0),
             onRefresh: fetchLotes,
             isRefreshing: loading,
+            actionButtons: (
+              <button
+                type="button"
+                onClick={() => setShowFilaPesagem(prev => !prev)}
+                className={cn(
+                  "min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs",
+                  showFilaPesagem
+                    ? "bg-zinc-900 text-white border-zinc-900 hover:bg-black"
+                    : lotesEsperaPesagemCount > 0 || baseLotesFilaPesagem.length > 0
+                    ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100"
+                    : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50"
+                )}
+                title={showFilaPesagem ? "Ocultar fila / ordens paradas" : "Mostrar ordens paradas e motivo"}
+              >
+                {showFilaPesagem ? <EyeOff className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
+                <span>{showFilaPesagem ? 'Ocultar fila' : 'Ordens paradas / Fila'}</span>
+                <span
+                  className={cn(
+                    "font-mono text-[11px] px-1.5 py-0.2 rounded-full",
+                    showFilaPesagem
+                      ? "bg-white/20 text-white"
+                      : lotesEsperaPesagemCount > 0 || baseLotesFilaPesagem.length > 0
+                      ? "bg-amber-200/80 text-amber-950"
+                      : "bg-zinc-100 text-zinc-700"
+                  )}
+                >
+                  {baseLotesFilaPesagem.length}
+                </span>
+              </button>
+            ),
             operationalMetrics: (
               <>
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
@@ -85,7 +117,7 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-800 font-bold">
-                  <span>Fila de Pesagem:</span>
+                  <span>Paradas / Fila:</span>
                   <span className="font-mono text-zinc-900">{baseLotesFilaPesagem.length} lotes</span>
                   {lotesEsperaPesagemCount > 0 && (
                     <span className="text-xs font-semibold text-amber-700 font-mono">({lotesEsperaPesagemCount} em espera)</span>
@@ -95,10 +127,13 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
             )
           })}
 
-          {/* QUADRO COM 2 COLUNAS HARMONIZADAS: NA BALANÇA (50%) | FILA DE PESAGEM (50%) */}
+          {/* QUADRO COM COLUNA ATIVA (100% QUANDO FILA OCULTA) OU 50%/50% */}
           <div className="grid grid-cols-12 gap-4 items-start">
             {/* COLUNA 1: NA BALANÇA / CABINE (PESAGEM ATIVA) */}
-            <div className="col-span-12 xl:col-span-6 lg:col-span-6 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col">
+            <div className={cn(
+              "col-span-12 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col",
+              showFilaPesagem && "xl:col-span-6 lg:col-span-6"
+            )}>
               <div className="bg-zinc-900 px-4 py-3 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Scale className="h-4 w-4 text-white" />
@@ -360,12 +395,13 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
               </div>
             </div>
 
-            {/* COLUNA 2: FILA DE PESAGEM (INTEGRADA COM ITENS EM ESPERA) */}
+            {/* COLUNA 2: FILA DE PESAGEM (ORDENS PARADAS E MOTIVO) - OCULTA POR PADRÃO */}
+            {showFilaPesagem && (
             <div className="col-span-12 xl:col-span-6 lg:col-span-6 bg-white border border-zinc-200 rounded-lg shadow-xs overflow-hidden flex flex-col">
               <div className="bg-zinc-900 px-4 py-3 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Scale className="h-4 w-4 text-zinc-300" />
-                  <span className="font-extrabold text-sm tracking-tight">Fila de Pesagem</span>
+                  <PauseCircle className="h-4 w-4 text-zinc-300" />
+                  <span className="font-extrabold text-sm tracking-tight">Ordens Paradas / Fila</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -677,6 +713,7 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                 )}
               </div>
             </div>
+            )}
           </div>
         </div>
   );

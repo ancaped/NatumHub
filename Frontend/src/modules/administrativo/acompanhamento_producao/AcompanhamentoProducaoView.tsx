@@ -70,7 +70,7 @@ import { handleMoverLoteParaQuadroAcao } from './acoes/handleMoverLoteParaQuadro
 import { handleOcultarLoteDoQuadroAcao } from './acoes/handleOcultarLoteDoQuadro';
 import { handleConfirmAddLoteAcao } from './acoes/handleConfirmAddLote';
 import { renderQuadrosOcultosBadgesAcao } from './acoes/renderQuadrosOcultosBadges';
-import { renderLoteProductsInfoAcao } from './acoes/renderLoteProductsInfo';
+import { renderLoteProductsInfoAcao, type ConferenciaBadgeInfo } from './acoes/renderLoteProductsInfo';
 import { getLoteAdiadoInfoAcao } from './acoes/getLoteAdiadoInfo';
 import { renderLoteEsperaBadgeAcao } from './acoes/renderLoteEsperaBadge';
 import { renderLoteProblemaBannerAcao } from './acoes/renderLoteProblemaBanner';
@@ -291,8 +291,11 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
   } | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
 
-  // Filtros do Quadro de Ordens
+  // Filtros do Quadro de Ordens e estado recolhido por padrão das filas de Pesagem / Produção
   const [ordensSearch, setOrdensSearch] = useState<string>('');
+  const [showFilaPesagem, setShowFilaPesagem] = useState<boolean>(false);
+  const [showFilaProducao, setShowFilaProducao] = useState<boolean>(false);
+  const [conferenciaPorChave, setConferenciaPorChave] = useState<Map<string, ConferenciaBadgeInfo>>(() => new Map());
 
   // Detalhes do Item Contextual por Quadro
   const [selectedLoteDetails, setSelectedLoteDetails] = useState<{
@@ -756,15 +759,42 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
     fetchProgramacaoRotulagem('TODOS');
   }, [fetchLotes, fetchKitOrders, fetchSolicitacoes, fetchProgramacaoRotulagem]);
 
+  const fetchConferenciaMapa = useCallback(async () => {
+    try {
+      const data = await apiJson<any>('/api/administrativo/conferencia-lotes');
+      const grupos = Array.isArray(data?.lotes) ? data.lotes : [];
+      const novoMapa = new Map<string, ConferenciaBadgeInfo>();
+      for (const g of grupos) {
+        for (const it of g.itens || []) {
+          const cleanLote = String(it.loteNumber || '').trim().replace(/^#/, '');
+          const cleanZero = /^\d+$/.test(cleanLote) ? cleanLote.replace(/^0+/, '') || '0' : cleanLote.toLowerCase();
+          const key = `${cleanZero}__${String(it.productCode || '').trim().toUpperCase()}`;
+          novoMapa.set(key, {
+            statusConferencia: String(it.statusConferencia || 'pendente'),
+            motivo: it.motivo ?? null,
+          });
+        }
+      }
+      setConferenciaPorChave(novoMapa);
+    } catch {
+      // Silencioso: apenas complemento visual nos demais quadros
+    }
+  }, []);
+
   useEffect(() => {
     const handleRefresh = () => {
       setPesagemOrderOverrides([]);
       setProducaoOrderOverrides([]);
       fetchLotes();
+      fetchConferenciaMapa();
     };
     window.addEventListener('natum:refresh-acompanhamento', handleRefresh);
     return () => window.removeEventListener('natum:refresh-acompanhamento', handleRefresh);
-  }, [fetchLotes]);
+  }, [fetchLotes, fetchConferenciaMapa]);
+
+  useEffect(() => {
+    fetchConferenciaMapa();
+  }, [fetchConferenciaMapa]);
 
   useEffect(() => {
     const refreshBoards = () => {
@@ -772,6 +802,7 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
       fetchLotes();
       fetchProgramacaoEnvase('TODOS');
       fetchProgramacaoRotulagem('TODOS');
+      fetchConferenciaMapa();
     };
     window.addEventListener('focus', refreshBoards);
     document.addEventListener('visibilitychange', refreshBoards);
@@ -781,7 +812,7 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
       document.removeEventListener('visibilitychange', refreshBoards);
       window.clearInterval(timer);
     };
-  }, [fetchLotes, fetchProgramacaoEnvase, fetchProgramacaoRotulagem]);
+  }, [fetchLotes, fetchProgramacaoEnvase, fetchProgramacaoRotulagem, fetchConferenciaMapa]);
 
   useEffect(() => {
     if (currentTab === 'quadro_envase') {
@@ -1565,7 +1596,7 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
   // Renderiza produtos do lote:
   // - No Envase e na Rotulagem: cada card representa SEU PRÓPRIO SKU/item, repetindo o lote com seu próprio produto
   // - Na Pesagem e na Produção: agrupa e consolida todos os produtos da batelada no mesmo card
-  const renderLoteProductsInfo = (lote: AcompanhamentoLote | { loteNumber: string; productCode?: string; productDescription?: string; quantity?: number; quantityKg?: number }, options?: { isConsolidatedBatch?: boolean }) => renderLoteProductsInfoAcao({ currentTab, renderLoteNumberBadge }, lote, options);
+  const renderLoteProductsInfo = (lote: AcompanhamentoLote | { loteNumber: string; productCode?: string; productDescription?: string; quantity?: number; quantityKg?: number }, options?: { isConsolidatedBatch?: boolean }) => renderLoteProductsInfoAcao({ currentTab, renderLoteNumberBadge, conferenciaPorChave }, lote, options);
 
   const lotesByNumber = useMemo(() => {
     const map = new Map<string, AcompanhamentoLote>();
@@ -3321,6 +3352,8 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
         setPesagemShowAllDates={setPesagemShowAllDates}
         setSelectedInsumoFaltanteFilter={setSelectedInsumoFaltanteFilter}
         setSelectedLoteDetails={setSelectedLoteDetails}
+        setShowFilaPesagem={setShowFilaPesagem}
+        showFilaPesagem={showFilaPesagem}
         showToast={showToast}
         sortedLotesPesando={sortedLotesPesando}
       />}
@@ -3349,6 +3382,7 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
         insumosFaltantesList={insumosFaltantesList}
         loading={loading}
         lotesCaldeira={lotesCaldeira}
+        lotesEsperaProducaoCount={lotesEsperaProducaoCount}
         lotesFilaProducao={lotesFilaProducao}
         lotesReatoresNormais={lotesReatoresNormais}
         multiProductLoteNumbers={multiProductLoteNumbers}
@@ -3379,6 +3413,8 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
         setProducaoShowAllDates={setProducaoShowAllDates}
         setSelectedInsumoFaltanteFilter={setSelectedInsumoFaltanteFilter}
         setSelectedLoteDetails={setSelectedLoteDetails}
+        setShowFilaProducao={setShowFilaProducao}
+        showFilaProducao={showFilaProducao}
         showToast={showToast}
       />}
 
@@ -3512,6 +3548,7 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
         setParcialModalLote={handleOpenParcialModal}
         setSelectedLoteDetails={setSelectedLoteDetails}
         showToast={showToast}
+        onConferenciaChanged={fetchConferenciaMapa}
       />}
 
       {/* VIEW: CALENDÁRIO MENSAL */}

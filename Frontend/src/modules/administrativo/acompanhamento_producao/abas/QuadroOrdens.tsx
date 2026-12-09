@@ -57,15 +57,37 @@ export interface QuadroOrdensProps {
     } | null>
   >;
   showToast: (text: string, type?: 'success' | 'error') => void;
+  onConferenciaChanged?: () => void;
 }
 
 type FiltroConferencia = 'todos' | ConferenciaStatus;
 
 interface RemocaoPreviaState {
+  tipo: 'lote' | 'item';
+  itemId?: number;
   loteNumber: string;
   removidos: number;
   produtos: { productCode: string; productDescription: string; statusConferencia: string }[];
   motivo: string;
+}
+
+function textoUnidadesConf(item: { quantityUn?: number; pesoDesconhecido?: boolean }): string {
+  if (item.pesoDesconhecido) return '—';
+  return `${Math.round(item.quantityUn || 0).toLocaleString('pt-BR')} un`;
+}
+
+function getEtiquetaQuadroClass(status: string): string {
+  switch (status) {
+    case 'concluido':
+    case 'liberado':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'parado':
+      return 'bg-red-50 text-red-700 border-red-200';
+    case 'em_andamento':
+      return 'bg-amber-50 text-amber-800 border-amber-200';
+    default:
+      return 'bg-sky-50 text-sky-800 border-sky-200';
+  }
 }
 
 function getAtrasoStyle(dias: number | null | undefined) {
@@ -137,6 +159,7 @@ export default function QuadroOrdens({
   setParcialModalLote,
   setSelectedLoteDetails,
   showToast,
+  onConferenciaChanged,
 }: QuadroOrdensProps) {
   const [conferenciaData, setConferenciaData] = useState<ConferenciaListaResponse>({
     lotes: [],
@@ -157,6 +180,7 @@ export default function QuadroOrdens({
       const data = await apiJson<ConferenciaListaResponse>('/api/administrativo/conferencia-lotes');
       if (data && Array.isArray(data.lotes)) {
         setConferenciaData(data);
+        onConferenciaChanged?.();
       }
     } catch (e: any) {
       showToast(e?.message || 'Erro ao carregar conferência de lotes.', 'error');
@@ -201,6 +225,7 @@ export default function QuadroOrdens({
       );
       const res = previa?.resultado || previa;
       setRemocaoPrevia({
+        tipo: 'lote',
         loteNumber: res?.loteNumber || loteNumber,
         removidos: Number(res?.removidos || 0),
         produtos: Array.isArray(res?.produtos) ? res.produtos : [],
@@ -211,20 +236,51 @@ export default function QuadroOrdens({
     }
   };
 
+  const pedirRemocaoItem = async (item: ConferenciaItem) => {
+    try {
+      const previa = await apiJson<any>(
+        `/api/administrativo/conferencia-lotes/itens/${item.id}`,
+        { method: 'DELETE' }
+      );
+      const res = previa?.resultado || previa;
+      setRemocaoPrevia({
+        tipo: 'item',
+        itemId: item.id,
+        loteNumber: res?.loteNumber || item.loteNumber,
+        removidos: 1,
+        produtos: [
+          {
+            productCode: res?.productCode || item.productCode,
+            productDescription: res?.productDescription || item.productDescription,
+            statusConferencia: res?.statusConferencia || item.statusConferencia,
+          },
+        ],
+        motivo: 'Produto removido deste lote',
+      });
+    } catch (e: any) {
+      showToast(e?.message || 'Não foi possível carregar prévia de remoção do item.', 'error');
+    }
+  };
+
   const confirmarRemocaoLote = async () => {
     if (!remocaoPrevia) return;
     const motivo = remocaoPrevia.motivo.trim() || 'Removido do quadro';
     setRemovendo(true);
     try {
-      await apiJson(
-        `/api/administrativo/conferencia-lotes/${encodeURIComponent(remocaoPrevia.loteNumber)}?confirmar=true&motivo=${encodeURIComponent(motivo)}`,
-        { method: 'DELETE' }
-      );
+      const url =
+        remocaoPrevia.tipo === 'item' && remocaoPrevia.itemId
+          ? `/api/administrativo/conferencia-lotes/itens/${remocaoPrevia.itemId}?confirmar=true&motivo=${encodeURIComponent(motivo)}`
+          : `/api/administrativo/conferencia-lotes/${encodeURIComponent(remocaoPrevia.loteNumber)}?confirmar=true&motivo=${encodeURIComponent(motivo)}`;
+      await apiJson(url, { method: 'DELETE' });
       await carregarConferencia();
-      showToast(`Lote #${remocaoPrevia.loteNumber} removido da conferência.`);
+      showToast(
+        remocaoPrevia.tipo === 'item'
+          ? `Produto removido do lote #${remocaoPrevia.loteNumber}.`
+          : `Lote #${remocaoPrevia.loteNumber} removido da conferência.`
+      );
       setRemocaoPrevia(null);
     } catch (e: any) {
-      showToast(e?.message || 'Erro ao remover lote.', 'error');
+      showToast(e?.message || 'Erro ao remover.', 'error');
     } finally {
       setRemovendo(false);
     }
@@ -241,7 +297,8 @@ export default function QuadroOrdens({
           (i) =>
             i.productCode.toLowerCase().includes(q) ||
             i.productDescription.toLowerCase().includes(q) ||
-            (i.motivo || '').toLowerCase().includes(q)
+            (i.motivo || '').toLowerCase().includes(q) ||
+            (i.etiquetasQuadro || []).some((t) => t.texto.toLowerCase().includes(q))
         );
       const bateStatus =
         statusFiltro === 'todos' || g.itens.some((i) => i.statusConferencia === statusFiltro);
@@ -573,7 +630,9 @@ export default function QuadroOrdens({
                                   {item.productDescription || 'Sem descrição'}
                                 </p>
                                 <div className="text-[11px] font-mono text-zinc-500 mt-1 flex items-center gap-2 flex-wrap">
-                                  <span>{Math.round(item.quantityUn || 0).toLocaleString('pt-BR')} un</span>
+                                  <span title={item.pesoDesconhecido ? 'Produto sem peso unitário cadastrado' : undefined}>
+                                    {textoUnidadesConf(item)}
+                                  </span>
                                   <span>•</span>
                                   <span>{Number(item.quantityKg || 0).toLocaleString('pt-BR')} kg</span>
                                   {item.statusConferencia === 'parcial' &&
@@ -587,6 +646,21 @@ export default function QuadroOrdens({
                                       </>
                                     )}
                                 </div>
+                                {Array.isArray(item.etiquetasQuadro) && item.etiquetasQuadro.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 mt-2">
+                                    {item.etiquetasQuadro.map((tag, tidx) => (
+                                      <span
+                                        key={`${tag.etapa}-${tidx}`}
+                                        className={cn(
+                                          'text-[11px] font-bold px-2 py-0.5 rounded-md border',
+                                          getEtiquetaQuadroClass(tag.status)
+                                        )}
+                                      >
+                                        {tag.texto}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
 
                               {/* Ações individuais por produto */}
@@ -649,6 +723,19 @@ export default function QuadroOrdens({
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
+
+                                {grupo.multiProduto && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => pedirRemocaoItem(item)}
+                                    className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-lg bg-white border border-zinc-200 text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                    title="Remover apenas este produto do lote"
+                                    aria-label={`Remover produto ${item.productCode}`}
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
 
@@ -759,9 +846,23 @@ export default function QuadroOrdens({
                           {item.productCode} — {item.productDescription}
                         </div>
                         <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
-                          {Math.round(totalQty).toLocaleString('pt-BR')} un •{' '}
-                          {Number(item.quantityKg || 0).toLocaleString('pt-BR')} kg
+                          {textoUnidadesConf(item)} • {Number(item.quantityKg || 0).toLocaleString('pt-BR')} kg
                         </div>
+                        {Array.isArray(item.etiquetasQuadro) && item.etiquetasQuadro.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {item.etiquetasQuadro.map((tag, tidx) => (
+                              <span
+                                key={`${tag.etapa}-${tidx}`}
+                                className={cn(
+                                  'text-[10px] font-bold px-1.5 py-0.5 rounded border',
+                                  getEtiquetaQuadroClass(tag.status)
+                                )}
+                              >
+                                {tag.texto}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {parcialQty > 0 && (
@@ -940,7 +1041,11 @@ export default function QuadroOrdens({
         <Drawer
           size="sm"
           onClose={() => setRemocaoPrevia(null)}
-          title={`Remover Lote #${remocaoPrevia.loteNumber}`}
+          title={
+            remocaoPrevia.tipo === 'item'
+              ? `Remover produto do Lote #${remocaoPrevia.loteNumber}`
+              : `Remover Lote #${remocaoPrevia.loteNumber}`
+          }
           subtitle="Prévia de remoção do quadro de conferência"
           footer={
             <div className="flex w-full items-center justify-end gap-2">
