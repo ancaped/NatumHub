@@ -37,6 +37,10 @@ pub fn router() -> Router<Arc<AppState>> {
             get(conferencia::get_conferencia_lotes).post(conferencia::post_adicionar_lote_conferencia),
         )
         .route(
+            "/api/administrativo/conferencia-lotes/buscar",
+            get(conferencia::get_buscar_lotes_conferencia),
+        )
+        .route(
             "/api/administrativo/conferencia-lotes/lookup/:number",
             get(conferencia::get_lookup_lote_conferencia),
         )
@@ -380,6 +384,16 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
             vec![
                 param("search", "query", "texto", false, "Filtro por lote, código/descrição de produto ou motivo."),
                 param("status", "query", "texto", false, "Filtro por status (pendente, ok, parado, parcial)."),
+            ],
+        ),
+        Acao::leitura(
+            "buscar_lotes_conferencia",
+            "admin_acompanhamento_producao",
+            "Busca lotes em aberto (exclui lotes já finalizados no ERP ou no Nexus) por número do lote, código ou nome do produto, agrupados por lote e ordenados pelos mais atrasados primeiro.",
+            "/api/administrativo/conferencia-lotes/buscar",
+            vec![
+                param("q", "query", "texto", false, "Número do lote, código ou nome do produto."),
+                param("limit", "query", "inteiro", false, "Limite de lotes (padrão 40, máximo 60)."),
             ],
         ),
         Acao::leitura(
