@@ -193,6 +193,56 @@ pub fn avaliar_tendencia_insumo(
     }
 }
 
+/// Avalia ajuste sazonal futuro (meses próximos do calendário >= +25% sobre a base) para itens
+/// diretos (Coloração/Apoio) ou sem vínculo de fórmula. Retorna `(media_planejada, sazonal_alta_pct)`.
+pub fn calcular_ajuste_sazonal_direto(
+    fat_map: &HashMap<String, [i64; 12]>,
+    monthly: &HashMap<String, HashMap<String, f64>>,
+    code: &str,
+    base: f64,
+    horizonte_dias: i32,
+    hoje: chrono::NaiveDate,
+) -> (f64, Option<f64>) {
+    use chrono::Datelike;
+    if base <= 0.0 {
+        return (0.0, None);
+    }
+    let clean = code.replace('.', "");
+    let fat_arr = fat_map.get(&clean).or_else(|| fat_map.get(code));
+    let mov_map = monthly.get(&clean).or_else(|| monthly.get(code));
+    let mes_atual = hoje.month() as i32;
+    let meses_janela = ((horizonte_dias.max(1) as f64) / 30.0).ceil().clamp(1.0, 4.0) as i32;
+
+    let mut soma = 0.0;
+    let mut qtd = 0_i32;
+    for m_offset in 0..meses_janela {
+        let m_cal = ((mes_atual - 1 + m_offset).rem_euclid(12)) + 1;
+        if let Some(arr) = fat_arr {
+            soma += (arr[(m_cal - 1) as usize].max(0)) as f64;
+            qtd += 1;
+        } else if let Some(mm) = mov_map {
+            // Usa o último registro fechado desse mês calendário (ex.: ano anterior se >= mês atual).
+            let yr = if m_cal >= mes_atual { hoje.year() - 1 } else { hoje.year() };
+            let ym = format!("{:04}-{:02}", yr, m_cal);
+            if let Some(&v) = mm.get(&ym) {
+                soma += v.max(0.0);
+                qtd += 1;
+            }
+        }
+    }
+    if qtd == 0 {
+        return (base, None);
+    }
+    let media_janela = soma / (qtd as f64);
+    if media_janela >= base * 1.25 {
+        let planejada = (0.55 * base + 0.45 * media_janela).min(base.max(10.0) * 2.5);
+        let pct = ((planejada / base - 1.0) * 100.0).round();
+        (planejada, Some(pct))
+    } else {
+        (base, None)
+    }
+}
+
 fn ultimos_3m_saidas(
     monthly: &HashMap<String, HashMap<String, f64>>,
     fat_map: &HashMap<String, [i64; 12]>,
@@ -972,14 +1022,35 @@ fn build_demand_result(
         )
     } else {
         use super::demanda_derivada::CriterioDemanda;
+        let (media_sazonal_hist, sazonal_pct_hist) = calcular_ajuste_sazonal_direto(
+            fat_map,
+            monthly_movements,
+            &code,
+            tend_hist.media_efetiva,
+            target_days_val,
+            chrono::Local::now().date_naive(),
+        );
+        let sum_12m = sum_movements_for_period(monthly_movements, &code, 12);
+        let avg_12m_hist = if sum_12m > 0.0 {
+            sum_12m / 12.0
+        } else if let Some(fat_12) = avg_from_faturamento_map(fat_map, &code, 12) {
+            fat_12
+        } else {
+            overall_avg_hist
+        };
         let (avg_exibida, avg_calculo) = match criterio {
-            CriterioDemanda::Ultimos3m if tend_hist.consumo_3m > 0.0 => {
-                (tend_hist.consumo_3m, tend_hist.consumo_3m)
+            CriterioDemanda::Sazonal => (media_sazonal_hist, media_sazonal_hist),
+            CriterioDemanda::VendaBase => (tend_hist.media_efetiva, tend_hist.media_efetiva),
+            CriterioDemanda::Venda12m => (avg_12m_hist, avg_12m_hist),
+            CriterioDemanda::Ultimos3m => {
+                let v = if tend_hist.consumo_3m > 0.0 {
+                    tend_hist.consumo_3m
+                } else {
+                    overall_avg_hist
+                };
+                (v, v)
             }
-            CriterioDemanda::MediaConsumo | CriterioDemanda::Venda12m => {
-                (overall_avg_hist, overall_avg_hist)
-            }
-            _ => (overall_avg_hist, tend_hist.media_efetiva),
+            CriterioDemanda::MediaConsumo => (overall_avg_hist, overall_avg_hist),
         };
         let daily_avg = avg_calculo / 30.0;
         let est_dur = if daily_avg > 0.0 { (max_forecast / daily_avg).round() } else { 9999.0 };
@@ -1031,7 +1102,7 @@ fn build_demand_result(
             None,
             None,
             None,
-            None,
+            sazonal_pct_hist,
         )
     };
 
@@ -1556,6 +1627,17 @@ mod testes_trocas {
         let r = avaliar_tendencia_insumo(100.0, &[20.0, 30.0, 10.0]);
         assert_eq!(r.tendencia_alta_pct, None);
         assert!((r.media_efetiva - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sazonalidade_direta_eleva_coloracao_e_apoio_no_pico() {
+        let mut fat = HashMap::new();
+        fat.insert("1.30.001".to_string(), [60, 60, 60, 60, 60, 60, 60, 60, 60, 180, 180, 180]);
+        let mov = HashMap::new();
+        let hoje = chrono::NaiveDate::from_ymd_opt(2026, 10, 5).unwrap();
+        let (plan, pct) = calcular_ajuste_sazonal_direto(&fat, &mov, "1.30.001", 100.0, 90, hoje);
+        assert!((plan - 136.0).abs() < 1e-6);
+        assert_eq!(pct, Some(36.0));
     }
 
     #[test]

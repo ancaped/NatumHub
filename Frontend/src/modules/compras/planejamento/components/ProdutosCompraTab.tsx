@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, Calendar, TrendingUp, Info, 
   FileText, Clock, RefreshCw, BarChart3, ChevronRight, X, ShoppingCart, Tag,
-  ArrowUpDown, ArrowUp, ArrowDown, Printer, PlusCircle, CheckCircle2, AlertCircle, Package, Settings
+  ArrowUpDown, ArrowUp, ArrowDown, PlusCircle, CheckCircle2, AlertCircle, Package, Settings
 } from 'lucide-react';
 import { cn } from '../../../geral/lib/utils';
 import { api } from '../../../geral/lib/api';
@@ -126,6 +126,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   const [urgencyFilter, setUrgencyFilter] = useState<string>('');
   const [fornecedorFiltro, setFornecedorFiltro] = useState('');
   const [agruparFornecedor, setAgruparFornecedor] = useState(false);
+  const [criterioDemanda, setCriterioDemanda] = useState<'sazonal' | 'venda_base' | 'venda_12m' | 'ultimos_3m' | 'media_consumo'>('sazonal');
 
   // Selected product details & pending orders
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
@@ -155,11 +156,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   // Print list & report options
   const lista = useListaCompra(moduloLista ?? statusFilter);
   const [activeRequests, setActiveRequests] = useState<Record<string, ActiveRequestedItemSummary>>({});
-  const [showPrintModal, setShowPrintModal] = useState(false);
-  const [reportType, setReportType] = useState<'disponibilidade' | 'sugestao'>(statusFilter === 'coloracao' ? 'disponibilidade' : 'sugestao');
-  const [printFilterType, setPrintFilterType] = useState<'all' | 'selected' | 'disponiveis' | 'com_pedidos' | 'ruptura' | 'needed' | 'list'>('all');
-  const [includeTransitInReport, setIncludeTransitInReport] = useState<boolean>(false);
-  const [modalSearchTerm, setModalSearchTerm] = useState<string>('');
 
   const loadActiveRequests = async () => {
     try {
@@ -200,19 +196,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
       }
       lista.adicionar([code]);
     }
-  };
-
-  // Solicitar = colocar na aba Lista de Compra, em 2 passos: prévia dos recomendados e confirmação (igual aos insumos).
-  const [listaPrevia, setListaPrevia] = useState<typeof filteredProducts | null>(null);
-  const [listaSel, setListaSel] = useState<Set<string>>(new Set());
-  const abrirPreviaLista = () => {
-    const cand = filteredProducts.filter((p) => p.sugestao_compra_computed > 0);
-    setListaPrevia(cand);
-    setListaSel(new Set(cand.filter((p) => !isInPrintList(p.codigo)).map((p) => p.codigo)));
-  };
-  const confirmarPreviaLista = () => {
-    lista.adicionar(Array.from(listaSel).filter((c) => !lista.temItem(c)));
-    setListaPrevia(null);
   };
 
   const handleAddSelectedToPrintList = () => {
@@ -317,7 +300,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
   const loadDemands = async () => {
     try {
-      const results = await api.getDemands(undefined, targetDaysInput);
+      const results = await api.getDemands(undefined, targetDaysInput, criterioDemanda);
       const map: Record<string, DemandResult> = {};
       for (const d of results) {
         map[d.itemCode] = d;
@@ -359,11 +342,11 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
       window.addEventListener('compras_config_updated', handleConfigUpdate);
       return () => window.removeEventListener('compras_config_updated', handleConfigUpdate);
     }
-  }, [statusFilter, active, targetDaysInput]);
+  }, [statusFilter, active, targetDaysInput, criterioDemanda]);
 
   useEffect(() => {
     if (active) loadDemands();
-  }, [customConfigs, active, targetDaysInput]);
+  }, [customConfigs, active, targetDaysInput, criterioDemanda]);
 
   useEffect(() => {
     const cfg = customConfigs.find(c => c.level === 'subcategoria' && c.targetId === activeCategoryId);
@@ -485,7 +468,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedLine, urgencyFilter, fornecedorFiltro, agruparFornecedor]);
+  }, [searchTerm, selectedLine, urgencyFilter, fornecedorFiltro, agruparFornecedor, criterioDemanda]);
 
   const linhasCfg = useLinhas();
 
@@ -507,8 +490,8 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
       // Estoque calibrado manualmente (diferença sobre o ERP) vem da demanda; sem calibração vale o do ERP.
       const estoqueEfetivo = demandRow?.calibracao ? demandRow.currentStock : (p.estoque || 0);
       const stock = estoqueEfetivo;
-      const mediaVendas = demandRow?.overallAvg && demandRow.overallAvg > 0
-        ? demandRow.overallAvg
+      const mediaVendas = demandRow !== undefined
+        ? (demandRow.overallAvg > 0 || criterioDemanda !== 'sazonal' ? demandRow.overallAvg : (p.media_vendas || 0))
         : (p.media_vendas || 0);
       const activeFaltas = p.faltas_ativas || 0;
       const transit = p.pedidos_compra_aberto || 0;
@@ -599,6 +582,9 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
         estoque: estoqueEfetivo,
         calibracao: demandRow?.calibracao,
         media_vendas: mediaVendas,
+        consumo3m: demandRow?.consumo3m ?? null,
+        tendenciaAltaPct: demandRow?.tendenciaAltaPct ?? null,
+        sazonalAltaPct: demandRow?.sazonalAltaPct ?? null,
         estoque_ideal_qtd_computed: estoqueIdealQtd,
         sugestao_compra_computed: suggestion,
         cobertura_dias_computed: coverageDays,
@@ -608,7 +594,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
         target_days_computed: demandRow?.targetDays ?? targetDaysVal,
       };
     });
-  }, [products, triggerDaysInput, targetDaysInput, customConfigs, categories, demandsByCode]);
+  }, [products, triggerDaysInput, targetDaysInput, customConfigs, categories, demandsByCode, criterioDemanda]);
 
   const fornecedorDe = React.useCallback(
     (codigo: string) => (demandsByCode[codigo] || demandsByCode[(codigo || '').replace(/\./g, '')])?.fornecedor,
@@ -777,422 +763,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
     return sortDir === 'asc' ? <ArrowUp className="h-3 w-3 text-zinc-700" /> : <ArrowDown className="h-3 w-3 text-zinc-700" />;
   };
 
-  const handlePrint = () => {
-    setShowPrintModal(false);
-
-    let itemsToPrint = filteredProducts;
-    if (reportType === 'disponibilidade') {
-      if (printFilterType === 'selected') {
-        itemsToPrint = filteredProducts.filter(p => selectedForQuote.has(p.codigo));
-      } else if (printFilterType === 'disponiveis') {
-        itemsToPrint = filteredProducts.filter(p => {
-          const s = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-          return s > 0;
-        });
-      } else if (printFilterType === 'com_pedidos') {
-        itemsToPrint = filteredProducts.filter(p => (p.faltas_ativas || 0) > 0);
-      } else if (printFilterType === 'ruptura') {
-        itemsToPrint = filteredProducts.filter(p => {
-          const s = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-          return s <= 0;
-        });
-      } else if (printFilterType === 'list') {
-        itemsToPrint = filteredProducts.filter(p => isInPrintList(p.codigo));
-      }
-    } else {
-      if (printFilterType === 'selected') {
-        itemsToPrint = filteredProducts.filter(p => selectedForQuote.has(p.codigo));
-      } else if (printFilterType === 'needed') {
-        itemsToPrint = filteredProducts.filter(p => p.sugestao_compra_computed > 0);
-      } else if (printFilterType === 'list') {
-        itemsToPrint = filteredProducts.filter(p => isInPrintList(p.codigo));
-      }
-    }
-
-    if (itemsToPrint.length === 0) {
-      alert("Não há itens para imprimir com os filtros selecionados.");
-      return;
-    }
-
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.left = '0';
-    iframe.style.top = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = 'none';
-    iframe.style.opacity = '0';
-    iframe.style.pointerEvents = 'none';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (!doc) {
-      alert("Não foi possível iniciar a impressão.");
-      document.body.removeChild(iframe);
-      return;
-    }
-
-    const today = new Date().toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    const isColor = statusFilter === 'coloracao';
-    const isDisponibilidade = reportType === 'disponibilidade';
-
-    // Summary calculations
-    const totalFaltas = itemsToPrint.reduce((acc, p) => acc + (p.faltas_ativas || 0), 0);
-    const countDisponiveis = itemsToPrint.filter(p => {
-      const s = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-      return s > 0;
-    }).length;
-    const countRuptura = itemsToPrint.filter(p => {
-      const s = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-      return s <= 0;
-    }).length;
-
-    let filterLabel = 'Todos os Itens Filtrados';
-    if (reportType === 'disponibilidade') {
-      if (printFilterType === 'selected') filterLabel = `Colorações Selecionadas (${selectedForQuote.size})`;
-      else if (printFilterType === 'disponiveis') filterLabel = 'Apenas Disponíveis (Saldo > 0)';
-      else if (printFilterType === 'com_pedidos') filterLabel = 'Apenas com Pedidos de Venda / Faltas';
-      else if (printFilterType === 'ruptura') filterLabel = 'Apenas em Ruptura / Falta (Saldo ≤ 0)';
-      else if (printFilterType === 'list') filterLabel = `Itens Marcados (${lista.codigos.length})`;
-    } else {
-      if (printFilterType === 'selected') filterLabel = `Itens Selecionados (${selectedForQuote.size})`;
-      else if (printFilterType === 'needed') filterLabel = 'Apenas Recomendados para Compra';
-      else if (printFilterType === 'list') filterLabel = `Itens Marcados (${lista.codigos.length})`;
-    }
-
-    const rowsHtml = itemsToPrint.map(p => {
-      if (isDisponibilidade) {
-        const faltas = p.faltas_ativas || 0;
-        const transito = p.pedidos_compra_aberto || 0;
-        const saldo = includeTransitInReport
-          ? p.future_stock_computed
-          : (p.estoque - faltas);
-        const isDisponivel = saldo > 0;
-        const isEmFalta = saldo <= 0;
-        const cobertoPorTransito = includeTransitInReport && p.estoque < faltas && (p.estoque + transito) >= faltas;
-
-        let statusText = isDisponivel ? `Disponível (+${saldo.toLocaleString('pt-BR')} un)` : `Em Falta (${saldo.toLocaleString('pt-BR')} un)`;
-        let statusBadgeBg = isDisponivel ? '#dcfce7' : '#fee2e2';
-        let statusBadgeColor = isDisponivel ? '#166534' : '#991b1b';
-        let statusBorder = isDisponivel ? '#bbf7d0' : '#fecaca';
-
-        if (cobertoPorTransito) {
-          statusText = `Coberto por Trânsito (+${transito.toLocaleString('pt-BR')} un)`;
-          statusBadgeBg = '#e0f2fe';
-          statusBadgeColor = '#075985';
-          statusBorder = '#bae6fd';
-        }
-
-        return `
-          <tr style="background-color: ${isEmFalta ? '#fff1f2' : 'transparent'};">
-            <td style="font-family: monospace; font-size: 10px; font-weight: bold; color: #475569;">${p.codigo}</td>
-            <td style="text-align: left; font-weight: 600; font-size: 10.5px; color: #0f172a;">${p.descricao}</td>
-            <td style="text-align: right; font-weight: 600; color: #1e293b;">${p.estoque.toLocaleString('pt-BR')} un</td>
-            <td style="text-align: right; color: ${faltas > 0 ? '#b91c1c' : '#64748b'}; font-weight: ${faltas > 0 ? '700' : 'normal'};">
-              ${faltas > 0 ? `${faltas.toLocaleString('pt-BR')} un` : '-'}
-            </td>
-            ${includeTransitInReport ? `
-            <td style="text-align: right; color: ${transito > 0 ? '#0369a1' : '#64748b'}; font-weight: ${transito > 0 ? '700' : 'normal'};">
-              ${transito > 0 ? `+${transito.toLocaleString('pt-BR')} un` : '-'}
-            </td>
-            ` : ''}
-            <td style="text-align: right; font-weight: 800; font-size: 11px; color: ${isDisponivel ? '#15803d' : '#b91c1c'}; background-color: ${isDisponivel ? '#f0fdf4' : '#fef2f2'};">
-              ${saldo.toLocaleString('pt-BR')} un
-            </td>
-            <td style="text-align: center;">
-              <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 700; background-color: ${statusBadgeBg}; color: ${statusBadgeColor}; border: 1px solid ${statusBorder};">
-                ${statusText}
-              </span>
-            </td>
-          </tr>
-        `;
-      } else {
-        return `
-          <tr>
-            <td style="font-family: monospace; font-size: 10px;">${p.codigo}</td>
-            <td style="text-align: left; font-weight: 500; font-size: 10px;">${p.descricao}</td>
-            ${isColor ? '' : `<td>${p.nome_linha ? rotuloSeSublinha(linhasCfg, p.linha_prefix, p.nome_linha) : '-'}</td>`}
-            <td style="text-align: right;">${p.estoque.toLocaleString('pt-BR')} un</td>
-            <td style="text-align: right;">${(p.media_vendas || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} un</td>
-            ${isColor ? '' : `
-            <td style="text-align: center; font-size: 9px;">${(p as any).trigger_days_computed ?? '-'}d</td>
-            <td style="text-align: center; font-size: 9px;">${(p as any).target_days_computed ?? '-'}d</td>
-            `}
-            <td style="text-align: right;">${(p.faltas_ativas || 0).toLocaleString('pt-BR')} un</td>
-            <td style="text-align: right;">${(p.pedidos_compra_aberto || 0).toLocaleString('pt-BR')} un</td>
-            <td style="text-align: right; font-weight: ${p.cobertura_dias_computed < 60 ? 'bold' : 'normal'};">
-              ${p.cobertura_dias_computed === 9999 ? '∞' : `${p.cobertura_dias_computed} dias`}
-            </td>
-            <td style="text-align: right; font-weight: bold; background-color: ${p.sugestao_compra_computed > 0 ? '#f4f4f5' : 'transparent'};">
-              ${p.sugestao_compra_computed > 0 ? `${p.sugestao_compra_computed.toLocaleString('pt-BR')} un` : '-'}
-            </td>
-          </tr>
-        `;
-      }
-    }).join('');
-
-    const printHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>${isDisponibilidade ? 'Relatório de Disponibilidade de ' + title + (includeTransitInReport ? ' (Estoque + Trânsito - Pedidos)' : ' (Estoque Físico Atual - Pedidos)') : 'Relatório de Sugestão de Compras — ' + title}</title>
-        <meta charset="utf-8">
-        <style>
-          @page {
-            size: A4 portrait;
-            margin: 12mm 10mm 15mm 10mm;
-          }
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            color: #1f2937;
-            background-color: #ffffff;
-            margin: 0;
-            padding: 0;
-            font-size: 10px;
-            line-height: 1.4;
-          }
-          header {
-            margin-bottom: 14px;
-            border-bottom: 2px solid #0f172a;
-            padding-bottom: 8px;
-          }
-          .header-title {
-            font-size: 16px;
-            font-weight: 800;
-            color: #0f172a;
-            margin: 0 0 4px 0;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          .header-meta {
-            display: flex;
-            justify-content: space-between;
-            color: #475569;
-            font-size: 9px;
-            margin-bottom: 8px;
-          }
-          .meta-group {
-            display: flex;
-            gap: 15px;
-          }
-          .summary-cards {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 8px;
-            margin-bottom: 14px;
-          }
-          .summary-card {
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 6px;
-            padding: 6px 10px;
-          }
-          .summary-card-label {
-            font-size: 8px;
-            text-transform: uppercase;
-            font-weight: 700;
-            color: #64748b;
-          }
-          .summary-card-value {
-            font-size: 13px;
-            font-weight: 800;
-            color: #0f172a;
-            margin-top: 2px;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 20px;
-            page-break-inside: auto;
-          }
-          tr {
-            page-break-inside: avoid;
-            page-break-after: auto;
-          }
-          thead {
-            display: table-header-group;
-          }
-          th {
-            background-color: #f1f5f9;
-            border-bottom: 2px solid #cbd5e1;
-            color: #1e293b;
-            font-weight: 700;
-            padding: 5px 4px;
-            text-align: center;
-            font-size: 8.5px;
-            text-transform: uppercase;
-          }
-          td {
-            border-bottom: 1px solid #e2e8f0;
-            padding: 5px 4px;
-            text-align: center;
-            vertical-align: middle;
-          }
-          .signatures {
-            margin-top: 35px;
-            display: flex;
-            justify-content: space-between;
-            page-break-inside: avoid;
-          }
-          .signature-box {
-            width: 45%;
-            text-align: center;
-          }
-          .signature-line {
-            border-top: 1px solid #94a3b8;
-            margin-top: 25px;
-            margin-bottom: 4px;
-          }
-          .signature-title {
-            font-size: 8.5px;
-            color: #64748b;
-            font-weight: 600;
-            text-transform: uppercase;
-          }
-          footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            display: flex;
-            justify-content: space-between;
-            font-size: 8px;
-            color: #94a3b8;
-            border-top: 1px solid #f1f5f9;
-            padding-top: 4px;
-          }
-          @media print {
-            body {
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-          }
-        </style>
-      </head>
-      <body>
-        <header>
-          <h1 class="header-title">${isDisponibilidade ? 'Relatório de Disponibilidade de ' + title : 'Relatório de Compras de ' + title}</h1>
-          <div class="header-meta">
-            <div>Gerado em: <strong>${today}</strong></div>
-            <div class="meta-group">
-              <div>Itens: <strong>${itemsToPrint.length}</strong></div>
-              <div>Filtro: <strong>${filterLabel}</strong></div>
-              ${isDisponibilidade ? `<div>Trânsito: <strong>${includeTransitInReport ? 'Considerado (+ Compras)' : 'Desconsiderado (Apenas Físico Atual)'}</strong></div>` : ''}
-            </div>
-          </div>
-          ${isDisponibilidade ? `
-          <div class="summary-cards">
-            <div class="summary-card">
-              <div class="summary-card-label">Total Listado</div>
-              <div class="summary-card-value">${itemsToPrint.length} itens</div>
-            </div>
-            <div class="summary-card" style="border-left: 3px solid #16a34a;">
-              <div class="summary-card-label" style="color: #16a34a;">Disponíveis (Saldo &gt; 0)</div>
-              <div class="summary-card-value" style="color: #16a34a;">${countDisponiveis} itens <span style="font-size: 9px; font-weight: normal;">(${itemsToPrint.length > 0 ? Math.round((countDisponiveis / itemsToPrint.length) * 100) : 0}%)</span></div>
-            </div>
-            <div class="summary-card" style="border-left: 3px solid #dc2626;">
-              <div class="summary-card-label" style="color: #dc2626;">Em Ruptura / Falta</div>
-              <div class="summary-card-value" style="color: #dc2626;">${countRuptura} itens</div>
-            </div>
-            <div class="summary-card" style="border-left: 3px solid #2563eb;">
-              <div class="summary-card-label" style="color: #2563eb;">Pedidos de Venda (Faltas)</div>
-              <div class="summary-card-value" style="color: #2563eb;">${totalFaltas.toLocaleString('pt-BR')} un</div>
-            </div>
-          </div>
-          ` : ''}
-        </header>
-
-        <table>
-          <thead>
-            ${isDisponibilidade ? `
-            <tr>
-              <th style="width: 75px; text-align: left;">Código</th>
-              <th style="text-align: left;">Descrição / Tom</th>
-              <th style="width: 75px; text-align: right;">Estoque Físico</th>
-              <th style="width: 80px; text-align: right;">Pedidos Venda</th>
-              ${includeTransitInReport ? '<th style="width: 75px; text-align: right;">Em Trânsito</th>' : ''}
-              <th style="width: 95px; text-align: right; background-color: #e2e8f0; border-bottom: 2px solid #0f172a;">${includeTransitInReport ? 'Saldo Futuro' : 'Saldo Atual'}</th>
-              <th style="width: 110px; text-align: center;">Situação</th>
-            </tr>
-            ` : `
-            <tr>
-              <th style="width: 80px;">Código</th>
-              <th>Descrição</th>
-              ${isColor ? '' : '<th>Linha</th>'}
-              <th style="width: 70px; text-align: right;">Estoque Físico</th>
-              <th style="width: 70px; text-align: right;">Média Vendas</th>
-              ${isColor ? '' : `
-              <th style="width: 50px; text-align: center;">Disparo</th>
-              <th style="width: 50px; text-align: center;">Objetivo</th>
-              `}
-              <th style="width: 70px; text-align: right;">Faltas Vendas</th>
-              <th style="width: 70px; text-align: right;">Em Trânsito</th>
-              <th style="width: 70px; text-align: right;">Duração Est.</th>
-              <th style="width: 85px; text-align: right; background-color: #f4f4f5; border-bottom: 2px solid #27272a;">Recomendado</th>
-            </tr>
-            `}
-          </thead>
-          <tbody>
-            ${rowsHtml}
-          </tbody>
-        </table>
-
-        <div style="margin-top: 18px; padding: 8px 12px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 8px; color: #475569; page-break-inside: avoid;">
-          <strong style="color: #0f172a; display: block; margin-bottom: 3px; font-size: 8.5px; text-transform: uppercase;">Nota Explicativa (Metodologia de Cálculo):</strong>
-          <ul style="margin: 0; padding-left: 12px; line-height: 1.4;">
-            ${isDisponibilidade ? `
-            <li style="margin-bottom: 2px;"><strong>Estoque Físico:</strong> Estoque real registrado no ERP Natum.</li>
-            <li style="margin-bottom: 2px;"><strong>Pedidos Venda:</strong> Pedidos de venda em aberto catalogados e acompanhados na Produção (faltas de vendas).</li>
-            ${includeTransitInReport ? '<li style="margin-bottom: 2px;"><strong>Em Trânsito:</strong> Pedidos de compra já emitidos e pendentes de entrega pelo fornecedor.</li>' : ''}
-            <li><strong>${includeTransitInReport ? 'Saldo Futuro' : 'Saldo Atual'}:</strong> Calculado como <code style="font-family: monospace;">${includeTransitInReport ? 'Estoque Físico + Em Trânsito - Pedidos Venda' : 'Estoque Físico - Pedidos Venda'}</code>. Valores positivos indicam pronta entrega real / saldo livre.</li>
-            ` : `
-            <li style="margin-bottom: 2px;"><strong>Média Vendas:</strong> Média mensal com período configurado por item (saídas/faturamento nos últimos N meses).</li>
-            ${isColor ? '' : '<li style="margin-bottom: 2px;"><strong>Disparo / Objetivo:</strong> Dias de cobertura por item (configuração personalizada).</li>'}
-            <li style="margin-bottom: 2px;"><strong>Duração Estimada:</strong> Calculada como <code style="font-family: monospace;">(Estoque Físico + Em Trânsito - Faltas de Venda) / Consumo Diário</code>.</li>
-            <li><strong>Recomendado:</strong> Sugestão de compras expressa por: <code style="font-family: monospace;">Estoque Ideal + Faltas de Venda - Estoque Físico - Em Trânsito</code>.</li>
-            `}
-          </ul>
-        </div>
-
-        <div class="signatures">
-          <div class="signature-box">
-            <div class="signature-line"></div>
-            <div class="signature-title">Responsável pelo Suprimento / Compras</div>
-          </div>
-          <div class="signature-box">
-            <div class="signature-line"></div>
-            <div class="signature-title">Diretoria / Aprovação</div>
-          </div>
-        </div>
-
-        <footer>
-          <div>Nexus &bull; Sistema de Gestão Industrial</div>
-          <div>Página 1 de 1</div>
-        </footer>
-      </body>
-      </html>
-    `;
-
-    doc.open();
-    doc.write(printHtml);
-    doc.close();
-
-    setTimeout(() => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      setTimeout(() => {
-        document.body.removeChild(iframe);
-      }, 2000);
-    }, 300);
-  };
-
   return (
     <div className="flex flex-col gap-3 w-full min-h-0 h-[calc(100dvh-9rem)] md:h-[calc(100vh-5.25rem)]">
       {/* Filters & Actions Bar */}
@@ -1239,6 +809,22 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
               <option value="warning">🟡 Atenção (disparo–meta)</option>
               <option value="ok">🟢 OK (≥ meta)</option>
             </select>
+
+            <div className="flex items-center gap-1.5 min-w-0 max-w-full" title="Escolha a base usada para calcular Média Mês, Duração Est. e Qtd Recom.">
+              <TrendingUp className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+              <select
+                value={criterioDemanda}
+                onChange={e => setCriterioDemanda(e.target.value as any)}
+                className="text-xs border border-zinc-300 rounded-md px-2 py-1 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm min-w-0 max-w-[185px] 2xl:max-w-[230px]"
+                aria-label="Critério de cálculo de demanda"
+              >
+                <option value="sazonal">Média + Sazonalidade</option>
+                <option value="venda_base">Média Efetiva (Base)</option>
+                <option value="venda_12m">Média 12 Meses</option>
+                <option value="ultimos_3m">Últimos 3 Meses</option>
+                <option value="media_consumo">Média do Período (Baixa)</option>
+              </select>
+            </div>
 
             <div className="flex items-center gap-1.5 sm:border-l border-zinc-300 sm:pl-2 2xl:pl-3">
               <span className="text-xs text-zinc-650 font-semibold">Disparo:</span>
@@ -1292,40 +878,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                 Adicionar à Lista ({selectedForQuote.size})
               </button>
             )}
-            <button
-              onClick={abrirPreviaLista}
-              className="text-xs bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200 px-2.5 py-1 2xl:px-3.5 2xl:py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-              title="Revise os itens com sugestão de compra e confirme para colocá-los na aba Lista de Compra"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              Recomendados → Lista
-            </button>
-            <button 
-              onClick={() => {
-                if (statusFilter === 'coloracao') {
-                  setReportType('disponibilidade');
-                  if (selectedForQuote.size > 0) {
-                    setPrintFilterType('selected');
-                  } else {
-                    setPrintFilterType('all');
-                  }
-                } else {
-                  const neededCount = filteredProducts.filter(p => p.sugestao_compra_computed > 0).length;
-                  setReportType('sugestao');
-                  if (selectedForQuote.size > 0) {
-                    setPrintFilterType('selected');
-                  } else {
-                    setPrintFilterType(neededCount > 0 ? 'needed' : 'all');
-                  }
-                }
-                setModalSearchTerm('');
-                setShowPrintModal(true);
-              }} 
-              className="text-xs bg-zinc-900 hover:bg-zinc-800 text-white px-2.5 py-1 2xl:px-3.5 2xl:py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer border border-zinc-950"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Imprimir Relatório
-            </button>
             <button 
               onClick={loadProducts}
               className="p-1.5 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-lg text-zinc-600 hover:text-zinc-900 transition-colors shadow-sm"
@@ -1468,7 +1020,38 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                         </div>
                       </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right text-zinc-650">
-                        {p.media_vendas ? Math.round(p.media_vendas).toLocaleString('pt-BR') : '0'} un
+                        <div>{p.media_vendas ? Math.round(p.media_vendas).toLocaleString('pt-BR') : '0'} un</div>
+                        {(p.tendenciaAltaPct != null || p.sazonalAltaPct != null) && (
+                          <div className="mt-0.5 flex flex-wrap justify-end gap-1">
+                            {p.tendenciaAltaPct != null && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                title={`Saídas médias nos últimos 3 meses: ${(p.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} un/mês`}
+                              >
+                                ↑ +{Math.round(p.tendenciaAltaPct)}%
+                              </span>
+                            )}
+                            {p.sazonalAltaPct != null && (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border",
+                                  criterioDemanda === 'sazonal'
+                                    ? "bg-zinc-100 text-zinc-700 border-zinc-200"
+                                    : "bg-white text-zinc-400 border-zinc-200"
+                                )}
+                                title={
+                                  criterioDemanda === 'sazonal'
+                                    ? `Pico sazonal nos próximos meses eleva a previsão em +${Math.round(p.sazonalAltaPct)}%`
+                                    : `No critério "Média + Sazonalidade", o pico eleva em +${Math.round(p.sazonalAltaPct)}%`
+                                }
+                              >
+                                {criterioDemanda === 'sazonal'
+                                  ? `Sazonal +${Math.round(p.sazonalAltaPct)}%`
+                                  : `Saz. +${Math.round(p.sazonalAltaPct)}%`}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right text-zinc-800 font-semibold">
                         {p.future_stock_computed.toLocaleString('pt-BR')} un
@@ -1547,76 +1130,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
       </div>
 
       {/* Slide-over Product Details Drawer */}
-      {/* Slide-over Product Details Drawer */}
-      {listaPrevia && (
-  <Drawer
-    onClose={() => setListaPrevia(null)}
-    title="Recomendados para a Lista"
-    subtitle="Prévia: nada entra na Lista até você confirmar"
-    size="xl"
-    footer={
-      <div className="flex items-center justify-end gap-2 p-3">
-        <button onClick={() => setListaPrevia(null)} className="px-3 py-1.5 border border-zinc-200 bg-white rounded-lg text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer">Cancelar</button>
-        <button onClick={confirmarPreviaLista} disabled={listaSel.size === 0} className="px-3 py-1.5 bg-zinc-900 text-white rounded-lg text-xs font-medium hover:bg-zinc-800 disabled:opacity-40 cursor-pointer">
-          Colocar {listaSel.size} na Lista
-        </button>
-      </div>
-    }
-  >
-    <div className="p-4 space-y-2">
-      <p className="text-[11px] text-zinc-500">Só itens com sugestão de compra neste filtro. A Lista é a aba que você já usa para pedir.</p>
-      <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
-        <table className="w-full text-xs">
-          <thead className="bg-zinc-50 text-zinc-500">
-            <tr>
-              <th className="px-3 py-2 w-8"></th>
-              <th className="px-3 py-2 text-left">Produto</th>
-              <th className="px-3 py-2 text-right">Sugestão</th>
-              <th className="px-3 py-2 text-left">Situação</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {listaPrevia.length === 0 && (
-              <tr><td colSpan={4} className="px-3 py-6 text-center text-zinc-400">Nenhum item com sugestão de compra neste filtro.</td></tr>
-            )}
-            {listaPrevia.map((p) => {
-              const clean = (p.codigo || '').replace(/\./g, '');
-              const ativo = activeRequests[clean] || activeRequests[p.codigo];
-              const jaNaLista = isInPrintList(p.codigo);
-              return (
-                <tr key={p.codigo}>
-                  <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
-                      disabled={jaNaLista}
-                      checked={listaSel.has(p.codigo)}
-                      onChange={() => {
-                        const n = new Set(listaSel);
-                        if (n.has(p.codigo)) n.delete(p.codigo); else n.add(p.codigo);
-                        setListaSel(n);
-                      }}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="font-medium text-zinc-900">{p.descricao}</div>
-                    <div className="font-mono text-[10px] text-zinc-500">{p.codigo}</div>
-                  </td>
-                  <td className="px-3 py-2 text-right font-bold">{p.sugestao_compra_computed.toLocaleString('pt-BR')} un</td>
-                  <td className="px-3 py-2">
-                    {jaNaLista && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Já na Lista</span>}
-                    {!jaNaLista && ativo && ativo.status !== 'entregue' && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200" title={`Solicitado no ${ativo.loteNumero}`}>Já solicitado</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </Drawer>
-)}
       <Drawer
         isOpen={Boolean(selectedProductCode)}
         onClose={setSelectedItemCodeNull}
@@ -1893,7 +1406,11 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                 )}
 
                 {/* ===== TAB: Vendas Mensais ===== */}
-                {drawerTab === 'vendas_mensais' && (
+                {drawerTab === 'vendas_mensais' && (() => {
+                  const totalSaidasAno = (details.monthlySales || [])
+                    .filter((m) => m.month.startsWith(`${selectedYear}-`))
+                    .reduce((acc, m) => acc + (Number(m.qty) || 0), 0);
+                  return (
                   <div className="space-y-6">
                     {/* YoY sales */}
                     <div className="space-y-3">
@@ -1902,26 +1419,33 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                         <h4 className="font-extrabold text-xs text-zinc-800 uppercase tracking-wider">Histórico de Saídas e Vendas (Ano a Ano)</h4>
                       </div>
                       <p className="text-[10px] text-zinc-500 font-medium">
-                        A coluna <strong>Média Mês</strong> da lista usa o período configurado ({itemConfig?.periodoMedia ?? globalAvgPeriod ?? 12} meses), não a média anual ÷ 12 abaixo.
+                        A coluna <strong>Média Mês</strong> da lista usa o critério selecionado ({itemConfig?.periodoMedia ?? globalAvgPeriod ?? 12} meses na média configurada), não a média anual ÷ 12 abaixo.
                       </p>
                       {!details.salesYoy || details.salesYoy.length === 0 ? (
                         <p className="text-xs text-zinc-450 italic py-2">Sem histórico de faturamento registrado.</p>
                       ) : (
-                        <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
-                          <table className="w-full text-left text-xs">
+                        <div className="bg-white border border-zinc-200 rounded-xl overflow-x-auto shadow-sm">
+                          <table className="w-full text-left text-xs whitespace-nowrap">
                             <thead className="bg-zinc-50 font-bold text-zinc-550 border-b border-zinc-200">
                               <tr>
-                                <th className="px-4 py-3">Ano</th>
-                                <th className="px-4 py-3 text-right">Volume Total (un)</th>
-                                <th className="px-4 py-3 text-right">Média Mensal</th>
+                                <th className="px-3 py-2.5">Ano</th>
+                                <th className="px-3 py-2.5 text-right">Volume Total (un)</th>
+                                <th className="px-3 py-2.5 text-right">Média Mensal</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100 font-medium text-zinc-700">
                               {details.salesYoy.map(s => (
-                                <tr key={s.year} className="hover:bg-zinc-50/50 transition-colors">
-                                  <td className="px-4 py-2.5 font-bold">{s.year}</td>
-                                  <td className="px-4 py-2.5 text-right font-semibold text-zinc-900">{s.totalQty.toLocaleString('pt-BR')} un</td>
-                                  <td className="px-4 py-2.5 text-right text-zinc-550">{s.monthlyAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} un/mês</td>
+                                <tr
+                                  key={s.year}
+                                  onClick={() => setSelectedYear(s.year)}
+                                  className={cn(
+                                    "hover:bg-zinc-50/70 transition-colors cursor-pointer",
+                                    selectedYear === s.year && "bg-zinc-50/90"
+                                  )}
+                                >
+                                  <td className="px-3 py-2.5 font-bold">{s.year}</td>
+                                  <td className="px-3 py-2.5 text-right font-semibold text-zinc-900 tabular-nums">{s.totalQty.toLocaleString('pt-BR')} un</td>
+                                  <td className="px-3 py-2.5 text-right text-zinc-550 tabular-nums">{s.monthlyAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} un/mês</td>
                                 </tr>
                               ))}
                             </tbody>
@@ -1932,10 +1456,17 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
                     {/* Monthly chart */}
                     <div className="space-y-3">
-                      <div className="flex justify-between items-center border-b border-zinc-150 pb-2">
-                        <div className="flex items-center gap-2">
-                          <BarChart3 className="h-4.5 w-4.5 text-zinc-600" />
-                          <h4 className="font-extrabold text-xs text-zinc-800 uppercase tracking-wider">Faturamento de Vendas Mensais</h4>
+                      <div className="flex justify-between items-center border-b border-zinc-150 pb-2 gap-2 flex-wrap">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <BarChart3 className="h-4.5 w-4.5 text-zinc-600" />
+                            <h4 className="font-extrabold text-xs text-zinc-800 uppercase tracking-wider">Faturamento e Saídas Mensais ({selectedYear})</h4>
+                          </div>
+                          {totalSaidasAno > 0 && (
+                            <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
+                              Total em {selectedYear}: <strong>{totalSaidasAno.toLocaleString('pt-BR')} un</strong> saídas
+                            </p>
+                          )}
                         </div>
                         <select
                           value={selectedYear}
@@ -1956,7 +1487,8 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                       />
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* ===== TAB: Pedidos de Venda Pendentes (Faltas) ===== */}
                 {drawerTab === 'pedidos_venda' && (
@@ -2402,422 +1934,6 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
           </div>
         )}
       </Drawer>
-
-      {/* Print Options Modal */}
-      {showPrintModal && (
-        <div className="fixed inset-0 bg-black/45 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 cursor-pointer" onClick={() => setShowPrintModal(false)} />
-          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-zinc-150 p-6 z-10 text-left animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3 shrink-0">
-              <div>
-                <h3 className="font-extrabold text-zinc-900 text-sm flex items-center gap-2 uppercase tracking-wide">
-                  <Printer className="h-4 w-4 text-zinc-700" /> Relatório de {title}
-                </h3>
-                <p className="text-[11px] text-zinc-500 mt-0.5">Defina os parâmetros de disponibilidade e selecione os itens</p>
-              </div>
-              <button 
-                type="button"
-                onClick={() => setShowPrintModal(false)}
-                className="text-zinc-400 hover:text-zinc-700 p-1 rounded-md transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="overflow-y-auto flex-1 py-4 space-y-4 pr-1">
-              {/* Type Selector Tabs */}
-              <div>
-                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">Tipo de Relatório:</span>
-                <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 rounded-xl border border-zinc-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReportType('disponibilidade');
-                    }}
-                    className={cn(
-                      "py-2 px-3 rounded-lg text-xs font-bold transition-all text-center cursor-pointer",
-                      reportType === 'disponibilidade'
-                        ? "bg-white text-zinc-900 shadow-sm border border-zinc-200"
-                        : "text-zinc-600 hover:text-zinc-900"
-                    )}
-                  >
-                    Disponibilidade
-                    <span className="block text-[9px] font-normal text-zinc-400 mt-0.5">Estoque + Pedidos</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReportType('sugestao');
-                    }}
-                    className={cn(
-                      "py-2 px-3 rounded-lg text-xs font-bold transition-all text-center cursor-pointer",
-                      reportType === 'sugestao'
-                        ? "bg-white text-zinc-900 shadow-sm border border-zinc-200"
-                        : "text-zinc-600 hover:text-zinc-900"
-                    )}
-                  >
-                    Sugestão de Compra
-                    <span className="block text-[9px] font-normal text-zinc-400 mt-0.5">Metas de Reposição</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Transit Toggle (Only for Disponibilidade) */}
-              {reportType === 'disponibilidade' && (
-                <div 
-                  className={cn(
-                    "p-3 rounded-xl border transition-colors flex items-start gap-3 cursor-pointer",
-                    includeTransitInReport ? "bg-sky-50/70 border-sky-200" : "bg-amber-50/60 border-amber-200"
-                  )} 
-                  onClick={() => setIncludeTransitInReport(!includeTransitInReport)}
-                >
-                  <input
-                    type="checkbox"
-                    checked={includeTransitInReport}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      setIncludeTransitInReport(e.target.checked);
-                    }}
-                    className="mt-0.5 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 h-4 w-4 cursor-pointer shrink-0"
-                  />
-                  <div className="flex-1 text-xs">
-                    <strong className={cn("block font-bold", includeTransitInReport ? "text-sky-950" : "text-amber-950")}>
-                      {includeTransitInReport ? "Considerar Pedidos de Compra em Trânsito" : "Desconsiderar Trânsito (Apenas Estoque Físico Atual)"}
-                    </strong>
-                    <span className={cn("text-[10px] leading-tight block mt-0.5", includeTransitInReport ? "text-sky-800" : "text-amber-800")}>
-                      {includeTransitInReport 
-                        ? "Previsão Futura: Saldo = Estoque Físico + Pedidos de Compra − Pedidos de Venda." 
-                        : "Estoque Atual Real: Saldo = Estoque Físico Atual − Pedidos de Venda (mostra exatamente o que você tem no estoque físico hoje)."}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Filter Options */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Filtro de Escopo:</span>
-                  {selectedForQuote.size > 0 && (
-                    <span className="text-[10px] font-extrabold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                      {selectedForQuote.size} item(ns) marcado(s)
-                    </span>
-                  )}
-                </div>
-
-                {reportType === 'disponibilidade' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all",
-                      printFilterType === 'all' ? "bg-zinc-900 text-white border-zinc-900 shadow-sm" : "bg-zinc-50 border-zinc-200 hover:border-zinc-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'all'} 
-                        onChange={() => setPrintFilterType('all')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span>Todas as Colorações</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded", printFilterType === 'all' ? "bg-zinc-800 text-zinc-200" : "bg-zinc-200 text-zinc-700")}>
-                            {filteredProducts.length}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'all' ? "text-zinc-300" : "text-zinc-500")}>
-                          Catálogo completo
-                        </span>
-                      </div>
-                    </label>
-
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all",
-                      printFilterType === 'selected' ? "bg-zinc-900 text-white border-zinc-900 shadow-sm" : "bg-zinc-50 border-zinc-200 hover:border-zinc-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'selected'} 
-                        onChange={() => setPrintFilterType('selected')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span>Apenas Selecionadas</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded font-extrabold", printFilterType === 'selected' ? "bg-zinc-800 text-zinc-200" : "bg-blue-100 text-blue-800")}>
-                            {selectedForQuote.size}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'selected' ? "text-zinc-300" : "text-zinc-500")}>
-                          Marcadas individualmente
-                        </span>
-                      </div>
-                    </label>
-
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all",
-                      printFilterType === 'disponiveis' ? "bg-emerald-900 text-white border-emerald-900 shadow-sm" : "bg-emerald-50/50 border-emerald-200 hover:border-emerald-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'disponiveis'} 
-                        onChange={() => setPrintFilterType('disponiveis')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span className={printFilterType === 'disponiveis' ? "text-white" : "text-emerald-900"}>Apenas Disponíveis</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded font-extrabold", printFilterType === 'disponiveis' ? "bg-emerald-800 text-emerald-100" : "bg-emerald-100 text-emerald-800")}>
-                            {filteredProducts.filter(p => {
-                              const s = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-                              return s > 0;
-                            }).length}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'disponiveis' ? "text-emerald-200" : "text-emerald-700")}>
-                          Saldo livre &gt; 0
-                        </span>
-                      </div>
-                    </label>
-
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all",
-                      printFilterType === 'com_pedidos' ? "bg-blue-900 text-white border-blue-900 shadow-sm" : "bg-blue-50/50 border-blue-200 hover:border-blue-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'com_pedidos'} 
-                        onChange={() => setPrintFilterType('com_pedidos')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span className={printFilterType === 'com_pedidos' ? "text-white" : "text-blue-900"}>Com Pedidos Venda</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded font-extrabold", printFilterType === 'com_pedidos' ? "bg-blue-800 text-blue-100" : "bg-blue-100 text-blue-800")}>
-                            {filteredProducts.filter(p => (p.faltas_ativas || 0) > 0).length}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'com_pedidos' ? "text-blue-200" : "text-blue-700")}>
-                          Com faltas catalogadas
-                        </span>
-                      </div>
-                    </label>
-
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all sm:col-span-2",
-                      printFilterType === 'ruptura' ? "bg-red-900 text-white border-red-900 shadow-sm" : "bg-red-50/50 border-red-200 hover:border-red-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'ruptura'} 
-                        onChange={() => setPrintFilterType('ruptura')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span className={printFilterType === 'ruptura' ? "text-white" : "text-red-900"}>Em Ruptura / Falta (Saldo &le; 0)</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded font-extrabold", printFilterType === 'ruptura' ? "bg-red-800 text-red-100" : "bg-red-100 text-red-800")}>
-                            {filteredProducts.filter(p => {
-                              const s = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-                              return s <= 0;
-                            }).length} itens
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block", printFilterType === 'ruptura' ? "text-red-200" : "text-red-700")}>
-                          Colorações zeradas ou com estoque insuficiente para os pedidos
-                        </span>
-                      </div>
-                    </label>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all",
-                      printFilterType === 'needed' ? "bg-zinc-900 text-white border-zinc-900 shadow-sm" : "bg-zinc-50 border-zinc-200 hover:border-zinc-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'needed'} 
-                        onChange={() => setPrintFilterType('needed')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span>Sugestão &gt; 0</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded", printFilterType === 'needed' ? "bg-zinc-800 text-zinc-200" : "bg-zinc-200 text-zinc-700")}>
-                            {filteredProducts.filter(p => p.sugestao_compra_computed > 0).length}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'needed' ? "text-zinc-300" : "text-zinc-500")}>
-                          Recomendação ativa
-                        </span>
-                      </div>
-                    </label>
-
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all",
-                      printFilterType === 'selected' ? "bg-zinc-900 text-white border-zinc-900 shadow-sm" : "bg-zinc-50 border-zinc-200 hover:border-zinc-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'selected'} 
-                        onChange={() => setPrintFilterType('selected')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span>Selecionadas</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded font-extrabold", printFilterType === 'selected' ? "bg-zinc-800 text-zinc-200" : "bg-blue-100 text-blue-800")}>
-                            {selectedForQuote.size}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'selected' ? "text-zinc-300" : "text-zinc-500")}>
-                          Itens marcados
-                        </span>
-                      </div>
-                    </label>
-
-                    <label className={cn(
-                      "flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer transition-all sm:col-span-2",
-                      printFilterType === 'all' ? "bg-zinc-900 text-white border-zinc-900 shadow-sm" : "bg-zinc-50 border-zinc-200 hover:border-zinc-300 text-zinc-800"
-                    )}>
-                      <input 
-                        type="radio" 
-                        name="print_filter" 
-                        checked={printFilterType === 'all'} 
-                        onChange={() => setPrintFilterType('all')} 
-                        className="hidden" 
-                      />
-                      <div className="flex-1 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span>Todos os Itens Filtrados</span>
-                          <span className={cn("text-[10px] px-1.5 py-0.2 rounded", printFilterType === 'all' ? "bg-zinc-800 text-zinc-200" : "bg-zinc-200 text-zinc-700")}>
-                            {filteredProducts.length}
-                          </span>
-                        </div>
-                        <span className={cn("text-[9.5px] block truncate", printFilterType === 'all' ? "text-zinc-300" : "text-zinc-500")}>
-                          Lista completa com base nos filtros atuais
-                        </span>
-                      </div>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* Interactive Item Selection Box */}
-              <div className="border border-zinc-200 rounded-xl p-3 bg-zinc-50/50">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider flex items-center gap-1.5">
-                    Marcar / Desmarcar Colorações Específicas:
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = new Set(selectedForQuote);
-                        filteredProducts
-                          .filter(p => !modalSearchTerm || p.codigo.toLowerCase().includes(modalSearchTerm.toLowerCase()) || p.descricao.toLowerCase().includes(modalSearchTerm.toLowerCase()))
-                          .forEach(p => next.add(p.codigo));
-                        setSelectedForQuote(next);
-                        setPrintFilterType('selected');
-                      }}
-                      className="text-[10px] text-zinc-700 font-bold hover:underline cursor-pointer"
-                    >
-                      Marcar Todas
-                    </button>
-                    <span className="text-zinc-300">|</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedForQuote(new Set());
-                      }}
-                      className="text-[10px] text-zinc-500 hover:text-zinc-800 cursor-pointer"
-                    >
-                      Limpar
-                    </button>
-                  </div>
-                </div>
-
-                <div className="relative mb-2">
-                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-400" />
-                  <input
-                    type="text"
-                    value={modalSearchTerm}
-                    onChange={(e) => setModalSearchTerm(e.target.value)}
-                    placeholder="Filtrar colorações por código ou tom..."
-                    className="w-full pl-8 pr-3 py-1 text-xs bg-white border border-zinc-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-900"
-                  />
-                </div>
-
-                <div className="max-h-36 overflow-y-auto space-y-1 divide-y divide-zinc-100 bg-white border border-zinc-200 rounded-lg p-1.5">
-                  {filteredProducts
-                    .filter(p => !modalSearchTerm || p.codigo.toLowerCase().includes(modalSearchTerm.toLowerCase()) || p.descricao.toLowerCase().includes(modalSearchTerm.toLowerCase()))
-                    .map(p => {
-                      const isChecked = selectedForQuote.has(p.codigo);
-                      const saldo = includeTransitInReport ? p.future_stock_computed : (p.estoque - (p.faltas_ativas || 0));
-                      return (
-                        <label 
-                          key={p.codigo}
-                          className={cn(
-                            "flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors text-xs select-none",
-                            isChecked ? "bg-zinc-100" : "hover:bg-zinc-50"
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              const next = new Set(selectedForQuote);
-                              if (isChecked) next.delete(p.codigo);
-                              else next.add(p.codigo);
-                              setSelectedForQuote(next);
-                              if (next.size > 0 && printFilterType !== 'selected') {
-                                setPrintFilterType('selected');
-                              }
-                            }}
-                            className="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 h-3.5 w-3.5 cursor-pointer"
-                          />
-                          <span className="font-mono font-bold text-[10.5px] text-zinc-600 w-16">{p.codigo}</span>
-                          <span className="flex-1 truncate font-medium text-zinc-800 text-[11px]">{p.descricao}</span>
-                          <span className="text-[10px] text-zinc-500 font-mono">Físico: {p.estoque}</span>
-                          <span className={cn(
-                            "text-[10px] font-bold font-mono px-1 rounded",
-                            saldo > 0 ? "text-emerald-700 bg-emerald-50" : "text-red-700 bg-red-50"
-                          )}>
-                            Saldo: {saldo}
-                          </span>
-                        </label>
-                      );
-                    })}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 justify-end pt-3 border-t border-zinc-100 shrink-0">
-              <button 
-                type="button"
-                onClick={() => setShowPrintModal(false)}
-                className="px-4 py-2 border border-zinc-250 hover:bg-zinc-50 text-zinc-700 text-xs font-bold rounded-lg cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button 
-                type="button"
-                onClick={handlePrint}
-                className="px-5 py-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold rounded-lg shadow-md cursor-pointer border border-zinc-950 flex items-center gap-1.5 transition-all"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Gerar e Imprimir
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
