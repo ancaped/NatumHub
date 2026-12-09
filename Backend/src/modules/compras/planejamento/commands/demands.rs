@@ -713,6 +713,7 @@ fn build_demand_result(
     manual_pending: &HashMap<String, (f64, f64)>,
     sim_producao_map: &HashMap<String, f64>,
     derivada_map: &HashMap<String, super::demanda_derivada::DemandaInsumoDerivada>,
+    criterio: super::demanda_derivada::CriterioDemanda,
 ) -> Result<DemandResult, String> {
     let code: String = row.get(0);
     let desc: String = row.get(1);
@@ -881,7 +882,9 @@ fn build_demand_result(
         || code.starts_with("1.34.")
         || code.starts_with("1.30.");
 
-    let deriv_ativa = if !is_produto_direto {
+    let deriv_ativa = if !is_produto_direto
+        && criterio != super::demanda_derivada::CriterioDemanda::MediaConsumo
+    {
         derivada_map.get(&canon_code).filter(|d| d.tem_vinculo_formula)
     } else {
         None
@@ -904,6 +907,7 @@ fn build_demand_result(
         desvio_perda_pct,
         sazonal_alta_pct,
     ) = if let Some(deriv) = deriv_ativa {
+        use super::demanda_derivada::CriterioDemanda;
         let (obj_tipo, obj_valor) = active_config
             .map(|c| (c.objetivo_tipo.as_str(), c.objetivo_valor))
             .unwrap_or(("padrao", 0.0));
@@ -912,7 +916,7 @@ fn build_demand_result(
         } else {
             0.0
         };
-        let rec = super::demanda_derivada::calcular_recomendacao_derivada(
+        let rec = super::demanda_derivada::calcular_recomendacao_derivada_por(
             deriv,
             disponivel_antes_sim,
             sim_producao,
@@ -921,7 +925,15 @@ fn build_demand_result(
             obj_tipo,
             obj_valor,
             std_dev_mensal,
+            criterio,
         );
+        let media_exibida = match criterio {
+            CriterioDemanda::Sazonal => deriv.media_derivada_mensal,
+            CriterioDemanda::VendaBase => deriv.media_base_sem_sazonal,
+            CriterioDemanda::Venda12m => deriv.media_12m_derivado,
+            CriterioDemanda::Ultimos3m => deriv.consumo_3m_derivado,
+            CriterioDemanda::MediaConsumo => deriv.media_base_sem_sazonal,
+        };
         let media_hist_opt = if overall_avg_hist > 0.0 {
             Some((overall_avg_hist * 100.0).round() / 100.0)
         } else {
@@ -942,7 +954,7 @@ fn build_demand_result(
             None
         };
         (
-            deriv.media_derivada_mensal,
+            media_exibida,
             c3m,
             deriv.tendencia_alta_pct,
             rec.estimated_duration_days,
@@ -959,7 +971,17 @@ fn build_demand_result(
             deriv.sazonal_alta_pct,
         )
     } else {
-        let daily_avg = tend_hist.media_efetiva / 30.0;
+        use super::demanda_derivada::CriterioDemanda;
+        let (avg_exibida, avg_calculo) = match criterio {
+            CriterioDemanda::Ultimos3m if tend_hist.consumo_3m > 0.0 => {
+                (tend_hist.consumo_3m, tend_hist.consumo_3m)
+            }
+            CriterioDemanda::MediaConsumo | CriterioDemanda::Venda12m => {
+                (overall_avg_hist, overall_avg_hist)
+            }
+            _ => (overall_avg_hist, tend_hist.media_efetiva),
+        };
+        let daily_avg = avg_calculo / 30.0;
         let est_dur = if daily_avg > 0.0 { (max_forecast / daily_avg).round() } else { 9999.0 };
         let trig_pt = (trigger_days as f64) * daily_avg;
         let tgt_base = (target_days_val as f64) * daily_avg;
@@ -995,7 +1017,7 @@ fn build_demand_result(
             None
         };
         (
-            overall_avg_hist,
+            avg_exibida,
             c3m,
             tend_hist.tendencia_alta_pct,
             est_dur,
@@ -1070,6 +1092,26 @@ pub async fn get_demands_query(
     override_period: Option<i32>,
     incluir_subcategorias: bool,
 ) -> Result<Vec<DemandResult>, String> {
+    get_demands_query_com_criterio(
+        pool,
+        category_id,
+        target_days,
+        override_period,
+        incluir_subcategorias,
+        None,
+    )
+    .await
+}
+
+pub async fn get_demands_query_com_criterio(
+    pool: PgPool,
+    category_id: Option<String>,
+    target_days: i32,
+    override_period: Option<i32>,
+    incluir_subcategorias: bool,
+    criterio_raw: Option<String>,
+) -> Result<Vec<DemandResult>, String> {
+    let criterio = super::demanda_derivada::CriterioDemanda::from_str_opt(criterio_raw.as_deref());
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS item_stock_calibrations (
             item_code TEXT PRIMARY KEY,
@@ -1371,7 +1413,8 @@ pub async fn get_demands_query(
     let auto_ignored = get_auto_ignored_ingredients_query(pool.clone()).await?;
     let sim_contribs = collect_sim_producao_contributions(&pool).await;
     let sim_producao_map = sim_producao_map_de_contribuicoes(&sim_contribs);
-    let carregar_derivada = !matches!(category_id.as_deref(), Some("cat_coloracao") | Some("cat_apoio"));
+    let carregar_derivada = !matches!(category_id.as_deref(), Some("cat_coloracao") | Some("cat_apoio"))
+        && criterio != super::demanda_derivada::CriterioDemanda::MediaConsumo;
     let derivada_map = if carregar_derivada {
         super::demanda_derivada::carregar_demanda_derivada_para_insumos(&pool, &sim_contribs, target_days).await
     } else {
@@ -1404,6 +1447,7 @@ pub async fn get_demands_query(
             &manual_pending,
             &sim_producao_map,
             &derivada_map,
+            criterio,
         )?;
         if !auto_ignored.contains_key(&item.item_code) {
             let mut item = item;

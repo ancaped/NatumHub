@@ -1074,7 +1074,8 @@ pub async fn get_insumo_detalhes(
         }
     }
 
-    let vinculados = crate::modules::compras::planejamento::commands::demanda_derivada::listar_produtos_vinculados_ao_insumo(&pool, &code).await;
+    let (vinculados, vendas_produtos) =
+        crate::modules::compras::planejamento::commands::demanda_derivada::detalhes_produtos_do_insumo(&pool, &code).await;
     let mut products_used_in: Vec<crate::models::InsumoUsedInProductItem> = vinculados
         .into_iter()
         .map(|p| crate::models::InsumoUsedInProductItem {
@@ -1390,6 +1391,10 @@ pub async fn get_insumo_detalhes(
         days_since_last_received,
         avg_monthly_since_last_received,
         simulation,
+        product_sales_yoy: vendas_produtos.yoy,
+        monthly_product_sales_units: vendas_produtos.monthly_units,
+        monthly_product_sales_equiv: vendas_produtos.monthly_equiv,
+        product_sales_by_year: vendas_produtos.by_year,
     };
 
     (StatusCode::OK, Json(response)).into_response()

@@ -49,6 +49,8 @@ struct DemandsQuery {
     /// Com `categoryId`: traz também as subcategorias dela (padrão: só a categoria exata).
     #[serde(default)]
     incluir_subcategorias: bool,
+    /// Critério de consumo/demanda: `sazonal` (padrão), `venda_base`, `venda_12m`, `ultimos_3m`, `media_consumo`.
+    criterio: Option<String>,
 }
 
 fn default_target_days() -> i32 {
@@ -918,7 +920,7 @@ async fn import_item_observations_handler(State(state): State<Arc<AppState>>, Js
 // --- Demands & Custom Configs ---
 
 async fn get_demands_handler(State(state): State<Arc<AppState>>, Query(q): Query<DemandsQuery>) -> impl IntoResponse {
-    match with_pool(&state, |pool| get_demands_query(pool, q.category_id, q.target_days, q.override_period, q.incluir_subcategorias)).await {
+    match with_pool(&state, |pool| get_demands_query_com_criterio(pool, q.category_id, q.target_days, q.override_period, q.incluir_subcategorias, q.criterio)).await {
         Ok(v) => ok_json(v).into_response(),
         Err(e) => e.into_response(),
     }
@@ -1889,6 +1891,7 @@ pub fn acoes() -> Vec<Acao> {
                 param("incluirSubcategorias", "query", "booleano", false, "true junta as subcategorias (e as filhas delas) da `categoryId`; ex.: cat_apoio com Classe A e demais. Padrão false."),
                 param("targetDays", "query", "inteiro", false, "Dias de cobertura desejados (padrão 90)."),
                 param("overridePeriod", "query", "inteiro", false, "Período de consumo a considerar, em dias, no lugar do configurado."),
+                param("criterio", "query", "texto", false, "Critério de visão: sazonal (padrão), venda_base, venda_12m, ultimos_3m ou media_consumo."),
             ],
         ),
         Acao::leitura(

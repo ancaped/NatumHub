@@ -142,8 +142,8 @@ export const api = {
   },
 
   // === COMPRAS: DEMANDAS ===
-  getDemands(categoryId?: string, targetDays?: number): Promise<DemandResult[]> {
-    return hubJson(`compras/demands${qs({ categoryId, targetDays: targetDays || 90 })}`);
+  getDemands(categoryId?: string, targetDays?: number, criterio?: string): Promise<DemandResult[]> {
+    return hubJson(`compras/demands${qs({ categoryId, targetDays: targetDays || 90, criterio })}`);
   },
   getCustomPurchaseConfigs(): Promise<CustomPurchaseConfigRow[]> {
     return hubJson('compras/custom-configs');

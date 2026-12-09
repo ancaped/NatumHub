@@ -3,7 +3,7 @@ import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../../../geral/lib/api';
 import { DemandResult, Category, Item, ActiveRequestedItemSummary } from '../../../geral/lib/types';
-import { AlertCircle, ArrowDownToLine, Package, Filter, CheckCircle2, ShoppingCart, Search, ArrowUpDown, ArrowUp, ArrowDown, Clock, TrendingUp, BarChart3, FileText, ChevronRight, X, Info, RefreshCw, Database, Factory, Printer, PlusCircle, Settings, Layers, Calculator } from 'lucide-react';
+import { AlertCircle, ArrowDownToLine, Package, Filter, CheckCircle2, ShoppingCart, Search, ArrowUpDown, ArrowUp, ArrowDown, Clock, TrendingUp, BarChart3, FileText, ChevronRight, X, Info, RefreshCw, Database, Factory, PlusCircle, Settings, Layers, Calculator } from 'lucide-react';
 import { cn } from '../../../geral/lib/utils';
 import { getAuthUser, isSupervisor } from '../../../geral/lib/auth';
 import { LoteDetailsDrawer } from '../../../producao/gerenciamento/components/LoteDetailsDrawer';
@@ -41,6 +41,30 @@ interface InsumoDetalhes {
   monthlyConsumption: {
     month: string;
     qty: number;
+  }[];
+  productSalesYoy?: {
+    year: number;
+    totalProductsQty: number;
+    monthlyAvgProducts: number;
+    totalEquivQty: number;
+    monthlyAvgEquiv: number;
+  }[];
+  monthlyProductSalesUnits?: {
+    month: string;
+    qty: number;
+  }[];
+  monthlyProductSalesEquiv?: {
+    month: string;
+    qty: number;
+  }[];
+  productSalesByYear?: {
+    year: number;
+    productCode: string;
+    description: string;
+    qtyPerUnit: number;
+    soldQty: number;
+    equivQty: number;
+    activeMonths: number;
   }[];
   recentInvoices: {
     invoiceNumber: string;
@@ -157,6 +181,8 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
   const [urgencyFilter, setUrgencyFilter] = useState<string>('');
   const [fornecedorFiltro, setFornecedorFiltro] = useState('');
   const [agruparFornecedor, setAgruparFornecedor] = useState(false);
+  const [criterioDemanda, setCriterioDemanda] = useState<'sazonal' | 'venda_base' | 'venda_12m' | 'ultimos_3m' | 'media_consumo'>('sazonal');
+  const [modoGraficoProdutos, setModoGraficoProdutos] = useState<'unidades' | 'insumo'>('unidades');
 
   const [selectedItemCode, setSelectedItemCode] = useState<string | null>(null);
   const selectedDemand = useMemo(
@@ -181,9 +207,6 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 30;
-
-  const [showPrintModal, setShowPrintModal] = useState(false);
-  const [printFilterType, setPrintFilterType] = useState<'needed' | 'all'>('needed');
 
   const lista = useListaCompra(moduloLista ?? mode);
   const [activeRequests, setActiveRequests] = useState<Record<string, ActiveRequestedItemSummary>>({});
@@ -333,20 +356,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
     }
   };
 
-  // Solicitar = colocar na aba Lista de Compra, em 2 passos: prévia dos recomendados e confirmação.
-  const [listaPrevia, setListaPrevia] = useState<DemandResult[] | null>(null);
   const [semelhantesAberto, setSemelhantesAberto] = useState(false);
-  const [listaSel, setListaSel] = useState<Set<string>>(new Set());
-  const abrirPreviaLista = () => {
-    const cand = filteredDemands.filter((d) => d.recommendedQty > 0 && !d.semControle);
-    setListaPrevia(cand);
-    setListaSel(new Set(cand.filter((d) => !isInPrintList(d.itemCode)).map((d) => d.itemCode)));
-  };
-  const confirmarPreviaLista = () => {
-    const novos = Array.from(listaSel).filter((c) => !lista.temItem(c));
-    lista.adicionar(novos);
-    setListaPrevia(null);
-  };
 
   const handleAddSelectedToPrintList = () => {
     if (selectedItems.size === 0) return;
@@ -417,7 +427,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
     if (!active) return;
     loadCategories();
     loadDemands();
-  }, [triggerDaysInput, targetDaysInput, active, selectedCategory, mode]);
+  }, [triggerDaysInput, targetDaysInput, active, selectedCategory, mode, criterioDemanda]);
 
   const loadDemands = async () => {
     setLoading(true);
@@ -425,7 +435,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
       const categoryId = (selectedCategory && selectedCategory !== 'unassigned')
         ? selectedCategory
         : (mode === 'all' && activeMainTab !== 'ALL' ? activeMainTab : undefined);
-      const results = await api.getDemands(categoryId, targetDaysInput);
+      const results = await api.getDemands(categoryId, targetDaysInput, criterioDemanda);
       setDemands(results);
     } catch (e) {
       console.error(e);
@@ -444,7 +454,13 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
       if (res.ok) {
         const data = await res.json();
         setDetails(data);
-        const anos = anosDoHistorico(data.consumptionYoy, data.monthlyConsumption, data.monthlyPurchases);
+        const anos = anosDoHistorico(
+          [...(data.consumptionYoy || []), ...(data.productSalesYoy || [])],
+          data.monthlyConsumption,
+          data.monthlyPurchases,
+          data.monthlyProductSalesUnits,
+          data.monthlyProductSalesEquiv,
+        );
         setSelectedYear(anos[0]);
       }
     } catch (e) {
@@ -497,7 +513,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, selectedCategory, urgencyFilter, activeMainTab, fornecedorFiltro, agruparFornecedor]);
+  }, [search, selectedCategory, urgencyFilter, activeMainTab, fornecedorFiltro, agruparFornecedor, criterioDemanda]);
 
   const filteredSubcategories = useMemo(() => {
     if (mode === 'embalagens') {
@@ -629,7 +645,13 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
   const availableYears = useMemo(() => {
     if (!details) return [new Date().getFullYear()];
-    return anosDoHistorico(details.consumptionYoy, details.monthlyConsumption, details.monthlyPurchases);
+    return anosDoHistorico(
+      [...(details.consumptionYoy || []), ...(details.productSalesYoy || [])],
+      details.monthlyConsumption,
+      details.monthlyPurchases,
+      details.monthlyProductSalesUnits,
+      details.monthlyProductSalesEquiv,
+    );
   }, [details]);
 
   const toggleSort = (key: SortKey) => {
@@ -652,291 +674,6 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
   const selectAll = () => {
     if (selectedItems.size === filteredDemands.length) setSelectedItems(new Set());
     else setSelectedItems(new Set(filteredDemands.map(d => d.itemCode)));
-  };
-
-  const handlePrint = () => {
-    setShowPrintModal(false);
-    
-    // Get the items to print
-    const itemsToPrint = printFilterType === 'needed' 
-      ? filteredDemands.filter(d => d.recommendedQty > 0)
-      : filteredDemands;
-      
-    if (itemsToPrint.length === 0) {
-      alert("Não há itens para imprimir com o filtro selecionado.");
-      return;
-    }
-    
-    // Create hidden iframe
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.left = '0';
-    iframe.style.top = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = 'none';
-    iframe.style.opacity = '0';
-    iframe.style.pointerEvents = 'none';
-    iframe.setAttribute('data-natum-print', '1');
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.src = 'about:blank';
-    if (!document.body) {
-      alert("Não foi possível iniciar a impressão.");
-      return;
-    }
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      alert("Não foi possível iniciar a impressão.");
-      try { iframe.remove(); } catch { /* ignore */ }
-      return;
-    }
-    
-    // Format Date
-    const today = new Date().toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-    
-    // Generate HTML table rows
-    const reportTitle = mode === 'materia_prima'
-      ? 'Relatório de Compras — Matéria-Prima'
-      : mode === 'embalagens'
-        ? 'Relatório de Compras — Embalagens'
-        : 'Relatório de Necessidade de Compras';
-
-    const rowsHtml = itemsToPrint.map(item => {
-      return `
-        <tr>
-          <td style="font-family: monospace; font-size: 10px;">${item.itemCode || '-'}</td>
-          <td style="text-align: left; font-weight: 500; font-size: 10px;">${item.description || '-'}</td>
-          <td style="text-align: right;">${item.currentStock.toLocaleString('pt-BR')} ${item.unit || ''}</td>
-          <td style="text-align: right;">${item.overallAvg.toLocaleString('pt-BR')} ${item.unit || ''}</td>
-          <td style="text-align: center; font-size: 9px;">${item.triggerDays !== undefined ? `${item.triggerDays}d` : '-'}</td>
-          <td style="text-align: center; font-size: 9px;">${item.targetDays !== undefined ? `${item.targetDays}d` : '-'}</td>
-          <td style="text-align: right;">${(item.simProducao ?? 0) > 0 ? (item.simProducao ?? 0).toLocaleString('pt-BR') : '-'}</td>
-          <td style="text-align: right;">${item.futureStockForecast.toLocaleString('pt-BR')} ${item.unit || ''}</td>
-          <td style="text-align: right; font-weight: ${item.estimatedDurationDays < 60 ? 'bold' : 'normal'};">
-            ${item.estimatedDurationDays === 9999 ? '9999+' : `${item.estimatedDurationDays} dias`}
-          </td>
-          <td style="text-align: right; font-weight: bold; background-color: ${item.recommendedQty > 0 ? '#f4f4f5' : 'transparent'};">
-            ${item.recommendedQty > 0 ? `${item.recommendedQty.toLocaleString('pt-BR')} ${item.unit || ''}` : '-'}
-          </td>
-        </tr>
-      `;
-    }).join('');
-    
-    // Build print layout HTML
-    const printHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Relatório de Necessidade de Compras — Nexus</title>
-        <meta charset="utf-8">
-        <style>
-          @page {
-            size: A4 portrait;
-            margin: 15mm 10mm 15mm 10mm;
-          }
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            color: #1f2937;
-            background-color: #ffffff;
-            margin: 0;
-            padding: 0;
-            font-size: 10px;
-            line-height: 1.4;
-          }
-          header {
-            margin-bottom: 20px;
-            border-bottom: 2px solid #111827;
-            padding-bottom: 10px;
-          }
-          .header-title {
-            font-size: 18px;
-            font-weight: 800;
-            color: #111827;
-            margin: 0 0 5px 0;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          .header-meta {
-            display: flex;
-            justify-content: space-between;
-            color: #4b5563;
-            font-size: 9px;
-          }
-          .meta-group {
-            display: flex;
-            gap: 15px;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 30px;
-            page-break-inside: auto;
-          }
-          tr {
-            page-break-inside: avoid;
-            page-break-after: auto;
-          }
-          thead {
-            display: table-header-group;
-          }
-          th {
-            background-color: #f9fafb;
-            border-bottom: 2px solid #d1d5db;
-            color: #374151;
-            font-weight: 700;
-            padding: 6px 4px;
-            text-align: center;
-            font-size: 9px;
-            text-transform: uppercase;
-          }
-          td {
-            border-bottom: 1px solid #e5e7eb;
-            padding: 6px 4px;
-            text-align: center;
-            vertical-align: middle;
-          }
-          .signatures {
-            margin-top: 50px;
-            display: flex;
-            justify-content: space-between;
-            page-break-inside: avoid;
-          }
-          .signature-box {
-            width: 45%;
-            text-align: center;
-          }
-          .signature-line {
-            border-top: 1px solid #9ca3af;
-            margin-top: 35px;
-            margin-bottom: 5px;
-          }
-          .signature-title {
-            font-size: 9px;
-            color: #6b7280;
-            font-weight: 600;
-            text-transform: uppercase;
-          }
-          footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            display: flex;
-            justify-content: space-between;
-            font-size: 8px;
-            color: #9ca3af;
-            border-top: 1px solid #f3f4f6;
-            padding-top: 5px;
-          }
-          @media print {
-            body {
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-          }
-        </style>
-      </head>
-      <body>
-        <header>
-          <h1 class="header-title">${reportTitle}</h1>
-          <div class="header-meta">
-            <div>Gerado em: <strong>${today}</strong></div>
-            <div class="meta-group">
-              <div>Itens: <strong>${itemsToPrint.length}</strong></div>
-              <div>Filtro: <strong>${printFilterType === 'needed' ? 'Necessidades de Compra' : 'Lista Geral'}</strong></div>
-            </div>
-          </div>
-        </header>
-
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 80px;">Código</th>
-              <th>Descrição</th>
-              <th style="width: 70px; text-align: right;">Estoque</th>
-              <th style="width: 70px; text-align: right;">Consumo Mês</th>
-              <th style="width: 55px; text-align: center;">Disparo</th>
-              <th style="width: 55px; text-align: center;">Objetivo</th>
-              <th style="width: 70px; text-align: right;">Sim. Prod.</th>
-              <th style="width: 70px; text-align: right;">Prev. Futura</th>
-              <th style="width: 70px; text-align: right;">Duração Est.</th>
-              <th style="width: 85px; text-align: right; background-color: #f4f4f5; border-bottom: 2px solid #27272a;">Recomendado</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml}
-          </tbody>
-        </table>
-
-        <div style="margin-top: 25px; padding: 10px; background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 8px; color: #4b5563; page-break-inside: avoid;">
-          <strong style="color: #111827; display: block; margin-bottom: 4px; font-size: 9px; text-transform: uppercase;">Nota Explicativa (Metodologia de Cálculo):</strong>
-          <ul style="margin: 0; padding-left: 12px; line-height: 1.4;">
-            <li style="margin-bottom: 3px;"><strong>Consumo Mês (Média):</strong> Média mensal calculada com o período configurado por item (Tempo de Cálculo da Média), usando saídas reais de estoque ou faturamento. Na ausência de movimentação, usa mediana anual ajustada.</li>
-            <li style="margin-bottom: 3px;"><strong>Disparo / Objetivo:</strong> Dias de cobertura por item conforme regras personalizadas (item → subcategoria → padrão do módulo).</li>
-            <li style="margin-bottom: 3px;"><strong>Sim. Produção:</strong> Consumo de insumos se produzir produtos em Produzir Urgente / Abrir Ordem (qtd recomendada × formulação).</li>
-            <li style="margin-bottom: 3px;"><strong>Prev. Futura:</strong> <code style="font-family: monospace;">estoque + pedidos abertos − sim. produção</code> (mais entradas/saídas manuais OPEN).</li>
-            <li style="margin-bottom: 3px;"><strong>Duração de Estoque:</strong> Calculada como <code style="font-family: monospace;">Estoque Projetado Futuro / Consumo Diário</code>.</li>
-            <li><strong>Recomendado:</strong> Quantidade sugerida para atingir o objetivo de cobertura do item quando a duração estimada está abaixo do objetivo.</li>
-          </ul>
-        </div>
-
-        <div class="signatures">
-          <div class="signature-box">
-            <div class="signature-line"></div>
-            <div class="signature-title">Responsável pelo Planejamento (PCP)</div>
-          </div>
-          <div class="signature-box">
-            <div class="signature-line"></div>
-            <div class="signature-title">Autorização para Realização de Cotação</div>
-          </div>
-        </div>
-
-        <footer>
-          <div>Nexus — Sistema de Gestão Unificado</div>
-          <div>Impressão Direta</div>
-        </footer>
-      </body>
-      </html>
-    `;
-    
-    doc.open();
-    doc.write(printHtml);
-    doc.close();
-    
-    // Trigger print in the iframe
-    setTimeout(() => {
-      try {
-        const win = iframe.contentWindow;
-        if (!win) {
-          iframe.remove();
-          return;
-        }
-        const cleanup = () => {
-          try {
-            if (document.activeElement === iframe) iframe.blur();
-            window.focus();
-            iframe.src = 'about:blank';
-            iframe.remove();
-          } catch {
-            try { iframe.remove(); } catch { /* ignore */ }
-          }
-        };
-        win.addEventListener('afterprint', cleanup, { once: true });
-        win.focus();
-        win.print();
-        setTimeout(cleanup, 60_000);
-      } catch {
-        try { iframe.remove(); } catch { /* ignore */ }
-      }
-    }, 500);
   };
 
 
@@ -1020,6 +757,21 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                 <option value="warning">🟡 Atenção (disparo–meta)</option>
                 <option value="ok">🟢 OK (≥ meta)</option>
               </select>
+              <div className="flex items-center gap-1.5 min-w-0 max-w-full" title="Escolha a base usada para calcular Média Mês, Duração Est. e Qtd Recom.">
+                <TrendingUp className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+                <select
+                  value={criterioDemanda}
+                  onChange={e => setCriterioDemanda(e.target.value as any)}
+                  className="text-xs border border-zinc-300 rounded-md px-2 py-1 bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none min-w-0 max-w-[185px] 2xl:max-w-[230px]"
+                  aria-label="Critério de cálculo de demanda"
+                >
+                  <option value="sazonal">Produtos + Sazonalidade</option>
+                  <option value="venda_base">Produtos (Média Base)</option>
+                  <option value="venda_12m">Produtos (Média 12m)</option>
+                  <option value="ultimos_3m">Últimos 3 Meses</option>
+                  <option value="media_consumo">Média de Consumo (Baixa)</option>
+                </select>
+              </div>
               <div className="flex items-center gap-1 sm:border-l border-zinc-300 sm:pl-2.5">
                 <span className="text-xs text-zinc-500 font-semibold shrink-0">Disp./Obj.:</span>
                 <input
@@ -1080,26 +832,6 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                   <span>Itens semelhantes</span>
                 </button>
               )}
-              <button
-                onClick={abrirPreviaLista}
-                className="text-xs bg-zinc-900 hover:bg-zinc-800 text-white px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                title="Revise os itens recomendados e confirme para colocá-los na aba Lista de Compra"
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>Recomendados → Lista</span>
-              </button>
-              <button 
-                onClick={() => {
-                  const neededCount = filteredDemands.filter(d => d.recommendedQty > 0).length;
-                  setPrintFilterType(neededCount > 0 ? 'needed' : 'all');
-                  setShowPrintModal(true);
-                }} 
-                className="text-xs bg-zinc-900 hover:bg-zinc-800 text-white px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span className="xl:hidden">Imprimir</span>
-                <span className="hidden xl:inline">Imprimir Relatório</span>
-              </button>
             </div>
           </div>
 
@@ -1233,10 +965,21 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                             )}
                             {demand.sazonalAltaPct != null && (
                               <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200"
-                                title={`Pico sazonal histórico nos próximos meses eleva a previsão em +${Math.round(demand.sazonalAltaPct)}%`}
+                                className={cn(
+                                  "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border",
+                                  criterioDemanda === 'sazonal'
+                                    ? "bg-zinc-100 text-zinc-700 border-zinc-200"
+                                    : "bg-white text-zinc-400 border-zinc-200"
+                                )}
+                                title={
+                                  criterioDemanda === 'sazonal'
+                                    ? `Pico sazonal histórico nos próximos meses eleva a previsão em +${Math.round(demand.sazonalAltaPct)}%`
+                                    : `No critério "Produtos + Sazonalidade", o pico sazonal eleva a previsão em +${Math.round(demand.sazonalAltaPct)}%`
+                                }
                               >
-                                Sazonal +{Math.round(demand.sazonalAltaPct)}%
+                                {criterioDemanda === 'sazonal'
+                                  ? `Sazonal +${Math.round(demand.sazonalAltaPct)}%`
+                                  : `Saz. +${Math.round(demand.sazonalAltaPct)}%`}
                               </span>
                             )}
                           </div>
@@ -1678,38 +1421,74 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                 )}
 
                 {/* ===== TAB: Consumo ===== */}
-                {drawerTab === 'consumo' && (
+                {drawerTab === 'consumo' && (() => {
+                  const vendasYoyMap = new Map((details.productSalesYoy || []).map(v => [v.year, v]));
+                  const baixaYoyMap = new Map((details.consumptionYoy || []).map(c => [c.year, c]));
+                  const anosTabela = Array.from(new Set([
+                    ...(details.consumptionYoy || []).map(c => c.year),
+                    ...(details.productSalesYoy || []).map(v => v.year),
+                  ])).sort((a, b) => b - a);
+                  const produtosNoAno = (details.productSalesByYear || []).filter(p => p.year === selectedYear);
+                  const totalProdutosAno = produtosNoAno.reduce((acc, p) => acc + p.soldQty, 0);
+                  const totalEquivAno = produtosNoAno.reduce((acc, p) => acc + p.equivQty, 0);
+
+                  return (
                   <>
-                    {/* YoY Consumption */}
+                    {/* YoY Consumption + Product Sales Together */}
                     <div className="space-y-3">
-                      <div className="flex items-center gap-2 border-b border-zinc-105 pb-2">
-                        <TrendingUp className="h-4 w-4 text-zinc-650" />
-                        <h4 className="font-extrabold text-sm text-zinc-900">Médias de Consumo Ano a Ano</h4>
+                      <div className="flex items-center justify-between gap-2 border-b border-zinc-105 pb-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <TrendingUp className="h-4 w-4 text-zinc-650" />
+                          <h4 className="font-extrabold text-sm text-zinc-900">Médias Ano a Ano (Baixa × Produtos Vendidos)</h4>
+                        </div>
                       </div>
-                      {details.consumptionYoy.length === 0 ? (
-                        <p className="text-xs text-zinc-400 py-3">Sem histórico de consumo registrado.</p>
+                      {anosTabela.length === 0 ? (
+                        <p className="text-xs text-zinc-400 py-3">Sem histórico de consumo ou vendas registrado.</p>
                       ) : (
-                        <div className="bg-white border border-zinc-150 rounded-xl overflow-hidden shadow-sm">
-                          <table className="w-full text-left text-xs">
+                        <div className="bg-white border border-zinc-150 rounded-xl overflow-x-auto shadow-sm">
+                          <table className="w-full text-left text-xs whitespace-nowrap">
                             <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-150">
                               <tr>
-                                <th className="px-4 py-3">Ano</th>
-                                <th className="px-4 py-3 text-right">Consumo Total ({details.unit})</th>
-                                <th className="px-4 py-3 text-right">Média Mensal</th>
+                                <th className="px-2.5 py-2">Ano</th>
+                                <th className="px-2.5 py-2 text-right">Baixa ({details.unit})</th>
+                                <th className="px-2.5 py-2 text-right">Baixa/Mês</th>
+                                <th className="px-2.5 py-2 text-right">Saída Prod.</th>
+                                <th className="px-2.5 py-2 text-right">Vendas ({details.unit})</th>
+                                <th className="px-2.5 py-2 text-right">Venda/Mês</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100">
-                              {details.consumptionYoy.map((c) => (
-                                <tr key={c.year} className="hover:bg-zinc-50/50 transition-colors">
-                                  <td className="px-4 py-2.5 font-bold text-zinc-805">{c.year}</td>
-                                  <td className="px-4 py-2.5 text-right font-semibold text-zinc-950">
-                                    {c.totalQty.toLocaleString('pt-BR')}
-                                  </td>
-                                  <td className="px-4 py-2.5 text-right text-zinc-550">
-                                    {c.monthlyAvg.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
-                                  </td>
-                                </tr>
-                              ))}
+                              {anosTabela.map((yr) => {
+                                const b = baixaYoyMap.get(yr);
+                                const v = vendasYoyMap.get(yr);
+                                return (
+                                  <tr
+                                    key={yr}
+                                    onClick={() => setSelectedYear(yr)}
+                                    className={cn(
+                                      "hover:bg-zinc-50/70 transition-colors cursor-pointer",
+                                      selectedYear === yr && "bg-zinc-50/90"
+                                    )}
+                                  >
+                                    <td className="px-2.5 py-2 font-bold text-zinc-805">{yr}</td>
+                                    <td className="px-2.5 py-2 text-right font-semibold text-zinc-950 tabular-nums">
+                                      {b ? b.totalQty.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}
+                                    </td>
+                                    <td className="px-2.5 py-2 text-right text-zinc-550 tabular-nums">
+                                      {b ? b.monthlyAvg.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—'}
+                                    </td>
+                                    <td className="px-2.5 py-2 text-right font-semibold text-zinc-900 tabular-nums">
+                                      {v ? `${v.totalProductsQty.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} un` : '—'}
+                                    </td>
+                                    <td className="px-2.5 py-2 text-right font-semibold text-zinc-800 tabular-nums">
+                                      {v ? v.totalEquivQty.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}
+                                    </td>
+                                    <td className="px-2.5 py-2 text-right text-zinc-600 tabular-nums">
+                                      {v ? v.monthlyAvgEquiv.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—'}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
                             </tbody>
                           </table>
                         </div>
@@ -1718,10 +1497,10 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
                     {/* Monthly Consumption Detailed (Bar chart) */}
                     <div className="space-y-3">
-                      <div className="flex justify-between items-center border-b border-zinc-105 pb-2">
+                      <div className="flex justify-between items-center border-b border-zinc-105 pb-2 gap-2 flex-wrap">
                         <div className="flex items-center gap-2">
                           <BarChart3 className="h-4 w-4 text-zinc-650" />
-                          <h4 className="font-extrabold text-sm text-zinc-900">Consumo Mensal Detalhado</h4>
+                          <h4 className="font-extrabold text-sm text-zinc-900">Consumo Mensal Detalhado (Baixa no Estoque)</h4>
                         </div>
                         <select
                           value={selectedYear}
@@ -1741,8 +1520,106 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         emptyText="Nenhum consumo mensal registrado neste ano."
                       />
                     </div>
+
+                    {/* Monthly Product Sales Combined (Bar chart + Product breakdown) */}
+                    <div className="space-y-3">
+                      <div className="flex justify-between items-center border-b border-zinc-105 pb-2 gap-2 flex-wrap">
+                        <div>
+                          <h4 className="font-extrabold text-sm text-zinc-900 flex items-center gap-2">
+                            <ShoppingCart className="h-4 w-4 text-zinc-650" />
+                            <span>Vendas dos Produtos em Conjunto ({selectedYear})</span>
+                          </h4>
+                          {totalProdutosAno > 0 && (
+                            <p className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
+                              Total em {selectedYear}: <strong>{totalProdutosAno.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} un</strong> saídas · equiv. <strong>{totalEquivAno.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}</strong>
+                            </p>
+                          )}
+                        </div>
+                        <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => setModoGraficoProdutos('unidades')}
+                            className={cn(
+                              "px-2.5 py-1 rounded-md transition-colors cursor-pointer",
+                              modoGraficoProdutos === 'unidades'
+                                ? "bg-white text-zinc-900 shadow-xs"
+                                : "text-zinc-500 hover:text-zinc-800"
+                            )}
+                          >
+                            Produtos (un)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModoGraficoProdutos('insumo')}
+                            className={cn(
+                              "px-2.5 py-1 rounded-md transition-colors cursor-pointer",
+                              modoGraficoProdutos === 'insumo'
+                                ? "bg-white text-zinc-900 shadow-xs"
+                                : "text-zinc-500 hover:text-zinc-800"
+                            )}
+                          >
+                            Equiv. ({details.unit})
+                          </button>
+                        </div>
+                      </div>
+
+                      <GraficoMensalBarras
+                        series={
+                          modoGraficoProdutos === 'unidades'
+                            ? details.monthlyProductSalesUnits
+                            : details.monthlyProductSalesEquiv
+                        }
+                        unit={modoGraficoProdutos === 'unidades' ? 'un' : details.unit}
+                        secondarySeries={
+                          modoGraficoProdutos === 'unidades'
+                            ? details.monthlyProductSalesEquiv
+                            : details.monthlyProductSalesUnits
+                        }
+                        secondaryUnit={modoGraficoProdutos === 'unidades' ? details.unit : 'un'}
+                        year={selectedYear}
+                        emptyText="Nenhuma saída/venda de produtos vinculados registrada neste ano."
+                      />
+
+                      {produtosNoAno.length > 0 && (
+                        <div className="bg-white border border-zinc-200 rounded-xl overflow-x-auto shadow-sm max-h-60 overflow-y-auto">
+                          <table className="w-full text-left text-xs whitespace-nowrap">
+                            <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-200 sticky top-0">
+                              <tr>
+                                <th className="px-2.5 py-2">Código</th>
+                                <th className="px-2.5 py-2">Produto</th>
+                                <th className="px-2.5 py-2 text-right">Saídas</th>
+                                <th className="px-2.5 py-2 text-right">Média/mês</th>
+                                <th className="px-2.5 py-2 text-right">Qtd/un</th>
+                                <th className="px-2.5 py-2 text-right">Eq. ({details.unit})</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-zinc-100">
+                              {produtosNoAno.map((p) => (
+                                <tr key={p.productCode} className="hover:bg-zinc-50/50 transition-colors">
+                                  <td className="px-2.5 py-2 font-mono font-bold text-zinc-500">{p.productCode}</td>
+                                  <td className="px-2.5 py-2 font-semibold text-zinc-800 max-w-[125px] sm:max-w-[155px] truncate" title={p.description}>{p.description}</td>
+                                  <td className="px-2.5 py-2 text-right font-bold text-zinc-900 tabular-nums">
+                                    {p.soldQty.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} un
+                                  </td>
+                                  <td className="px-2.5 py-2 text-right text-zinc-600 tabular-nums">
+                                    {(p.soldQty / Math.max(1, p.activeMonths)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} un
+                                  </td>
+                                  <td className="px-2.5 py-2 text-right text-zinc-500 tabular-nums">
+                                    {p.qtyPerUnit.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-right font-semibold text-zinc-900 tabular-nums">
+                                    {p.equivQty.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
                   </>
-                )}
+                  );
+                })()}
 
                 {/* ===== TAB: Pedidos em Aberto ===== */}
                 {drawerTab === 'pedidos' && (
@@ -2620,93 +2497,6 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
             </>
           ) : null}
         </Drawer>
-      {showPrintModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl border border-zinc-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="px-6 py-4 border-b border-zinc-100 flex justify-between items-center bg-zinc-50">
-              <h3 className="font-bold text-zinc-900 text-sm flex items-center gap-2">
-                <FileText className="h-4 w-4 text-zinc-700" />
-                Imprimir Relatório de Necessidade de Compras
-              </h3>
-              <button onClick={() => setShowPrintModal(false)} className="text-zinc-400 hover:text-zinc-650 rounded-lg p-1 hover:bg-zinc-100 transition-colors cursor-pointer">
-                <X className="h-4.5 w-4.5" />
-              </button>
-            </div>
-            <div className="p-6 flex flex-col gap-4">
-              <p className="text-xs text-zinc-500 leading-relaxed">
-                Selecione quais itens deseja incluir no relatório. Ele será gerado em um layout limpo e otimizado para impressão (A4) ou salvamento em PDF.
-              </p>
-              
-              <div className="flex flex-col gap-2">
-                <label className="flex items-center gap-3 p-3 rounded-lg border border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50/50 transition-colors cursor-pointer">
-                  <input 
-                    type="radio" 
-                    name="printFilter" 
-                    checked={printFilterType === 'needed'} 
-                    onChange={() => setPrintFilterType('needed')}
-                    className="h-4 w-4 text-zinc-900 focus:ring-zinc-900" 
-                  />
-                  <div>
-                    <span className="text-xs font-bold text-zinc-800 block">Itens com recomendação de compra</span>
-                    <span className="text-[10px] text-zinc-500">Insumos com quantidade recomendada &gt; 0 ({filteredDemands.filter(d => d.recommendedQty > 0).length} itens)</span>
-                  </div>
-                </label>
-                <label className="flex items-center gap-3 p-3 rounded-lg border border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50/50 transition-colors cursor-pointer">
-                  <input 
-                    type="radio" 
-                    name="printFilter" 
-                    checked={printFilterType === 'all'} 
-                    onChange={() => setPrintFilterType('all')}
-                    className="h-4 w-4 text-zinc-900 focus:ring-zinc-900" 
-                  />
-                  <div>
-                    <span className="text-xs font-bold text-zinc-800 block">Todos os itens filtrados</span>
-                    <span className="text-[10px] text-zinc-500">Exibe todos os itens da tabela atual ({filteredDemands.length} itens)</span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="bg-zinc-50 border border-zinc-150 rounded-lg p-3 flex flex-col gap-1 text-[11px] text-zinc-600">
-                <div className="flex justify-between">
-                  <span>Meta de Estoque:</span>
-                  <span className="font-bold text-zinc-850">{targetDaysInput} dias</span>
-                </div>
-                {activeMainTab !== 'ALL' && (
-                  <div className="flex justify-between">
-                    <span>Módulo/Tipo:</span>
-                    <span className="font-bold text-zinc-850">{activeMainTab === 'cat_mp' ? 'Matéria-prima' : 'Embalagens'}</span>
-                  </div>
-                )}
-                {selectedCategory && (
-                  <div className="flex justify-between">
-                    <span>Subcategoria:</span>
-                    <span className="font-bold text-zinc-850">
-                      {categories.find(c => c.id === selectedCategory)?.name || 'Selecionada'}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="px-6 py-3.5 border-t border-zinc-100 bg-zinc-50 flex justify-end gap-2 shrink-0">
-              <button 
-                onClick={() => setShowPrintModal(false)}
-                className="px-3.5 py-1.5 border border-zinc-200 bg-white rounded-lg text-xs text-zinc-650 hover:bg-zinc-100 font-bold transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button 
-                onClick={handlePrint}
-                className="px-3.5 py-1.5 bg-zinc-900 text-white rounded-lg text-xs hover:bg-zinc-800 font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Imprimir / PDF
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {semelhantesAberto && (
         <Drawer
           onClose={() => setSemelhantesAberto(false)}
@@ -2716,83 +2506,6 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
         >
           <div className="p-4">
             <ItensSemelhantesTab active />
-          </div>
-        </Drawer>
-      )}
-      {listaPrevia && (
-        <Drawer
-          onClose={() => setListaPrevia(null)}
-          title="Recomendados para a Lista"
-          subtitle="Prévia: nada entra na Lista até você confirmar"
-          size="xl"
-          footer={
-            <div className="flex items-center justify-end gap-2 p-3">
-              <button onClick={() => setListaPrevia(null)} className="px-3 py-1.5 border border-zinc-200 bg-white rounded-lg text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer">
-                Cancelar
-              </button>
-              <button
-                onClick={confirmarPreviaLista}
-                disabled={listaSel.size === 0}
-                className="px-3 py-1.5 bg-zinc-900 text-white rounded-lg text-xs font-bold hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
-              >
-                OK, adicionar {listaSel.size} à Lista
-              </button>
-            </div>
-          }
-        >
-          <div className="p-4 space-y-2">
-            <p className="text-[11px] text-zinc-500">
-              Só itens com quantidade recomendada. Insumos "sem controle" ficam de fora. A Lista é a aba que você já usa para pedir.
-            </p>
-            <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
-              <table className="w-full text-xs">
-                <thead className="bg-zinc-50 text-zinc-500">
-                  <tr>
-                    <th className="px-3 py-2 w-8"></th>
-                    <th className="px-3 py-2 text-left">Insumo</th>
-                    <th className="px-3 py-2 text-right">Recomendado</th>
-                    <th className="px-3 py-2 text-left">Situação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {listaPrevia.length === 0 && (
-                    <tr><td colSpan={4} className="px-3 py-6 text-center text-zinc-400">Nenhum item com quantidade recomendada neste filtro.</td></tr>
-                  )}
-                  {listaPrevia.map((d) => {
-                    const clean = (d.itemCode || '').replace(/\./g, '');
-                    const ativo = activeRequests[clean] || activeRequests[d.itemCode];
-                    const jaNaLista = isInPrintList(d.itemCode);
-                    return (
-                      <tr key={d.itemCode}>
-                        <td className="px-3 py-2">
-                          <input
-                            type="checkbox"
-                            disabled={jaNaLista}
-                            checked={listaSel.has(d.itemCode)}
-                            onChange={() => {
-                              const n = new Set(listaSel);
-                              if (n.has(d.itemCode)) n.delete(d.itemCode); else n.add(d.itemCode);
-                              setListaSel(n);
-                            }}
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="font-medium text-zinc-900">{d.description}</div>
-                          <div className="font-mono text-[10px] text-zinc-500">{d.itemCode}</div>
-                        </td>
-                        <td className="px-3 py-2 text-right font-bold">{d.recommendedQty.toLocaleString('pt-BR')} {d.unit}</td>
-                        <td className="px-3 py-2">
-                          {jaNaLista && <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Já na Lista</span>}
-                          {!jaNaLista && ativo && ativo.status !== 'entregue' && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200" title={`Solicitado no ${ativo.loteNumero}`}>Já solicitado</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
           </div>
         </Drawer>
       )}

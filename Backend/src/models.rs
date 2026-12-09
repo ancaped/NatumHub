@@ -720,6 +720,14 @@ pub struct InsumoDetalhesResponse {
     pub avg_monthly_since_last_received: Option<f64>,
     #[serde(default)]
     pub simulation: InsumoSimulationBreakdown,
+    #[serde(default)]
+    pub product_sales_yoy: Vec<ProductSalesYoYItem>,
+    #[serde(default)]
+    pub monthly_product_sales_units: Vec<MonthlyConsumptionItem>,
+    #[serde(default)]
+    pub monthly_product_sales_equiv: Vec<MonthlyConsumptionItem>,
+    #[serde(default)]
+    pub product_sales_by_year: Vec<ProductSalesBreakdownItem>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -816,6 +824,28 @@ pub struct MonthlyPurchaseItem {
 pub struct MonthlyConsumptionItem {
     pub month: String,
     pub qty: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductSalesYoYItem {
+    pub year: i32,
+    pub total_products_qty: f64,
+    pub monthly_avg_products: f64,
+    pub total_equiv_qty: f64,
+    pub monthly_avg_equiv: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductSalesBreakdownItem {
+    pub year: i32,
+    pub product_code: String,
+    pub description: String,
+    pub qty_per_unit: f64,
+    pub sold_qty: f64,
+    pub equiv_qty: f64,
+    pub active_months: i32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
