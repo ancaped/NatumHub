@@ -435,7 +435,7 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
         Acao::exclusao(
             "remover_lote_conferencia",
             "admin_acompanhamento_producao",
-            "Remove (soft-delete) um lote do Quadro de Conferência de Lotes e Embalagens. Exige `motivo` ao confirmar; agentes não podem usar.",
+            "Remove (soft-delete) um lote do Quadro de Conferência de Lotes e Embalagens. Exige `motivo` ao confirmar (registrado na auditoria); agentes não podem usar. Sem `confirmar=true` mostra só a prévia.",
             "DELETE",
             "/api/administrativo/conferencia-lotes/:lote_number",
             vec![
