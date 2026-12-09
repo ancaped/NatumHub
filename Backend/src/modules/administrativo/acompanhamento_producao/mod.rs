@@ -5,6 +5,7 @@ pub mod espera;
 pub mod quadros_estado;
 pub mod etapas_efetivas;
 pub mod eventos;
+pub mod conferencia;
 
 use std::sync::Arc;
 use axum::{
@@ -30,6 +31,22 @@ pub fn router() -> Router<Arc<AppState>> {
         .route(
             "/api/administrativo/acompanhamento-producao/quadros-estado",
             get(quadros_estado::get_quadros_estado).post(quadros_estado::salvar_quadros_estado),
+        )
+        .route(
+            "/api/administrativo/conferencia-lotes",
+            get(conferencia::get_conferencia_lotes).post(conferencia::post_adicionar_lote_conferencia),
+        )
+        .route(
+            "/api/administrativo/conferencia-lotes/lookup/:number",
+            get(conferencia::get_lookup_lote_conferencia),
+        )
+        .route(
+            "/api/administrativo/conferencia-lotes/itens/:id",
+            post(conferencia::post_atualizar_item_conferencia),
+        )
+        .route(
+            "/api/administrativo/conferencia-lotes/:lote_number",
+            delete(conferencia::delete_lote_conferencia_rota),
         )
         .route(
             "/api/administrativo/lote-status",
@@ -353,6 +370,63 @@ pub fn acoes() -> Vec<crate::core::catalogo::Acao> {
             "/api/administrativo/acompanhamento-producao/metricas-etapas",
             vec![
                 param("dias", "query", "numero", false, "Janela de dias para apuração (padrão 60; entre 1 e 365)."),
+            ],
+        ),
+        Acao::leitura(
+            "listar_conferencia_lotes",
+            "admin_acompanhamento_producao",
+            "Lista os lotes coletados no Quadro de Conferência de Lotes e Embalagens, agrupados por lote e ordenados dos mais atrasados (data do lote mais antiga) para os mais recentes, com os produtos e status individuais (pendente, ok, parado, parcial).",
+            "/api/administrativo/conferencia-lotes",
+            vec![
+                param("search", "query", "texto", false, "Filtro por lote, código/descrição de produto ou motivo."),
+                param("status", "query", "texto", false, "Filtro por status (pendente, ok, parado, parcial)."),
+            ],
+        ),
+        Acao::leitura(
+            "consultar_lote_conferencia",
+            "admin_acompanhamento_producao",
+            "Consulta no ERP e no planejamento os produtos, quantidades e data do lote pelo número antes de incluí-lo na conferência.",
+            "/api/administrativo/conferencia-lotes/lookup/:number",
+            vec![
+                param("number", "caminho", "texto", true, "Número do lote."),
+            ],
+        ),
+        Acao::gravacao(
+            "adicionar_lote_conferencia",
+            "admin_acompanhamento_producao",
+            "Coleta manualmente um lote pelo número (puxando todos os seus produtos e a data do lote do ERP/sistema) para o Quadro de Conferência de Lotes e Embalagens. Sem `confirmar=true` mostra apenas a prévia; com `confirmar=true` grava e audita.",
+            "POST",
+            "/api/administrativo/conferencia-lotes",
+            true,
+            vec![
+                param("loteNumber", "corpo", "texto", true, "Número do lote."),
+                param("confirmar", "query", "booleano", false, "true para gravar de fato (sem ele só mostra a prévia)."),
+            ],
+        ),
+        Acao::gravacao(
+            "atualizar_conferencia_lote",
+            "admin_acompanhamento_producao",
+            "Marca o status (pendente, ok, parado ou parcial), motivo (ex.: falta de embalagem) e quantidade parcial de um produto específico dentro de um lote na conferência. Sem `confirmar=true` mostra apenas a prévia.",
+            "POST",
+            "/api/administrativo/conferencia-lotes/itens/:id",
+            true,
+            vec![
+                param("id", "caminho", "inteiro", true, "Id do item (produto do lote) na conferência."),
+                param("statusConferencia", "corpo", "texto", true, "pendente, ok, parado ou parcial."),
+                param("motivo", "corpo", "texto", false, "Motivo da parada ou observação da conferência."),
+                param("quantidadeParcial", "corpo", "número", false, "Quantidade envasada parcial (quando status = parcial)."),
+                param("confirmar", "query", "booleano", false, "true para gravar de fato (sem ele só mostra a prévia)."),
+            ],
+        ),
+        Acao::exclusao(
+            "remover_lote_conferencia",
+            "admin_acompanhamento_producao",
+            "Remove (soft-delete) um lote do Quadro de Conferência de Lotes e Embalagens. Exige `motivo` ao confirmar; agentes não podem usar.",
+            "DELETE",
+            "/api/administrativo/conferencia-lotes/:lote_number",
+            vec![
+                param("lote_number", "caminho", "texto", true, "Número do lote."),
+                param("confirmar", "query", "booleano", false, "true para gravar de fato (sem ele só mostra a prévia)."),
             ],
         ),
     ]

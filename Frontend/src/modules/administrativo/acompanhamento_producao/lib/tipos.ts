@@ -279,3 +279,66 @@ export interface UnifiedQuadroHeaderProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
 }
+
+export type ConferenciaStatus = 'pendente' | 'ok' | 'parado' | 'parcial';
+
+export interface ConferenciaItem {
+  id: number;
+  loteNumber: string;
+  productCode: string;
+  productDescription: string;
+  quantityUn: number;
+  quantityKg: number;
+  dataLote?: string | null;
+  erpStatus: string;
+  statusConferencia: ConferenciaStatus;
+  motivo?: string | null;
+  quantidadeParcial?: number | null;
+  adicionadoPor?: string | null;
+  adicionadoEm?: string | null;
+  atualizadoPor?: string | null;
+  atualizadoEm?: string | null;
+}
+
+export interface ConferenciaLoteGrupo {
+  loteNumber: string;
+  dataLote?: string | null;
+  diasAtraso?: number | null;
+  erpStatus: string;
+  statusGeral: ConferenciaStatus;
+  multiProduto: boolean;
+  itens: ConferenciaItem[];
+}
+
+export interface ConferenciaResumo {
+  totalLotes: number;
+  totalItens: number;
+  pendentes: number;
+  ok: number;
+  parados: number;
+  parciais: number;
+}
+
+export interface ConferenciaListaResponse {
+  lotes: ConferenciaLoteGrupo[];
+  resumo: ConferenciaResumo;
+}
+
+export interface LoteLookupProduto {
+  productCode: string;
+  productDescription: string;
+  quantityUn: number;
+  quantityKg: number;
+  dataLote?: string | null;
+  erpStatus: string;
+  jaNoQuadro: boolean;
+}
+
+export interface LoteLookupConferencia {
+  loteNumber: string;
+  dataLote?: string | null;
+  diasAtraso?: number | null;
+  erpStatus: string;
+  jaNoQuadro: boolean;
+  produtos: LoteLookupProduto[];
+}

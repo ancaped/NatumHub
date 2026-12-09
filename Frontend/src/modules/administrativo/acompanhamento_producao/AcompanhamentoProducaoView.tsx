@@ -34,6 +34,7 @@ import TerceirizadoLoteModal from './modais/TerceirizadoLoteModal';
 import EsperaEnvaseModal from './modais/EsperaEnvaseModal';
 import AjustarDatasModal from './modais/AjustarDatasModal';
 import AdiarLoteModal from './modais/AdiarLoteModal';
+import OrdemParcialDrawer from './modais/OrdemParcialDrawer';
 import RelatorioEnvaseImpressao from './modais/RelatorioEnvaseImpressao';
 import ConfiguracoesTab from './abas/ConfiguracoesTab';
 import CalendarioTab from './abas/CalendarioTab';
@@ -171,7 +172,6 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
-  const [ordensShowAllDates, setOrdensShowAllDates] = useState<boolean>(false);
 
   const [envaseShowAllDates, setEnvaseShowAllDates] = useState<boolean>(false);
   const [rotulagemScopeFilter, setRotulagemScopeFilter] = useState<'LIBERADOS' | 'TODOS'>('LIBERADOS');
@@ -1942,18 +1942,8 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
     return kitOrders.filter(k => k.status !== 'COMPLETED' && k.status !== 'CANCELLED').length;
   }, [kitOrders]);
 
-  // Contagens para o Quadro de Ordens (Ordens Finalizadas pelo chão de fábrica pendentes de lançamento no ERP)
-  const totalOrdensFinalizadasNaoLancadas = useMemo(() => {
-    return lotes.filter(l => {
-      if (isLoteTerceirizado(l)) return false;
-      const eff = getEffectiveStatus(l);
-      const isFin = eff === 'Ordem Finalizada' || eff === 'Finalizada' || l.customStatus === 'Ordem Finalizada' || l.customStatus === 'Finalizada';
-      return isFin && l.erpStatus !== 'EA';
-    }).length;
-  }, [lotes, isLoteTerceirizado]);
-
   // Sidebar Items
-  const sidebarItems: SidebarItem[] = useMemo(() => calcularSidebarItems({ filterCounts, mode, totalKitsAberto, totalTerceirizadosAberto }), [mode, filterCounts.aberto, totalPesagemAberto, totalProducaoAberto, totalRotulagemDisponivel, totalEnvaseDisponivel, totalOrdensFinalizadasNaoLancadas, totalTerceirizadosAberto, totalKitsAberto]);
+  const sidebarItems: SidebarItem[] = useMemo(() => calcularSidebarItems({ filterCounts, mode, totalKitsAberto, totalTerceirizadosAberto }), [mode, filterCounts.aberto, totalPesagemAberto, totalProducaoAberto, totalRotulagemDisponivel, totalEnvaseDisponivel, totalTerceirizadosAberto, totalKitsAberto]);
 
   // Celular: mantém a aba ativa visível na tira horizontal de abas do AppLayout
   useEffect(() => {
@@ -2820,46 +2810,17 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
     return deduplicateLotesByNumber(filterLotesBySearch(baseLotesParaRotulagem, rotulagemFilaSearch));
   }, [baseLotesParaRotulagem, rotulagemFilaSearch]);
 
-  // Ordens Finalizadas pelo Chão de Fábrica e Sincronizadas no ERP
-  const baseOrdensFinalizadas = useMemo(() => {
-    const raw = lotes
-      .filter(l => !isLoteTerceirizado(l))
-      .filter(l => {
-        // REGRA GERAL: Ordem Concluída pertence exclusivamente aqui
-        if (!isLoteConcluido(l)) return false;
-        if (!ordensShowAllDates && !ordensSearch.trim()) {
-          const scheduleDate = getLoteScheduleDateIso(l, 'ordens');
-          if (scheduleDate !== ordensSelectedDate) return false;
-        }
-        return true;
-      });
-    return deduplicateLotesByNumber(raw);
-  }, [lotes, isLoteTerceirizado, ordensShowAllDates, ordensSelectedDate, ordensSearch]);
-
-  const filteredOrdensFinalizadas = useMemo(() => {
-    return deduplicateLotesByNumber(filterLotesBySearch(baseOrdensFinalizadas, ordensSearch));
-  }, [baseOrdensFinalizadas, ordensSearch]);
-
-  const ordensFinalizadas = useMemo(() => {
-    return ordensSearch.trim() ? filteredOrdensFinalizadas : baseOrdensFinalizadas;
-  }, [ordensSearch, filteredOrdensFinalizadas, baseOrdensFinalizadas]);
-
   // Ordens com Produção / Envase Parcial
   const baseOrdensParciais = useMemo(() => {
     const raw = lotes
       .filter(l => !isLoteTerceirizado(l))
       .filter(l => {
-        // REGRA GERAL: Se estiver concluída, sai de parciais e vai para finalizadas
         if (isLoteConcluido(l)) return false;
         if (!isLoteParcial(l)) return false;
-        if (!ordensShowAllDates && !ordensSearch.trim()) {
-          const scheduleDate = getLoteScheduleDateIso(l, 'ordens');
-          if (scheduleDate !== ordensSelectedDate) return false;
-        }
         return true;
       });
     return deduplicateLotesByNumber(raw);
-  }, [lotes, isLoteTerceirizado, ordensShowAllDates, ordensSelectedDate, ordensSearch]);
+  }, [lotes, isLoteTerceirizado]);
 
   const filteredOrdensParciais = useMemo(() => {
     return deduplicateLotesByNumber(filterLotesBySearch(baseOrdensParciais, ordensSearch));
@@ -2868,34 +2829,6 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
   const ordensParciais = useMemo(() => {
     return ordensSearch.trim() ? filteredOrdensParciais : baseOrdensParciais;
   }, [ordensSearch, filteredOrdensParciais, baseOrdensParciais]);
-
-  // Lotes em Andamento aptos para Fechamento (Fila lateral do Quadro de Ordens)
-  const baseLotesParaOrdens = useMemo(() => {
-    const raw = lotes
-      .filter(l => !isLoteTerceirizado(l) || (ordensSearch.trim() && l.loteNumber.includes(ordensSearch.trim())))
-      .filter(l => {
-        // Não inclui se já estiver concluído nem se for parcial (pois parcial já tem sua própria coluna)
-        if (isLoteConcluido(l)) return false;
-        if (isLoteParcial(l)) return false;
-
-        // Se há pesquisa ativa no quadro de ordens, qualquer lote aberto (não concluído e não parcial) pode aparecer
-        if (ordensSearch.trim()) return true;
-
-        const eff = getEffectiveStatus(l);
-        return (
-          eff === 'Envase' || eff === 'Rotulagem' || eff === 'Produzido' || eff === 'Liberado para Envase' || eff === 'Produção' || eff === 'Pesagem' ||
-          l.customStatus === 'Envase' || l.customStatus === 'Rotulagem' || l.customStatus === 'Produzido' || l.customStatus === 'Liberado para Envase' || l.customStatus === 'Produção' || l.customStatus === 'Pesagem' ||
-          l.erpStatus === 'PR' || l.erpStatus === 'PP' || l.erpStatus === 'EN' || l.erpStatus === 'PG'
-        );
-      });
-    return deduplicateLotesByNumber(raw);
-  }, [lotes, isLoteTerceirizado, ordensSearch]);
-
-  const filteredLotesParaOrdens = useMemo(() => {
-    return deduplicateLotesByNumber(filterLotesBySearch(baseLotesParaOrdens, ordensSearch));
-  }, [baseLotesParaOrdens, ordensSearch]);
-
-  const lotesParaOrdens = filteredLotesParaOrdens;
 
   const rotulagemDayStats = useMemo(() => {
     const totalMaqUn = rotulagemMaquinaItems.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
@@ -3565,35 +3498,20 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
         todasOrdensAbertasFabrica={todasOrdensAbertasFabrica}
       />}
 
-      {/* VIEW: QUADRO DE ORDENS (FINALIZADAS X PARCIAIS) */}
+      {/* VIEW: CONFERÊNCIA DE LOTES E EMBALAGENS + ORDENS PARCIAIS */}
       {currentTab === 'quadro_ordens' && <QuadroOrdens
-        baseLotesParaOrdens={baseLotesParaOrdens}
-        baseOrdensFinalizadas={baseOrdensFinalizadas}
-        baseOrdensParciais={baseOrdensParciais}
         executeStatusUpdate={executeStatusUpdate}
         fetchLotes={fetchLotes}
-        filteredOrdensFinalizadas={filteredOrdensFinalizadas}
         filteredOrdensParciais={filteredOrdensParciais}
-        handleMoveLoteNextDay={handleMoveLoteNextDay}
-        handleOpenEditTimestamps={handleOpenEditTimestamps}
         handleOpenHistory={handleOpenHistory}
         loading={loading}
-        lotesParaOrdens={lotesParaOrdens}
         multiProductLoteNumbers={multiProductLoteNumbers}
-        ordensFinalizadas={ordensFinalizadas}
         ordensParciais={ordensParciais}
         ordensSearch={ordensSearch}
-        ordensSelectedDate={ordensSelectedDate}
-        ordensShowAllDates={ordensShowAllDates}
-        performRemoteLookup={performRemoteLookup}
-        renderQuadrosOcultosBadges={renderQuadrosOcultosBadges}
-        renderUnifiedQuadroHeader={renderUnifiedQuadroHeader}
         setOrdensSearch={setOrdensSearch}
-        setOrdensSelectedDate={setOrdensSelectedDate}
-        setOrdensShowAllDates={setOrdensShowAllDates}
-        setParcialModalLote={setParcialModalLote}
+        setParcialModalLote={handleOpenParcialModal}
         setSelectedLoteDetails={setSelectedLoteDetails}
-        totalOrdensFinalizadasNaoLancadas={totalOrdensFinalizadasNaoLancadas}
+        showToast={showToast}
       />}
 
       {/* VIEW: CALENDÁRIO MENSAL */}
@@ -3651,6 +3569,20 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
 
       {/* Modal para Selecionar Data para Adiar Lote / Programação */}
       {adiarModalItem && <AdiarLoteModal adiarModalItem={adiarModalItem} handleCancelAdiarLote={handleCancelAdiarLote} handleConfirmAdiarLote={handleConfirmAdiarLote} lotesAdiadosHistorico={lotesAdiadosHistorico} savingAdiarLote={savingAdiarLote} setAdiarModalItem={setAdiarModalItem} setQuickDate={setQuickDate} setQuickNextMonday={setQuickNextMonday} />}
+
+      {/* Drawer de Apontamento Parcial */}
+      {parcialModalLote && (
+        <OrdemParcialDrawer
+          lote={parcialModalLote}
+          novoApontamento={novoApontamento}
+          setNovoApontamento={setNovoApontamento}
+          savingParcial={savingParcial}
+          onAddApontamento={handleAddApontamento}
+          onRemoveApontamento={handleRemoveApontamento}
+          onFinalizarOrdem={handleFinalizarOrdemParcial}
+          onClose={() => setParcialModalLote(null)}
+        />
+      )}
 
       {/* ESTILO GLOBAL PARA IMPRESSÃO DE FOLHA A4 */}
       <style>{`
