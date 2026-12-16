@@ -14,5 +14,6 @@
     "paths": { "@/*": ["./src/*"] },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "exclude": ["cursor", "node_modules", "dist"]
 }

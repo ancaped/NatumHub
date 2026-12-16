@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "VITE_DEMO_MODE=true vite",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && VITE_DEMO_MODE=true vite build",
     "preview": "vite preview",
+    "preview:demo": "VITE_DEMO_MODE=true vite preview --host 127.0.0.1 --port 4173",
     "test:unit": "node --import ./tests/resolver-ts.mjs --test \"tests/unit/*.test.ts\""
   },
   "dependencies": {
