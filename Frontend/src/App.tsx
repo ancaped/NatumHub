@@ -68,6 +68,7 @@ import {
   getApiOrigin,
   ensureBrowserClientConfig,
 } from './modules/geral/lib/connectionConfig';
+import { isDemoMode } from './modules/geral/lib/demo/mode';
 
 type HubView = 'hub' | 'producao_hub' | 'planejamento_producao' | 'producao' | 'producao_bases' | 'producao_lotes' | 'producao_proc' | 'montagem_kits' | 'microbiologia' | 'fisco_quimica' | 'compras_hub' | 'compras_pedidos' | 'compras_notas' | 'hub_settings' | 'hub_supervisor' | 'hub_feedbacks' | 'mapa_arquitetura' | 'desenvolvimento' | 'estoque_hub' | 'almoxarifado_hub' | 'estoque_insumos' | 'estoque_produtos' | 'estoque_materia_prima' | 'estoque_embalagens' | 'estoque_coloracao' | 'estoque_apoio' | 'estoque_ordens_manuais' | 'estoque_itens' | 'estoque_almoxarifado' | 'estoque_supermercado' | 'estoque_pecas' | 'estoque_equipamentos' | 'estoque_manutencoes' | 'compras_materia_prima' | 'compras_embalagens' | 'compras_coloracao' | 'compras_apoio' | 'compras_quotations' | 'compras_simulation' | 'vendas_hub' | 'vendas' | 'vendas_online' | 'qualidade_hub' | 'controle_qualidade' | 'qualidade_devolucoes' | 'qualidade_avarias' | 'qualidade_pops' | 'qualidade_treinamentos' | 'qualidade_temperatura' | 'qualidade_limpeza' | 'qualidade_recebimento_mp' | 'qualidade_documentacao' | 'administrativo' | 'admin_linha_produtos' | 'admin_produtos_ativos_relatorios' | 'admin_faltas_linha' | 'admin_funcionarios' | 'admin_acompanhamento_producao' | 'expedicao_hub' | 'expedicao_ecommerce' | 'expedicao_alocacao' | 'expedicao' | 'linha_produtos' | 'estoque_ativos' | 'financeiro' | 'ferramentas_hub' | 'ferramentas_etiquetas' | 'ferramentas_editor' | 'ferramentas_impressoras' | 'ferramentas_balanca' | 'ferramentas_relatorios' | 'producao_rotina' | 'estoque_movimentacoes' | 'admin_relatorios' | 'saude_estoque';
 
@@ -1261,6 +1262,14 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-zinc-50 font-sans text-zinc-900">
+      {isDemoMode() && (
+        <div
+          role="status"
+          className="shrink-0 bg-amber-100 text-amber-950 text-center text-xs sm:text-sm font-medium px-3 py-2 border-b border-amber-200"
+        >
+          Versão de teste · dados de exemplo · não conecta à fábrica nem ao ERP
+        </div>
+      )}
       <div className="flex-1 flex flex-col overflow-hidden relative min-h-0 w-full">
         {showAppShell ? (
           <AppShell
