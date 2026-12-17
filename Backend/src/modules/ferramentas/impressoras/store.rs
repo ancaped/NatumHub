@@ -343,6 +343,7 @@ pub fn scan_system_printers() -> Vec<SystemPrinterInfo> {
     Vec::new()
 }
 
+#[cfg(target_os = "windows")]
 fn printer_scan_status(value: Option<&serde_json::Value>) -> String {
     match value.and_then(|v| v.as_i64()) {
         Some(6) | Some(7) => "offline".to_string(),

@@ -1610,12 +1610,10 @@ pub fn is_public_path(path: &str) -> bool {
             | "/api/auth/modules/registry"
             | "/api/settings/report-logo"
             | "/api/qualidade/pops/settings/logo"
-    ) || path.starts_with("/api/hub/client-config")
-        || path == "/api/hub/public-config"
+    ) || path == "/api/hub/public-config"
         || path.starts_with("/api/hub/feedbacks")
         || path == "/api/server-manager/status"
         || path == "/api/server-manager/links"
-        || path.starts_with("/api/producao/ultimo-lote")
         || path.starts_with("/api/google/callback")
         || path == "/api/vendas/online/webhook/tiny"
 }
@@ -2154,6 +2152,16 @@ mod tests {
         let comp = groups.iter().find(|g| g.key == "compras").expect("grupo compras");
         let cat = comp.children.iter().find(|c| c.key == "compras_categorias").expect("compras_categorias");
         assert!(cat.so_permissao);
+    }
+
+    #[test]
+    fn is_public_path_bloqueia_rotas_autenticadas() {
+        assert!(is_public_path("/api/health"));
+        assert!(is_public_path("/api/auth/login"));
+        assert!(is_public_path("/api/hub/public-config"));
+        assert!(!is_public_path("/api/producao/ultimo-lote"));
+        assert!(!is_public_path("/api/producao/ultimo-lote/PROD-01"));
+        assert!(!is_public_path("/api/hub/client-config"));
     }
 
     #[tokio::test]

@@ -87,7 +87,10 @@ impl From<sqlx::Error> for ErroApi {
     fn from(e: sqlx::Error) -> Self {
         match e {
             sqlx::Error::RowNotFound => Self::nao_encontrado("Registro não encontrado."),
-            e => Self::interno(format!("Erro no banco: {e}")),
+            e => {
+                eprintln!("[ErroApi::db] {e}");
+                Self::interno("Erro interno ao acessar o banco de dados.")
+            }
         }
     }
 }
@@ -196,6 +199,15 @@ mod tests {
     #[test]
     fn linha_nao_encontrada_vira_404() {
         assert_eq!(ErroApi::from(sqlx::Error::RowNotFound).status, StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn erro_interno_banco_nao_expoe_detalhes_sql() {
+        let e = ErroApi::from(sqlx::Error::Protocol("coluna secreta_token inexistente".into()));
+        assert_eq!(e.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(e.codigo, "erro_interno");
+        assert!(!e.mensagem.contains("secreta_token"));
+        assert!(!e.mensagem.contains("Protocol"));
     }
 
     /// Roda contra um Postgres de teste: `NEXUS_TEST_DATABASE_URL=... cargo test -- --ignored`.

@@ -88,7 +88,7 @@ pub fn agrupar_por_equivalencia(
         }
         i
     }
-    let mut unir = |pai: &mut Vec<usize>, a: &str, b: &str| {
+    let unir = |pai: &mut Vec<usize>, a: &str, b: &str| {
         if let (Some(&ia), Some(&ib)) = (idx.get(a), idx.get(b)) {
             let (ra, rb) = (raiz(pai, ia), raiz(pai, ib));
             if ra != rb {

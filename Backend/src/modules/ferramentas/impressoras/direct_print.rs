@@ -1,8 +1,14 @@
+#[cfg(target_os = "windows")]
 use std::fs;
+#[cfg(target_os = "windows")]
 use std::io::Write;
+#[cfg(target_os = "windows")]
 use std::path::PathBuf;
+#[cfg(target_os = "windows")]
 use std::process::{Command, Stdio};
+#[cfg(target_os = "windows")]
 use std::sync::mpsc;
+#[cfg(target_os = "windows")]
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -30,6 +36,7 @@ pub struct DirectPrintRequest {
     pub paginas_nativas: Vec<super::nativo::PaginaNativa>,
 }
 
+#[cfg(target_os = "windows")]
 const SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
