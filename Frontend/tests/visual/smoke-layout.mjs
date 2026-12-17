@@ -424,21 +424,21 @@ async function run() {
       }
 
       if (item.name === 'almox-desktop') {
-        const opened = await cdp('Runtime.evaluate', {
+        const clicked = await cdp('Runtime.evaluate', {
           expression: `(() => {
-            const btn = [...document.querySelectorAll('button')].find(b => b.textContent && b.textContent.includes('Revisar reposição'));
-            if (btn) btn.click();
-            return !!btn;
+            const retBtn = [...document.querySelectorAll('button')].find(b => b.offsetParent !== null && b.textContent && b.textContent.trim() === 'Retirar');
+            if (retBtn) retBtn.click();
+            return !!retBtn;
           })()`,
           returnByValue: true,
         });
         await new Promise((r) => setTimeout(r, 350));
-        const hasDrawer = await cdp('Runtime.evaluate', {
-          expression: `Boolean(document.querySelector('[role="dialog"], aside')) && (document.body.innerText || '').includes('Solicitar compra')`,
+        const hasModal = await cdp('Runtime.evaluate', {
+          expression: `Boolean(document.querySelector('[role="dialog"]')) && (document.body.innerText || '').includes('Registrar retirada')`,
           returnByValue: true,
         });
-        if (!opened.result.value || !hasDrawer.result.value) {
-          failures.push('almox-desktop: drawer de reposição não abriu ao clicar em "Revisar reposição"');
+        if (!clicked.result.value || !hasModal.result.value) {
+          failures.push('almox-desktop: modal de retirada rápida não abriu ao clicar em "Retirar"');
         }
       }
       if (item.name === 'planejamento-desktop') {

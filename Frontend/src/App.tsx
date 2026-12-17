@@ -110,6 +110,8 @@ export default function App() {
   const [manutTicket, setManutTicket] = useState(0);
   const [equipFocusId, setEquipFocusId] = useState<string | null>(null);
   const [equipTicket, setEquipTicket] = useState(0);
+  const [almoxFocusCode, setAlmoxFocusCode] = useState<string | null>(null);
+  const [almoxTicket, setAlmoxTicket] = useState(0);
 
   useEffect(() => {
     syncCurrentPageForView(view);
@@ -723,6 +725,11 @@ export default function App() {
               setManutTicket((n) => n + 1);
               setView('estoque_manutencoes');
             }}
+            onOpenStockItem={(code) => {
+              setAlmoxFocusCode(code);
+              setAlmoxTicket((n) => n + 1);
+              setView('estoque_almoxarifado');
+            }}
           />
         </ErrorBoundary>
       );
@@ -767,7 +774,22 @@ export default function App() {
         <ErrorBoundary onReset={() => setView('almoxarifado_hub')} fallbackTitle="Erro no Almoxarifado">
           <AlmoxEstoqueView
             initialFamily={family}
-            onBackToHub={() => setView('almoxarifado_hub')}
+            initialSearch={almoxFocusCode || ''}
+            focusTicket={almoxTicket}
+            onBackToHub={() => {
+              setAlmoxFocusCode(null);
+              setView('almoxarifado_hub');
+            }}
+            onOpenEquipment={(id) => {
+              setEquipFocusId(id);
+              setEquipTicket((n) => n + 1);
+              setView('estoque_equipamentos');
+            }}
+            onOpenMaintenance={(eqId) => {
+              setManutEquipId(eqId || null);
+              setManutTicket((n) => n + 1);
+              setView('estoque_manutencoes');
+            }}
           />
         </ErrorBoundary>
       );

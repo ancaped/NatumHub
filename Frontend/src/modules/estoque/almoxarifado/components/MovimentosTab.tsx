@@ -9,13 +9,19 @@ const TIPO_MOVIMENTO: Record<string, string> = {
   ajuste: 'Ajuste',
 };
 
+export interface MaintInfo {
+  equipamento?: string;
+  tipo?: string;
+}
+
 interface MovimentosTabProps {
   moves: AlmoxMovement[];
   search: string;
   onSearchChange: (v: string) => void;
+  maintMap?: Record<string, MaintInfo>;
 }
 
-export function MovimentosTab({ moves, search, onSearchChange }: MovimentosTabProps) {
+export function MovimentosTab({ moves, search, onSearchChange, maintMap }: MovimentosTabProps) {
   const [tipoFiltro, setTipoFiltro] = useState<'todos' | 'entrada' | 'saida' | 'ajuste'>('todos');
   const [periodoDias, setPeriodoDias] = useState<'tudo' | '1' | '7' | '30'>('30');
   const [setorFiltro, setSetorFiltro] = useState('todos');
@@ -50,6 +56,15 @@ export function MovimentosTab({ moves, search, onSearchChange }: MovimentosTabPr
       );
     });
   }, [moves, search, tipoFiltro, setorFiltro, periodoDias]);
+
+  const motivoLegivel = (m: AlmoxMovement) => {
+    if (m.documentRef && maintMap?.[m.documentRef]) {
+      const info = maintMap[m.documentRef];
+      const base = info.tipo ? `Manutenção (${info.tipo})` : 'Manutenção';
+      return info.equipamento ? `${base} · ${info.equipamento}` : base;
+    }
+    return m.reason || '';
+  };
 
   const badgeVariante = (tipo: string) => {
     if (tipo === 'entrada') return 'sucesso' as const;
@@ -118,6 +133,7 @@ export function MovimentosTab({ moves, search, onSearchChange }: MovimentosTabPr
         <TabelaResponsiva
           mobileCards={filtrados.slice(0, 120).map((m) => {
             const tipo = (m.movementType || '').toLowerCase();
+            const motivo = motivoLegivel(m);
             return (
               <div key={m.id} className="bg-white border border-zinc-200 rounded-xl p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -133,10 +149,10 @@ export function MovimentosTab({ moves, search, onSearchChange }: MovimentosTabPr
                   <span className="font-bold text-zinc-900">Quantidade: {m.quantity}</span>
                   <span className="text-zinc-500 font-mono">{formatarDataBR(m.occurredAt)}</span>
                 </div>
-                {(m.sector || m.variantLabel || m.totalPaid != null || m.reason) && (
+                {(m.sector || m.variantLabel || m.totalPaid != null || motivo) && (
                   <div className="text-[11px] text-zinc-600 bg-zinc-50 rounded-lg px-2.5 py-1.5 flex flex-wrap gap-x-3 gap-y-1">
                     {m.sector && <span>Setor: <strong>{m.sector}</strong></span>}
-                    {m.reason && <span>{m.reason}</span>}
+                    {motivo && <span>{motivo}</span>}
                     {m.variantLabel && <span>Var: {m.variantLabel}</span>}
                     {m.totalPaid != null && <span>Total: {formatarMoedaBR(m.totalPaid)}</span>}
                   </div>
@@ -163,7 +179,7 @@ export function MovimentosTab({ moves, search, onSearchChange }: MovimentosTabPr
                 m.packLabel,
                 m.packCount ? `${m.packCount} pacotes` : null,
                 m.totalPaid != null ? formatarMoedaBR(m.totalPaid) : null,
-                m.reason,
+                motivoLegivel(m) || null,
               ]
                 .filter(Boolean)
                 .join(' · ');

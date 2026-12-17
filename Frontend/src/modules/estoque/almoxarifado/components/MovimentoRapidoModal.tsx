@@ -19,6 +19,8 @@ const SETORES_RAPIDOS = [
 interface MovimentoRapidoModalProps {
   item: AlmoxOpsItem;
   tipoInicial?: 'saida' | 'entrada';
+  setorInicial?: string;
+  motivoInicial?: string;
   onClose: () => void;
   onConcluido: (mensagem: string) => Promise<void> | void;
 }
@@ -26,13 +28,15 @@ interface MovimentoRapidoModalProps {
 export function MovimentoRapidoModal({
   item,
   tipoInicial = 'saida',
+  setorInicial = '',
+  motivoInicial = '',
   onClose,
   onConcluido,
 }: MovimentoRapidoModalProps) {
   const [tipo, setTipo] = useState<'saida' | 'entrada'>(tipoInicial);
   const [quantidade, setQuantidade] = useState('1');
-  const [setor, setSetor] = useState('');
-  const [motivo, setMotivo] = useState('');
+  const [setor, setSetor] = useState(setorInicial);
+  const [motivo, setMotivo] = useState(motivoInicial);
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

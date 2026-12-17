@@ -11,7 +11,6 @@ import {
   MoreHorizontal,
   Plus,
   RefreshCw,
-  ShoppingCart,
   Store,
   Tag,
   Warehouse,
@@ -32,11 +31,10 @@ import AppLayout from '../../geral/components/layout/AppLayout';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
 import { formatarMoedaBR } from '../../geral/lib/format';
 import ItemDrawer, { type ItemConfigPayload } from '../ops/components/ItemDrawer';
-import type { AlmoxFamilia, AlmoxMovement, AlmoxOpsItem, Equipment } from '../ops/types';
+import type { AlmoxFamilia, AlmoxMovement, AlmoxOpsItem, Equipment, Maintenance } from '../ops/types';
 import { AddItemModal, GerenciarFamiliasModal, PhotoLightboxModal, compressImageFile, formatPhotoAge } from './components/AlmoxModals';
 import { MovimentoRapidoModal } from './components/MovimentoRapidoModal';
-import { MovimentosTab } from './components/MovimentosTab';
-import { ReposicaoDrawer } from './components/ReposicaoDrawer';
+import { MovimentosTab, type MaintInfo } from './components/MovimentosTab';
 import { WeeklyCountTab, type CountEntry } from './components/WeeklyCountTab';
 
 export { compressImageFile, formatPhotoAge };
@@ -58,9 +56,20 @@ interface CountStatus {
 interface Props {
   onBackToHub: () => void;
   initialFamily?: string;
+  initialSearch?: string;
+  focusTicket?: number;
+  onOpenEquipment?: (equipmentId: string) => void;
+  onOpenMaintenance?: (equipmentId?: string) => void;
 }
 
-export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' }: Props) {
+export default function AlmoxEstoqueView({
+  onBackToHub,
+  initialFamily = 'todas',
+  initialSearch = '',
+  focusTicket = 0,
+  onOpenEquipment,
+  onOpenMaintenance,
+}: Props) {
   const start = initialFamily === 'movimentos' || initialFamily === 'movimentacoes' ? 'todas' : initialFamily || 'todas';
   const [tab, setTab] = useState(start);
   const [painel, setPainel] = useState<'itens' | 'movimentos'>(
@@ -71,8 +80,9 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
   const [items, setItems] = useState<AlmoxOpsItem[]>([]);
   const [moves, setMoves] = useState<AlmoxMovement[]>([]);
   const [equipments, setEquipments] = useState<Equipment[]>([]);
+  const [maintenances, setMaintenances] = useState<Maintenance[]>([]);
   const [familias, setFamilias] = useState<AlmoxFamilia[]>(DEFAULT_FAMILIES);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialSearch);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,10 +102,6 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
   const [photoModalItem, setPhotoModalItem] = useState<AlmoxOpsItem | null>(null);
   const [selected, setSelected] = useState<AlmoxOpsItem | null>(null);
   const [quickMove, setQuickMove] = useState<{ item: AlmoxOpsItem; tipo: 'saida' | 'entrada' } | null>(null);
-  const [reposicaoState, setReposicaoState] = useState<{ aberto: boolean; incluirZerados: boolean }>({
-    aberto: false,
-    incluirZerados: false,
-  });
   const [menuMaisAberto, setMenuMaisAberto] = useState<'desktop' | 'mobile' | null>(null);
   const menuMaisRef = useRef<HTMLDivElement>(null);
 
@@ -138,17 +144,17 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
     setError(null);
     try {
       const query = section ? `?section=${encodeURIComponent(section)}` : '';
-      const [list, mov, eq, count] = await Promise.all([
+      const [list, mov, eq, mt, count] = await Promise.all([
         apiJson<{ items: AlmoxOpsItem[] }>(`/almox/items${query}`),
         apiJson<{ movements: AlmoxMovement[] }>('/almox/movements?limit=200'),
-        section === 'pecas'
-          ? apiJson<{ equipments: Equipment[] }>('/almox/equipments').catch(() => ({ equipments: [] as Equipment[] }))
-          : Promise.resolve({ equipments: [] as Equipment[] }),
+        apiJson<{ equipments: Equipment[] }>('/almox/equipments').catch(() => ({ equipments: [] as Equipment[] })),
+        apiJson<{ maintenances: Maintenance[] }>('/almox/maintenances').catch(() => ({ maintenances: [] as Maintenance[] })),
         apiJson<CountStatus>('/almox/counts/latest').catch(() => null),
       ]);
       setItems(list.items ?? []);
       setMoves(mov.movements ?? []);
       setEquipments(eq.equipments ?? []);
+      setMaintenances(mt.maintenances ?? []);
       if (count) setCountStatus(count);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Erro ao carregar o estoque');
@@ -164,6 +170,17 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!focusTicket || !initialSearch) return;
+    setTab('todas');
+    setPainel('itens');
+    setFiltroEstoque('todos');
+    setFiltroLocalizacao('todas');
+    setQ(initialSearch);
+    const match = items.find((it) => it.code === initialSearch);
+    if (match) setSelected(match);
+  }, [focusTicket, initialSearch, items]);
 
   useEffect(() => {
     if (!isCount) return;
@@ -241,8 +258,22 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
 
   const ultimoSetor = (code: string) => familyMoves.find((m) => m.itemCode === code && m.sector)?.sector;
 
-  const maquinasDaPeca = (code: string) =>
-    equipments.filter((eq) => (eq.pecaCodes || []).includes(code)).map((eq) => eq.name);
+  const linkedEquipments = useCallback(
+    (code: string) => equipments.filter((eq) => (eq.pecaCodes || []).includes(code)),
+    [equipments],
+  );
+
+  const maintMap = useMemo(() => {
+    const eqById = new Map(equipments.map((e) => [e.id, e.name]));
+    const map: Record<string, MaintInfo> = {};
+    for (const m of maintenances) {
+      map[m.id] = {
+        tipo: m.kind || m.avulsaTipo || undefined,
+        equipamento: m.equipmentName || (m.equipmentId ? eqById.get(m.equipmentId) : undefined),
+      };
+    }
+    return map;
+  }, [maintenances, equipments]);
 
   const saveConfig = async (payload: ItemConfigPayload) => {
     if (!selected) return;
@@ -255,39 +286,6 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
       setSelected(res.item);
       await load();
       mostrar('Configurações do item atualizadas.', 'sucesso');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const askBuy = async (it: AlmoxOpsItem) => {
-    const qty = Math.max(it.idealQty - it.qtyOnHand, 1);
-    setBusy(true);
-    setError(null);
-    try {
-      await pedirPrevia({
-        url: '/almox/demands',
-        init: {
-          method: 'POST',
-          body: JSON.stringify({
-            title: it.description || it.code,
-            origin: 'minimo',
-            qty,
-            items: [{ itemCode: it.code, qtyRequested: qty }],
-          }),
-        },
-        titulo: 'Solicitar compra do item',
-        confirmarRotulo: 'Gerar solicitação',
-        linhas: () => [
-          { titulo: 'Item', detalhe: `${it.description || it.code} (${it.code})` },
-          { titulo: 'Saldo atual / Meta ideal', detalhe: `${it.qtyOnHand} / ${it.idealQty} ${it.unit}` },
-          { titulo: 'Quantidade solicitada', detalhe: `${qty} ${it.unit}` },
-        ],
-        erroPadrao: 'Não foi possível solicitar a compra.',
-        aoConcluir: async () => {
-          mostrar(`Solicitação de compra gerada para "${it.description || it.code}".`, 'sucesso');
-        },
-      });
     } finally {
       setBusy(false);
     }
@@ -460,25 +458,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
             </Button>
 
             {menuMaisAberto === origem && (
-              <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-zinc-200 bg-white shadow-lg py-1 z-30">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuMaisAberto(null);
-                    setReposicaoState({ aberto: true, incluirZerados: stats.abaixoMin === 0 });
-                  }}
-                  className="w-full px-3 py-2.5 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-50 flex items-center justify-between gap-2 cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    <ShoppingCart className="h-3.5 w-3.5 text-zinc-500" />
-                    Revisar Reposição
-                  </span>
-                  {stats.abaixoMin > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold">
-                      {stats.abaixoMin}
-                    </span>
-                  )}
-                </button>
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-zinc-200 bg-white shadow-lg py-1 z-30">
                 <button
                   type="button"
                   onClick={() => {
@@ -601,8 +581,11 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                       ? 'item está abaixo do estoque mínimo.'
                       : 'itens estão abaixo do estoque mínimo.'
                   }
-                  acaoLabel="Revisar reposição"
-                  onAcao={() => setReposicaoState({ aberto: true, incluirZerados: false })}
+                  acaoLabel="Ver abaixo do mínimo"
+                  onAcao={() => {
+                    setPainel('itens');
+                    setFiltroEstoque('abaixo');
+                  }}
                 />
               )}
 
@@ -623,7 +606,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
               {loading ? (
                 <LoadingState mensagem="Carregando itens do estoque..." />
               ) : painel === 'movimentos' ? (
-                <MovimentosTab moves={familyMoves} search={q} onSearchChange={setQ} />
+                <MovimentosTab moves={familyMoves} search={q} onSearchChange={setQ} maintMap={maintMap} />
               ) : (
                 <div className="space-y-3">
                   <FilterToolbar
@@ -677,7 +660,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                         const entrada = section === 'supermercado' ? ultimaEntrada(it.code) : null;
                         const pacote =
                           entrada?.packLabel || (entrada?.totalPaid != null ? formatarMoedaBR(entrada.totalPaid) : null);
-                        const maquinas = section === 'pecas' ? maquinasDaPeca(it.code) : [];
+                        const maquinas = linkedEquipments(it.code);
                         const photoAge = formatPhotoAge(it.photoDate);
 
                         return (
@@ -749,7 +732,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                             {(pacote || maquinas.length > 0) && (
                               <div className="text-[11px] text-zinc-600 flex flex-wrap gap-2">
                                 {pacote && <span>Última compra: {pacote}</span>}
-                                {maquinas.length > 0 && <span>Máquinas: {maquinas.join(', ')}</span>}
+                                {maquinas.length > 0 && <span>Máquinas: {maquinas.map((m) => m.name).join(', ')}</span>}
                               </div>
                             )}
 
@@ -772,16 +755,6 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                               >
                                 Entrada
                               </Button>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => void askBuy(it)}
-                                disabled={busy}
-                                title="Solicitar compra"
-                                icon={<ShoppingCart className="h-3.5 w-3.5" />}
-                              >
-                                Pedir
-                              </Button>
                             </div>
                           </div>
                         );
@@ -802,7 +775,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                           const entrada = section === 'supermercado' ? ultimaEntrada(it.code) : null;
                           const pacote =
                             entrada?.packLabel || (entrada?.totalPaid != null ? formatarMoedaBR(entrada.totalPaid) : null);
-                          const maquinas = section === 'pecas' ? maquinasDaPeca(it.code) : [];
+                          const maquinas = linkedEquipments(it.code);
                           const photoAge = formatPhotoAge(it.photoDate);
 
                           return (
@@ -856,7 +829,27 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                                       )}
                                     </div>
                                     {pacote && <p className="text-[11px] text-zinc-500 mt-0.5">Última compra: {pacote}</p>}
-                                    {maquinas.length > 0 && <p className="text-[11px] text-zinc-500 mt-0.5">Máquinas: {maquinas.join(', ')}</p>}
+                                    {maquinas.length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-1 mt-1" onClick={(e) => e.stopPropagation()}>
+                                        <span className="text-[11px] text-zinc-500">Máquinas:</span>
+                                        {maquinas.map((eq) =>
+                                          onOpenEquipment ? (
+                                            <button
+                                              key={eq.id}
+                                              type="button"
+                                              onClick={() => onOpenEquipment(eq.id)}
+                                              className="text-[11px] font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 px-1.5 py-0.5 rounded cursor-pointer"
+                                            >
+                                              {eq.name}
+                                            </button>
+                                          ) : (
+                                            <span key={eq.id} className="text-[11px] text-zinc-600">
+                                              {eq.name}
+                                            </span>
+                                          ),
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               </td>
@@ -893,16 +886,6 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                                   >
                                     Entrada
                                   </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() => void askBuy(it)}
-                                    title="Solicitar compra"
-                                    icon={<ShoppingCart className="h-3.5 w-3.5" />}
-                                  >
-                                    Pedir
-                                  </Button>
                                 </div>
                               </td>
                             </tr>
@@ -921,15 +904,18 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
               item={selected}
               movements={moves.filter((m) => m.itemCode === selected.code)}
               familias={familias}
+              linkedEquipments={linkedEquipments(selected.code)}
+              maintMap={maintMap}
               onClose={() => setSelected(null)}
               onSaveConfig={saveConfig}
               onDeleteItem={handleDeleteItem}
               onMoveCategory={handleMoveCategory}
               onQuickMove={(item, tipo) => setQuickMove({ item, tipo })}
+              onOpenEquipment={onOpenEquipment}
+              onOpenMaintenance={onOpenMaintenance}
               onCountSaved={async () => {
                 await load();
               }}
-              onRequestBuy={askBuy}
               busy={busy}
             />
           )}
@@ -943,19 +929,6 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                 mostrar(msg, 'sucesso');
                 await load();
                 if (selected?.code === quickMove.item.code) setSelected(null);
-              }}
-            />
-          )}
-
-          {reposicaoState.aberto && (
-            <ReposicaoDrawer
-              items={items}
-              familyLabelMap={familyLabelMap}
-              incluirZeradosInicial={reposicaoState.incluirZerados}
-              onClose={() => setReposicaoState((s) => ({ ...s, aberto: false }))}
-              onConcluido={async (msg) => {
-                mostrar(msg, 'sucesso');
-                await load();
               }}
             />
           )}
