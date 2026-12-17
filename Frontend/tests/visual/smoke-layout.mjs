@@ -1,0 +1,362 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_DIR = path.resolve(__dirname, '../..');
+const OUT_DIR = path.resolve(FRONTEND_DIR, 'test-results/visual');
+
+function findBrowser() {
+  const candidates = [
+    process.env.NEXUS_CHROME_BIN,
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/brave-browser',
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    if (fs.existsSync(bin)) return bin;
+  }
+  return null;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      srv.close(() => resolve(typeof addr === 'object' && addr ? addr.port : 4185));
+    });
+    srv.on('error', reject);
+  });
+}
+
+function getMondayIso() {
+  const d = new Date();
+  const day = d.getDay() || 7;
+  d.setDate(d.getDate() - day + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function mockPayload(url) {
+  const p = new URL(url).pathname;
+  if (p === '/api/auth/setup-status') return { needsSupervisorSetup: false, hasSupervisor: true };
+  if (p === '/api/auth/me') {
+    return {
+      id: '1',
+      displayName: 'Operador Teste',
+      role: 'supervisor',
+      photoURL: '',
+      podeLogar: true,
+      setorPrincipalId: null,
+      setoresAtuacao: [],
+      modules: ['*'],
+      isSupervisor: true,
+    };
+  }
+  if (p === '/api/auth/config-acesso') return { registro_aberto: false, google_client_id: null };
+  if (p === '/api/producao/produtos-sem-peso') {
+    return {
+      itens: [
+        { codigo: '1004', descricao: 'CREME HIDRATANTE NUTRIÇÃO PROFUNDA', linha: 'Natum' },
+        { codigo: '1005', descricao: 'SÉRUM CAPILAR REPARADOR DE PONTAS', linha: 'Natum' },
+      ],
+    };
+  }
+  if (p.includes('/api/producao/planejamento-semanal')) {
+    const mon = getMondayIso();
+    return [
+      {
+        id: 1,
+        semana: '2026-W51',
+        dia: mon,
+        reator_id: 'R-2000',
+        produto_codigo: '1001',
+        produto_nome: 'Shampoo Detox 500ml',
+        quantidade_kg: 1000,
+        status: 'agendado',
+        ordem_status: 'ativo',
+        prioridade: 1,
+      },
+    ];
+  }
+  if (p === '/api/producao/reatores' || p === '/api/reatores') {
+    return [
+      { id: 'R-2000', nome: 'Reator 2000 kg', capacidade_kg: 2000, processo: 'quente', ativo: true },
+      { id: 'R-1000', nome: 'Reator 1000 kg', capacidade_kg: 1000, processo: 'frio', ativo: true },
+    ];
+  }
+  if (p.includes('demands')) {
+    return [
+      {
+        itemCode: '01.001',
+        description: 'Lauril Éter Sulfato de Sódio',
+        unit: 'KG',
+        currentStock: 120,
+        overallAvg: 450,
+        futureStockForecast: -180,
+        estimatedDurationDays: 8,
+        triggerDays: 30,
+        targetDays: 90,
+        recommendedQty: 1200,
+        urgency: 'critico',
+        lastSupplierInvoice: 'OXITENO',
+      },
+    ];
+  }
+  if (p.includes('lista-compra')) return { itens: [] };
+  if (p.includes('compras/config')) return { averagePeriodMonths: 12 };
+  if (p.includes('/api/printers')) {
+    return [
+      {
+        id: 'p1',
+        name: 'Zebra Expedição 100x50',
+        system_printer_name: 'ZDesigner ZD220',
+        printer_type: 'thermal_label',
+        connection_type: 'local_spooler',
+        status: 'online',
+        default_width_mm: 100,
+        default_height_mm: 50,
+        default_orientation: 'landscape',
+        dpi: 203,
+        is_default: true,
+      },
+    ];
+  }
+  if (p.includes('/api/notifications')) return { items: [], unread: 0 };
+  if (p === '/api/import/saude') return { ultima: null };
+  if (p === '/api/producao/cobertura/faltas-por-linha') {
+    return { semana: '2026-W51', ordens: [], fila: [] };
+  }
+  if (p.includes('/api/products')) return { items: [] };
+  if (p.includes('/api/configuracoes/aparencia') || p.includes('/api/geral/config')) return {};
+  return [];
+}
+
+async function waitDevtools(cdpPort) {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+      const list = await r.json();
+      const page = list.find((t) => t.type === 'page');
+      if (page) return page.webSocketDebuggerUrl;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error('Navegador headless não iniciou CDP a tempo.');
+}
+
+async function run() {
+  const browserBin = findBrowser();
+  if (!browserBin) {
+    console.error('Nenhum binário Chromium/Chrome/Brave encontrado para o teste visual.');
+    process.exit(1);
+  }
+
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const appPort = await freePort();
+  const cdpPort = await freePort();
+  const userDataDir = `/tmp/nexus-visual-test-${Date.now()}`;
+  fs.mkdirSync(userDataDir, { recursive: true });
+
+  const viteBin = path.resolve(FRONTEND_DIR, 'node_modules/vite/bin/vite.js');
+  const preview = spawn(process.execPath, [viteBin, 'preview', '--port', String(appPort), '--host', '127.0.0.1'], {
+    cwd: FRONTEND_DIR,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('vite preview timeout')), 12000);
+    preview.stdout.on('data', (chunk) => {
+      if (chunk.toString().includes(String(appPort))) {
+        clearTimeout(t);
+        resolve();
+      }
+    });
+  });
+
+  const browser = spawn(
+    browserBin,
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${userDataDir}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+
+  const wsUrl = await waitDevtools(cdpPort);
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));
+
+  let msgId = 0;
+  const pending = new Map();
+  const errors = [];
+
+  ws.addEventListener('message', async (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      const { resolve, reject } = pending.get(m.id);
+      pending.delete(m.id);
+      if (m.error) reject(new Error(m.error.message));
+      else resolve(m.result);
+    } else if (m.method === 'Fetch.requestPaused') {
+      const { requestId, request } = m.params;
+      const body = Buffer.from(JSON.stringify(mockPayload(request.url))).toString('base64');
+      ws.send(
+        JSON.stringify({
+          id: ++msgId,
+          method: 'Fetch.fulfillRequest',
+          params: {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+            body,
+          },
+        }),
+      );
+    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+      errors.push(m.params.args.map((a) => a.value || a.description || '').join(' '));
+    } else if (m.method === 'Runtime.exceptionThrown') {
+      const det = m.params.exceptionDetails || {};
+      errors.push(det.exception?.description || det.text || 'Exceção JS não tratada');
+    }
+  });
+
+  const cdp = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++msgId;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+
+  await cdp('Page.enable');
+  await cdp('Runtime.enable');
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: `*127.0.0.1:${appPort}/api/*` }] });
+
+  const checks = [
+    { name: 'login-desktop', path: '/', width: 1366, height: 768, auth: false },
+    { name: 'login-mobile', path: '/', width: 390, height: 844, auth: false },
+    { name: 'hub-desktop', path: '/?module=hub', width: 1366, height: 768, auth: true },
+    { name: 'planejamento-desktop', path: '/?module=planejamento_producao', width: 1366, height: 768, auth: true, expectText: 'sem peso' },
+    { name: 'planejamento-mobile', path: '/?module=planejamento_producao', width: 390, height: 844, auth: true, expectText: 'sem peso' },
+    { name: 'compras-desktop', path: '/?module=compras_materia_prima', width: 1366, height: 768, auth: true },
+    { name: 'compras-mobile', path: '/?module=compras_materia_prima', width: 390, height: 844, auth: true },
+    { name: 'estoque-desktop', path: '/?module=estoque_materia_prima', width: 1366, height: 768, auth: true },
+    { name: 'estoque-mobile', path: '/?module=estoque_materia_prima', width: 390, height: 844, auth: true },
+    { name: 'impressoras-desktop', path: '/?module=ferramentas_impressoras', width: 1366, height: 768, auth: true },
+  ];
+
+  const failures = [];
+
+  try {
+    for (const item of checks) {
+      await cdp('Emulation.setDeviceMetricsOverride', {
+        width: item.width,
+        height: item.height,
+        deviceScaleFactor: 1,
+        mobile: item.width < 500,
+      });
+
+      await cdp('Page.navigate', { url: `http://127.0.0.1:${appPort}/` });
+      await new Promise((r) => setTimeout(r, 300));
+
+      if (item.auth) {
+        const userJson = JSON.stringify({
+          id: '1',
+          displayName: 'Operador Teste',
+          role: 'supervisor',
+          photoURL: '',
+          podeLogar: true,
+          setorPrincipalId: null,
+          setoresAtuacao: [],
+          modules: ['*'],
+          isSupervisor: true,
+        });
+        await cdp('Runtime.evaluate', {
+          expression: `localStorage.setItem('natum_auth_token', 'visual-test'); localStorage.setItem('natum_auth_user', ${JSON.stringify(userJson)});`,
+        });
+      } else {
+        await cdp('Runtime.evaluate', {
+          expression: `localStorage.removeItem('natum_auth_token'); localStorage.removeItem('natum_auth_user');`,
+        });
+      }
+
+      await cdp('Page.navigate', { url: `http://127.0.0.1:${appPort}${item.path}` });
+      await new Promise((r) => setTimeout(r, 1500));
+
+      const metrics = await cdp('Runtime.evaluate', {
+        expression: `({
+          scrollW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+          text: (document.body.innerText || '').trim(),
+        })`,
+        returnByValue: true,
+      });
+
+      const { scrollW, innerW, text } = metrics.result.value;
+      const shot = await cdp('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(OUT_DIR, `${item.name}.png`), Buffer.from(shot.data, 'base64'));
+
+      if (scrollW > innerW) {
+        failures.push(`${item.name}: estouro horizontal (${scrollW}px > ${innerW}px)`);
+      }
+      if (text.length < 25) {
+        failures.push(`${item.name}: conteúdo vazio/tela branca (${text.length} chars)`);
+      }
+      if (text.includes('Ocorreu um erro inesperado')) {
+        failures.push(`${item.name}: ErrorBoundary disparado`);
+      }
+      if (item.expectText && !text.includes(item.expectText)) {
+        failures.push(`${item.name}: texto esperado ausente ("${item.expectText}")`);
+      }
+
+      if (item.name === 'planejamento-desktop') {
+        const opened = await cdp('Runtime.evaluate', {
+          expression: `(() => {
+            const btn = [...document.querySelectorAll('button')].find(b => b.textContent && b.textContent.includes('Ver lista'));
+            if (btn) btn.click();
+            return !!btn;
+          })()`,
+          returnByValue: true,
+        });
+        await new Promise((r) => setTimeout(r, 350));
+        const hasDrawer = await cdp('Runtime.evaluate', {
+          expression: `Boolean(document.querySelector('[role="dialog"], aside')) && (document.body.innerText || '').includes('CREME HIDRATANTE')`,
+          returnByValue: true,
+        });
+        if (!opened.result.value || !hasDrawer.result.value) {
+          failures.push('planejamento-desktop: drawer de produtos sem peso não abriu ao clicar em "Ver lista"');
+        }
+      }
+      console.log(`✔ ${item.name} (${scrollW}/${innerW}px, ${text.length} chars)`);
+    }
+
+    if (errors.length > 0) {
+      failures.push(`Erros no console do navegador: ${errors.join(' | ')}`);
+    }
+
+    if (failures.length > 0) {
+      console.error('\nFalhas visuais/layout detectadas:');
+      failures.forEach((f) => console.error(` - ${f}`));
+      process.exitCode = 1;
+    } else {
+      console.log(`\ntest:visual concluído (${checks.length} visões OK, 0 erros de console, 0 estouros).`);
+    }
+  } finally {
+    ws.close();
+    browser.kill('SIGKILL');
+    preview.kill('SIGKILL');
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
