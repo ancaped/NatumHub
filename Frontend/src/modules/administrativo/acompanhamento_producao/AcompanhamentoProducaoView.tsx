@@ -1585,7 +1585,7 @@ export default function AcompanhamentoProducaoView({ onBack, mode = 'administrat
     if (!loteNum) return null;
     if (ehLotePlanejado(loteNum)) {
       return (
-        <span className="px-1.5 py-0.5 rounded text-[11px] md:text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 font-sans flex items-center gap-1 shadow-2xs" title="Ordem do Planejamento Semanal ainda sem lote do ERP">
+        <span className="px-1.5 py-0.5 rounded text-[11px] md:text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 font-sans flex items-center gap-1 shadow-2xs" title="Ordem do Planejamento Semanal ainda sem lote do ERP">
           <span>Planejado</span>
         </span>
       );

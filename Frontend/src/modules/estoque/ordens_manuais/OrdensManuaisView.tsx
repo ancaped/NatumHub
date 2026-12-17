@@ -25,6 +25,7 @@ import {
 import AppLayout from '../../geral/components/layout/AppLayout';
 import { ReportTabs } from '../../geral/components/ui/ReportKit';
 import Modal from '../../geral/components/ui/Modal';
+import { ConfirmDialog } from '../../geral/components/ui';
 import { apiJson } from '../../geral/lib/http';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
@@ -147,6 +148,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
 
   // Modal de visualização de detalhes
   const [viewingOrder, setViewingOrder] = useState<ManualOrder | null>(null);
+  const [sheetsToPrintConfirm, setSheetsToPrintConfirm] = useState<SheetRegister[] | null>(null);
 
   // Autocomplete de itens
   const [itemQuery, setItemQuery] = useState('');
@@ -611,9 +613,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
       await loadSheets();
       if (Array.isArray(created) && created.length > 0) {
         showToast(`${created.length} folha(s) física(s) gerada(s) com sucesso!`);
-        if (window.confirm(`${created.length} folha(s) gerada(s) sequencialmente.\nDeseja imprimir agora em formato A4?`)) {
-          printSheets(created);
-        }
+        setSheetsToPrintConfirm(created);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Falha ao gerar bloco de folhas');
@@ -836,7 +836,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                     </div>
                   ) : (
                     <table className="w-full text-xs">
-                      <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[10px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
+                      <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
                         <tr>
                           <th className="text-left px-4 py-3 font-bold">Nº Ordem</th>
                           <th className="text-left px-4 py-3 font-bold">Registro / Destinatário</th>
@@ -878,7 +878,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                                 <div className="flex flex-col gap-0.5">
                                   <div className="flex items-center gap-2">
                                     {o.recordType && (
-                                      <span className="inline-flex px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-bold text-[10px] uppercase border border-zinc-200/60">
+                                      <span className="inline-flex px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-bold text-[11px] uppercase border border-zinc-200/60">
                                         {o.recordType}
                                       </span>
                                     )}
@@ -910,11 +910,11 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                               {/* Status */}
                               <td className="px-4 py-3 text-center">
                                 {isPosted ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] uppercase border border-emerald-200">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[11px] uppercase border border-emerald-200">
                                     <CheckCircle2 size={11} /> Movimentada
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-bold text-[10px] uppercase border border-amber-200">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-bold text-[11px] uppercase border border-amber-200">
                                     <Clock size={11} /> Aberta (Pendente)
                                   </span>
                                 )}
@@ -1077,7 +1077,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                     </div>
                   ) : (
                     <table className="w-full text-xs">
-                      <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[10px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
+                      <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
                         <tr>
                           <th className="text-left px-4 py-3 font-bold">Nº Registro</th>
                           <th className="text-left px-4 py-3 font-bold">Movimento</th>
@@ -1096,7 +1096,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                             </td>
                             <td className="px-4 py-3">
                               <span
-                                className={`inline-flex px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
+                                className={`inline-flex px-2.5 py-0.5 rounded-full font-bold text-[11px] uppercase border ${
                                   s.kind === 'saida'
                                     ? 'bg-amber-50 text-amber-800 border-amber-200'
                                     : 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -1107,11 +1107,11 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                             </td>
                             <td className="px-4 py-3">
                               {s.status === 'conferida' ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200">
                                   <Check size={11} /> Conferida no Estoque
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-200">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] bg-amber-50 text-amber-800 border border-amber-200">
                                   <Clock size={11} /> Retirada (Em uso)
                                 </span>
                               )}
@@ -1200,7 +1200,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
 
                 {/* Sugestões Rápidas */}
                 <div className="pt-3 border-t border-zinc-100">
-                  <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block mb-2">
+                  <span className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider block mb-2">
                     Sugestões Rápidas (1 clique)
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1265,7 +1265,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                           <div className="flex items-center gap-2.5">
                             <Tag size={14} className="text-zinc-400" />
                             <span className="font-bold text-zinc-900 text-sm">{t.name}</span>
-                            <span className="text-[10px] text-zinc-400">
+                            <span className="text-[11px] text-zinc-400">
                               Cadastrado em {formatDate(t.createdAt)}
                             </span>
                           </div>
@@ -1307,7 +1307,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
             {/* Metadados e Responsáveis */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-50 p-4 rounded-2xl border border-zinc-200/80">
               <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block">
+                <span className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider block">
                   Tipo & Destinatário
                 </span>
                 <p className="font-extrabold text-sm text-zinc-900 mt-0.5">
@@ -1316,16 +1316,16 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
               </div>
 
               <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block">
+                <span className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider block">
                   Situação ERP
                 </span>
                 <div className="mt-1">
                   {viewingOrder.status === 'POSTED' ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px] uppercase">
                       <CheckCircle2 size={12} /> Lançada no ERP
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] uppercase">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px] uppercase">
                       <Clock size={12} /> Aberta (Pendente)
                     </span>
                   )}
@@ -1333,7 +1333,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
               </div>
 
               <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block">
+                <span className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider block">
                   Data & Registro
                 </span>
                 <p className="text-xs font-semibold text-zinc-700 mt-0.5">
@@ -1357,7 +1357,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
               </div>
               <div className="border border-zinc-200 rounded-xl overflow-hidden">
                 <table className="w-full text-xs">
-                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px] border-b border-zinc-200">
+                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px] border-b border-zinc-200">
                     <tr>
                       <th className="text-left px-3 py-2 font-bold">#</th>
                       <th className="text-left px-3 py-2 font-bold">Código</th>
@@ -1505,7 +1505,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
           {/* Dados Gerais da Ordem */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-zinc-50/70 p-4 rounded-2xl border border-zinc-200">
             <label className="space-y-1">
-              <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block">
+              <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider block">
                 Tipo de Registro
               </span>
               <input
@@ -1523,7 +1523,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
             </label>
 
             <label className="space-y-1">
-              <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block">
+              <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider block">
                 Pessoa / Setor / Fornecedor
               </span>
               <input
@@ -1535,7 +1535,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
             </label>
 
             <label className="space-y-1">
-              <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block">
+              <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider block">
                 Data do Movimento
               </span>
               <input
@@ -1548,7 +1548,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
 
             <div className="sm:col-span-3">
               <label className="space-y-1">
-                <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block">
+                <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider block">
                   Observações Internas (Opcional)
                 </span>
                 <input
@@ -1564,7 +1564,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
           {/* Grade Dinâmica de Itens */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase text-zinc-500 tracking-wider">
+              <span className="text-[11px] font-extrabold uppercase text-zinc-500 tracking-wider">
                 Insumos & Quantidades ({lines.length})
               </span>
               <button
@@ -1719,7 +1719,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
         <div className="space-y-4 text-xs">
           {/* Seletor do Tipo de Folha */}
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block mb-1.5">
+            <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider block mb-1.5">
               Tipo de Folha Física
             </span>
             <div className="grid grid-cols-2 gap-2">
@@ -1763,7 +1763,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
 
           {/* Quantidade de Folhas */}
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block mb-1.5">
+            <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider block mb-1.5">
               Quantidade de Folhas a Gerar
             </span>
             <div className="flex items-center gap-2 mb-2">
@@ -1817,6 +1817,24 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        aberto={sheetsToPrintConfirm !== null}
+        titulo="Imprimir folhas geradas"
+        mensagem={
+          sheetsToPrintConfirm
+            ? `${sheetsToPrintConfirm.length} folha(s) gerada(s) sequencialmente. Deseja imprimir agora em formato A4?`
+            : ''
+        }
+        confirmarTexto="Imprimir agora"
+        cancelarTexto="Agora não"
+        onConfirmar={() => {
+          const list = sheetsToPrintConfirm;
+          setSheetsToPrintConfirm(null);
+          if (list) printSheets(list);
+        }}
+        onFechar={() => setSheetsToPrintConfirm(null)}
+      />
     </>
   );
 }

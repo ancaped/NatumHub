@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { apiFetch, apiJson } from '../../../geral/lib/http';
 import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
+import Drawer from '../../../geral/components/ui/Drawer';
 import type { DocFamily, DocRecord, DocType, DocumentInput, PaymentStatus } from '../types';
 
 interface Props {
@@ -194,27 +195,35 @@ export default function DocumentDrawer({
   const labelClass = 'block text-xs font-semibold text-zinc-500 mb-1';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-zinc-900/40">
-      <button type="button" className="flex-1 cursor-default" aria-label="Fechar" onClick={onClose} />
-      <aside className="w-full max-w-lg h-full bg-white border-l border-zinc-200 shadow-xl flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100">
-          <div>
-            <p className="text-sm font-bold text-zinc-900">
-              {document ? 'Editar documento' : 'Novo documento'}
-            </p>
-            <p className="text-xs text-zinc-500">Metadados, localização e PDFs</p>
-          </div>
+    <Drawer
+      isOpen={open}
+      onClose={onClose}
+      title={document ? 'Editar documento' : 'Novo documento'}
+      subtitle="Metadados, localização e PDFs"
+      size="md"
+      footer={
+        <div className="flex gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-zinc-100 text-zinc-500"
+            className="flex-1 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-50"
           >
-            <X className="h-4 w-4" />
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Salvar
           </button>
         </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {error && (
+      }
+    >
+      <div className="px-5 py-4 space-y-4">
+        {error && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
             </div>
@@ -383,7 +392,7 @@ export default function DocumentDrawer({
                   className="flex-1 text-left truncate text-zinc-800 hover:underline"
                   onClick={() => void downloadFile(f.id, f.originalName)}
                 >
-                  <span className="text-[10px] font-bold uppercase text-zinc-400 mr-2">
+                  <span className="text-[11px] font-bold uppercase text-zinc-400 mr-2">
                     {f.kind}
                   </span>
                   {f.originalName}
@@ -402,7 +411,7 @@ export default function DocumentDrawer({
                 key={`${pf.kind}-${i}`}
                 className="flex items-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-600"
               >
-                <span className="text-[10px] font-bold uppercase text-zinc-400">{pf.kind}</span>
+                <span className="text-[11px] font-bold uppercase text-zinc-400">{pf.kind}</span>
                 <span className="flex-1 truncate">{pf.file.name}</span>
                 <button
                   type="button"
@@ -444,27 +453,7 @@ export default function DocumentDrawer({
               </label>
             </div>
           </div>
-        </div>
-
-        <div className="px-5 py-4 border-t border-zinc-100 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void save()}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            Salvar
-          </button>
-        </div>
-      </aside>
-    </div>
+      </div>
+    </Drawer>
   );
 }

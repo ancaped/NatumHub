@@ -7,7 +7,7 @@ import type { DadosRelatorio } from './relatorioCompra';
  * carregada depois e o documento só é impresso com a imagem já decodificada. Falha na logo
  * imprime sem ela.
  */
-export async function imprimirDocumentoHtml(montar: (logo: string) => string): Promise<void> {
+export async function imprimirDocumentoHtml(montar: (logo: string) => string): Promise<boolean> {
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;border:none;opacity:0;pointer-events:none';
   document.body.appendChild(iframe);
@@ -15,8 +15,7 @@ export async function imprimirDocumentoHtml(montar: (logo: string) => string): P
   const doc = janela?.document;
   if (!janela || !doc) {
     document.body.removeChild(iframe);
-    alert('Não foi possível iniciar a impressão.');
-    return;
+    return false;
   }
 
   let logo = '';
@@ -45,9 +44,10 @@ export async function imprimirDocumentoHtml(montar: (logo: string) => string): P
   setTimeout(() => {
     if (iframe.parentNode) document.body.removeChild(iframe);
   }, 1000);
+  return true;
 }
 
 /** Relatório de compra (lote, lista): monta com a logo e imprime. */
-export async function imprimirRelatorioCompra(dados: Omit<DadosRelatorio, 'logo'>): Promise<void> {
+export async function imprimirRelatorioCompra(dados: Omit<DadosRelatorio, 'logo'>): Promise<boolean> {
   return imprimirDocumentoHtml((logo) => montarRelatorioCompra({ ...dados, logo }));
 }

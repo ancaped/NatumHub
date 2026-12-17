@@ -142,19 +142,19 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                 {/* 1. Métricas Chave do Lote */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-zinc-50 p-3.5 rounded-xl border border-zinc-200 text-xs">
                   <div>
-                    <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block tracking-wider">Qtd Planejada</span>
+                    <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block tracking-wider">Qtd Planejada</span>
                     <span className="font-mono font-bold text-sm text-zinc-900">{totalUnidades.toLocaleString('pt-BR')} un</span>
                   </div>
                   <div>
-                    <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block tracking-wider">Massa Total</span>
+                    <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block tracking-wider">Massa Total</span>
                     <span className="font-mono font-bold text-sm text-zinc-900">{totalKg.toLocaleString('pt-BR')} kg</span>
                   </div>
                   <div>
-                    <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block tracking-wider">Data de Abertura</span>
+                    <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block tracking-wider">Data de Abertura</span>
                     <span className="font-mono text-sm font-semibold text-zinc-800">{formatDateOnly(lote.date)}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block tracking-wider">Status Geral</span>
+                    <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block tracking-wider">Status Geral</span>
                     <span className={cn("px-2 py-0.5 rounded-md text-[11px] font-bold border inline-block mt-0.5", getBadgeClass(eff))}>
                       {eff}
                     </span>
@@ -210,7 +210,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                           <span>1. Pesagem</span>
                         </div>
                         <span className={cn(
-                          "px-1.5 py-0.5 rounded text-[11px] md:text-[10px] font-bold font-mono",
+                          "px-1.5 py-0.5 rounded text-[11px] md:text-[11px] font-bold font-mono",
                           isPesagemConcluida
                             ? "bg-emerald-100 text-emerald-800"
                             : lote.dataPesagem
@@ -245,7 +245,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                           <span>2. Fabricação</span>
                         </div>
                         <span className={cn(
-                          "px-1.5 py-0.5 rounded text-[11px] md:text-[10px] font-bold font-mono",
+                          "px-1.5 py-0.5 rounded text-[11px] md:text-[11px] font-bold font-mono",
                           isProducaoConcluida
                             ? "bg-emerald-100 text-emerald-800"
                             : lote.dataProducao
@@ -283,7 +283,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                           <span>3. Rotulagem</span>
                         </div>
                         <span className={cn(
-                          "px-1.5 py-0.5 rounded text-[11px] md:text-[10px] font-bold font-mono",
+                          "px-1.5 py-0.5 rounded text-[11px] md:text-[11px] font-bold font-mono",
                           isRotulagemConcluida
                             ? "bg-emerald-100 text-emerald-800"
                             : lote.dataRotulagem
@@ -321,7 +321,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                           <span>4. Envase</span>
                         </div>
                         <span className={cn(
-                          "px-1.5 py-0.5 rounded text-[11px] md:text-[10px] font-bold font-mono",
+                          "px-1.5 py-0.5 rounded text-[11px] md:text-[11px] font-bold font-mono",
                           isEnvaseConcluido
                             ? "bg-emerald-100 text-emerald-800"
                             : lote.dataEnvase
@@ -353,30 +353,30 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                       <Droplets className="h-4 w-4 text-zinc-600" />
                       Estimativa de Envase & Ritmo da Linha
                     </span>
-                    <span className="text-[11px] md:text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-900">
+                    <span className="text-[11px] md:text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-900">
                       {linhaEnvase} • {taxaMediaEnvasePorHora.toLocaleString('pt-BR')} un/h nominal
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                     <div className="bg-white p-2.5 rounded-lg border border-zinc-100 shadow-2xs font-mono">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block font-sans">Tempo Previsto de Envase</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Tempo Previsto de Envase</span>
                       <span className="text-sm font-bold text-zinc-900">{tempoFormatadoEnvase}</span>
-                      <span className="text-[11px] md:text-[10px] text-zinc-400 block font-sans mt-0.5">para {totalUnidades.toLocaleString('pt-BR')} unidades</span>
+                      <span className="text-[11px] md:text-[11px] text-zinc-400 block font-sans mt-0.5">para {totalUnidades.toLocaleString('pt-BR')} unidades</span>
                     </div>
 
                     <div className="bg-white p-2.5 rounded-lg border border-zinc-100 shadow-2xs font-mono">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block font-sans">Previsão Estimada de Término</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Previsão Estimada de Término</span>
                       <span className="text-sm font-bold text-zinc-900">
                         {previsaoConclusaoEnvase || (dataInicioEnvase ? 'Em cálculo' : 'Disponível após liberação')}
                       </span>
-                      <span className="text-[11px] md:text-[10px] text-zinc-400 block font-sans mt-0.5">
+                      <span className="text-[11px] md:text-[11px] text-zinc-400 block font-sans mt-0.5">
                         {dataInicioEnvase ? `Início: ${formatDateTime(dataInicioEnvase)}` : 'Aguardando entrada em linha'}
                       </span>
                     </div>
 
                     <div className="bg-white p-2.5 rounded-lg border border-zinc-100 shadow-2xs font-mono">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block font-sans">Status Operacional do Envase</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Status Operacional do Envase</span>
                       <span className={cn(
                         "text-xs font-bold font-sans inline-block mt-0.5 px-2 py-0.5 rounded",
                         isEnvaseConcluido
@@ -390,7 +390,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                         {isEnvaseConcluido ? '✓ Envase Concluído' : envaseItem?.statusEnvase === 'EM_ESPERA' ? '⏸️ Linha em Espera' : envaseItem?.statusEnvase === 'EM_ENVASE' ? '⚡ Envasando em Linha' : 'Programado na Fila'}
                       </span>
                       {envaseItem?.motivoEspera && (
-                        <span className="text-[11px] md:text-[10px] text-amber-700 block font-sans truncate mt-0.5" title={envaseItem.motivoEspera}>
+                        <span className="text-[11px] md:text-[11px] text-amber-700 block font-sans truncate mt-0.5" title={envaseItem.motivoEspera}>
                           {envaseItem.motivoEspera}
                         </span>
                       )}
@@ -406,7 +406,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                       Histórico de Aproveitamento de Massa & Fechamento da OP
                     </span>
                     <span className={cn(
-                      "text-[11px] md:text-[10px] font-mono px-2 py-0.5 rounded-md font-bold",
+                      "text-[11px] md:text-[11px] font-mono px-2 py-0.5 rounded-md font-bold",
                       isFinalizada
                         ? "bg-emerald-100 text-emerald-900"
                         : parcialQty > 0
@@ -419,32 +419,32 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
                     <div className="bg-white p-2.5 rounded-lg border border-zinc-200 shadow-2xs">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block font-sans">Massa Planejada</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Massa Planejada</span>
                       <span className="font-bold text-sm text-zinc-800">{totalKg.toLocaleString('pt-BR')} kg</span>
-                      <span className="text-[11px] md:text-[10px] text-zinc-500 block font-sans">{totalUnidades.toLocaleString('pt-BR')} un</span>
+                      <span className="text-[11px] md:text-[11px] text-zinc-500 block font-sans">{totalUnidades.toLocaleString('pt-BR')} un</span>
                     </div>
 
                     <div className="bg-white p-2.5 rounded-lg border border-zinc-200 shadow-2xs">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-600 block font-sans">Real Envasado</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-600 block font-sans">Real Envasado</span>
                       <span className="font-bold text-sm text-zinc-700">{massaRealKg.toLocaleString('pt-BR')} kg</span>
-                      <span className="text-[11px] md:text-[10px] text-zinc-600 block font-sans">{qtdRealEnvasada.toLocaleString('pt-BR')} un</span>
+                      <span className="text-[11px] md:text-[11px] text-zinc-600 block font-sans">{qtdRealEnvasada.toLocaleString('pt-BR')} un</span>
                     </div>
 
                     <div className="bg-white p-2.5 rounded-lg border border-emerald-200 shadow-2xs">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-emerald-600 block font-sans">Aproveitamento</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-emerald-600 block font-sans">Aproveitamento</span>
                       <span className={cn(
                         "font-extrabold text-sm",
                         rendimentoPct >= 98 ? "text-emerald-700" : rendimentoPct >= 90 ? "text-amber-700" : "text-zinc-700"
                       )}>
                         {rendimentoPct > 0 ? `${rendimentoPct}%` : '—'}
                       </span>
-                      <span className="text-[11px] md:text-[10px] text-zinc-400 block font-sans">meta: 98% a 100%</span>
+                      <span className="text-[11px] md:text-[11px] text-zinc-400 block font-sans">meta: 98% a 100%</span>
                     </div>
 
                     <div className="bg-white p-2.5 rounded-lg border border-zinc-200 shadow-2xs">
-                      <span className="text-[11px] md:text-[10px] uppercase font-bold text-zinc-400 block font-sans">Saldo / Perda</span>
+                      <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Saldo / Perda</span>
                       <span className="font-bold text-sm text-amber-700">{saldoKg.toLocaleString('pt-BR')} kg</span>
-                      <span className="text-[11px] md:text-[10px] text-amber-600 block font-sans">{saldoUn.toLocaleString('pt-BR')} un</span>
+                      <span className="text-[11px] md:text-[11px] text-amber-600 block font-sans">{saldoUn.toLocaleString('pt-BR')} un</span>
                     </div>
                   </div>
 
@@ -484,7 +484,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                             : 'Em Aberto / Execução no Chão de Fábrica'}
                       </span>
                       {lote.dataFinalizada && (
-                        <span className="text-[11px] md:text-[10px] font-mono text-zinc-500 block">
+                        <span className="text-[11px] md:text-[11px] font-mono text-zinc-500 block">
                           Finalizada em: {formatDateTime(lote.dataFinalizada)}
                         </span>
                       )}
@@ -524,7 +524,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                           <PauseCircle className="h-4 w-4 text-amber-600" />
                           <span>Lote Colocado em Espera</span>
                           {lote.dataEmEspera && (
-                            <span className="text-[11px] md:text-[10px] font-mono text-amber-700 ml-auto">
+                            <span className="text-[11px] md:text-[11px] font-mono text-amber-700 ml-auto">
                               desde {formatDateTime(lote.dataEmEspera)}
                             </span>
                           )}
@@ -586,7 +586,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                           <span>Status do Vapor</span>
                         </div>
                         <span className={cn(
-                          "px-2 py-0.5 rounded text-[11px] md:text-[10px] font-mono font-bold uppercase",
+                          "px-2 py-0.5 rounded text-[11px] md:text-[11px] font-mono font-bold uppercase",
                           caldeiraLigadaNoLote
                             ? "bg-red-600 text-white animate-pulse"
                             : hasCaldeira
@@ -620,7 +620,7 @@ export default function DetalhesItemModal({ caldeiraAtiva, caldeiraHistorico, ge
                 {/* Observações Operacionais */}
                 {lote.notes && (
                   <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200 text-xs">
-                    <span className="text-[11px] md:text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    <span className="text-[11px] md:text-[11px] font-bold text-zinc-400 uppercase block mb-1">
                       Observações Registradas
                     </span>
                     <p className="text-zinc-700 italic">"{lote.notes}"</p>

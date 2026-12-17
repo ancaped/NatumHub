@@ -146,7 +146,7 @@ export default function AuditOverridesTab({ allOverrides, products, configs, cat
                     )}
                   >
                     {t.rotulo}
-                    <span className={cn('font-mono text-[10px]', auditTipo === t.id ? 'text-zinc-300' : 'text-zinc-400')}>{t.n}</span>
+                    <span className={cn('font-mono text-[11px]', auditTipo === t.id ? 'text-zinc-300' : 'text-zinc-400')}>{t.n}</span>
                   </button>
                 ))}
               </div>
@@ -181,10 +181,10 @@ export default function AuditOverridesTab({ allOverrides, products, configs, cat
                           className="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 cursor-pointer"
                         />
                       </th>
-                      <th className="px-6 py-3 w-24 text-[10px] uppercase tracking-wider">Código</th>
-                      <th className="px-6 py-3 text-[10px] uppercase tracking-wider">Produto</th>
-                      <th className="px-6 py-3 text-[10px] uppercase tracking-wider">Ajustes manuais</th>
-                      <th className="px-6 py-3 text-[10px] uppercase tracking-wider">Observações</th>
+                      <th className="px-6 py-3 w-24 text-[11px] uppercase tracking-wider">Código</th>
+                      <th className="px-6 py-3 text-[11px] uppercase tracking-wider">Produto</th>
+                      <th className="px-6 py-3 text-[11px] uppercase tracking-wider">Ajustes manuais</th>
+                      <th className="px-6 py-3 text-[11px] uppercase tracking-wider">Observações</th>
                       <th className="px-6 py-3 w-24"></th>
                     </tr>
                   </thead>
@@ -237,7 +237,7 @@ export default function AuditOverridesTab({ allOverrides, products, configs, cat
                             <td className="px-6 py-3">
                               <div className="flex flex-wrap gap-1">
                                 {mods.map((m, idx) => (
-                                  <span key={idx} title={m.semEfeito ? 'Igual ao padrão: não muda nada' : undefined} className={cn("px-2 py-0.5 border rounded-full text-[10px] font-bold whitespace-nowrap", m.semEfeito ? "bg-white text-zinc-400 border-dashed border-zinc-300" : "bg-zinc-100 text-zinc-700 border-zinc-200")}>
+                                  <span key={idx} title={m.semEfeito ? 'Igual ao padrão: não muda nada' : undefined} className={cn("px-2 py-0.5 border rounded-full text-[11px] font-bold whitespace-nowrap", m.semEfeito ? "bg-white text-zinc-400 border-dashed border-zinc-300" : "bg-zinc-100 text-zinc-700 border-zinc-200")}>
                                     <span className="text-zinc-400 font-semibold">{m.rotulo}{m.valor ? ':' : ''}</span> {m.valor}
                                   </span>
                                 ))}

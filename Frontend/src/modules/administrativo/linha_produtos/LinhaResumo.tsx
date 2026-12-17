@@ -30,7 +30,7 @@ function Bloco({ titulo, nota, children }: { titulo: string; nota?: string; chil
   );
 }
 
-const TH = 'px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500';
+const TH = 'px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500';
 const TD = 'px-3 py-2 text-xs text-zinc-700';
 
 function Vazio({ texto }: { texto: string }) {

@@ -407,7 +407,7 @@ export default function QualidadePopsView({ onBackToHub }: Props) {
                                       </span>
                                     )}
                                     {d.status === 'in_review' && (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-50 text-zinc-900 border border-zinc-200">
                                         Em aprovação
                                       </span>
                                     )}
@@ -417,7 +417,7 @@ export default function QualidadePopsView({ onBackToHub }: Props) {
                                       </span>
                                     )}
                                     {badge && (
-                                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${badge.className}`}>
+                                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold border ${badge.className}`}>
                                         {badge.label}
                                       </span>
                                     )}

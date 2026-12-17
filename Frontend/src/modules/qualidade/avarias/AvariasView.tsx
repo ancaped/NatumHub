@@ -110,7 +110,7 @@ function CatalogSelect({
 
   return (
     <div className="space-y-1">
-      <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">{label}</span>
+      <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">{label}</span>
       <div className="flex gap-2">
         <select
           value={value}
@@ -729,7 +729,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
               >
                 <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Todos</div>
                 <div className="text-xl font-bold text-zinc-900 mt-0.5">{rows.length}</div>
-                <div className="text-[10px] text-zinc-400 mt-1 truncate">Total de registros</div>
+                <div className="text-[11px] text-zinc-400 mt-1 truncate">Total de registros</div>
               </button>
 
               {STATUSES.map((s) => (
@@ -742,7 +742,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                     filtro === s.id ? 'ring-2 border-transparent' : 'border-zinc-200',
                     s.tone === 'amber' && (filtro === s.id ? 'ring-amber-500 bg-amber-50/20' : 'hover:border-amber-300'),
                     s.tone === 'emerald' && (filtro === s.id ? 'ring-emerald-500 bg-emerald-50/20' : 'hover:border-emerald-300'),
-                    s.tone === 'blue' && (filtro === s.id ? 'ring-blue-500 bg-blue-50/20' : 'hover:border-blue-300'),
+                    s.tone === 'blue' && (filtro === s.id ? 'ring-zinc-700 bg-zinc-50/20' : 'hover:border-zinc-300'),
                     s.tone === 'rose' && (filtro === s.id ? 'ring-rose-500 bg-rose-50/20' : 'hover:border-rose-300'),
                   )}
                 >
@@ -751,10 +751,10 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                     'text-xl font-bold mt-0.5',
                     s.tone === 'amber' && 'text-amber-600',
                     s.tone === 'emerald' && 'text-emerald-600',
-                    s.tone === 'blue' && 'text-blue-600',
+                    s.tone === 'blue' && 'text-zinc-700',
                     s.tone === 'rose' && 'text-rose-600',
                   )}>{counts[s.id]}</div>
-                  <div className="text-[10px] text-zinc-400 mt-1 truncate">{s.subtitle}</div>
+                  <div className="text-[11px] text-zinc-400 mt-1 truncate">{s.subtitle}</div>
                 </button>
               ))}
             </div>
@@ -874,7 +874,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                   <div className="py-16 text-center text-sm text-zinc-500">Nenhum registro neste filtro.</div>
                 ) : (
                   <table className="w-full text-xs">
-                    <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px] sticky top-0">
+                    <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0">
                       <tr>
                         <th className="text-left px-3 py-2.5 font-bold">Registro</th>
                         <th className="text-left px-3 py-2.5 font-bold">Tipo</th>
@@ -1036,7 +1036,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
               <div className="p-4 space-y-4">
 
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Tipo da avaria</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo da avaria</span>
                 <div className="flex flex-wrap gap-1.5">
                   {TIPOS.map((t) => (
                     <button
@@ -1056,7 +1056,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
               </div>
 
               <label className="space-y-1 relative block">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{TIPOS.find((t) => t.id === tipo)?.busca}</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">{TIPOS.find((t) => t.id === tipo)?.busca}</span>
                 <input
                   ref={itemQueryRef}
                   className={inputCls}
@@ -1095,19 +1095,19 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Código</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Código</span>
                   <input className={cn(inputCls, 'font-mono')} value={itemCode} disabled={!canEdit} onChange={(e) => setItemCode(e.target.value)} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Lote</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Lote</span>
                   <input className={cn(inputCls, 'font-mono')} value={lote} disabled={!canEdit} onChange={(e) => setLote(e.target.value)} />
                 </label>
                 <label className="space-y-1 md:col-span-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Descrição</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Descrição</span>
                   <input className={inputCls} value={description} disabled={!canEdit} onChange={(e) => setDescription(e.target.value)} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Quantidade</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Quantidade</span>
                   <input className={cn(inputCls, 'font-mono text-right')} inputMode="decimal" value={qty} disabled={!canEdit} onChange={(e) => setQty(e.target.value)} />
                 </label>
                 <CatalogSelect
@@ -1122,17 +1122,17 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                 {tipo !== 'produto_acabado' && (
                   <>
                     <label className="space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Fornecedor</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Fornecedor</span>
                       <input className={inputCls} value={fornecedor} disabled={!canEdit} onChange={(e) => setFornecedor(e.target.value)} />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">NF de entrada</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">NF de entrada</span>
                       <input className={cn(inputCls, 'font-mono')} value={nfEntrada} disabled={!canEdit} onChange={(e) => setNfEntrada(e.target.value)} />
                     </label>
                   </>
                 )}
                 <div className="space-y-2 md:col-span-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Decisão inicial</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Decisão inicial</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     {coletaPara(tipo).map((item) => (
                       <button
@@ -1146,7 +1146,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                         )}
                       >
                         <div className="text-xs font-bold">{item.label}</div>
-                        <div className={cn('text-[10px] mt-0.5', status === item.id ? 'text-zinc-300' : 'text-zinc-500')}>{item.hint}</div>
+                        <div className={cn('text-[11px] mt-0.5', status === item.id ? 'text-zinc-300' : 'text-zinc-500')}>{item.hint}</div>
                       </button>
                     ))}
                   </div>
@@ -1162,7 +1162,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                     disabled={!canEdit}
                   />
                   <label className="space-y-1 block">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observações adicionais</span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observações adicionais</span>
                     <textarea
                       className={cn(inputCls, 'h-20 py-2 resize-none')}
                       value={notes}
@@ -1183,7 +1183,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
             </div>
 
             <div className="order-1 xl:order-2 bg-white border border-zinc-200 rounded-2xl shadow-sm p-4 space-y-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Foto do item ou lote</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Foto do item ou lote</div>
               <div className="h-48 xl:aspect-square xl:h-auto rounded-xl border border-dashed border-zinc-200 bg-zinc-50 overflow-hidden flex items-center justify-center">
                 {photoPreview ? (
                   <img src={photoPreview} alt="Foto da avaria" className="w-full h-full object-cover" />

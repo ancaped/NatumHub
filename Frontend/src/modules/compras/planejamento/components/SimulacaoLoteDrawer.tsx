@@ -84,7 +84,7 @@ export function SimulacaoLoteDrawer({ loteId, onClose }: { loteId: string; onClo
       }
     >
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {erro && <p style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{erro}</p>}
+        {erro && <p style={{ color: 'hsl(var(--danger-hsl))', fontSize: '0.8rem' }}>{erro}</p>}
         {!dados && !erro && <p style={{ color: 'hsl(var(--text-secondary-hsl))', fontSize: '0.85rem' }}>Calculando a simulação...</p>}
         {dados && (
           <>

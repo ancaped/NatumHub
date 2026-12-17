@@ -330,7 +330,7 @@ export function ClientesTab({
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
                             {c.origem === 'nexus' && (
-                              <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                              <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[11px] font-bold uppercase text-white">
                                 Nexus
                               </span>
                             )}
@@ -341,7 +341,7 @@ export function ClientesTab({
                             )}
                           </div>
                         </div>
-                        <span className="flex flex-wrap justify-between gap-2 mt-1 text-[10px] text-zinc-500">
+                        <span className="flex flex-wrap justify-between gap-2 mt-1 text-[11px] text-zinc-500">
                           <span className="font-mono">
                             {c.codigo}
                             {c.cidade ? ` · ${c.cidade}${c.uf ? `/${c.uf}` : ''}` : ''}
@@ -376,7 +376,7 @@ export function ClientesTab({
                       {PERFIL_LABEL[(selected.perfil || 'padrao') as ClientePerfil]}
                     </StatusBadge>
                     {selected.origem === 'nexus' && (
-                      <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                      <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[11px] font-bold uppercase text-white">
                         Nexus
                       </span>
                     )}
@@ -430,7 +430,7 @@ export function ClientesTab({
                         >
                           <td>
                             <strong>#{o.n_pedido}</strong>
-                            <span className="block text-[10px] text-zinc-400">{formatSalesDate(o.d_pedido)}</span>
+                            <span className="block text-[11px] text-zinc-400">{formatSalesDate(o.d_pedido)}</span>
                           </td>
                           <td>
                             <StatusBadge variante={salesOrderStatusVariante(o.c_status)}>
@@ -461,7 +461,7 @@ export function ClientesTab({
           badge={
             <span
               className={cn(
-                'rounded px-2 py-0.5 text-[10px] font-bold uppercase',
+                'rounded px-2 py-0.5 text-[11px] font-bold uppercase',
                 editing.origem === 'nexus' ? 'bg-zinc-900 text-white' : 'bg-zinc-200 text-zinc-700',
               )}
             >

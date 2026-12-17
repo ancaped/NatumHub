@@ -52,11 +52,11 @@ type DetailTab = 'dados' | 'manutencoes' | 'pecas' | 'fotos';
 
 export const EQUIPMENT_FAMILIES = [
   { id: 'todas', label: 'Todas as Famílias', icon: Layers },
-  { id: 'envase_producao', label: 'Máquinas e Envase', icon: Factory, color: 'text-blue-700 bg-blue-50 border-blue-200' },
-  { id: 'ti_computadores', label: 'TI e Computadores', icon: Laptop, color: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
+  { id: 'envase_producao', label: 'Máquinas e Envase', icon: Factory, color: 'text-zinc-900 bg-zinc-50 border-zinc-200' },
+  { id: 'ti_computadores', label: 'TI e Computadores', icon: Laptop, color: 'text-zinc-900 bg-zinc-50 border-zinc-200' },
   { id: 'laboratorio', label: 'Laboratório e CQ', icon: FlaskConical, color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
   { id: 'utilidades_infra', label: 'Utilidades e Infra', icon: Zap, color: 'text-amber-700 bg-amber-50 border-amber-200' },
-  { id: 'logistica', label: 'Logística e Carga', icon: Truck, color: 'text-purple-700 bg-purple-50 border-purple-200' },
+  { id: 'logistica', label: 'Logística e Carga', icon: Truck, color: 'text-zinc-900 bg-zinc-50 border-zinc-200' },
   { id: 'predial_geral', label: 'Geral e Predial', icon: Wrench, color: 'text-zinc-700 bg-zinc-100 border-zinc-200' },
 ] as const;
 
@@ -185,7 +185,7 @@ function maintStatusMeta(status?: string, scheduledAt?: string | null) {
     return { label: 'Em Andamento', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
   }
   if (scheduledAt) {
-    return { label: 'Programada', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+    return { label: 'Programada', cls: 'bg-zinc-50 text-zinc-900 border-zinc-200' };
   }
   return { label: 'Pendente', cls: 'bg-zinc-100 text-zinc-700 border-zinc-200' };
 }
@@ -193,9 +193,9 @@ function maintStatusMeta(status?: string, scheduledAt?: string | null) {
 function kindMeta(kind?: string) {
   const k = (kind || '').toLowerCase();
   if (k === 'corretiva') return { label: 'Corretiva', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
-  if (k === 'calibracao' || k === 'calibração') return { label: 'Calibração', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+  if (k === 'calibracao' || k === 'calibração') return { label: 'Calibração', cls: 'bg-zinc-50 text-zinc-900 border-zinc-200' };
   if (k === 'inspecao' || k === 'inspeção') return { label: 'Inspeção', cls: 'bg-zinc-100 text-zinc-700 border-zinc-200' };
-  if (k === 'preditiva') return { label: 'Preditiva', cls: 'bg-purple-50 text-purple-700 border-purple-200' };
+  if (k === 'preditiva') return { label: 'Preditiva', cls: 'bg-zinc-50 text-zinc-900 border-zinc-200' };
   return { label: 'Preventiva', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
 }
 
@@ -919,14 +919,14 @@ export default function EquipamentosView({
 
                           {/* Status Badge */}
                           <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border shadow-xs ${st.cls}`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border shadow-xs ${st.cls}`}>
                               {st.label}
                             </span>
                           </div>
 
                           {/* Tag de Família */}
                           <div className="absolute top-2.5 right-2.5">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-black/60 text-white backdrop-blur-xs">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-black/60 text-white backdrop-blur-xs">
                               {famMeta?.label || 'Equipamento'}
                             </span>
                           </div>
@@ -952,7 +952,7 @@ export default function EquipamentosView({
                           {/* Tags Específicas da Família */}
                           <div className="flex flex-wrap gap-1.5 text-[11px]">
                             {famKey === 'ti_computadores' && specs.ipAddress && (
-                              <span className="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-mono font-semibold">
+                              <span className="bg-zinc-50 text-zinc-900 px-2 py-0.5 rounded font-mono font-semibold">
                                 IP: {specs.ipAddress}
                               </span>
                             )}
@@ -962,7 +962,7 @@ export default function EquipamentosView({
                               </span>
                             )}
                             {famKey === 'envase_producao' && specs.voltage && (
-                              <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-semibold">
+                              <span className="bg-zinc-50 text-zinc-900 px-2 py-0.5 rounded font-semibold">
                                 ⚡ {specs.voltage}
                               </span>
                             )}
@@ -1064,7 +1064,7 @@ export default function EquipamentosView({
             <form onSubmit={saveMt} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Tipo de Manutenção</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo de Manutenção</span>
                   <select
                     value={mtForm.kind}
                     onChange={(e) => setMtForm((f) => ({ ...f, kind: e.target.value }))}
@@ -1078,7 +1078,7 @@ export default function EquipamentosView({
                   </select>
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Status</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Status</span>
                   <select
                     value={mtForm.status}
                     onChange={(e) => setMtForm((f) => ({ ...f, status: e.target.value }))}
@@ -1093,7 +1093,7 @@ export default function EquipamentosView({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Data Realizada / Prevista</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data Realizada / Prevista</span>
                   <input
                     type="date"
                     value={mtForm.scheduledAt}
@@ -1102,7 +1102,7 @@ export default function EquipamentosView({
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Rotina / Plano</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Rotina / Plano</span>
                   <select
                     value={mtForm.routine}
                     onChange={(e) => setMtForm((f) => ({ ...f, routine: e.target.value }))}
@@ -1119,7 +1119,7 @@ export default function EquipamentosView({
 
               {/* Peças e Sobressalentes */}
               <div className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Peças Utilizadas nesta O.S.</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Peças Utilizadas nesta O.S.</span>
                 <div className="border border-zinc-200 rounded-xl max-h-44 overflow-y-auto bg-zinc-50/50 divide-y divide-zinc-100">
                   {pecasCatalog.length === 0 ? (
                     <p className="text-xs text-zinc-400 p-3 italic">Nenhuma peça cadastrada no catálogo de peças.</p>
@@ -1142,11 +1142,11 @@ export default function EquipamentosView({
                           />
                           <div className="min-w-0 flex-1">
                             <p className="font-bold text-zinc-900 truncate">{p.description}</p>
-                            <p className="font-mono text-[10px] text-zinc-400">{p.code} · Saldo: {p.qtyOnHand} {p.unit}</p>
+                            <p className="font-mono text-[11px] text-zinc-400">{p.code} · Saldo: {p.qtyOnHand} {p.unit}</p>
                           </div>
                           {row && (
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <label className="flex items-center gap-1 text-[10px] font-bold text-zinc-600">
+                              <label className="flex items-center gap-1 text-[11px] font-bold text-zinc-600">
                                 <input
                                   type="checkbox"
                                   checked={row.replaced}
@@ -1194,7 +1194,7 @@ export default function EquipamentosView({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Técnico / Responsável</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Técnico / Responsável</span>
                   <input
                     value={mtForm.technician}
                     onChange={(e) => setMtForm((f) => ({ ...f, technician: e.target.value }))}
@@ -1203,7 +1203,7 @@ export default function EquipamentosView({
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Custo Total (R$)</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Custo Total (R$)</span>
                   <input
                     type="number"
                     step="0.01"
@@ -1216,7 +1216,7 @@ export default function EquipamentosView({
               </div>
 
               <label className="space-y-1 block">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Descrição do Serviço / Ocorrência</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Descrição do Serviço / Ocorrência</span>
                 <textarea
                   value={mtForm.notes}
                   onChange={(e) => setMtForm((f) => ({ ...f, notes: e.target.value }))}
@@ -1255,13 +1255,13 @@ export default function EquipamentosView({
           >
             <form onSubmit={(e) => void submitPecaDemand(e)} className="space-y-4">
               <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Equipamento de Destino</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Equipamento de Destino</span>
                 <p className="font-bold text-sm text-zinc-900">{detail.code} — {detail.name}</p>
                 {detail.sector && <p className="text-xs text-zinc-500">Setor: {detail.sector}</p>}
               </div>
 
               <label className="block space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   Item / Peça de Reposição *
                 </span>
                 <input
@@ -1275,7 +1275,7 @@ export default function EquipamentosView({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Quantidade *</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Quantidade *</span>
                   <input
                     type="number"
                     min="0.1"
@@ -1288,7 +1288,7 @@ export default function EquipamentosView({
                 </label>
 
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Urgência</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Urgência</span>
                   <select
                     value={pecaDemandForm.urgency}
                     onChange={(e) => setPecaDemandForm((f) => ({ ...f, urgency: e.target.value }))}
@@ -1303,7 +1303,7 @@ export default function EquipamentosView({
               </div>
 
               <label className="space-y-1 block">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Solicitante *</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Solicitante *</span>
                 <input
                   required
                   value={pecaDemandForm.requestedBy}
@@ -1314,7 +1314,7 @@ export default function EquipamentosView({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   Motivo / Justificativa / Especificações
                 </span>
                 <textarea
@@ -1385,7 +1385,7 @@ function EqFields({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Família / Categoria *</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Família / Categoria *</span>
             <select
               value={form.equipFamily}
               onChange={(e) => setForm((f) => ({ ...f, equipFamily: e.target.value, subType: '' }))}
@@ -1401,7 +1401,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Subtipo / Classificação</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Subtipo / Classificação</span>
             <input
               list="subtypes-list"
               value={form.subType}
@@ -1426,7 +1426,7 @@ function EqFields({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Código de Controle *</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Código de Controle *</span>
             <input
               required
               value={form.code}
@@ -1437,7 +1437,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block sm:col-span-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nome do Equipamento *</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nome do Equipamento *</span>
             <input
               required
               value={form.name}
@@ -1450,7 +1450,7 @@ function EqFields({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Status</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Status</span>
             <select
               value={form.status}
               onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
@@ -1463,7 +1463,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Criticidade</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Criticidade</span>
             <select
               value={form.specs.criticality || 'media'}
               onChange={(e) => updateSpec('criticality', e.target.value)}
@@ -1476,7 +1476,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Setor</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Setor</span>
             <SeletorSetor
               value={form.sector}
               onChange={(v) => setForm((f) => ({ ...f, sector: v }))}
@@ -1484,7 +1484,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Localização Física</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Localização Física</span>
             <input
               value={form.location}
               onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
@@ -1496,7 +1496,7 @@ function EqFields({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Marca / Fabricante</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Marca / Fabricante</span>
             <input
               value={form.brand}
               onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
@@ -1506,7 +1506,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Modelo</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Modelo</span>
             <input
               value={form.model}
               onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
@@ -1516,7 +1516,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nº de Série / Patrimônio</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nº de Série / Patrimônio</span>
             <input
               value={form.serialNumber}
               onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.target.value }))}
@@ -1529,14 +1529,14 @@ function EqFields({
 
       {/* 3. Especificações Técnicas Especializadas por Família */}
       {currentFamily === 'ti_computadores' && (
-        <div className="bg-indigo-50/50 p-4 rounded-2xl border border-indigo-200/80 space-y-3">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 block flex items-center gap-1.5">
-            <Laptop className="h-4 w-4 text-indigo-700" /> 3. Especificações de Informática / TI
+        <div className="bg-zinc-50/50 p-4 rounded-2xl border border-zinc-200/80 space-y-3">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900 block flex items-center gap-1.5">
+            <Laptop className="h-4 w-4 text-zinc-900" /> 3. Especificações de Informática / TI
           </span>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Hostname / Nome de Rede</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Hostname / Nome de Rede</span>
               <input
                 value={form.specs.hostname || ''}
                 onChange={(e) => updateSpec('hostname', e.target.value)}
@@ -1546,7 +1546,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Endereço IP</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Endereço IP</span>
               <input
                 value={form.specs.ipAddress || ''}
                 onChange={(e) => updateSpec('ipAddress', e.target.value)}
@@ -1556,7 +1556,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Usuário / Operador Atribuído</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Usuário / Operador Atribuído</span>
               <input
                 value={form.specs.assignedUser || ''}
                 onChange={(e) => updateSpec('assignedUser', e.target.value)}
@@ -1568,7 +1568,7 @@ function EqFields({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Processador (CPU)</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Processador (CPU)</span>
               <input
                 value={form.specs.cpu || ''}
                 onChange={(e) => updateSpec('cpu', e.target.value)}
@@ -1578,7 +1578,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Memória RAM</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Memória RAM</span>
               <input
                 value={form.specs.ram || ''}
                 onChange={(e) => updateSpec('ram', e.target.value)}
@@ -1588,7 +1588,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Armazenamento</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Armazenamento</span>
               <input
                 value={form.specs.storage || ''}
                 onChange={(e) => updateSpec('storage', e.target.value)}
@@ -1598,7 +1598,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Sistema Operacional</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Sistema Operacional</span>
               <input
                 value={form.specs.os || ''}
                 onChange={(e) => updateSpec('os', e.target.value)}
@@ -1611,14 +1611,14 @@ function EqFields({
       )}
 
       {currentFamily === 'envase_producao' && (
-        <div className="bg-blue-50/50 p-4 rounded-2xl border border-blue-200/80 space-y-3">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-blue-800 block flex items-center gap-1.5">
-            <Factory className="h-4 w-4 text-blue-700" /> 3. Especificações de Máquinas e Envase
+        <div className="bg-zinc-50/50 p-4 rounded-2xl border border-zinc-200/80 space-y-3">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900 block flex items-center gap-1.5">
+            <Factory className="h-4 w-4 text-zinc-900" /> 3. Especificações de Máquinas e Envase
           </span>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Capacidade Nominal</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Capacidade Nominal</span>
               <input
                 value={form.specs.capacity || ''}
                 onChange={(e) => updateSpec('capacity', e.target.value)}
@@ -1628,7 +1628,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Tensão / Alimentação</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tensão / Alimentação</span>
               <input
                 value={form.specs.voltage || ''}
                 onChange={(e) => updateSpec('voltage', e.target.value)}
@@ -1638,7 +1638,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Pressão de Ar</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Pressão de Ar</span>
               <input
                 value={form.specs.pressure || ''}
                 onChange={(e) => updateSpec('pressure', e.target.value)}
@@ -1648,7 +1648,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Potência (kW / CV)</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Potência (kW / CV)</span>
               <input
                 value={form.specs.power || ''}
                 onChange={(e) => updateSpec('power', e.target.value)}
@@ -1668,7 +1668,7 @@ function EqFields({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Faixa de Medição</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Faixa de Medição</span>
               <input
                 value={form.specs.measuringRange || ''}
                 onChange={(e) => updateSpec('measuringRange', e.target.value)}
@@ -1678,7 +1678,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Resolução / Precisão</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Resolução / Precisão</span>
               <input
                 value={form.specs.resolution || ''}
                 onChange={(e) => updateSpec('resolution', e.target.value)}
@@ -1688,7 +1688,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nº Certificado RBC</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nº Certificado RBC</span>
               <input
                 value={form.specs.calibrationCert || ''}
                 onChange={(e) => updateSpec('calibrationCert', e.target.value)}
@@ -1698,7 +1698,7 @@ function EqFields({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Validade da Calibração</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Validade da Calibração</span>
               <input
                 type="date"
                 value={form.specs.calibrationValidUntil || ''}
@@ -1718,7 +1718,7 @@ function EqFields({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Intervalo de Revisão (Dias)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Intervalo de Revisão (Dias)</span>
             <input
               type="number"
               value={form.maintenanceIntervalDays}
@@ -1729,7 +1729,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Próxima Manutenção Preventiva</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Próxima Manutenção Preventiva</span>
             <input
               type="date"
               value={form.nextMaintenanceAt}
@@ -1748,7 +1748,7 @@ function EqFields({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Data de Aquisição</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data de Aquisição</span>
             <input
               type="date"
               value={form.acquiredAt}
@@ -1758,7 +1758,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Valor de Compra (R$)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Valor de Compra (R$)</span>
             <input
               type="number"
               step="0.01"
@@ -1770,7 +1770,7 @@ function EqFields({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Fornecedor / Revendedor</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Fornecedor / Revendedor</span>
             <input
               value={form.supplier}
               onChange={(e) => setForm((f) => ({ ...f, supplier: e.target.value }))}
@@ -1813,7 +1813,7 @@ function EqFields({
 
       {/* 7. Observações Gerais */}
       <label className="block space-y-1">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observações Técnicas e Histórico</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observações Técnicas e Histórico</span>
         <textarea
           value={form.notes}
           onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
@@ -1933,7 +1933,7 @@ function EquipmentDetail({
 
           <div className="p-5 sm:p-6 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${st.cls}`}>
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${st.cls}`}>
                 {st.label}
               </span>
               <span className="text-xs font-mono font-bold text-zinc-800 bg-zinc-100 px-2 py-0.5 rounded-lg border border-zinc-200">
@@ -1952,19 +1952,19 @@ function EquipmentDetail({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs border-t border-zinc-100">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Setor / Local</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Setor / Local</span>
                 <span className="font-bold text-zinc-800">{detail?.sector || detail?.location || '—'}</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Nº de Série</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Nº de Série</span>
                 <span className="font-mono font-bold text-zinc-800">{detail?.serialNumber || '—'}</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Total Gasto em O.S.</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Total Gasto em O.S.</span>
                 <span className="font-bold text-zinc-900">{formatMoney(spent || detail?.totalSpent || 0)}</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Próx. Preventiva</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Próx. Preventiva</span>
                 <span className="font-bold text-zinc-800">{formatDate(detail?.nextMaintenanceAt)}</span>
               </div>
             </div>
@@ -2047,10 +2047,10 @@ function EquipmentDetail({
                   <div key={m.id} className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${ms.cls}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${ms.cls}`}>
                           {ms.label}
                         </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${km.cls}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${km.cls}`}>
                           {km.label}
                         </span>
                         {m.routine && (
@@ -2086,7 +2086,7 @@ function EquipmentDetail({
 
                     {parts.length > 0 && (
                       <div className="bg-zinc-50 rounded-xl p-3 space-y-1 text-xs">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Peças Aplicadas</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Peças Aplicadas</span>
                         <div className="flex flex-wrap gap-2">
                           {parts.map((p) => (
                             <span key={p.itemCode} className="inline-flex items-center gap-1 bg-white border border-zinc-200 px-2 py-1 rounded-lg text-zinc-800 font-medium">
@@ -2147,14 +2147,14 @@ function EquipmentDetail({
                         <p className="text-base font-black text-zinc-900">
                           {p.qtyOnHand.toLocaleString('pt-BR')}
                         </p>
-                        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">em estoque</p>
+                        <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">em estoque</p>
                         {p.exchangeStatus === 'overdue' && (
-                          <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border bg-rose-50 text-rose-700 border-rose-200">
+                          <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border bg-rose-50 text-rose-700 border-rose-200">
                             <AlertTriangle className="h-3 w-3" /> Troca Vencida
                           </span>
                         )}
                         {p.exchangeStatus === 'due_soon' && (
-                          <span className="inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
+                          <span className="inline-flex mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
                             Troca Próxima
                           </span>
                         )}
@@ -2208,7 +2208,7 @@ function EquipmentDetail({
                       <p className="text-xs text-zinc-500">
                         Solicitado por <strong className="text-zinc-700">{d.requestedBy || 'Operador'}</strong> em {formatDate(d.createdAt)}
                         {d.urgency && d.urgency !== 'normal' && (
-                          <span className={`ml-2 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                          <span className={`ml-2 text-[11px] font-bold uppercase px-1.5 py-0.5 rounded ${
                             d.urgency === 'critica' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
                           }`}>
                             Urgência {d.urgency}
@@ -2219,11 +2219,11 @@ function EquipmentDetail({
                     </div>
 
                     <div className="shrink-0 flex items-center gap-2">
-                      <span className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border ${
+                      <span className={`text-[11px] font-bold uppercase px-2.5 py-1 rounded-full border ${
                         d.status === 'recebida'
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : d.status === 'comprada'
-                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          ? 'bg-zinc-50 text-zinc-900 border-zinc-200'
                           : 'bg-amber-50 text-amber-700 border-amber-200'
                       }`}>
                         {d.status === 'recebida' ? '✓ Recebido no Almox.' : d.status === 'comprada' ? '🛒 Comprado (Trânsito)' : '⏳ Pendente de Compra'}
@@ -2273,7 +2273,7 @@ function EquipmentDetail({
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
                 {f.notes && (
-                  <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[10px] px-2 py-1 truncate">
+                  <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[11px] px-2 py-1 truncate">
                     {f.notes}
                   </span>
                 )}

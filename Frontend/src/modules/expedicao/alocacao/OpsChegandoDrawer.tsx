@@ -35,14 +35,14 @@ function badgeEtapa(etapa: string, statusErp?: string) {
   const sig = (statusErp ?? '').toUpperCase();
   if (sig === 'PL' || etapa === 'Planejado (Quadro)') {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 border border-zinc-300 text-zinc-700">
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 border border-zinc-300 text-zinc-700">
         PL · Planejado (Quadro)
       </span>
     );
   }
   if (sig === 'KT' || etapa === 'Montagem de Kit') {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-900 text-white">
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-900 text-white">
         KT · Montagem de Kit
       </span>
     );
@@ -396,12 +396,12 @@ export function OpsChegandoDrawer({
                         </span>
                         {badgeEtapa(it.etapa, it.statusErp)}
                         {it.dataLote && (
-                          <span className="font-mono text-[10px] text-zinc-500">
+                          <span className="font-mono text-[11px] text-zinc-500">
                             ERP {it.dataLote}
                           </span>
                         )}
                         {it.dataPrevisao && (
-                          <span className="font-mono text-[10px] text-zinc-500">
+                          <span className="font-mono text-[11px] text-zinc-500">
                             Prev. {it.dataPrevisao}
                           </span>
                         )}
@@ -446,7 +446,7 @@ export function OpsChegandoDrawer({
                           it.enderecosOutrasEstruturas!.map((cod) => (
                             <span
                               key={`op-out-${it.loteNumber}-${cod}`}
-                              className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[10px] font-bold"
+                              className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-bold"
                             >
                               {cod}
                             </span>
@@ -458,7 +458,7 @@ export function OpsChegandoDrawer({
                                 key={`op-pk-${it.loteNumber}-${cod}`}
                                 type="button"
                                 onClick={() => onAbrirPosicaoCodigo(cod)}
-                                className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[10px] font-bold hover:bg-emerald-100 cursor-pointer"
+                                className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
                               >
                                 {cod}
                               </button>
@@ -468,7 +468,7 @@ export function OpsChegandoDrawer({
                                 key={`op-pl-${it.loteNumber}-${cod}`}
                                 type="button"
                                 onClick={() => onAbrirPosicaoCodigo(cod)}
-                                className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[10px] font-bold hover:bg-zinc-200 cursor-pointer"
+                                className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] font-bold hover:bg-zinc-200 cursor-pointer"
                               >
                                 {cod}
                               </button>

@@ -294,15 +294,15 @@ export default function FormulariosTab({ logoSrc }: { logoSrc?: string | null })
                   </td>
                   <td className="px-4 py-3 align-middle">
                     <div className="font-mono text-xs font-bold text-zinc-900">{f.code}</div>
-                    <div className="text-[10px] text-zinc-400">antes: {f.previousCode}</div>
+                    <div className="text-[11px] text-zinc-400">antes: {f.previousCode}</div>
                   </td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-zinc-900">{f.title}</div>
-                    <div className="font-mono text-[10px] text-zinc-400">{f.popCode}</div>
+                    <div className="font-mono text-[11px] text-zinc-400">{f.popCode}</div>
                   </td>
                   <td className="px-4 py-3 text-zinc-600">
                     {f.periodicity}
-                    <div className="text-[10px] text-zinc-400">
+                    <div className="text-[11px] text-zinc-400">
                       {montarFolhas(f.areas).length > 1 ? `${montarFolhas(f.areas).length} folhas · ` : ''}{f.orientation === 'landscape' ? 'horizontal' : 'vertical'} · {linhasPorFolha(f)} linhas
                     </div>
                   </td>
@@ -319,11 +319,11 @@ export default function FormulariosTab({ logoSrc }: { logoSrc?: string | null })
                   </td>
                   <td className="px-4 py-3 text-center font-mono text-xs">
                     {rev2(f.revision)}
-                    {f.emRevisao && <div className="text-[10px] text-sky-700">Rev. {rev2(f.nextRevision)} em edição</div>}
+                    {f.emRevisao && <div className="text-[11px] text-zinc-900">Rev. {rev2(f.nextRevision)} em edição</div>}
                   </td>
                   <td className="px-4 py-3 text-zinc-600 text-xs">
                     {fmtData(f.effectiveDate) || '—'}
-                    {vencida && <div className="text-[10px] font-semibold text-red-700">revisão vencida</div>}
+                    {vencida && <div className="text-[11px] font-semibold text-red-700">revisão vencida</div>}
                   </td>
                   <td className="px-4 py-3 text-center">
                     <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${st.classe}`}>{st.texto}</span>

@@ -149,7 +149,7 @@ export function OrderDetailsDrawer({
           {order && !loading && tab === 'itens' && (
             <div className="border border-zinc-200 rounded-xl overflow-hidden">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 text-[10px] uppercase text-zinc-500 font-bold">
+                <thead className="bg-zinc-50 text-[11px] uppercase text-zinc-500 font-bold">
                   <tr>
                     <th className="px-3 py-2">Produto</th>
                     <th className="px-3 py-2 text-right">Qtde</th>
@@ -213,45 +213,45 @@ export function OrderDetailsDrawer({
           {order && !loading && tab === 'resumo' && (
             <dl className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Residual (un)</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Residual (un)</dt>
                 <dd className="font-extrabold text-zinc-900 mt-0.5">{order.residual_un ?? 0}</dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Previsão</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Previsão</dt>
                 <dd className="font-semibold mt-0.5">{formatSalesDate(order.d_previsao)}</dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Entrega</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Entrega</dt>
                 <dd className="font-semibold mt-0.5">{formatSalesDate(order.d_entrega)}</dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Nota fiscal</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Nota fiscal</dt>
                 <dd className="font-semibold mt-0.5">{order.n_nota_fiscal > 0 ? order.n_nota_fiscal : '—'}</dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Transportadora</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Transportadora</dt>
                 <dd className="font-semibold mt-0.5">{order.transportadora || '—'}</dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Código de rastreio</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Código de rastreio</dt>
                 <dd className="font-mono font-semibold mt-0.5">{order.codigo_rastreio || '—'}</dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Volumes / Separador</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Volumes / Separador</dt>
                 <dd className="font-semibold mt-0.5">
                   {order.volumes ? `${order.volumes} vol.` : '—'}
                   {order.separado_por ? ` · ${order.separado_por}` : ''}
                 </dd>
               </div>
               <div>
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Despacho</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Despacho</dt>
                 <dd className="font-semibold mt-0.5">
                   {order.despachado_em ? formatSalesDate(order.despachado_em) : '—'}
                   {order.despachado_por ? ` (${order.despachado_por})` : ''}
                 </dd>
               </div>
               <div className="col-span-2">
-                <dt className="text-[10px] font-bold uppercase text-zinc-400">Observações</dt>
+                <dt className="text-[11px] font-bold uppercase text-zinc-400">Observações</dt>
                 <dd className="mt-1 text-zinc-700 whitespace-pre-wrap text-xs">
                   {order.m_observac?.trim() || '—'}
                 </dd>

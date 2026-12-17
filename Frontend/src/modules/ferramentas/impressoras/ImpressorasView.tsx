@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import AppLayout, { type SidebarItem } from '../../geral/components/layout/AppLayout';
 import { apiFetch } from '../../geral/lib/http';
+import { Modal, useAviso } from '../../geral/components/ui';
+import { mensagemErroApi } from '../../geral/lib/apiError';
 import { printersApi } from './lib/printersApi';
 import type {
   HubPrinter,
@@ -45,6 +47,7 @@ interface ImpressorasViewProps {
 }
 
 export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
+  const { avisar, aviso } = useAviso();
   const [activeTab, setActiveTab] = useState<string>('all');
   const [printers, setPrinters] = useState<HubPrinter[]>([]);
   const [loading, setLoading] = useState(true);
@@ -246,7 +249,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(`Não foi possível baixar o script: ${err instanceof Error ? err.message : String(err)}`);
+      avisar(`Não foi possível baixar o script: ${mensagemErroApi(err)}`, 'erro');
     }
   };
 
@@ -304,7 +307,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
       setIsEditModalOpen(false);
       await fetchPrinters();
     } catch (err: any) {
-      alert(err.message || 'Erro ao salvar impressora.');
+      avisar(mensagemErroApi(err, 'Erro ao salvar impressora.'), 'erro');
     } finally {
       setSaving(false);
     }
@@ -327,8 +330,8 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
   const handleTestText = (printer: HubPrinter) => {
     void printersApi
       .printTestText(printer.id)
-      .then(() => alert('Etiqueta de texto nativo enviada.'))
-      .catch((err: any) => alert(err?.message || 'Não foi possível imprimir o teste de texto.'));
+      .then(() => avisar('Etiqueta de texto nativo enviada.', 'sucesso'))
+      .catch((err: any) => avisar(mensagemErroApi(err, 'Não foi possível imprimir o teste de texto.'), 'erro'));
   };
 
   // Run test calibration print
@@ -336,8 +339,8 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
     if (printer.connection_type === 'windows_lpd' || printer.connection_type === 'network_tcp') {
       void printersApi
         .printTest(printer.id)
-        .then(() => alert('Etiqueta de teste enviada.'))
-        .catch((err: any) => alert(err?.message || 'Não foi possível imprimir o teste.'));
+        .then(() => avisar('Etiqueta de teste enviada.', 'sucesso'))
+        .catch((err: any) => avisar(mensagemErroApi(err, 'Não foi possível imprimir o teste.'), 'erro'));
       return;
     }
     const testTemplate: LabelTemplate = {
@@ -424,7 +427,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
       testTemplate,
       { copies: 1, enableSequence: false, sequenceStart: 1, sequenceTotal: 1, sequencePadding: 2 },
       printer
-    ).catch((err: any) => alert(err?.message || 'Não foi possível imprimir o teste.'));
+    ).catch((err: any) => avisar(mensagemErroApi(err, 'Não foi possível imprimir o teste.'), 'erro'));
   };
 
   return (
@@ -468,9 +471,9 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                     setActiveTab('network');
                     handleFetchComputers();
                   }}
-                  className="flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold px-3.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer shadow-2xs"
+                  className="flex items-center gap-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold px-3.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer shadow-2xs"
                 >
-                  <Network className="h-3.5 w-3.5 text-blue-600" />
+                  <Network className="h-3.5 w-3.5 text-zinc-700" />
                   <span>Outros PCs (USB/Rede)</span>
                 </button>
 
@@ -508,7 +511,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
             <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-600 font-bold uppercase text-[10px] tracking-wider">
+                  <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-600 font-bold uppercase text-[11px] tracking-wider">
                     <th className="p-3.5">Nome da Impressora</th>
                     <th className="p-3.5">Fila do Windows / IP</th>
                     <th className="p-3.5">Tipo & Conexão</th>
@@ -545,12 +548,12 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                               <div className="flex items-center gap-1.5">
                                 <span className="font-bold text-zinc-900">{p.name}</span>
                                 {p.is_default && (
-                                  <span className="text-[9px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded">
+                                  <span className="text-[11px] font-bold text-zinc-900 bg-zinc-50 border border-zinc-200 px-1.5 py-0.2 rounded">
                                     Padrão
                                   </span>
                                 )}
                               </div>
-                              {p.notes && <span className="text-[10px] text-zinc-400 block">{p.notes}</span>}
+                              {p.notes && <span className="text-[11px] text-zinc-400 block">{p.notes}</span>}
                             </div>
                           </div>
                         </td>
@@ -564,15 +567,15 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                         <td className="p-3.5">
                           <div className="flex items-center gap-1.5">
                             {p.printer_type === 'thermal_label' ? (
-                              <span className="text-[10px] font-bold bg-zinc-100 text-zinc-800 border border-zinc-200 px-2 py-0.5 rounded-full">
+                              <span className="text-[11px] font-bold bg-zinc-100 text-zinc-800 border border-zinc-200 px-2 py-0.5 rounded-full">
                                 Térmica
                               </span>
                             ) : (
-                              <span className="text-[10px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200 px-2 py-0.5 rounded-full">
+                              <span className="text-[11px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200 px-2 py-0.5 rounded-full">
                                 Documentos
                               </span>
                             )}
-                            <span className="text-[10px] font-mono text-zinc-500">
+                            <span className="text-[11px] font-mono text-zinc-500">
                               {p.connection_type === 'windows_lpd'
                                 ? `Compartilhada · ${p.ip_address || '—'}`
                                 : p.connection_type === 'network_tcp'
@@ -595,7 +598,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                           {(() => {
                             if (p.connection_type === 'windows_lpd' || p.connection_type === 'network_tcp') {
                               return (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border bg-zinc-100 text-zinc-700 border-zinc-200">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border bg-zinc-100 text-zinc-700 border-zinc-200">
                                   Pelo servidor
                                 </span>
                               );
@@ -611,7 +614,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                             const ok = known;
                             return (
                               <span
-                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border ${
                                   ok
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                     : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -695,7 +698,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
             <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-600 font-bold uppercase text-[10px] tracking-wider">
+                  <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-600 font-bold uppercase text-[11px] tracking-wider">
                     <th className="p-3.5">Data / Hora</th>
                     <th className="p-3.5">Trabalho / Título</th>
                     <th className="p-3.5">Impressora</th>
@@ -731,12 +734,12 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                         <td className="p-3.5 text-zinc-600">{job.operator_name || 'Operador'}</td>
                         <td className="p-3.5 text-center">
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
                               job.status === 'completed'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : job.status === 'failed'
                                 ? 'bg-red-50 text-red-700 border-red-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-zinc-50 text-zinc-900 border-zinc-200'
                             }`}
                           >
                             {job.status === 'completed'
@@ -791,7 +794,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
             <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-600 font-bold uppercase text-[10px] tracking-wider">
+                  <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-600 font-bold uppercase text-[11px] tracking-wider">
                     <th className="p-3.5">Nome no Spooler</th>
                     <th className="p-3.5">Driver / Fabricante</th>
                     <th className="p-3.5">Porta</th>
@@ -824,7 +827,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                               <Printer className="h-4 w-4 text-zinc-500" />
                               <span className="font-bold text-zinc-900">{sys.name}</span>
                               {sys.is_default && (
-                                <span className="text-[9px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded font-bold">
+                                <span className="text-[11px] bg-zinc-50 text-zinc-900 border border-zinc-200 px-1.5 py-0.2 rounded font-bold">
                                   Padrão Windows
                                 </span>
                               )}
@@ -833,7 +836,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                           <td className="p-3.5 text-zinc-600 font-mono text-[11px]">{sys.driver_name || '-'}</td>
                           <td className="p-3.5 text-zinc-600 font-mono text-[11px]">{sys.port_name || '-'}</td>
                           <td className="p-3.5 text-center">
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700">
                               {sys.is_network ? '🌐 Rede' : '🔌 USB / Local'}
                             </span>
                           </td>
@@ -856,7 +859,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                                       : 'laser_a4',
                                   })
                                 }
-                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition-colors cursor-pointer shadow-2xs"
+                                className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white font-bold rounded-lg text-xs transition-colors cursor-pointer shadow-2xs"
                               >
                                 + Importar para o Hub
                               </button>
@@ -879,7 +882,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
             <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                  <div className="p-2 bg-zinc-50 text-zinc-700 rounded-xl">
                     <Network className="h-5 w-5" />
                   </div>
                   <div>
@@ -902,17 +905,17 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
             </div>
 
             {/* Script Helper Card */}
-            <div className="bg-blue-50/70 border border-blue-200/80 rounded-2xl p-4 text-xs text-blue-900 flex flex-col sm:flex-row items-start gap-3 shadow-2xs">
-              <div className="p-2 bg-blue-100 text-blue-700 rounded-xl shrink-0 mt-0.5">
+            <div className="bg-zinc-50/70 border border-zinc-200/80 rounded-2xl p-4 text-xs text-zinc-900 flex flex-col sm:flex-row items-start gap-3 shadow-2xs">
+              <div className="p-2 bg-zinc-100 text-zinc-900 rounded-xl shrink-0 mt-0.5">
                 <Terminal className="h-4 w-4" />
               </div>
               <div className="flex-1 space-y-1">
-                <div className="font-bold flex items-center gap-1.5 text-blue-950">
+                <div className="font-bold flex items-center gap-1.5 text-zinc-900">
                   <span>Como liberar a impressora USB no outro computador:</span>
                 </div>
-                <p className="text-blue-800 leading-relaxed text-[11px]">
+                <p className="text-zinc-900 leading-relaxed text-[11px]">
                   No computador onde a impressora USB está fisicamente plugada, execute o arquivo{' '}
-                  <code className="px-1.5 py-0.5 bg-blue-100/90 rounded font-mono font-bold text-blue-900 border border-blue-200">
+                  <code className="px-1.5 py-0.5 bg-zinc-100/90 rounded font-mono font-bold text-zinc-900 border border-zinc-200">
                     C:\api\scripts\preparar_compartilhamento_impressoras.bat
                   </code>
                   . Ele libera o compartilhamento, abre o firewall e destrava a permissão do Windows (PrintNightmare) automaticamente em 1 clique.
@@ -937,14 +940,14 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') handleScanRemote(selectedTarget);
                       }}
-                      className="w-full pl-9 pr-3 py-2 text-xs bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-mono font-medium"
+                      className="w-full pl-9 pr-3 py-2 text-xs bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-zinc-700 font-mono font-medium"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => handleScanRemote(selectedTarget)}
                     disabled={isRemoteScanning || !selectedTarget.trim()}
-                    className="flex items-center justify-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
+                    className="flex items-center justify-center gap-2 px-5 py-2 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
                   >
                     {isRemoteScanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                     <span>{isRemoteScanning ? 'Consultando...' : 'Buscar Impressoras'}</span>
@@ -955,7 +958,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
               {/* Discovered Machines Pills */}
               {networkComputers.length > 0 && (
                 <div>
-                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">
+                  <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-2">
                     Computadores ativos detectados na rede local (Clique para selecionar):
                   </span>
                   <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
@@ -972,7 +975,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                           }}
                           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-medium border transition-colors cursor-pointer ${
                             isSel
-                              ? 'bg-blue-600 text-white border-blue-600'
+                              ? 'bg-zinc-900 text-white border-zinc-700'
                               : 'bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border-zinc-200'
                           }`}
                         >
@@ -1014,7 +1017,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                 </div>
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-zinc-200 bg-zinc-50/50 text-zinc-600 font-bold uppercase text-[10px] tracking-wider">
+                    <tr className="border-b border-zinc-200 bg-zinc-50/50 text-zinc-600 font-bold uppercase text-[11px] tracking-wider">
                       <th className="p-3.5">Nome / Compartilhamento</th>
                       <th className="p-3.5">Caminho de Rede (UNC)</th>
                       <th className="p-3.5 text-center">Tipo Estimado</th>
@@ -1038,7 +1041,7 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                           </td>
                           <td className="p-3.5 font-mono text-[11px] text-zinc-600">{rp.unc_path}</td>
                           <td className="p-3.5 text-center">
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700">
                               {rp.is_thermal ? '🏷️ Térmica de Etiquetas' : '📄 Documentos A4'}
                             </span>
                           </td>
@@ -1071,27 +1074,14 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
         )}
       </div>
 
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-4 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/80 shrink-0">
-              <div className="flex items-center gap-2">
-                <Printer className="h-5 w-5 text-zinc-800" />
-                <h3 className="text-sm font-bold text-zinc-900">
-                  {editingPrinter ? 'Editar Impressora' : 'Cadastrar Nova Impressora'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(false)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded-lg cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePrinter} className="p-5 overflow-y-auto space-y-4 text-xs text-zinc-700">
-              <div>
+      <Modal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        title={editingPrinter ? 'Editar Impressora' : 'Cadastrar Nova Impressora'}
+        size="md"
+      >
+        <form onSubmit={handleSavePrinter} className="space-y-4 text-xs text-zinc-700">
+          <div>
                 <label className="text-xs font-bold text-zinc-900 block mb-1">Nome no Nexus:</label>
                 <input
                   type="text"
@@ -1275,10 +1265,9 @@ export default function ImpressorasView({ onBackToHub }: ImpressorasViewProps) {
                   {saving ? 'Salvando...' : 'Salvar Impressora'}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </Modal>
+      {aviso}
     </AppLayout>
   );
 }

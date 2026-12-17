@@ -4,6 +4,7 @@ import PrintModal from '../../ferramentas/etiquetas/components/PrintModal';
 import type { LabelTemplate } from '../../ferramentas/etiquetas/lib/types';
 import { obterModeloPorChave, preencherModelo } from '../../ferramentas/etiquetas/lib/modelos';
 import Modal from '../../geral/components/ui/Modal';
+import { ConfirmDialog } from '../../geral/components/ui';
 import { apiJson } from '../../geral/lib/http';
 import { cn } from '../../geral/lib/utils';
 import { disposicaoLabel, printControleDevolucao, type PrintControle } from './printHelpers';
@@ -137,6 +138,7 @@ export default function DevolucoesControles({ canEdit, screen }: { canEdit: bool
   const [sheets, setSheets] = useState<Controle[]>([]);
   const [picked, setPicked] = useState<number[]>([]);
   const [open, setOpen] = useState<Controle | null>(null);
+  const [confirmMarkPath, setConfirmMarkPath] = useState<'devolver' | 'cancelar' | null>(null);
   const [volumes, setVolumes] = useState('1');
   const [labelSheet, setLabelSheet] = useState<{ sheet: Controle; etiqueta: LabelTemplate } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -224,12 +226,15 @@ export default function DevolucoesControles({ canEdit, screen }: { canEdit: bool
     return saved;
   };
 
-  const mark = async (path: 'devolver' | 'cancelar') => {
+  const mark = (path: 'devolver' | 'cancelar') => {
     if (!open) return;
-    const question = path === 'devolver'
-      ? `Registrar a conferência de ${open.sheetNumber}?`
-      : `Cancelar ${open.sheetNumber}? As devoluções voltam para um novo controle.`;
-    if (!window.confirm(question)) return;
+    setConfirmMarkPath(path);
+  };
+
+  const executarMark = async () => {
+    if (!open || !confirmMarkPath) return;
+    const path = confirmMarkPath;
+    setConfirmMarkPath(null);
     setBusy(true);
     setError('');
     try {
@@ -313,7 +318,7 @@ export default function DevolucoesControles({ canEdit, screen }: { canEdit: bool
                 : pendentesVisiveis.length === 0 ? <div className="py-16 text-center text-sm text-zinc-500">Nenhuma devolução aguardando controle.</div>
                   : (
                     <table className="w-full text-xs">
-                      <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px]">
+                      <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px]">
                         <tr>
                           <th className="px-3 py-2.5 w-10" />
                           <th className="text-left px-3 py-2.5 font-bold">Registro</th>
@@ -394,7 +399,7 @@ export default function DevolucoesControles({ canEdit, screen }: { canEdit: bool
           </div>
           <div className="hidden md:block bg-white rounded-xl border border-zinc-200 shadow-sm overflow-hidden">
             <table className="w-full text-xs">
-              <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px]">
+              <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="text-left px-3 py-2.5 font-bold">Nº</th>
                   <th className="text-left px-3 py-2.5 font-bold">Data</th>
@@ -428,7 +433,7 @@ export default function DevolucoesControles({ canEdit, screen }: { canEdit: bool
         <Modal title={open.sheetNumber} subtitle={controleStatus(open.status).label} size="xl" onClose={() => setOpen(null)}>
           <div className="space-y-4">
             <label className="bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 block max-w-[180px]">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Volumes</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Volumes</span>
               <input
                 className="mt-1 w-full h-11 bg-transparent font-mono text-2xl font-bold outline-none"
                 inputMode="numeric"
@@ -532,6 +537,23 @@ export default function DevolucoesControles({ canEdit, screen }: { canEdit: bool
           history={{ product_name: labelSheet.sheet.sheetNumber, product_code: labelSheet.sheet.sheetNumber }}
         />
       )}
+
+      <ConfirmDialog
+        aberto={confirmMarkPath !== null && open !== null}
+        titulo={confirmMarkPath === 'devolver' ? 'Registrar conferência' : 'Cancelar controle'}
+        mensagem={
+          open && confirmMarkPath
+            ? confirmMarkPath === 'devolver'
+              ? `Registrar a conferência de ${open.sheetNumber}?`
+              : `Cancelar ${open.sheetNumber}? As devoluções voltam para um novo controle.`
+            : ''
+        }
+        confirmarTexto={confirmMarkPath === 'devolver' ? 'Confirmar conferência' : 'Cancelar controle'}
+        variante={confirmMarkPath === 'cancelar' ? 'perigo' : 'padrao'}
+        carregando={busy}
+        onConfirmar={() => void executarMark()}
+        onFechar={() => setConfirmMarkPath(null)}
+      />
     </>
   );
 }

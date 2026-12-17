@@ -486,7 +486,7 @@ export function GalpoesTab({
                         ? ` · ${e.posicoesAlturaNaoMedida} s/ trena`
                         : ''}
                     </div>
-                    <div className="text-[10px] font-mono text-zinc-500">
+                    <div className="text-[11px] font-mono text-zinc-500">
                       Pick mín. {e.pickingMinCaixas ?? 1} cx · Teto {e.tetoCaixasSku ?? 240} cx
                     </div>
                   </div>

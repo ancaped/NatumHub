@@ -117,7 +117,7 @@ export default function PastaDoMesDrawer({ aberto, onClose, lista, setores, nome
                       <span className="block font-mono text-xs font-bold text-zinc-900">{f.code}</span>
                       <span className="block truncate text-xs text-zinc-600">{f.title}</span>
                     </span>
-                    <span className="text-right text-[10px] text-zinc-500">
+                    <span className="text-right text-[11px] text-zinc-500">
                       {n} {n === 1 ? 'folha' : 'folhas'}
                       {f.status !== 'published' && <span className={`block mt-0.5 px-1.5 rounded-full border font-semibold ${st.classe}`}>{st.texto}</span>}
                     </span>

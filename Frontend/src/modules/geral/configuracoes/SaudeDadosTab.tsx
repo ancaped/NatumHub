@@ -107,7 +107,7 @@ export default function SaudeDadosTab() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-zinc-200 text-zinc-400 text-[10px] font-bold uppercase tracking-wider">
+              <tr className="border-b border-zinc-200 text-zinc-400 text-[11px] font-bold uppercase tracking-wider">
                 <th className="py-2.5 px-3">Checagem</th>
                 <th className="py-2.5 px-3">Situação</th>
                 <th className="py-2.5 px-3 text-right">Quantidade</th>
@@ -122,7 +122,7 @@ export default function SaudeDadosTab() {
                 >
                   <td className="py-2.5 px-3 font-semibold text-zinc-800">{c.titulo}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide', COR[c.severidade])}>
+                    <span className={cn('px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide', COR[c.severidade])}>
                       {ROTULO[c.severidade]}
                     </span>
                   </td>
@@ -143,7 +143,7 @@ export default function SaudeDadosTab() {
           onClose={() => setAberta(null)}
           title={aberta.titulo}
           badge={
-            <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide', COR[aberta.severidade])}>
+            <span className={cn('px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide', COR[aberta.severidade])}>
               {ROTULO[aberta.severidade]}
             </span>
           }
@@ -156,7 +156,7 @@ export default function SaudeDadosTab() {
             </p>
             {aberta.exemplos.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Exemplos</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Exemplos</p>
                 <ul className="space-y-1">
                   {aberta.exemplos.map((e, i) => (
                     <li key={i} className="font-mono text-[11px] text-zinc-700 bg-zinc-50 border border-zinc-100 rounded-lg px-2.5 py-1.5 break-words">

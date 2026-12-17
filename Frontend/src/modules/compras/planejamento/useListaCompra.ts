@@ -4,6 +4,7 @@ import type { ListaCompraItem, ModuloListaCompra } from '../../geral/lib/types';
 
 const MODULOS: string[] = ['materia_prima', 'embalagens', 'coloracao', 'apoio'];
 export const EVENTO_LISTA_COMPRA = 'compras_lista_atualizada';
+export const EVENTO_LISTA_COMPRA_ERRO = 'compras_lista_erro';
 
 export const chaveItem = (code: string) => (code || '').replace(/\./g, '').trim();
 
@@ -52,7 +53,8 @@ export function useListaCompra(modulo?: string) {
       window.dispatchEvent(new Event(EVENTO_LISTA_COMPRA));
       return true;
     } catch (e: any) {
-      alert(e?.message || 'Não foi possível gravar a Lista de Compra.');
+      const msg = e?.message || 'Não foi possível gravar a Lista de Compra.';
+      window.dispatchEvent(new CustomEvent(EVENTO_LISTA_COMPRA_ERRO, { detail: msg }));
       recarregar();
       return false;
     }

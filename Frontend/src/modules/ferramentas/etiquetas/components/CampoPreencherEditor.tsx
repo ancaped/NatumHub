@@ -36,13 +36,13 @@ export default function CampoPreencherEditor({ texto, rotulos, onChange }: Props
 
   return (
     <div className="space-y-1.5">
-      <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${tipo === 'preencher' ? 'bg-blue-100 text-blue-800' : tipo === 'sistema' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}`}>
+      <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full ${tipo === 'preencher' ? 'bg-zinc-100 text-zinc-900' : tipo === 'sistema' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}`}>
         {ROTULO[tipo]}
       </span>
       {campos.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {campos.map((c) => (
-            <span key={c} className="text-[11px] font-mono bg-blue-50 text-blue-800 border border-blue-200 rounded px-1.5 py-0.5">
+            <span key={c} className="text-[11px] font-mono bg-zinc-50 text-zinc-900 border border-zinc-200 rounded px-1.5 py-0.5">
               {`{${c}}`} → {rotulos[c] || c}
             </span>
           ))}

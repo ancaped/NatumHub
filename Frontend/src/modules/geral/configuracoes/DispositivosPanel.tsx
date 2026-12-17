@@ -83,7 +83,7 @@ export default function DispositivosPanel({ setMessage }: DispositivosPanelProps
           </div>
           <div>
             <h3 className="font-black text-sm tracking-tight text-zinc-900">Dispositivos / Instalações</h3>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+            <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
               Registro de PCs na rede
             </p>
           </div>
@@ -103,7 +103,7 @@ export default function DispositivosPanel({ setMessage }: DispositivosPanelProps
 
       <div className="grid sm:grid-cols-2 gap-3">
         <div>
-          <label className="text-[10px] font-bold text-zinc-500 uppercase flex items-center gap-1">
+          <label className="text-[11px] font-bold text-zinc-500 uppercase flex items-center gap-1">
             <Lock className="h-3 w-3" /> Senha supervisor
           </label>
           <input
@@ -115,7 +115,7 @@ export default function DispositivosPanel({ setMessage }: DispositivosPanelProps
           />
         </div>
         <div>
-          <label className="text-[10px] font-bold text-zinc-500 uppercase">Confirmar senha</label>
+          <label className="text-[11px] font-bold text-zinc-500 uppercase">Confirmar senha</label>
           <input
             type="password"
             value={supervisorPasswordConfirm}
@@ -151,19 +151,19 @@ export default function DispositivosPanel({ setMessage }: DispositivosPanelProps
                       {edit?.label || d.label || 'Sem rótulo'}
                       {isLocal && <span className="text-zinc-600 font-bold ml-2">(este PC)</span>}
                     </p>
-                    <p className="text-[10px] text-zinc-400 font-mono break-all">{d.deviceId}</p>
+                    <p className="text-[11px] text-zinc-400 font-mono break-all">{d.deviceId}</p>
                     {d.lastIp && (
-                      <p className="text-[10px] text-zinc-400 mt-1">IP visto: {d.lastIp}</p>
+                      <p className="text-[11px] text-zinc-400 mt-1">IP visto: {d.lastIp}</p>
                     )}
                     {d.lastSeen && (
-                      <p className="text-[10px] text-zinc-400">Último acesso: {d.lastSeen}</p>
+                      <p className="text-[11px] text-zinc-400">Último acesso: {d.lastSeen}</p>
                     )}
                   </div>
                 </div>
 
                 {edit && (
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Rótulo</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Rótulo</label>
                     <input
                       type="text"
                       value={edit.label}

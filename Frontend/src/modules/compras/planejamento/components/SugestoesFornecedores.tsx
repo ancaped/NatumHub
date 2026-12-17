@@ -100,7 +100,7 @@ export function SugestoesFornecedores({ onClose, onUnificado }: { onClose: () =>
           return (
             <div key={k} className="border border-zinc-200 rounded-xl bg-white overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-3 py-2 bg-zinc-50 border-b border-zinc-200">
-                <span className={cn('text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border', g.criterio === 'CNPJ' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200')}>
+                <span className={cn('text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border', g.criterio === 'CNPJ' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200')}>
                   {g.criterio}
                 </span>
                 <div className="flex items-center gap-2">
@@ -143,7 +143,7 @@ export function SugestoesFornecedores({ onClose, onUnificado }: { onClose: () =>
                         </td>
                         <td className="px-3 py-2">
                           <div className="font-medium text-zinc-900">{m.name}</div>
-                          <div className="font-mono text-[10px] text-zinc-400">
+                          <div className="font-mono text-[11px] text-zinc-400">
                             cód. {m.id}
                             {m.parentId && m.parentId !== pai ? ` · já ligado ao ${m.parentId}` : ''}
                           </div>

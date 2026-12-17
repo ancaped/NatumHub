@@ -30,6 +30,7 @@ import { usePreviaServidor } from '../../../producao/lib/usePreviaServidor';
 import { useMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
 import type { AlmoxFamilia, AlmoxMovement, AlmoxOpsItem } from '../types';
 import { SECTION_LABELS } from '../types';
+import Drawer from '../../../geral/components/ui/Drawer';
 
 export interface ItemConfigPayload {
   active: boolean;
@@ -472,147 +473,70 @@ export default function ItemDrawer({
 
   return (
     <>
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex justify-end">
-      <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
-      <div className="relative w-full max-w-2xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300 z-10">
-        {/* Header Hero */}
-        <div className="px-6 py-5 border-b border-zinc-200 bg-zinc-50/70 flex justify-between items-start shrink-0">
-          <div className="flex items-start gap-4 min-w-0">
-            {/* Main Photo Thumbnail with Freshness Badge */}
-            <div className="relative group shrink-0">
-              {photoData ? (
-                <div
-                  className="w-16 h-16 rounded-2xl border border-zinc-200 overflow-hidden bg-zinc-100 shrink-0 cursor-pointer shadow-xs relative"
-                  onClick={() => photoInputRef.current?.click()}
-                  title="Clique para trocar a foto"
-                >
-                  <img src={photoData} alt={description} className="w-full h-full object-cover" />
-                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <Camera className="w-5 h-5 text-white" />
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => photoInputRef.current?.click()}
-                  className="w-16 h-16 rounded-2xl border border-dashed border-zinc-300 bg-white flex flex-col items-center justify-center shrink-0 text-zinc-400 hover:text-zinc-700 hover:border-zinc-500 transition-all cursor-pointer shadow-xs"
-                  title="Adicionar foto do item"
-                >
-                  <Camera className="w-5 h-5 text-zinc-500" />
-                  <span className="text-[9px] font-bold mt-0.5 text-zinc-600">+ Foto</span>
-                </button>
-              )}
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => void handlePhotoUpload(e)}
-                className="hidden"
-              />
-            </div>
-
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 bg-zinc-900 text-white rounded-lg text-[10px] font-black uppercase tracking-wider">
-                  {currentFamilyLabel}
-                </span>
-
-                {item.belowMin ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border bg-amber-50 text-amber-700 border-amber-200">
-                    <AlertTriangle className="h-3 w-3" />
-                    Abaixo do Mínimo
-                  </span>
-                ) : item.qtyOnHand <= 0 ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border bg-rose-50 text-rose-700 border-rose-200">
-                    Zerado
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border bg-emerald-50 text-emerald-700 border-emerald-200">
-                    <CheckCircle2 className="h-3 w-3" />
-                    Estoque OK
-                  </span>
-                )}
+    <Drawer
+      isOpen
+      onClose={onClose}
+      title={description}
+      subtitle={`${item.code} · ${unit}${photoData ? ` · ${photoAge.text}` : ''}`}
+      badge={currentFamilyLabel}
+      size="lg"
+      tabs={[
+        { id: 'visao', label: 'Visão Geral' },
+        { id: 'contar', label: 'Contar Item', icon: ClipboardCheck },
+        { id: 'historico', label: 'Histórico & Consumo' },
+        { id: 'fotos', label: 'Fotos' },
+        { id: 'config', label: 'Editar & Ações' },
+      ]}
+      activeTab={tab}
+      onTabChange={(id) => setTab(id as typeof tab)}
+      headerActions={
+        <div className="flex items-center gap-2">
+          {item.belowMin ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase border bg-amber-50 text-amber-700 border-amber-200">
+              <AlertTriangle className="h-3 w-3" />
+              Abaixo do Mínimo
+            </span>
+          ) : item.qtyOnHand <= 0 ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase border bg-rose-50 text-rose-700 border-rose-200">
+              Zerado
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase border bg-emerald-50 text-emerald-700 border-emerald-200">
+              <CheckCircle2 className="h-3 w-3" />
+              Estoque OK
+            </span>
+          )}
+          <div className="relative group shrink-0">
+            {photoData ? (
+              <div
+                className="w-9 h-9 rounded-lg border border-zinc-200 overflow-hidden bg-zinc-100 shrink-0 cursor-pointer relative"
+                onClick={() => photoInputRef.current?.click()}
+                title="Clique para trocar a foto"
+              >
+                <img src={photoData} alt={description} className="w-full h-full object-cover" />
               </div>
-
-              <h3 className="font-extrabold text-zinc-900 text-lg sm:text-xl leading-tight truncate">
-                {description}
-              </h3>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 font-mono">
-                <span>{item.code}</span>
-                <span>·</span>
-                <span>{unit}</span>
-                {photoData && (
-                  <>
-                    <span>·</span>
-                    <span className={`font-sans font-medium text-[11px] ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-500'}`}>
-                      📷 {photoAge.text}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                className="h-9 px-2.5 rounded-lg border border-dashed border-zinc-300 bg-white flex items-center gap-1 text-[11px] font-bold text-zinc-600 hover:border-zinc-500 cursor-pointer"
+                title="Adicionar foto do item"
+              >
+                <Camera className="w-3.5 h-3.5" /> Foto
+              </button>
+            )}
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => void handlePhotoUpload(e)}
+              className="hidden"
+            />
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 hover:bg-zinc-200/60 rounded-xl text-zinc-400 hover:text-zinc-700 transition-all cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
-
-        {/* Tab Navigation */}
-        <div className="px-6 border-b border-zinc-200 flex gap-2 shrink-0 bg-white overflow-x-auto scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setTab('visao')}
-            className={`px-3 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-              tab === 'visao' ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-400 hover:text-zinc-700'
-            }`}
-          >
-            Visão Geral
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('contar')}
-            className={`px-3 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-              tab === 'contar' ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-400 hover:text-zinc-700'
-            }`}
-          >
-            <ClipboardCheck className="h-3.5 w-3.5 text-zinc-700" />
-            Contar Item
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('historico')}
-            className={`px-3 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-              tab === 'historico' ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-400 hover:text-zinc-700'
-            }`}
-          >
-            Histórico & Consumo
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('fotos')}
-            className={`px-3 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-              tab === 'fotos' ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-400 hover:text-zinc-700'
-            }`}
-          >
-            Fotos
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('config')}
-            className={`px-3 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-              tab === 'config' ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-400 hover:text-zinc-700'
-            }`}
-          >
-            Editar & Ações
-          </button>
-        </div>
-
+      }
+    >
+      <div>
         {/* Global Feedback Banners */}
         {localError && (
           <div className="mx-6 mt-4 p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold flex items-center gap-2">
@@ -628,13 +552,13 @@ export default function ItemDrawer({
         )}
 
         {/* Tab Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="p-6 space-y-5">
           {tab === 'visao' && (
             <>
               {/* Primary Metrics Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Saldo em Estoque</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Saldo em Estoque</span>
                   <div className="flex items-baseline gap-1 mt-1">
                     <span className={`text-2xl font-black ${item.qtyOnHand <= 0 ? 'text-rose-600' : 'text-zinc-900'}`}>
                       {item.qtyOnHand.toLocaleString('pt-BR')}
@@ -644,7 +568,7 @@ export default function ItemDrawer({
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Mínimo de Segurança</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Mínimo de Segurança</span>
                   <div className="flex items-baseline gap-1 mt-1">
                     <span className="text-2xl font-black text-zinc-800">{item.minQty.toLocaleString('pt-BR')}</span>
                     <span className="text-xs font-semibold text-zinc-400">{unit}</span>
@@ -652,7 +576,7 @@ export default function ItemDrawer({
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Meta Ideal</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Meta Ideal</span>
                   <div className="flex items-baseline gap-1 mt-1">
                     <span className="text-2xl font-black text-zinc-800">{item.idealQty.toLocaleString('pt-BR')}</span>
                     <span className="text-xs font-semibold text-zinc-400">{unit}</span>
@@ -660,7 +584,7 @@ export default function ItemDrawer({
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Embalagem de Contagem</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Embalagem de Contagem</span>
                   <p className="text-sm font-bold text-zinc-900 mt-1 truncate">
                     {item.defaultPackQty && item.defaultPackQty > 1
                       ? `${item.defaultPackName || 'Embalagem'} c/ ${item.defaultPackQty} ${unit}`
@@ -669,12 +593,12 @@ export default function ItemDrawer({
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Localização / Gaveta</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Localização / Gaveta</span>
                   <p className="text-sm font-semibold text-zinc-800 mt-1 truncate">{location || 'Não definida'}</p>
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Categoria / Família</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Categoria / Família</span>
                   <p className="text-sm font-bold text-zinc-900 mt-1 truncate">{currentFamilyLabel}</p>
                 </div>
               </div>
@@ -694,7 +618,7 @@ export default function ItemDrawer({
                     <div className="w-full h-3 bg-zinc-200 rounded-full overflow-hidden">
                       <div className={`h-full ${barColor} transition-all duration-500`} style={{ width: `${percent}%` }} />
                     </div>
-                    <div className="flex justify-between items-center text-[10px] text-zinc-400 font-bold uppercase tracking-wider pt-0.5">
+                    <div className="flex justify-between items-center text-[11px] text-zinc-400 font-bold uppercase tracking-wider pt-0.5">
                       <span>Mínimo ({item.minQty.toLocaleString('pt-BR')} {unit})</span>
                       <span>Meta Ideal ({item.idealQty.toLocaleString('pt-BR')} {unit})</span>
                     </div>
@@ -704,7 +628,7 @@ export default function ItemDrawer({
 
               {/* Quick Actions Panel */}
               <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3 shadow-xs">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
                   Ações Rápidas no Item
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -764,7 +688,7 @@ export default function ItemDrawer({
 
               {notes && (
                 <div className="rounded-2xl border border-zinc-200 bg-amber-50/40 p-4 space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Observações & Anotações</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Observações & Anotações</p>
                   <p className="text-xs text-zinc-700 whitespace-pre-wrap">{notes}</p>
                 </div>
               )}
@@ -919,7 +843,7 @@ export default function ItemDrawer({
                   countDiff < 0
                     ? 'border-amber-200 bg-amber-50/70 text-amber-950'
                     : countDiff > 0
-                    ? 'border-blue-200 bg-blue-50/70 text-blue-950'
+                    ? 'border-zinc-200 bg-zinc-50/70 text-zinc-900'
                     : 'border-zinc-200 bg-zinc-50 text-zinc-800'
                 }`}
               >
@@ -930,7 +854,7 @@ export default function ItemDrawer({
 
                 <div className="pt-2 border-t border-zinc-200/60 flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider block opacity-70">
+                    <span className="text-[11px] font-bold uppercase tracking-wider block opacity-70">
                       Apuração de Saída / Consumo
                     </span>
                     <p className="font-extrabold text-sm sm:text-base mt-0.5">
@@ -940,7 +864,7 @@ export default function ItemDrawer({
                           Saída de {Math.abs(countDiff).toLocaleString('pt-BR')} {unit} apurada
                         </span>
                       ) : countDiff > 0 ? (
-                        <span className="text-blue-800 flex items-center gap-1.5">
+                        <span className="text-zinc-900 flex items-center gap-1.5">
                           <TrendingUp className="h-4 w-4" />
                           Ajuste / Entrada de {countDiff.toLocaleString('pt-BR')} {unit}
                         </span>
@@ -992,7 +916,7 @@ export default function ItemDrawer({
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase border ${
                                 isSaida
                                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                                   : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1066,8 +990,8 @@ export default function ItemDrawer({
                       <div key={f.id} className="relative rounded-2xl border border-zinc-200 overflow-hidden bg-zinc-100 group shadow-xs">
                         <img src={f.photoData} alt="Item" className="w-full h-36 object-cover" />
                         <div className="p-2.5 bg-white space-y-1">
-                          <p className="text-[10px] font-bold text-zinc-700">📷 {fAge.text}</p>
-                          <p className="text-[9px] text-zinc-400 font-mono">{fAge.fullDate}</p>
+                          <p className="text-[11px] font-bold text-zinc-700">📷 {fAge.text}</p>
+                          <p className="text-[11px] text-zinc-400 font-mono">{fAge.fullDate}</p>
                         </div>
                         <button
                           type="button"
@@ -1089,7 +1013,7 @@ export default function ItemDrawer({
             <form onSubmit={(e) => void handleSaveFullConfig(e)} className="space-y-4">
               <div className="space-y-3">
                 <label className="block space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     Descrição do Item *
                   </span>
                   <input
@@ -1102,7 +1026,7 @@ export default function ItemDrawer({
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                       Família / Categoria
                     </span>
                     <select
@@ -1119,7 +1043,7 @@ export default function ItemDrawer({
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                       Unidade de Medida
                     </span>
                     <input
@@ -1134,7 +1058,7 @@ export default function ItemDrawer({
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                       Estoque Mínimo
                     </span>
                     <input
@@ -1147,7 +1071,7 @@ export default function ItemDrawer({
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                       Estoque Ideal
                     </span>
                     <input
@@ -1161,7 +1085,7 @@ export default function ItemDrawer({
                 </div>
 
                 <label className="block space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     Localização Física / Armário
                   </span>
                   <input
@@ -1177,7 +1101,7 @@ export default function ItemDrawer({
                   <p className="text-xs font-bold text-zinc-800">Padrão de Embalagem para Contagem</p>
                   <div className="grid grid-cols-2 gap-3">
                     <label className="block space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                         Nome do Fardo / Caixa
                       </span>
                       <input
@@ -1189,7 +1113,7 @@ export default function ItemDrawer({
                     </label>
 
                     <label className="block space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                         Unidades por Embalagem
                       </span>
                       <input
@@ -1205,7 +1129,7 @@ export default function ItemDrawer({
                 </div>
 
                 <label className="block space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     Anotações / Especificações
                   </span>
                   <textarea
@@ -1273,7 +1197,7 @@ export default function ItemDrawer({
           )}
         </div>
       </div>
-    </div>
+    </Drawer>
     {previaElemento}
     {motivoElemento}
     </>

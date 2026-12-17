@@ -26,6 +26,9 @@ import { randomId } from '../../../geral/lib/utils';
 import { SugestoesFornecedores } from './SugestoesFornecedores';
 import { getAuthUser, isSupervisor } from '../../../geral/lib/auth';
 import Drawer from '../../../geral/components/ui/Drawer';
+import Modal from '../../../geral/components/ui/Modal';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 import PreviaAcaoDrawer, { type PreviaAcao } from '../../../producao/gerenciamento/components/PreviaAcaoDrawer';
 import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
 
@@ -61,6 +64,8 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
   const [showQuickLinkModal, setShowQuickLinkModal] = useState(false);
   const [quickLinkSearch, setQuickLinkSearch] = useState('');
   const [quickLinkSelected, setQuickLinkSelected] = useState<Set<string>>(new Set());
+  const [confirmUnlinkTarget, setConfirmUnlinkTarget] = useState<{ id: string; name?: string } | null>(null);
+  const { avisar, aviso } = useAviso();
 
   useEffect(() => {
     if (active) {
@@ -128,7 +133,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
       }
     } catch (e: any) {
       console.error(e);
-      alert(e?.message || 'Erro ao salvar fornecedor');
+      avisar(mensagemErroApi(e, 'Erro ao salvar fornecedor.'), 'erro');
     }
   };
 
@@ -158,7 +163,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
 
   const handleUnify = async () => {
     if (!unifyMainId || unifyChildIds.size === 0) {
-      alert('Selecione o fornecedor principal e ao menos um fornecedor para vincular.');
+      avisar('Selecione o fornecedor principal e ao menos um fornecedor para vincular.', 'erro');
       return;
     }
     setUnifying(true);
@@ -169,28 +174,32 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
       setUnifyChildIds(new Set());
       setUnifySearch('');
       await loadSuppliers();
-      alert('Fornecedores unidos com sucesso!');
+      avisar('Fornecedores unidos com sucesso!', 'sucesso');
     } catch (e) {
       console.error(e);
-      alert('Erro ao unir fornecedores.');
+      avisar(mensagemErroApi(e, 'Erro ao unir fornecedores.'), 'erro');
     } finally {
       setUnifying(false);
     }
   };
 
-  const handleUnlink = async (supplierId: string, supplierName?: string) => {
-    if (!confirm(`Deseja desvincular o fornecedor "${supplierName || supplierId}" do grupo?`)) {
-      return;
-    }
+  const handleUnlink = (supplierId: string, supplierName?: string) => {
+    setConfirmUnlinkTarget({ id: supplierId, name: supplierName });
+  };
+
+  const executarUnlink = async () => {
+    if (!confirmUnlinkTarget) return;
+    const { id } = confirmUnlinkTarget;
+    setConfirmUnlinkTarget(null);
     try {
-      await api.unlinkSupplier(supplierId);
+      await api.unlinkSupplier(id);
       await loadSuppliers();
       if (detailId) {
         openDetail(detailId);
       }
     } catch (e) {
       console.error(e);
-      alert('Erro ao desvincular fornecedor.');
+      avisar(mensagemErroApi(e, 'Erro ao desvincular fornecedor.'), 'erro');
     }
   };
 
@@ -205,7 +214,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
       openDetail(detailId);
     } catch (e) {
       console.error(e);
-      alert('Erro ao vincular fornecedores.');
+      avisar(mensagemErroApi(e, 'Erro ao vincular fornecedores.'), 'erro');
     }
   };
 
@@ -297,6 +306,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
 
     return (
       <div className="space-y-6 animate-in fade-in duration-200">
+        {aviso}
         <button
           onClick={() => {
             setDetailId(null);
@@ -320,8 +330,8 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
                   </span>
                 )}
                 {hasLinked && (
-                  <span className="text-xs font-bold bg-blue-50 text-blue-700 px-2.5 py-1 rounded-md border border-blue-200 flex items-center gap-1">
-                    <Layers className="h-3 w-3 text-blue-600" />
+                  <span className="text-xs font-bold bg-zinc-50 text-zinc-900 px-2.5 py-1 rounded-md border border-zinc-200 flex items-center gap-1">
+                    <Layers className="h-3 w-3 text-zinc-700" />
                     Grupo Unificado ({supplier.linkedSuppliers!.length} CNPJs vinculados)
                   </span>
                 )}
@@ -380,7 +390,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
             <div className="px-6 py-4 border-b border-zinc-200 bg-zinc-50/80 flex items-center justify-between flex-wrap gap-3">
               <div>
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-blue-600" />
+                  <Building2 className="h-4 w-4 text-zinc-700" />
                   CNPJs e Fornecedores Vinculados neste Grupo ({supplier.linkedSuppliers?.length || 0})
                 </h3>
                 <p className="text-xs text-zinc-500 mt-0.5">
@@ -483,7 +493,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
                       </td>
                       <td className="px-4 py-2.5 text-xs text-zinc-500 max-w-40 truncate" title={`${inv.supplierName} (${inv.supplierCnpj || 'Sem CNPJ'})`}>
                         <span className="block font-medium text-zinc-700 truncate">{inv.supplierName}</span>
-                        {inv.supplierCnpj && <span className="font-mono text-[10px] text-zinc-400">{inv.supplierCnpj}</span>}
+                        {inv.supplierCnpj && <span className="font-mono text-[11px] text-zinc-400">{inv.supplierCnpj}</span>}
                       </td>
                       <td className="px-4 py-2.5 text-right font-medium">{inv.quantity.toLocaleString('pt-BR')}</td>
                       <td className="px-4 py-2.5 text-right text-zinc-600">{formatCurrency(inv.unitPrice)}</td>
@@ -500,88 +510,94 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
         </div>
 
         {/* Modal de vincular rápido dentro do detalhe */}
-        {showQuickLinkModal && (
-          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200">
-                <div>
-                  <h3 className="font-bold text-lg text-zinc-900">Vincular Fornecedores / CNPJs</h3>
-                  <p className="text-xs text-zinc-500">Fornecedor Principal: <strong>{supplier.name}</strong></p>
-                </div>
-                <button onClick={() => setShowQuickLinkModal(false)}>
-                  <X className="h-5 w-5 text-zinc-400 hover:text-zinc-900 cursor-pointer" />
-                </button>
-              </div>
+        <Modal
+          isOpen={showQuickLinkModal}
+          onClose={() => setShowQuickLinkModal(false)}
+          title="Vincular Fornecedores / CNPJs"
+          subtitle={`Fornecedor Principal: ${supplier.name}`}
+          size="md"
+        >
+          <div className="space-y-4">
+            <div className="relative">
+              <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                placeholder="Buscar fornecedor por nome ou CNPJ..."
+                value={quickLinkSearch}
+                onChange={e => setQuickLinkSearch(e.target.value)}
+                className="w-full border border-zinc-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+              />
+            </div>
 
-              <div className="p-6 space-y-4">
-                <div className="relative">
-                  <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-3" />
-                  <input
-                    type="text"
-                    placeholder="Buscar fornecedor por nome ou CNPJ..."
-                    value={quickLinkSearch}
-                    onChange={e => setQuickLinkSearch(e.target.value)}
-                    className="w-full border border-zinc-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                  />
-                </div>
-
-                <div className="max-h-64 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-lg">
-                  {quickLinkCandidates.map(c => {
-                    const isSelected = quickLinkSelected.has(c.id);
-                    return (
-                      <div
-                        key={c.id}
-                        onClick={() => {
-                          const next = new Set(quickLinkSelected);
-                          if (isSelected) next.delete(c.id);
-                          else next.add(c.id);
-                          setQuickLinkSelected(next);
-                        }}
-                        className={`p-3 flex items-center justify-between cursor-pointer hover:bg-zinc-50 transition-colors ${
-                          isSelected ? 'bg-blue-50/60' : ''
-                        }`}
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-zinc-900">{c.name}</p>
-                          <div className="text-xs text-zinc-500 flex items-center gap-2 mt-0.5">
-                            {c.cnpj && <span className="font-mono">CNPJ: {c.cnpj}</span>}
-                            <span>ID: {c.id}</span>
-                          </div>
-                        </div>
-                        <div className="text-zinc-400">
-                          {isSelected ? (
-                            <CheckSquare className="h-5 w-5 text-blue-600" />
-                          ) : (
-                            <Square className="h-5 w-5 text-zinc-300" />
-                          )}
-                        </div>
+            <div className="max-h-64 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-lg">
+              {quickLinkCandidates.map(c => {
+                const isSelected = quickLinkSelected.has(c.id);
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => {
+                      const next = new Set(quickLinkSelected);
+                      if (isSelected) next.delete(c.id);
+                      else next.add(c.id);
+                      setQuickLinkSelected(next);
+                    }}
+                    className={`p-3 flex items-center justify-between cursor-pointer hover:bg-zinc-50 transition-colors ${
+                      isSelected ? 'bg-zinc-100' : ''
+                    }`}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-zinc-900">{c.name}</p>
+                      <div className="text-xs text-zinc-500 flex items-center gap-2 mt-0.5">
+                        {c.cnpj && <span className="font-mono">CNPJ: {c.cnpj}</span>}
+                        <span>ID: {c.id}</span>
                       </div>
-                    );
-                  })}
-                  {quickLinkCandidates.length === 0 && (
-                    <p className="p-6 text-center text-xs text-zinc-400">Nenhum fornecedor disponível encontrado.</p>
-                  )}
-                </div>
-              </div>
+                    </div>
+                    <div className="text-zinc-400">
+                      {isSelected ? (
+                        <CheckSquare className="h-5 w-5 text-zinc-900" />
+                      ) : (
+                        <Square className="h-5 w-5 text-zinc-300" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              {quickLinkCandidates.length === 0 && (
+                <p className="p-6 text-center text-xs text-zinc-400">Nenhum fornecedor disponível encontrado.</p>
+              )}
+            </div>
 
-              <div className="flex justify-end gap-3 px-6 py-4 border-t border-zinc-200 bg-zinc-50">
-                <button
-                  onClick={() => setShowQuickLinkModal(false)}
-                  className="text-sm px-4 py-2 border border-zinc-300 rounded-lg hover:bg-zinc-100 font-medium cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleQuickLinkSubmit}
-                  disabled={quickLinkSelected.size === 0}
-                  className="text-sm bg-zinc-900 text-white px-4 py-2 rounded-lg font-medium hover:bg-zinc-800 disabled:opacity-50 cursor-pointer shadow-xs"
-                >
-                  Vincular Selecionados ({quickLinkSelected.size})
-                </button>
-              </div>
+            <div className="flex justify-end gap-3 pt-3 border-t border-zinc-200">
+              <button
+                onClick={() => setShowQuickLinkModal(false)}
+                className="text-sm px-4 py-2 border border-zinc-300 rounded-lg hover:bg-zinc-100 font-medium cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleQuickLinkSubmit}
+                disabled={quickLinkSelected.size === 0}
+                className="text-sm bg-zinc-900 text-white px-4 py-2 rounded-lg font-medium hover:bg-zinc-800 disabled:opacity-50 cursor-pointer shadow-xs"
+              >
+                Vincular Selecionados ({quickLinkSelected.size})
+              </button>
             </div>
           </div>
-        )}
+        </Modal>
+
+        <ConfirmDialog
+          aberto={confirmUnlinkTarget !== null}
+          titulo="Desvincular fornecedor"
+          mensagem={
+            confirmUnlinkTarget
+              ? `Deseja desvincular o fornecedor "${confirmUnlinkTarget.name || confirmUnlinkTarget.id}" do grupo?`
+              : ''
+          }
+          confirmarTexto="Desvincular"
+          variante="perigo"
+          onConfirmar={executarUnlink}
+          onFechar={() => setConfirmUnlinkTarget(null)}
+        />
       </div>
     );
   }
@@ -589,6 +605,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
   // === LIST VIEW ===
   return (
     <div className="space-y-4">
+      {aviso}
       {/* Toolbar */}
       <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3 flex-1 min-w-[280px]">
@@ -641,7 +658,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
           <button
             onClick={() => setViewFilter('unified_only')}
             className={`text-xs px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer flex items-center gap-1 ${
-              viewFilter === 'unified_only' ? 'bg-blue-600 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+              viewFilter === 'unified_only' ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
             }`}
           >
             <Layers className="h-3 w-3" />
@@ -690,7 +707,7 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
                 setUnifySearch('');
                 setShowUnifyModal(true);
               }}
-              className="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3 py-2 rounded-lg font-bold hover:bg-blue-100 flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              className="text-xs bg-zinc-50 text-zinc-900 border border-zinc-200 px-3 py-2 rounded-lg font-bold hover:bg-zinc-100 flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
             >
               <LinkIcon className="h-3.5 w-3.5" />
               Unir Fornecedores (CNPJs)
@@ -723,18 +740,18 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <h3 className="font-bold text-zinc-900 group-hover:text-blue-600 transition-colors truncate text-sm" title={s.name}>
+                    <h3 className="font-bold text-zinc-900 group-hover:text-zinc-700 transition-colors truncate text-sm" title={s.name}>
                       {s.name}
                     </h3>
                     {s.origem === 'nexus' && (
-                      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                         Nexus
                       </span>
                     )}
                   </div>
                   {hasLinked && (
-                    <span className="text-[11px] font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full border border-blue-200 shrink-0 flex items-center gap-1">
-                      <Layers className="h-3 w-3 text-blue-600" />
+                    <span className="text-[11px] font-bold bg-zinc-50 text-zinc-900 px-2 py-0.5 rounded-full border border-zinc-200 shrink-0 flex items-center gap-1">
+                      <Layers className="h-3 w-3 text-zinc-700" />
                       {s.linkedSuppliers!.length} CNPJs
                     </span>
                   )}
@@ -821,134 +838,121 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
       {/* Modal: Unir Fornecedores (Grupo Principal + Filiais) */}
       {showSugestoes && <SugestoesFornecedores onClose={() => setShowSugestoes(false)} onUnificado={loadSuppliers} />}
 
-      {showUnifyModal && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 bg-zinc-50/70">
-              <div>
-                <h3 className="font-bold text-lg text-zinc-900 flex items-center gap-2">
-                  <LinkIcon className="h-5 w-5 text-blue-600" />
-                  Unir Fornecedores / Vincular Múltiplos CNPJs
-                </h3>
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  Agrupe fornecedores que são a mesma empresa (matriz/filiais) sob um único Fornecedor Principal.
-                </p>
-              </div>
-              <button onClick={() => setShowUnifyModal(false)}>
-                <X className="h-5 w-5 text-zinc-400 hover:text-zinc-900 cursor-pointer" />
-              </button>
-            </div>
+      <Modal
+        isOpen={showUnifyModal}
+        onClose={() => setShowUnifyModal(false)}
+        title="Unir Fornecedores / Vincular Múltiplos CNPJs"
+        subtitle="Agrupe fornecedores que são a mesma empresa (matriz/filiais) sob um único Fornecedor Principal."
+        size="lg"
+      >
+        <div className="space-y-5">
+          {/* Passo 1: Escolher Fornecedor Principal */}
+          <div>
+            <label className="text-xs font-bold text-zinc-800 uppercase tracking-wider block mb-1.5">
+              1. Selecione o Fornecedor Principal (Matriz / Nome exibido) *
+            </label>
+            <select
+              value={unifyMainId}
+              onChange={e => {
+                const nextId = e.target.value;
+                setUnifyMainId(nextId);
+                const nextChildren = new Set(unifyChildIds);
+                nextChildren.delete(nextId);
+                setUnifyChildIds(nextChildren);
+              }}
+              className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+            >
+              <option value="">Selecione o fornecedor principal...</option>
+              {allSuppliersGlobal
+                .filter(s => !s.parentId)
+                .map(s => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.cnpj ? `(CNPJ: ${s.cnpj})` : `(ID: ${s.id})`}
+                  </option>
+                ))}
+            </select>
+          </div>
 
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-              {/* Passo 1: Escolher Fornecedor Principal */}
-              <div>
-                <label className="text-xs font-bold text-zinc-800 uppercase tracking-wider block mb-1.5">
-                  1. Selecione o Fornecedor Principal (Matriz / Nome exibido) *
+          {/* Passo 2: Selecionar Filiais / Outros CNPJs para vincular */}
+          {unifyMainId && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-zinc-800 uppercase tracking-wider block">
+                  2. Marque os fornecedores / CNPJs a serem unificados nesta matriz
                 </label>
-                <select
-                  value={unifyMainId}
-                  onChange={e => {
-                    const nextId = e.target.value;
-                    setUnifyMainId(nextId);
-                    const nextChildren = new Set(unifyChildIds);
-                    nextChildren.delete(nextId);
-                    setUnifyChildIds(nextChildren);
-                  }}
-                  className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                >
-                  <option value="">Selecione o fornecedor principal...</option>
-                  {allSuppliersGlobal
-                    .filter(s => !s.parentId)
-                    .map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} {s.cnpj ? `(CNPJ: ${s.cnpj})` : `(ID: ${s.id})`}
-                      </option>
-                    ))}
-                </select>
+                <span className="text-xs text-zinc-900 font-bold">
+                  {unifyChildIds.size} selecionado(s)
+                </span>
               </div>
 
-              {/* Passo 2: Selecionar Filiais / Outros CNPJs para vincular */}
-              {unifyMainId && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-zinc-800 uppercase tracking-wider block">
-                      2. Marque os fornecedores / CNPJs a serem unificados nesta matriz
-                    </label>
-                    <span className="text-xs text-blue-600 font-bold">
-                      {unifyChildIds.size} selecionado(s)
-                    </span>
-                  </div>
+              <div className="relative">
+                <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Filtrar por nome ou CNPJ..."
+                  value={unifySearch}
+                  onChange={e => setUnifySearch(e.target.value)}
+                  className="w-full border border-zinc-300 rounded-lg pl-9 pr-3 py-1.5 text-xs focus:ring-1 focus:ring-zinc-900 focus:outline-none"
+                />
+              </div>
 
-                  <div className="relative">
-                    <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      placeholder="Filtrar por nome ou CNPJ..."
-                      value={unifySearch}
-                      onChange={e => setUnifySearch(e.target.value)}
-                      className="w-full border border-zinc-300 rounded-lg pl-9 pr-3 py-1.5 text-xs focus:ring-1 focus:ring-zinc-900 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="max-h-56 overflow-y-auto divide-y divide-zinc-150 border border-zinc-200 rounded-lg">
-                    {unifyCandidates.map(s => {
-                      const isChecked = unifyChildIds.has(s.id);
-                      return (
-                        <div
-                          key={s.id}
-                          onClick={() => {
-                            const next = new Set(unifyChildIds);
-                            if (isChecked) next.delete(s.id);
-                            else next.add(s.id);
-                            setUnifyChildIds(next);
-                          }}
-                          className={`p-2.5 flex items-center justify-between cursor-pointer hover:bg-zinc-50 transition-colors ${
-                            isChecked ? 'bg-blue-50/60' : ''
-                          }`}
-                        >
-                          <div>
-                            <p className="text-xs font-bold text-zinc-900">{s.name}</p>
-                            <div className="text-[11px] text-zinc-500 flex items-center gap-2 mt-0.5">
-                              {s.cnpj && <span className="font-mono">CNPJ: {s.cnpj}</span>}
-                              <span>ID: {s.id}</span>
-                            </div>
-                          </div>
-                          <div>
-                            {isChecked ? (
-                              <CheckSquare className="h-4 w-4 text-blue-600" />
-                            ) : (
-                              <Square className="h-4 w-4 text-zinc-300" />
-                            )}
-                          </div>
+              <div className="max-h-56 overflow-y-auto divide-y divide-zinc-150 border border-zinc-200 rounded-lg">
+                {unifyCandidates.map(s => {
+                  const isChecked = unifyChildIds.has(s.id);
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => {
+                        const next = new Set(unifyChildIds);
+                        if (isChecked) next.delete(s.id);
+                        else next.add(s.id);
+                        setUnifyChildIds(next);
+                      }}
+                      className={`p-2.5 flex items-center justify-between cursor-pointer hover:bg-zinc-50 transition-colors ${
+                        isChecked ? 'bg-zinc-100' : ''
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-zinc-900">{s.name}</p>
+                        <div className="text-[11px] text-zinc-500 flex items-center gap-2 mt-0.5">
+                          {s.cnpj && <span className="font-mono">CNPJ: {s.cnpj}</span>}
+                          <span>ID: {s.id}</span>
                         </div>
-                      );
-                    })}
-                    {unifyCandidates.length === 0 && (
-                      <p className="p-6 text-center text-xs text-zinc-400">Nenhum fornecedor correspondente.</p>
-                    )}
-                  </div>
-                </div>
-              )}
+                      </div>
+                      <div>
+                        {isChecked ? (
+                          <CheckSquare className="h-4 w-4 text-zinc-900" />
+                        ) : (
+                          <Square className="h-4 w-4 text-zinc-300" />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {unifyCandidates.length === 0 && (
+                  <p className="p-6 text-center text-xs text-zinc-400">Nenhum fornecedor correspondente.</p>
+                )}
+              </div>
             </div>
+          )}
 
-            <div className="flex justify-end gap-3 px-6 py-4 border-t border-zinc-200 bg-zinc-50">
-              <button
-                onClick={() => setShowUnifyModal(false)}
-                className="text-sm px-4 py-2 border border-zinc-300 rounded-lg hover:bg-zinc-100 font-medium cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleUnify}
-                disabled={!unifyMainId || unifyChildIds.size === 0 || unifying}
-                className="text-sm bg-blue-600 text-white px-5 py-2 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50 cursor-pointer shadow-xs transition-colors"
-              >
-                {unifying ? 'Unificando...' : `Confirmar e Unir (${unifyChildIds.size} Filiais)`}
-              </button>
-            </div>
+          <div className="flex justify-end gap-3 pt-3 border-t border-zinc-200">
+            <button
+              onClick={() => setShowUnifyModal(false)}
+              className="text-sm px-4 py-2 border border-zinc-300 rounded-lg hover:bg-zinc-100 font-medium cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={handleUnify}
+              disabled={!unifyMainId || unifyChildIds.size === 0 || unifying}
+              className="text-sm bg-zinc-900 text-white px-5 py-2 rounded-lg font-bold hover:bg-zinc-800 disabled:opacity-50 cursor-pointer shadow-xs transition-colors"
+            >
+              {unifying ? 'Unificando...' : `Confirmar e Unir (${unifyChildIds.size} Filiais)`}
+            </button>
           </div>
         </div>
-      )}
+      </Modal>
 
       {/* Edit / Create Drawer */}
       <Drawer
@@ -1069,6 +1073,19 @@ export function SupplierManager({ mode = 'all', active = false }: { mode?: strin
         )}
       </Drawer>
       {previa && <PreviaAcaoDrawer previa={previa} onClose={() => setPrevia(null)} />}
+      <ConfirmDialog
+        aberto={confirmUnlinkTarget !== null}
+        titulo="Desvincular fornecedor"
+        mensagem={
+          confirmUnlinkTarget
+            ? `Deseja desvincular o fornecedor "${confirmUnlinkTarget.name || confirmUnlinkTarget.id}" do grupo?`
+            : ''
+        }
+        confirmarTexto="Desvincular"
+        variante="perigo"
+        onConfirmar={executarUnlink}
+        onFechar={() => setConfirmUnlinkTarget(null)}
+      />
     </div>
   );
 }

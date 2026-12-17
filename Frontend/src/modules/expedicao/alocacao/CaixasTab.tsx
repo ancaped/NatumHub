@@ -583,7 +583,7 @@ export function CaixasTab({
                         <span>
                           {c.alturaCm} × {c.comprimentoCm} × {c.larguraCm}
                         </span>
-                        <span className="block text-[10px] text-zinc-500">
+                        <span className="block text-[11px] text-zinc-500">
                           {((c.alturaCm * c.comprimentoCm * c.larguraCm) / 1000).toFixed(1)} L
                           {c.pesoTaraKg != null && c.pesoTaraKg > 0
                             ? ` · Tara ${c.pesoTaraKg} kg`
@@ -597,7 +597,7 @@ export function CaixasTab({
                           · {Math.round(best.aproveitamentoAreaPct)}%
                         </span>
                         {res.amarracao.temAmarracaoReal && (
-                          <span className="ml-1.5 text-[10px] font-sans font-semibold text-zinc-600">
+                          <span className="ml-1.5 text-[11px] font-sans font-semibold text-zinc-600">
                             · Amarração
                           </span>
                         )}
@@ -1001,7 +1001,7 @@ export function CaixasTab({
                                   {p.sugestaoInsumoErp ? ` (${p.sugestaoInsumoErp})` : ''}
                                 </div>
                                 {p.motivoSugestaoCaixa && (
-                                  <div className="text-[10px] text-amber-800">
+                                  <div className="text-[11px] text-amber-800">
                                     {p.motivoSugestaoCaixa}
                                   </div>
                                 )}
@@ -1009,7 +1009,7 @@ export function CaixasTab({
                                   <button
                                     type="button"
                                     onClick={() => aplicarSugestaoCaixaProduto(p)}
-                                    className="px-2 py-0.5 rounded bg-zinc-900 text-white text-[10px] font-bold cursor-pointer hover:bg-zinc-800"
+                                    className="px-2 py-0.5 rounded bg-zinc-900 text-white text-[11px] font-bold cursor-pointer hover:bg-zinc-800"
                                   >
                                     Prévia vincular CX {p.sugestaoCaixaCodigo}
                                   </button>

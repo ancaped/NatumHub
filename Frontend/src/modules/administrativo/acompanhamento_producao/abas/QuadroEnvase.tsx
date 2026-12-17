@@ -288,7 +288,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -297,7 +297,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(item.loteNumber, adiadoInfo.dataOriginal, 'envase', item.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -384,7 +384,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
 
                         <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                           <span className="font-bold text-zinc-900">
-                            {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[10px] text-zinc-500 font-normal">un</span>
+                            {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[11px] text-zinc-500 font-normal">un</span>
                           </span>
                           <span className="text-[11px] text-zinc-500">
                             {Number(item.quantityKg).toLocaleString('pt-BR')} kg
@@ -400,7 +400,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             <button
                               type="button"
                               onClick={() => handleMoveLinha(item, 'Linha 2')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
                               title="Mover para Linha 2"
                             >
                               L2
@@ -408,7 +408,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             <button
                               type="button"
                               onClick={() => handleMoveLinha(item, 'Linha 3')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded cursor-pointer transition-colors"
                               title="Mover para Linha 3 (Óleos)"
                             >
                               L3
@@ -563,7 +563,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -572,7 +572,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(item.loteNumber, adiadoInfo.dataOriginal, 'envase', item.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -659,7 +659,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
 
                         <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                           <span className="font-bold text-zinc-900">
-                            {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[10px] text-zinc-500 font-normal">un</span>
+                            {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[11px] text-zinc-500 font-normal">un</span>
                           </span>
                           <span className="text-[11px] text-zinc-500">
                             {Number(item.quantityKg).toLocaleString('pt-BR')} kg
@@ -675,7 +675,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             <button
                               type="button"
                               onClick={() => handleMoveLinha(item, 'Linha 1')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
                               title="Mover para Linha 1"
                             >
                               L1
@@ -683,7 +683,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             <button
                               type="button"
                               onClick={() => handleMoveLinha(item, 'Linha 3')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded cursor-pointer transition-colors"
                               title="Mover para Linha 3 (Óleos)"
                             >
                               L3
@@ -839,7 +839,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -848,7 +848,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(item.loteNumber, adiadoInfo.dataOriginal, 'envase', item.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -935,7 +935,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
 
                         <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                           <span className="font-bold text-zinc-900">
-                            {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[10px] text-zinc-500 font-normal">un</span>
+                            {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[11px] text-zinc-500 font-normal">un</span>
                           </span>
                           <span className="text-[11px] text-zinc-500">
                             {Number(item.quantityKg).toLocaleString('pt-BR')} kg
@@ -951,7 +951,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             <button
                               type="button"
                               onClick={() => handleMoveLinha(item, 'Linha 1')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
                               title="Mover para Linha 1"
                             >
                               L1
@@ -959,7 +959,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             <button
                               type="button"
                               onClick={() => handleMoveLinha(item, 'Linha 2')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-50 text-zinc-700 hover:text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
                               title="Mover para Linha 2"
                             >
                               L2
@@ -1016,7 +1016,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                   <Package className="h-4 w-4 text-white" />
                   <div>
                     <span className="text-sm font-extrabold tracking-tight">Lotes</span>
-                    <span className="block text-[11px] md:text-[10px] font-medium text-zinc-300">Aguardando encaixe no envase</span>
+                    <span className="block text-[11px] md:text-[11px] font-medium text-zinc-300">Aguardando encaixe no envase</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1123,27 +1123,27 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 font-mono text-xs font-extrabold text-zinc-900 flex-wrap">
                             {renderLoteNumberBadge(lote.loteNumber)}
-                            <span className="text-[11px] md:text-[10px] text-zinc-400 font-normal">({lote.productCode})</span>
+                            <span className="text-[11px] md:text-[11px] text-zinc-400 font-normal">({lote.productCode})</span>
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isLoteParcial(lote) && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
                                 Parcial
                               </span>
                             )}
                             {isLoteTerceirizado(lote) && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Lote Terceirizado">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Lote Terceirizado">
                                 Terceirizado
                               </span>
                             )}
                             {encaixeSearch.trim() && scheduledItem?.dataProgramada && parseLoteDateToIso(scheduledItem.dataProgramada) === envaseSelectedDate && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 font-sans">Já programado para esta data</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 font-sans">Já programado para esta data</span>
                             )}
                             {encaixeSearch.trim() && scheduledItem?.dataProgramada && parseLoteDateToIso(scheduledItem.dataProgramada) !== envaseSelectedDate && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-50 text-zinc-700 border border-zinc-200 font-sans">Agendado em {(() => { const iso = parseLoteDateToIso(scheduledItem.dataProgramada) || ''; const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}` : formatDateOnly(iso); })()}</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-50 text-zinc-700 border border-zinc-200 font-sans">Agendado em {(() => { const iso = parseLoteDateToIso(scheduledItem.dataProgramada) || ''; const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}` : formatDateOnly(iso); })()}</span>
                             )}
                           </div>
                           <div className="flex items-center gap-1">
@@ -1184,7 +1184,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
-                            <span className="text-[11px] md:text-[10px] font-bold px-2 py-0.5 rounded-md bg-zinc-50 text-zinc-800 border border-zinc-200">
+                            <span className="text-[11px] md:text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-50 text-zinc-800 border border-zinc-200">
                               {getEffectiveStatus(lote)}
                             </span>
                           </div>
@@ -1196,7 +1196,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
 
                         <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                           <span className="font-bold text-zinc-900">
-                            {formatarUnidadesLote(lote, "text-[11px] md:text-[10px] text-zinc-500 font-normal")}
+                            {formatarUnidadesLote(lote, "text-[11px] md:text-[11px] text-zinc-500 font-normal")}
                           </span>
                           <span className="text-[11px] text-zinc-500">
                             {Number(lote.quantityKg || 0).toLocaleString('pt-BR')} kg
@@ -1226,13 +1226,13 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                           {isScheduled && scheduledItem ? (
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between">
-                                <span className="text-[11px] md:text-[10px] font-bold text-zinc-700 bg-zinc-50 border border-zinc-200 px-2 py-0.5 rounded">
+                                <span className="text-[11px] md:text-[11px] font-bold text-zinc-700 bg-zinc-50 border border-zinc-200 px-2 py-0.5 rounded">
                                   {scheduledItem.linha} ({scheduledItem.ordem}º)
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveEnvase(scheduledItem.id, lote.loteNumber)}
-                                  className="text-[11px] md:text-[10px] font-bold text-red-600 hover:text-red-800 hover:underline cursor-pointer flex items-center gap-0.5"
+                                  className="text-[11px] md:text-[11px] font-bold text-red-600 hover:text-red-800 hover:underline cursor-pointer flex items-center gap-0.5"
                                   title="Remover do quadro de envase"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -1244,7 +1244,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                                   <button
                                     type="button"
                                     onClick={() => handleMoveLinha(scheduledItem, 'Linha 1')}
-                                    className="flex-1 py-0.5 text-[11px] md:text-[10px] font-bold bg-zinc-50 text-zinc-800 border border-zinc-200 rounded hover:bg-zinc-100 cursor-pointer text-center"
+                                    className="flex-1 py-0.5 text-[11px] md:text-[11px] font-bold bg-zinc-50 text-zinc-800 border border-zinc-200 rounded hover:bg-zinc-100 cursor-pointer text-center"
                                     title="Mover para Linha 1"
                                   >
                                     L1
@@ -1254,7 +1254,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                                   <button
                                     type="button"
                                     onClick={() => handleMoveLinha(scheduledItem, 'Linha 2')}
-                                    className="flex-1 py-0.5 text-[11px] md:text-[10px] font-bold bg-zinc-50 text-zinc-800 border border-zinc-200 rounded hover:bg-zinc-100 cursor-pointer text-center"
+                                    className="flex-1 py-0.5 text-[11px] md:text-[11px] font-bold bg-zinc-50 text-zinc-800 border border-zinc-200 rounded hover:bg-zinc-100 cursor-pointer text-center"
                                     title="Mover para Linha 2"
                                   >
                                     L2
@@ -1264,7 +1264,7 @@ export default function QuadroEnvase({ dragOverTarget, encaixeSearch, envaseDayS
                                   <button
                                     type="button"
                                     onClick={() => handleMoveLinha(scheduledItem, 'Linha 3')}
-                                    className="flex-1 py-0.5 text-[11px] md:text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded hover:bg-amber-100 cursor-pointer text-center"
+                                    className="flex-1 py-0.5 text-[11px] md:text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded hover:bg-amber-100 cursor-pointer text-center"
                                     title="Mover para Linha 3 (Óleos)"
                                   >
                                     L3

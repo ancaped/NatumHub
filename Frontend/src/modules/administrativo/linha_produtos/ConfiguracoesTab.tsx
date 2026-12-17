@@ -252,7 +252,7 @@ export default function ConfiguracoesTab({ products, categories, setCategories, 
           <div className={cn(painel, 'lg:col-span-3 space-y-3')}>
             <h3 className={cn(titulo, 'flex items-center justify-between')}>
               Subcategorias cadastradas
-              <span className="text-[10px] font-bold bg-zinc-100 text-zinc-600 rounded-full px-2 py-0.5 tabular-nums">{subcategorias.length}</span>
+              <span className="text-[11px] font-bold bg-zinc-100 text-zinc-600 rounded-full px-2 py-0.5 tabular-nums">{subcategorias.length}</span>
             </h3>
             <div className="max-h-[420px] overflow-y-auto border border-zinc-100 rounded-xl divide-y divide-zinc-100">
               {subcategorias.length === 0 ? (
@@ -264,7 +264,7 @@ export default function ConfiguracoesTab({ products, categories, setCategories, 
                     <div key={cat.id} className="flex justify-between items-center gap-2 pl-3.5 pr-1.5 py-1.5 min-h-[44px] text-xs hover:bg-zinc-50 transition-colors">
                       <div className="min-w-0">
                         <div className="font-bold text-zinc-800 truncate">{cat.name}</div>
-                        <div className="text-[10px] text-zinc-500 uppercase font-semibold tracking-wider truncate">Pai: {parentName}</div>
+                        <div className="text-[11px] text-zinc-500 uppercase font-semibold tracking-wider truncate">Pai: {parentName}</div>
                       </div>
                       <button
                         type="button"

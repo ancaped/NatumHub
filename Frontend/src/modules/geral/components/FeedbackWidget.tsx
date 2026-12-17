@@ -14,6 +14,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { buildFeedbackPagePath, splitFeedbackPagePath } from '../lib/viewLabels';
 import { MODULE_CATALOG, resolveCatalogItem, type ModuleCatalogItem } from '../lib/moduloCatalog';
 import type { AuthUser } from '../lib/auth';
+import { useAviso } from './ui';
+import { mensagemErroApi } from '../lib/apiError';
 
 interface FeedbackWidgetProps {
   currentView?: string;
@@ -159,6 +161,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
   const moduleDropdownRef = useRef<HTMLDivElement>(null);
 
   // Modo Inspetor / Apontar Elemento na Tela
+  const { avisar, aviso } = useAviso();
   const [isInspecting, setIsInspecting] = useState(false);
   const [inspectedElement, setInspectedElement] = useState<{
     label: string;
@@ -372,8 +375,8 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
       setScreenshot(dataUrl);
       setIncludeScreenshot(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      alert('Erro ao capturar a tela: ' + msg);
+      const msg = mensagemErroApi(err);
+      avisar(`Erro ao capturar a tela: ${msg}`, 'erro');
     } finally {
       setLoading(false);
     }
@@ -441,8 +444,8 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
       }, 1200);
     } catch (err: any) {
       console.error('Failed to send feedback:', err);
-      const msg = err?.message || (typeof err === 'string' ? err : 'Tente novamente.');
-      alert(`Erro ao enviar feedback: ${msg}`);
+      const msg = mensagemErroApi(err, 'Tente novamente.');
+      avisar(`Erro ao enviar feedback: ${msg}`, 'erro');
     } finally {
       setLoading(false);
     }
@@ -468,7 +471,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
       setTimeout(() => notesBottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
       loadFeedbacksList();
     } catch (err) {
-      alert('Erro ao adicionar comentário.');
+      avisar('Erro ao adicionar comentário.', 'erro');
     } finally {
       setSavingNote(false);
     }
@@ -487,7 +490,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
       setSelectedFeedback((prev) => prev ? { ...prev, status: newStatus } : null);
       loadFeedbacksList();
     } catch (err) {
-      alert('Erro ao atualizar status.');
+      avisar('Erro ao atualizar status.', 'erro');
     } finally {
       setUpdatingStatus(false);
     }
@@ -597,7 +600,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
             transition: 'all 0.05s ease-out',
           }}
         >
-          <div className="absolute -top-6 left-0 bg-zinc-900 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow whitespace-nowrap border border-zinc-700 pointer-events-none flex items-center gap-1">
+          <div className="absolute -top-6 left-0 bg-zinc-900 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow whitespace-nowrap border border-zinc-700 pointer-events-none flex items-center gap-1">
             <Target className="w-2.5 h-2.5 text-zinc-300" />
             <span>{hoveredLabel}</span>
           </div>
@@ -817,7 +820,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                                 Módulo
                               </label>
                               {detectedFromView && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded border border-zinc-200">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded border border-zinc-200">
                                   <Sparkles className="w-2.5 h-2.5 text-zinc-600" />
                                   Detectado da tela atual
                                 </span>
@@ -863,7 +866,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                                     ) : (
                                       filteredCatalogGroups.map(([group, items]) => (
                                         <div key={group} className="space-y-0.5">
-                                          <div className="px-2 py-1 text-[10px] font-bold text-zinc-400 uppercase tracking-wider bg-zinc-50/50 rounded">
+                                          <div className="px-2 py-1 text-[11px] font-bold text-zinc-400 uppercase tracking-wider bg-zinc-50/50 rounded">
                                             {group}
                                           </div>
                                           {items.map((item) => (
@@ -907,7 +910,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                                 Tela / aba (opcional)
                               </label>
                               {subPage && (
-                                <span className="text-[10px] text-zinc-400 font-mono">
+                                <span className="text-[11px] text-zinc-400 font-mono">
                                   {subPage}
                                 </span>
                               )}
@@ -936,7 +939,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                         >
                           {loading ? 'Enviando...' : 'Enviar relato'}
                         </button>
-                        <p className="text-[10px] text-zinc-400 text-center">
+                        <p className="text-[11px] text-zinc-400 text-center">
                           Registramos seu nome, a hora e os logs da tela.
                           <span className="hidden sm:inline"> Ctrl+Enter envia.</span>
                         </p>
@@ -972,7 +975,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                           )}
                         >
                           <span>Todos</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-600 font-semibold">
+                          <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-600 font-semibold">
                             {feedbacksList.length}
                           </span>
                         </button>
@@ -988,7 +991,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                           )}
                         >
                           <span>Abertos</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-600 font-semibold">
+                          <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-600 font-semibold">
                             {openCount}
                           </span>
                         </button>
@@ -1009,7 +1012,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                           <span>Aguardando</span>
                           <span
                             className={cn(
-                              'text-[10px] px-1.5 py-0.2 rounded-full font-bold',
+                              'text-[11px] px-1.5 py-0.2 rounded-full font-bold',
                               feedbackFilterStatus === 'AWAITING_REVIEW'
                                 ? 'bg-amber-600 text-white'
                                 : awaitingCount > 0
@@ -1032,7 +1035,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                           )}
                         >
                           <span>Finalizados</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-600 font-semibold">
+                          <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-600 font-semibold">
                             {resolvedCount}
                           </span>
                         </button>
@@ -1055,21 +1058,21 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                             >
                               <div className="flex items-center justify-between gap-2">
                                 {fb.status === 'awaiting_review' ? (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-800 border-amber-200 flex items-center gap-1 shadow-2xs">
+                                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-800 border-amber-200 flex items-center gap-1 shadow-2xs">
                                     <Clock className="w-2.5 h-2.5 text-amber-600" />
                                     Aguardando Aprovação
                                   </span>
                                 ) : fb.status === 'resolved' ? (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center gap-1">
+                                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200 flex items-center gap-1">
                                     <Check className="w-2.5 h-2.5 text-emerald-600" />
                                     Finalizado
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-zinc-100 text-zinc-800 border-zinc-200">
+                                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-zinc-100 text-zinc-800 border-zinc-200">
                                     {label}
                                   </span>
                                 )}
-                                <span className="text-[10px] text-zinc-400 font-mono">
+                                <span className="text-[11px] text-zinc-400 font-mono">
                                   {fb.requestedBy ? `@${fb.requestedBy}` : 'Operador'}
                                 </span>
                               </div>
@@ -1078,7 +1081,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                                 {fb.description}
                               </p>
 
-                              <div className="flex items-center justify-between text-[10px] text-zinc-400 pt-1 border-t border-zinc-100">
+                              <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-1 border-t border-zinc-100">
                                 <span className="truncate max-w-[220px]">{fb.page}</span>
                                 <div className="flex items-center gap-2">
                                   {fb.hasScreenshot && <Camera className="w-3 h-3 text-zinc-400" />}
@@ -1124,7 +1127,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                             </select>
                           </div>
                         ) : (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-zinc-100 text-zinc-800 border-zinc-200">
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-zinc-100 text-zinc-800 border-zinc-200">
                             {STATUS_LABELS[selectedFeedback.status] || 'Pendente'}
                           </span>
                         )}
@@ -1146,7 +1149,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                             <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                             <div className="text-[11px] text-amber-900 truncate">
                               <span className="font-bold block">{isSupervisor ? 'Aguardando sua Aprovação' : 'Aguardando conferência'}</span>
-                              <span className="text-zinc-600 truncate block text-[10px]">{isSupervisor ? 'Ajuste realizado. Aprove ou reabra para ajustes.' : 'Ajuste realizado. O supervisor aprova ou reabre.'}</span>
+                              <span className="text-zinc-600 truncate block text-[11px]">{isSupervisor ? 'Ajuste realizado. Aprove ou reabra para ajustes.' : 'Ajuste realizado. O supervisor aprova ou reabre.'}</span>
                             </div>
                           </div>
                           {isSupervisor && (
@@ -1177,7 +1180,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
 
                     {/* Timeline de Comentários / Chat */}
                     <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-zinc-50/50">
-                      <div className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider text-center my-1">
+                      <div className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider text-center my-1">
                         Histórico & Comentários
                       </div>
 
@@ -1189,7 +1192,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
                               key={note.id}
                               className={cn('flex flex-col', isMe ? 'items-end' : 'items-start')}
                             >
-                              <span className="text-[10px] text-zinc-400 px-1 mb-0.5 font-bold">
+                              <span className="text-[11px] text-zinc-400 px-1 mb-0.5 font-bold">
                                 {note.author}
                               </span>
                               <div
@@ -1238,6 +1241,7 @@ export function FeedbackWidget({ currentView, visible = false, currentUser }: Fe
           </motion.div>
         )}
       </AnimatePresence>
+      {aviso}
     </>
   );
 }

@@ -139,7 +139,7 @@ export default function NexusLogo({
           {showVersion && versao && (
             <span
               className={cn(
-                'text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md border',
+                'text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-md border',
                 dark
                   ? 'bg-zinc-800 text-zinc-300 border-zinc-700'
                   : 'bg-zinc-100 text-zinc-600 border-zinc-200'
@@ -152,7 +152,7 @@ export default function NexusLogo({
         {subtitle && (
           <p
             className={cn(
-              'text-[9px] font-bold uppercase tracking-wider -mt-0.5 truncate',
+              'text-[11px] font-bold uppercase tracking-wider -mt-0.5 truncate',
               dark ? 'text-zinc-400' : 'text-zinc-500'
             )}
           >

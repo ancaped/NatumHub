@@ -235,7 +235,7 @@ export default function CalendarioTab({ calendarDays, calendarSearch, calendarSt
                       {hasItems && (
                         <div className="flex items-center gap-1">
                           <span className={cn(
-                            "text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-full",
+                            "text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-full",
                             cell.openCount > 0 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900"
                           )}>
                             {cell.items.length} {cell.items.length === 1 ? 'lote' : 'lotes'}
@@ -246,7 +246,7 @@ export default function CalendarioTab({ calendarDays, calendarSearch, calendarSt
 
                     {/* Feriado */}
                     {cell.holiday && (
-                      <span className="text-[11px] md:text-[9px] font-semibold text-red-600 truncate block mt-0.5" title={cell.holiday.name}>
+                      <span className="text-[11px] md:text-[11px] font-semibold text-red-600 truncate block mt-0.5" title={cell.holiday.name}>
                         {cell.holiday.name}
                       </span>
                     )}
@@ -260,7 +260,7 @@ export default function CalendarioTab({ calendarDays, calendarSearch, calendarSt
                           <div
                             key={loteRowKey(item)}
                             className={cn(
-                              "text-[11px] md:text-[10px] px-1.5 py-0.5 rounded-md truncate font-medium border flex items-center justify-between gap-1",
+                              "text-[11px] md:text-[11px] px-1.5 py-0.5 rounded-md truncate font-medium border flex items-center justify-between gap-1",
                               isEa || isFinal
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                 : getBadgeClass(item.customStatus)
@@ -271,14 +271,14 @@ export default function CalendarioTab({ calendarDays, calendarSearch, calendarSt
                               <strong className="font-mono mr-1">{rotuloLote(item.loteNumber)}:</strong>
                               {item.productDescription}
                             </span>
-                            <span className="font-mono text-[11px] md:text-[9px] opacity-75 shrink-0">
+                            <span className="font-mono text-[11px] md:text-[11px] opacity-75 shrink-0">
                               {item.quantityKg}kg
                             </span>
                           </div>
                         );
                       })}
                       {cell.items.length > 3 && (
-                        <div className="text-[11px] md:text-[9px] font-bold text-zinc-400 text-center">
+                        <div className="text-[11px] md:text-[11px] font-bold text-zinc-400 text-center">
                           +{cell.items.length - 3} mais...
                         </div>
                       )}
@@ -338,15 +338,15 @@ export default function CalendarioTab({ calendarDays, calendarSearch, calendarSt
                           </td>
                           <td className="py-2.5 px-3">
                             <div className="font-bold text-zinc-900">{item.productDescription}</div>
-                            <div className="text-[11px] md:text-[10px] font-mono text-zinc-400">SKU: {item.productCode}</div>
+                            <div className="text-[11px] md:text-[11px] font-mono text-zinc-400">SKU: {item.productCode}</div>
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
                             <div className="font-bold text-zinc-900">{formatarUnidadesLote(item)}</div>
-                            <div className="text-[11px] md:text-[10px] text-zinc-500 font-semibold">{Number(item.quantityKg || 0).toLocaleString('pt-BR')} kg</div>
+                            <div className="text-[11px] md:text-[11px] text-zinc-500 font-semibold">{Number(item.quantityKg || 0).toLocaleString('pt-BR')} kg</div>
                           </td>
                           <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <span className={cn(
-                              "inline-flex items-center px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-semibold border",
+                              "inline-flex items-center px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-semibold border",
                               getErpBadgeClass(item.erpStatus)
                             )}>
                               {isEa ? 'Concluído (EA)' : item.erpStatusLabel}
@@ -379,7 +379,7 @@ export default function CalendarioTab({ calendarDays, calendarSearch, calendarSt
                               </optgroup>
                             </select>
                           </td>
-                          <td className="py-2 px-3 text-[11px] md:text-[10px] font-medium text-zinc-600 whitespace-nowrap">
+                          <td className="py-2 px-3 text-[11px] md:text-[11px] font-medium text-zinc-600 whitespace-nowrap">
                             <div className="flex flex-col gap-0.5">
                               {item.dataPesagem && <div>🟡 <strong>Pesagem:</strong> {formatDateShort(item.dataPesagem)}</div>}
                               {item.dataProducao && <div>🔵 <strong>Produzido:</strong> {formatDateShort(item.dataProducao)}</div>}

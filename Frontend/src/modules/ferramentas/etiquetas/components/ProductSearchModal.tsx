@@ -178,7 +178,7 @@ export default function ProductSearchModal({
 
   const getTypeBadge = (type: string) => {
     const base =
-      'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-600 border border-zinc-200 inline-flex items-center gap-1';
+      'px-1.5 py-0.5 rounded text-[11px] font-semibold bg-zinc-100 text-zinc-600 border border-zinc-200 inline-flex items-center gap-1';
     switch (type) {
       case 'produto':
         return (

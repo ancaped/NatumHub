@@ -265,7 +265,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                 </div>
 
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl shadow-2xs flex flex-col justify-center text-xs">
-                  <span className="text-[11px] md:text-[10px] font-bold text-zinc-500 uppercase tracking-wide block mb-1">
+                  <span className="text-[11px] md:text-[11px] font-bold text-zinc-500 uppercase tracking-wide block mb-1">
                     Divisão por Linhas
                   </span>
                   <div className="space-y-0.5 text-[11px] font-mono">
@@ -323,7 +323,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                             <div className="px-3 py-2 bg-zinc-900 text-white flex items-center justify-between">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="font-extrabold text-xs tracking-tight truncate">{group.title}</span>
-                                <span className="px-1.5 py-0.2 rounded-full text-[11px] md:text-[10px] font-mono font-bold bg-white/20 text-white shrink-0">
+                                <span className="px-1.5 py-0.2 rounded-full text-[11px] md:text-[11px] font-mono font-bold bg-white/20 text-white shrink-0">
                                   {group.items.length}
                                 </span>
                               </div>
@@ -352,12 +352,12 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                                   >
                                     <div className="flex items-center justify-between gap-1 text-[11px]">
                                       <div className="flex items-center gap-1.5 font-mono">
-                                        <span className="font-extrabold px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[11px] md:text-[10px]">
+                                        <span className="font-extrabold px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[11px] md:text-[11px]">
                                           {it.ordem > 0 && it.ordem < 999 ? `${it.ordem}º` : '—'}
                                         </span>
                                         <span className="font-bold text-zinc-900">{rotuloLote(it.loteNumber)}</span>
                                       </div>
-                                      <div className="flex items-center gap-1 font-mono text-[11px] md:text-[10px] text-zinc-500">
+                                      <div className="flex items-center gap-1 font-mono text-[11px] md:text-[11px] text-zinc-500">
                                         <span>{it.productCode}</span>
                                         {relatorioDataInicio !== relatorioDataFim && (
                                           <span className="px-1 py-0.2 bg-zinc-100 rounded text-zinc-700 font-semibold">{it.dataProgramadaFmt}</span>
@@ -373,10 +373,10 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                                       <div>
                                         <strong className="text-zinc-700">{Number(it.quantity).toLocaleString('pt-BR')} un</strong>
                                         {it.quantityKg > 0 && (
-                                          <span className="text-zinc-500 text-[11px] md:text-[10px] ml-1">({Number(it.quantityKg).toLocaleString('pt-BR')} kg)</span>
+                                          <span className="text-zinc-500 text-[11px] md:text-[11px] ml-1">({Number(it.quantityKg).toLocaleString('pt-BR')} kg)</span>
                                         )}
                                       </div>
-                                      <div className="text-[11px] md:text-[10px] font-sans font-semibold">
+                                      <div className="text-[11px] md:text-[11px] font-sans font-semibold">
                                         {it.statusEnvase === 'EM_ENVASE' && <span className="text-zinc-700">⚡ Em Envase</span>}
                                         {it.statusEnvase === 'EM_ESPERA' && (
                                           <span className="text-amber-700 truncate max-w-[120px]" title={it.observacoes}>
@@ -415,7 +415,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                                   <span className="text-zinc-500">{it.productCode}</span>
                                 </div>
                                 <div className="font-semibold text-zinc-800 truncate text-[11px]">{it.productDescription}</div>
-                                <div className="flex justify-between text-[11px] md:text-[10px] font-mono text-zinc-800">
+                                <div className="flex justify-between text-[11px] md:text-[11px] font-mono text-zinc-800">
                                   <strong>{Number(it.quantity).toLocaleString('pt-BR')} un</strong>
                                   <span>{Number(it.quantityKg).toLocaleString('pt-BR')} kg</span>
                                 </div>
@@ -428,7 +428,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                   ) : relatorioAgrupamento === 'produto' ? (
                     /* Visualização Consolidada por SKU */
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[11px] md:text-[10px] tracking-wider sticky top-0">
+                      <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[11px] md:text-[11px] tracking-wider sticky top-0">
                         <tr>
                           <th className="py-2 px-3">Cód. SKU</th>
                           <th className="py-2 px-3">Descrição do Produto</th>
@@ -478,7 +478,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                   ) : (
                     /* Visualização Detalhada em Tabela */
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[11px] md:text-[10px] tracking-wider sticky top-0">
+                      <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[11px] md:text-[11px] tracking-wider sticky top-0">
                         <tr>
                           <th className="py-2 px-2.5">Data</th>
                           <th className="py-2 px-2.5">Linha</th>
@@ -496,7 +496,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                         {relatorioEnvaseItems.map((it, idx) => (
                           <tr key={`${it.id}_${idx}`} className="hover:bg-zinc-50/80">
                             <td className="py-2 px-2.5 font-mono text-zinc-700 whitespace-nowrap">
-                              {it.dataProgramadaFmt} <span className="text-[11px] md:text-[10px] text-zinc-400">({it.diaSemana})</span>
+                              {it.dataProgramadaFmt} <span className="text-[11px] md:text-[11px] text-zinc-400">({it.diaSemana})</span>
                             </td>
                             <td className="py-2 px-2.5 font-bold text-zinc-800 whitespace-nowrap">
                               {it.linha}
@@ -524,7 +524,7 @@ export default function RelatorioEnvaseModal({ handleExportRelatorioEnvaseExcel,
                             </td>
                             <td className="py-2 px-2.5 whitespace-nowrap">
                               <span className={cn(
-                                "px-2 py-0.5 rounded text-[11px] md:text-[10px] font-bold font-mono",
+                                "px-2 py-0.5 rounded text-[11px] md:text-[11px] font-bold font-mono",
                                 it.statusEnvase === 'CONCLUIDO' ? "bg-emerald-100 text-emerald-800" :
                                 it.statusEnvase === 'EM_ENVASE' ? "bg-amber-100 text-amber-800" :
                                 it.statusEnvase === 'EM_ESPERA' ? "bg-red-100 text-red-800" :

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../../geral/lib/utils';
 import { useLinhas, useLinhasPorNome, opcoesComSublinhas } from '../useLinhas';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
 
 interface SimulatedProduct {
   codigo: string;
@@ -81,6 +82,8 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
 
   // Expanded insumo drill-down (traceability)
   const [expandedInsumo, setExpandedInsumo] = useState<string | null>(null);
+  const [confirmLimpar, setConfirmLimpar] = useState(false);
+  const { avisar, aviso } = useAviso();
 
   // Line quick actions state
   const [lineMonthsInput, setLineMonthsInput] = useState<string>('2');
@@ -363,7 +366,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
     });
 
     if (itemsToAdd.length === 0) {
-      alert(`Todos os produtos da linha "${lineName}" já estão na simulação.`);
+      avisar(`Todos os produtos da linha "${lineName}" já estão na simulação.`, 'info');
       return;
     }
 
@@ -450,10 +453,13 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
   };
 
   const handleClearAll = () => {
-    if (confirm('Limpar todos os produtos da simulação atual?')) {
-      setSimulatedProducts([]);
-      saveToLocalStorage([]);
-    }
+    setConfirmLimpar(true);
+  };
+
+  const executarLimparSimulacao = () => {
+    setConfirmLimpar(false);
+    setSimulatedProducts([]);
+    saveToLocalStorage([]);
   };
 
   const demandsByCode = useMemo(() => {
@@ -734,7 +740,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
 
   const handlePrint = () => {
     if (calculatedRequirements.length === 0) {
-      alert("A lista de insumos calculados está vazia.");
+      avisar('A lista de insumos calculados está vazia.', 'erro');
       return;
     }
 
@@ -758,7 +764,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
     
     const doc = iframe.contentWindow?.document;
     if (!doc) {
-      alert("Não foi possível iniciar a impressão.");
+      avisar('Não foi possível iniciar a impressão.', 'erro');
       return;
     }
 
@@ -875,10 +881,11 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
 
   return (
     <div className="space-y-4 text-zinc-900">
+      {aviso}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Produtos no Cenário</span>
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">Produtos no Cenário</span>
             <div className="flex items-baseline gap-1.5 mt-0.5">
               <span className="text-xl font-bold text-zinc-900">{summary.productsCount}</span>
               <span className="text-[11px] text-zinc-400 font-semibold">({summary.totalUnits.toLocaleString('pt-BR')} un)</span>
@@ -891,7 +898,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
 
         <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Matérias-Primas</span>
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">Matérias-Primas</span>
             <span className="text-xl font-bold text-zinc-900 mt-0.5 block">{summary.mpCount}</span>
           </div>
           <div className="p-2 rounded-lg bg-zinc-100 text-zinc-700">
@@ -901,7 +908,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
 
         <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Embalagens</span>
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">Embalagens</span>
             <span className="text-xl font-bold text-zinc-900 mt-0.5 block">{summary.embCount}</span>
           </div>
           <div className="p-2 rounded-lg bg-zinc-100 text-zinc-700">
@@ -916,7 +923,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
             : "bg-white border-zinc-200"
         )}>
           <div>
-            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Insumos com Déficit</span>
+            <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">Insumos com Déficit</span>
             <span className={cn(
               "text-xl font-bold mt-0.5 block",
               summary.deficitCount > 0 ? "text-rose-600" : "text-zinc-900"
@@ -955,7 +962,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
           <div className="border border-zinc-200 rounded-xl overflow-hidden">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-zinc-50 border-b border-zinc-200 text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] text-zinc-500 font-bold uppercase tracking-wider">
                   <th className="py-2.5 px-4 w-28">Código</th>
                   <th className="py-2.5 px-4">Produto / Kit</th>
                   <th className="py-2.5 px-4 w-40">Linha</th>
@@ -987,7 +994,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                           <td className="py-2.5 px-4 font-mono font-bold text-zinc-700">
                             {product.codigo}
                             {isKit && (
-                              <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-extrabold uppercase bg-purple-50 text-purple-700 border border-purple-200 rounded">
+                              <span className="ml-1.5 px-1.5 py-0.5 text-[11px] font-extrabold uppercase bg-zinc-50 text-zinc-900 border border-zinc-200 rounded">
                                 Kit
                               </span>
                             )}
@@ -995,7 +1002,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                           <td className="py-2.5 px-4 font-semibold text-zinc-900">{product.descricao}</td>
                           <td className="py-2.5 px-4 text-zinc-500">{rotuloPorNome(product.nome_linha)}</td>
                           <td className="py-2.5 px-4">
-                            <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            <span className="inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                               {product.status_label || 'Crítico'}
                             </span>
                           </td>
@@ -1035,15 +1042,15 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                               </td>
                               <td className="py-2 px-4 text-[11px] text-zinc-700">
                                 <span className="font-semibold">{comp.descricao || comp.codigo}</span>
-                                <span className="block text-[10px] text-zinc-400">
+                                <span className="block text-[11px] text-zinc-400">
                                   {hasForm
                                     ? `${(formulations[comp.codigo] || []).length} insumos mapeados · ${comp.quantidade}/kit`
                                     : `Item direto do kit · ${comp.quantidade}/kit`}
                                 </span>
                               </td>
-                              <td className="py-2 px-4 text-[10px] text-zinc-400">via kit {product.codigo}</td>
+                              <td className="py-2 px-4 text-[11px] text-zinc-400">via kit {product.codigo}</td>
                               <td className="py-2 px-4">
-                                <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-medium bg-zinc-100 text-zinc-600 border border-zinc-200">
+                                <span className="inline-flex px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-600 border border-zinc-200">
                                   Componente
                                 </span>
                               </td>
@@ -1125,7 +1132,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                 <span className="text-xs font-bold text-zinc-800 flex items-center gap-1.5">
                   <Sliders className="w-4 h-4 text-zinc-600" />
                   Simulação da Linha: <strong className="text-zinc-950 underline">{rotuloPorNome(selectedLine)}</strong>
-                  <span className="text-[10px] text-zinc-400 font-normal ml-1">
+                  <span className="text-[11px] text-zinc-400 font-normal ml-1">
                     ({allProducts.filter(p => nomesDoFiltro(selectedLine).includes(p.nome_linha)).length} produtos no catálogo)
                   </span>
                 </span>
@@ -1210,7 +1217,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                     <div>
                       <span className="font-mono font-bold text-zinc-900 block">{product.codigo}</span>
                       <span className="text-zinc-800 font-semibold">{product.descricao}</span>
-                      <span className="text-[10px] text-zinc-400 block">{rotuloPorNome(product.nome_linha)}</span>
+                      <span className="text-[11px] text-zinc-400 block">{rotuloPorNome(product.nome_linha)}</span>
                     </div>
                     <Plus className="h-4 w-4 text-zinc-400" />
                   </button>
@@ -1222,7 +1229,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
           <div className="border border-zinc-200 rounded-xl overflow-hidden">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-zinc-50 border-b border-zinc-200 text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] text-zinc-500 font-bold uppercase tracking-wider">
                   <th className="py-2.5 px-4 w-28">Código</th>
                   <th className="py-2.5 px-4">Descrição do Produto</th>
                   <th className="py-2.5 px-4 w-36">Linha</th>
@@ -1251,7 +1258,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                         <td className="py-2.5 px-4 font-mono font-bold text-zinc-800">
                           {product.codigo}
                           {isKit && (
-                            <span className="ml-1.5 px-1.5 py-0.5 text-[9px] font-extrabold uppercase bg-purple-50 text-purple-700 border border-purple-200 rounded">
+                            <span className="ml-1.5 px-1.5 py-0.5 text-[11px] font-extrabold uppercase bg-zinc-50 text-zinc-900 border border-zinc-200 rounded">
                               Kit
                             </span>
                           )}
@@ -1260,22 +1267,22 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                         <td className="py-2.5 px-4 text-zinc-500 font-medium">{rotuloPorNome(product.nome_linha)}</td>
                         <td className="py-2.5 px-4">
                           {isFetching ? (
-                            <span className="text-[10px] text-zinc-400 flex items-center gap-1">
+                            <span className="text-[11px] text-zinc-400 flex items-center gap-1">
                               <Loader2 className="h-3 w-3 animate-spin" />
                               Lendo receita...
                             </span>
                           ) : isKit ? (
-                            <span className="text-[10px] text-purple-700 font-bold flex items-center gap-1">
+                            <span className="text-[11px] text-zinc-900 font-bold flex items-center gap-1">
                               <Layers className="h-3 w-3" />
                               {comps.length} {comps.length === 1 ? 'componente' : 'componentes'}
                             </span>
                           ) : hasFormulation ? (
-                            <span className="text-[10px] text-emerald-700 font-bold flex items-center gap-1">
+                            <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1">
                               <Check className="h-3 w-3" />
                               {formulations[product.codigo].length} insumos
                             </span>
                           ) : (
-                            <span className="text-[10px] text-amber-600 font-medium flex items-center gap-1">
+                            <span className="text-[11px] text-amber-600 font-medium flex items-center gap-1">
                               <AlertTriangle className="h-3 w-3" />
                               Sem receita
                             </span>
@@ -1332,7 +1339,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                     key={type}
                     onClick={() => setInsumoTypeFilter(type)}
                     className={cn(
-                      "px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+                      "px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer",
                       insumoTypeFilter === type 
                         ? "bg-white text-zinc-900 shadow-2xs" 
                         : "text-zinc-500 hover:text-zinc-800"
@@ -1353,7 +1360,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                     key={opt.id}
                     onClick={() => setRequirementsSource(opt.id)}
                     className={cn(
-                      "px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+                      "px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer",
                       requirementsSource === opt.id
                         ? "bg-white text-zinc-900 shadow-2xs" 
                         : "text-zinc-500 hover:text-zinc-800"
@@ -1413,7 +1420,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
           <div className="border border-zinc-200 rounded-xl overflow-hidden">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-zinc-50 border-b border-zinc-200 text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] text-zinc-500 font-bold uppercase tracking-wider">
                   <th className="py-2.5 px-4 w-28">Código</th>
                   <th className="py-2.5 px-4">Insumo / Embalagem</th>
                   <th className="py-2.5 px-4 w-28">Tipo</th>
@@ -1458,17 +1465,17 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                           </td>
                           <td className="py-2.5 px-4">
                             <span className="font-bold text-zinc-900 block leading-tight">{req.description}</span>
-                            <span className="text-[10px] text-zinc-400 font-medium mt-0.5 block">
+                            <span className="text-[11px] text-zinc-400 font-medium mt-0.5 block">
                               Consumido por {req.contributions.length} {req.contributions.length === 1 ? 'produto' : 'produtos/kits'} · clique para detalhar
                             </span>
                           </td>
                           <td className="py-2.5 px-4">
                             <span className={cn(
-                              "text-[10px] font-bold px-2 py-0.5 rounded border",
+                              "text-[11px] font-bold px-2 py-0.5 rounded border",
                               req.category === 'Matéria-Prima' 
                                 ? "bg-emerald-50 text-emerald-800 border-emerald-200" 
                                 : req.category === 'Embalagem' 
-                                  ? "bg-purple-50 text-purple-800 border-purple-200" 
+                                  ? "bg-zinc-50 text-zinc-900 border-zinc-200" 
                                   : "bg-zinc-100 text-zinc-700 border-zinc-200"
                             )}>
                               {req.category}
@@ -1476,18 +1483,18 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono font-bold text-zinc-900">
                             {req.qtyNeeded.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}
-                            <span className="text-zinc-400 font-normal text-[10px] ml-1">{req.unit}</span>
+                            <span className="text-zinc-400 font-normal text-[11px] ml-1">{req.unit}</span>
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono text-zinc-700 font-medium">
                             {currentStock.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                            <span className="text-zinc-400 text-[10px] ml-1">{req.unit}</span>
+                            <span className="text-zinc-400 text-[11px] ml-1">{req.unit}</span>
                           </td>
                           <td className={cn(
                             "py-2.5 px-4 text-right font-mono font-medium",
-                            inOrders > 0 ? "text-blue-600 font-bold" : "text-zinc-400"
+                            inOrders > 0 ? "text-zinc-700 font-bold" : "text-zinc-400"
                           )}>
                             {inOrders > 0 ? `+${inOrders.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` : '-'}
-                            {inOrders > 0 && <span className="text-[10px] ml-1">{req.unit}</span>}
+                            {inOrders > 0 && <span className="text-[11px] ml-1">{req.unit}</span>}
                           </td>
                           <td className={cn(
                             "py-2.5 px-4 text-right font-mono font-bold",
@@ -1495,13 +1502,13 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                           )}>
                             {netBalance > 0 ? '+' : ''}
                             {netBalance.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                            <span className="text-[10px] ml-1">{req.unit}</span>
+                            <span className="text-[11px] ml-1">{req.unit}</span>
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono font-bold">
                             {toBuy > 0 ? (
                               <span className="text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 inline-block font-extrabold">
                                 {toBuy.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                                <span className="text-[10px] ml-1">{req.unit}</span>
+                                <span className="text-[11px] ml-1">{req.unit}</span>
                               </span>
                             ) : (
                               <span className="text-zinc-400 font-medium block pr-2">-</span>
@@ -1520,7 +1527,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                                 <div className="border border-zinc-200 rounded-lg overflow-hidden bg-white">
                                   <table className="w-full text-left text-[11px] border-collapse">
                                     <thead>
-                                      <tr className="bg-zinc-100/70 border-b border-zinc-200 text-[10px] text-zinc-500 font-bold uppercase">
+                                      <tr className="bg-zinc-100/70 border-b border-zinc-200 text-[11px] text-zinc-500 font-bold uppercase">
                                         <th className="py-1.5 px-3">Código Produto</th>
                                         <th className="py-1.5 px-3">Descrição</th>
                                         <th className="py-1.5 px-3">Linha</th>
@@ -1536,7 +1543,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                                           <td className="py-1.5 px-3 text-zinc-800">
                                             {c.productDesc}
                                             {c.viaKit && (
-                                              <span className="block text-[9px] text-purple-600 font-medium mt-0.5">
+                                              <span className="block text-[11px] text-zinc-700 font-medium mt-0.5">
                                                 ↳ via kit {c.viaKit}
                                               </span>
                                             )}
@@ -1552,7 +1559,7 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
                                               const r = Math.round(inv);
                                               if (Math.abs(r - inv) < 0.05 && r >= 2) {
                                                 return (
-                                                  <span className="text-[9px] text-zinc-400 font-sans block leading-none mt-0.5" title={`1 ${req.unit || 'un'} a cada ${r} unidades`}>
+                                                  <span className="text-[11px] text-zinc-400 font-sans block leading-none mt-0.5" title={`1 ${req.unit || 'un'} a cada ${r} unidades`}>
                                                     1 {req.unit || 'cx'} / {r} un
                                                   </span>
                                                 );
@@ -1588,6 +1595,15 @@ export function SimulationTab({ active = false, activeTab }: SimulationTabProps)
           </div>
         </div>
       )}
+      <ConfirmDialog
+        aberto={confirmLimpar}
+        titulo="Limpar simulação"
+        mensagem="Limpar todos os produtos da simulação atual?"
+        confirmarTexto="Limpar"
+        variante="perigo"
+        onConfirmar={executarLimparSimulacao}
+        onFechar={() => setConfirmLimpar(false)}
+      />
     </div>
   );
 }

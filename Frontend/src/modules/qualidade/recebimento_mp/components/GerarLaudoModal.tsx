@@ -144,7 +144,7 @@ export default function GerarLaudoModal({
         <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+              <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                 Insumo / Matéria-Prima
               </span>
               <span className="font-bold text-zinc-900 text-sm block mt-0.5">
@@ -155,7 +155,7 @@ export default function GerarLaudoModal({
               </span>
             </div>
             <div>
-              <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+              <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                 Fornecedor
               </span>
               <span className="font-semibold text-zinc-800 block mt-0.5">
@@ -167,7 +167,7 @@ export default function GerarLaudoModal({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Lote
                 </span>
                 <span className="font-mono font-bold text-zinc-900 block mt-0.5">
@@ -175,7 +175,7 @@ export default function GerarLaudoModal({
                 </span>
               </div>
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Quantidade
                 </span>
                 <span className="font-mono font-bold text-zinc-900 block mt-0.5">
@@ -183,7 +183,7 @@ export default function GerarLaudoModal({
                 </span>
               </div>
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Entrada
                 </span>
                 <span className="font-mono text-zinc-700 block mt-0.5">
@@ -191,7 +191,7 @@ export default function GerarLaudoModal({
                 </span>
               </div>
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Validade
                 </span>
                 <span className="font-mono text-zinc-700 block mt-0.5">
@@ -260,7 +260,7 @@ export default function GerarLaudoModal({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50/60 text-zinc-500 uppercase text-[10px] font-semibold border-b border-zinc-200">
+              <thead className="bg-zinc-50/60 text-zinc-500 uppercase text-[11px] font-semibold border-b border-zinc-200">
                 <tr>
                   <th className="px-4 py-2 w-1/4">Análise / Parâmetro</th>
                   <th className="px-3 py-2 w-1/3">Especificação Ref.</th>

@@ -117,7 +117,7 @@ export function paraImpressaoRevisao(det: FormularioDetalhe, rev: RevisaoFormula
 
 export const ROTULO_STATUS: Record<string, { texto: string; classe: string }> = {
   draft: { texto: 'Rascunho', classe: 'bg-amber-50 text-amber-800 border-amber-200' },
-  in_review: { texto: 'Em aprovação', classe: 'bg-sky-50 text-sky-800 border-sky-200' },
+  in_review: { texto: 'Em aprovação', classe: 'bg-zinc-50 text-zinc-900 border-zinc-200' },
   published: { texto: 'Vigente', classe: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   obsolete: { texto: 'Obsoleto', classe: 'bg-zinc-100 text-zinc-600 border-zinc-200' },
 };

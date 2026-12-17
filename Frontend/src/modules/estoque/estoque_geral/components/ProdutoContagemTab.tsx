@@ -192,7 +192,7 @@ export function ProdutoContagemTab({ active = false }: { active?: boolean }) {
           ) : (
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-zinc-50 border-b border-zinc-150 text-[10px] font-bold uppercase text-zinc-400 tracking-wider">
+                <tr className="bg-zinc-50 border-b border-zinc-150 text-[11px] font-bold uppercase text-zinc-400 tracking-wider">
                   <th className="px-6 py-3.5">Código</th>
                   <th className="px-6 py-3.5">Descrição</th>
                   <th className="px-6 py-3.5">Linha</th>
@@ -258,19 +258,19 @@ export function ProdutoContagemTab({ active = false }: { active?: boolean }) {
               {/* Quick Info Grid */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Estoque Sistema</div>
+                  <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Estoque Sistema</div>
                   <div className="text-lg font-extrabold tabular-nums text-zinc-900 mt-0.5">{selectedProduct.estoque.toLocaleString('pt-BR')}</div>
                 </div>
                 <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Em Produção (OPs)</div>
+                  <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Em Produção (OPs)</div>
                   <div className="text-lg font-extrabold tabular-nums text-zinc-900 mt-0.5">{selectedProduct.producao.toLocaleString('pt-BR')}</div>
                 </div>
                 <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Pedidos ERP (Abertos)</div>
+                  <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Pedidos ERP (Abertos)</div>
                   <div className="text-lg font-extrabold tabular-nums text-zinc-900 mt-0.5">{selectedProduct.pedidosAberto.toLocaleString('pt-BR')}</div>
                 </div>
                 <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5">
-                  <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Estoque Futuro</div>
+                  <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Estoque Futuro</div>
                   <div className="text-lg font-extrabold tabular-nums text-zinc-900 mt-0.5">{selectedProduct.estoqueFuturo.toLocaleString('pt-BR')}</div>
                 </div>
               </div>
@@ -283,7 +283,7 @@ export function ProdutoContagemTab({ active = false }: { active?: boolean }) {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Quantidade Contada</label>
+                    <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">Quantidade Contada</label>
                     <input
                       type="number"
                       required
@@ -294,7 +294,7 @@ export function ProdutoContagemTab({ active = false }: { active?: boolean }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Desvio Calculado</label>
+                    <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">Desvio Calculado</label>
                     <div className="py-2 px-3 bg-white border border-zinc-200 rounded-lg font-bold text-sm tabular-nums">
                       {countedQty.trim() === '' ? (
                         <span className="text-zinc-400">—</span>
@@ -311,7 +311,7 @@ export function ProdutoContagemTab({ active = false }: { active?: boolean }) {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">Observações / Justificativa</label>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">Observações / Justificativa</label>
                   <textarea
                     value={observations}
                     onChange={e => setObservations(e.target.value)}
@@ -363,7 +363,7 @@ export function ProdutoContagemTab({ active = false }: { active?: boolean }) {
                           <span className="font-extrabold text-zinc-900">
                             Física: {h.countedQty.toLocaleString('pt-BR')} un
                           </span>
-                          <span className="text-[10px] text-zinc-400 font-medium">
+                          <span className="text-[11px] text-zinc-400 font-medium">
                             {new Date(h.countedAt).toLocaleString('pt-BR')}
                           </span>
                         </div>

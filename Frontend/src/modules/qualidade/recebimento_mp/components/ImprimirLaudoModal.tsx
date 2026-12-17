@@ -71,7 +71,7 @@ export default function ImprimirLaudoModal({
         {/* Slot 1: Metade Superior (Laudo Selecionado) */}
         <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
               Metade Superior — Laudo 1
             </span>
@@ -96,7 +96,7 @@ export default function ImprimirLaudoModal({
         {/* Divisória de Corte */}
         <div className="flex items-center justify-center gap-2 py-0.5 text-zinc-400">
           <div className="flex-1 border-t border-dashed border-zinc-300"></div>
-          <div className="flex items-center gap-1.5 text-[10px] font-bold text-zinc-500 uppercase tracking-wider bg-zinc-100 px-3 py-1 rounded-full border border-zinc-200">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 uppercase tracking-wider bg-zinc-100 px-3 py-1 rounded-full border border-zinc-200">
             <Scissors size={12} />
             <span>Linha de Corte A4</span>
           </div>
@@ -106,8 +106,8 @@ export default function ImprimirLaudoModal({
         {/* Slot 2: Metade Inferior (Laudo 2 ou Em Branco) */}
         <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-zinc-100 text-zinc-900 border border-zinc-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-zinc-900"></span>
               Metade Inferior — Laudo 2
             </span>
             <span className="text-[11px] text-zinc-500">

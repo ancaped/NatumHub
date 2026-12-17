@@ -56,7 +56,7 @@ const inputCls =
 const areaCls =
   'w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-900';
 const chipCls =
-  'rounded-md border border-zinc-200 bg-white px-2 py-3 lg:px-1.5 lg:py-0.5 font-mono text-[10px] text-zinc-600 hover:border-zinc-900 hover:text-zinc-900 cursor-pointer transition-colors';
+  'rounded-md border border-zinc-200 bg-white px-2 py-3 lg:px-1.5 lg:py-0.5 font-mono text-[11px] text-zinc-600 hover:border-zinc-900 hover:text-zinc-900 cursor-pointer transition-colors';
 const iconBtnCls =
   'p-3 lg:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 cursor-pointer transition-colors';
 
@@ -77,7 +77,7 @@ function Section({
         onClick={() => setOpen((v) => !v)}
         className="w-full min-h-11 flex items-center justify-between px-4 py-3 cursor-pointer"
       >
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">{title}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{title}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`}
         />
@@ -184,7 +184,7 @@ function MmInput({
           onChange={(e) => onChange(e.target.value)}
           className={`${inputCls} pr-8 font-mono`}
         />
-        <span className="absolute right-2.5 text-[10px] text-zinc-400">mm</span>
+        <span className="absolute right-2.5 text-[11px] text-zinc-400">mm</span>
       </div>
     </Field>
   );
@@ -348,7 +348,7 @@ export default function ElementPropertiesPanel({
                   }
                   className={`${inputCls} pr-8 font-mono`}
                 />
-                <span className="absolute right-2.5 text-[10px] text-zinc-400">mm</span>
+                <span className="absolute right-2.5 text-[11px] text-zinc-400">mm</span>
               </div>
             </Field>
             <Field label="Altura">
@@ -361,7 +361,7 @@ export default function ElementPropertiesPanel({
                   }
                   className={`${inputCls} pr-8 font-mono`}
                 />
-                <span className="absolute right-2.5 text-[10px] text-zinc-400">mm</span>
+                <span className="absolute right-2.5 text-[11px] text-zinc-400">mm</span>
               </div>
             </Field>
           </div>

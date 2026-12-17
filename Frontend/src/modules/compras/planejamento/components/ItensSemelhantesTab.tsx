@@ -305,7 +305,7 @@ export function ItensSemelhantesTab({ active = false }: Props) {
               <div className="overflow-x-auto mt-3">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 text-left">
+                    <tr className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 text-left">
                       <th className="py-2 pr-3">Código</th>
                       <th className="py-2 pr-3">Descrição</th>
                       <th className="py-2 pr-3">Unidade</th>

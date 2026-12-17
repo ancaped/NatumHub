@@ -817,7 +817,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                       )}
                     >
                       {v.label}
-                      <span className={cn('font-mono text-[10px]', vista === v.id ? 'text-zinc-300' : 'text-zinc-400')}>{contagemVistas[v.id] ?? 0}</span>
+                      <span className={cn('font-mono text-[11px]', vista === v.id ? 'text-zinc-300' : 'text-zinc-400')}>{contagemVistas[v.id] ?? 0}</span>
                     </button>
                   ))}
                   <span className="ml-auto text-xs text-zinc-500">{filteredProducts.length} de {products.length} produtos</span>
@@ -838,12 +838,12 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                             className="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 cursor-pointer"
                           />
                         </th>
-                        <th className="px-4 py-3 text-[10px] uppercase tracking-wider">Produto</th>
-                        <th className="px-4 py-3 w-24 text-[10px] uppercase tracking-wider">Tipo</th>
-                        <th className="px-4 py-3 w-48 text-[10px] uppercase tracking-wider">Linha de Venda</th>
-                        <th className="px-4 py-3 min-w-[9.5rem] text-[10px] uppercase tracking-wider">Status</th>
-                        <th className="px-4 py-3 w-56 text-[10px] uppercase tracking-wider">Categoria</th>
-                        <th className="px-4 py-3 w-16 text-center text-[10px] uppercase tracking-wider">Editar</th>
+                        <th className="px-4 py-3 text-[11px] uppercase tracking-wider">Produto</th>
+                        <th className="px-4 py-3 w-24 text-[11px] uppercase tracking-wider">Tipo</th>
+                        <th className="px-4 py-3 w-48 text-[11px] uppercase tracking-wider">Linha de Venda</th>
+                        <th className="px-4 py-3 min-w-[9.5rem] text-[11px] uppercase tracking-wider">Status</th>
+                        <th className="px-4 py-3 w-56 text-[11px] uppercase tracking-wider">Categoria</th>
+                        <th className="px-4 py-3 w-16 text-center text-[11px] uppercase tracking-wider">Editar</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
@@ -888,12 +888,12 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-[13px]">{p.descricao}</span>
                                   {p.produzir_apenas_kit === 1 && (
-                                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-250 rounded" title={p.parent_kits?.length ? `Usado nos kits: ${p.parent_kits.join(', ')}` : 'Produzido apenas para kits'}>
+                                    <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-250 rounded" title={p.parent_kits?.length ? `Usado nos kits: ${p.parent_kits.join(', ')}` : 'Produzido apenas para kits'}>
                                       Apenas Kit
                                     </span>
                                   )}
                                   {p.is_kit_component && p.produzir_apenas_kit !== 1 && (
-                                    <span className="px-1.5 py-0.5 text-[9px] font-medium text-zinc-500 bg-zinc-100 border border-zinc-200 rounded" title={p.parent_kits?.length ? `Usado nos kits: ${p.parent_kits.join(', ')}` : 'Componente de kit'}>
+                                    <span className="px-1.5 py-0.5 text-[11px] font-medium text-zinc-500 bg-zinc-100 border border-zinc-200 rounded" title={p.parent_kits?.length ? `Usado nos kits: ${p.parent_kits.join(', ')}` : 'Componente de kit'}>
                                       Comp. Kit
                                     </span>
                                   )}
@@ -915,7 +915,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                                 </div>
                               </td>
                               <td className="px-4 py-2.5">
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-zinc-100 text-zinc-600 border border-zinc-200 rounded">
+                                <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide bg-zinc-100 text-zinc-600 border border-zinc-200 rounded">
                                   {TIPOS_PRODUTO_UI.find(t => t.value === tipoEfetivoDe(p))?.badge || 'Acabado'}
                                 </span>
                               </td>
@@ -925,10 +925,10 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                                   const nome = configs.find(c => c.linha_prefix === prefixo)?.nome_linha || prefixo;
                                   return (
                                     <span className="flex items-center gap-1.5">
-                                      {prefixo !== 'DEFAULT' && <span className="font-mono text-[10px] text-zinc-400 shrink-0">{prefixo}</span>}
+                                      {prefixo !== 'DEFAULT' && <span className="font-mono text-[11px] text-zinc-400 shrink-0">{prefixo}</span>}
                                       <span>{nome}</span>
                                       {p.linha_prefix_manual && (
-                                        <span className="text-[9px] bg-zinc-100 text-zinc-500 px-1 rounded font-bold uppercase scale-90">manual</span>
+                                        <span className="text-[11px] bg-zinc-100 text-zinc-500 px-1 rounded font-bold uppercase scale-90">manual</span>
                                       )}
                                     </span>
                                   );
@@ -938,14 +938,14 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                               <td className="px-4 py-2.5">
                                 <span className="flex items-center gap-2">
                                   {p.categoria_produto ? (
-                                    <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 border border-zinc-200 rounded text-[10px] font-bold">
+                                    <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 border border-zinc-200 rounded text-[11px] font-bold">
                                       {getCategoryName(p.categoria_produto)}
                                     </span>
                                   ) : (
                                     <span className="text-zinc-400 italic font-medium">Nenhuma</span>
                                   )}
                                   {codigosComAjuste.has(p.codigo) && (
-                                    <span title="Tem ajuste manual" className="text-[10px] font-bold text-zinc-600 bg-zinc-100 border border-zinc-200 rounded px-1.5 py-0.5">manual</span>
+                                    <span title="Tem ajuste manual" className="text-[11px] font-bold text-zinc-600 bg-zinc-100 border border-zinc-200 rounded px-1.5 py-0.5">manual</span>
                                   )}
                                 </span>
                               </td>
@@ -1069,7 +1069,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
           subtitle={`Código: ${selectedProduct.codigo}`}
           badge={
             atrib.produtos[selectedProduct.codigo] ? (
-              <span className="px-2 py-0.5 rounded-full border border-zinc-200 bg-zinc-100 text-[10px] font-bold uppercase text-zinc-600">
+              <span className="px-2 py-0.5 rounded-full border border-zinc-200 bg-zinc-100 text-[11px] font-bold uppercase text-zinc-600">
                 {atrib.produtos[selectedProduct.codigo].origem === 'nexus' ? 'Nexus' : 'ERP'}
               </span>
             ) : undefined
@@ -1112,7 +1112,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                 ['Ideal', String(Math.round(selectedProduct.estoque_ideal_qtd || 0))],
               ].map(([rot, val]) => (
                 <div key={rot} className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 min-w-0">
-                  <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">{rot}</span>
+                  <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">{rot}</span>
                   <span className="text-sm font-extrabold text-zinc-900 block truncate">{val}</span>
                 </div>
               ))}
@@ -1122,8 +1122,8 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
             {/* Cadastro base (produtos - E2) */}
             <div className="space-y-3 p-3.5 bg-zinc-50 border border-zinc-200 rounded-xl">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Cadastro base</span>
-                <span className="text-[10px] font-semibold text-zinc-400">Edição com prévia antes de gravar</span>
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Cadastro base</span>
+                <span className="text-[11px] font-semibold text-zinc-400">Edição com prévia antes de gravar</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -1255,7 +1255,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                   <option key={s.value} value={s.value}>{s.label}</option>
                 ))}
               </select>
-              <span className="text-[10px] text-zinc-400 font-semibold block leading-tight">
+              <span className="text-[11px] text-zinc-400 font-semibold block leading-tight">
                 {SITUACOES_UI.find(s => s.value === statusForm)?.description}
               </span>
             </div>
@@ -1273,7 +1273,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                   <option key={a.value} value={a.value}>{a.label}</option>
                 ))}
               </select>
-              <span className="text-[10px] text-zinc-400 font-semibold block leading-tight">
+              <span className="text-[11px] text-zinc-400 font-semibold block leading-tight">
                 {atendimentoForm ? ATENDIMENTOS_UI.find(a => a.value === atendimentoForm)?.description : 'Exceção do produto: vazio segue o atendimento da linha.'}
               </span>
             </div>
@@ -1292,7 +1292,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                   }`}
                 >
                   <span>Vendido Individual</span>
-                  <span className="text-[10px] font-normal text-zinc-400">Tem vendas avulsas e pode compor kits</span>
+                  <span className="text-[11px] font-normal text-zinc-400">Tem vendas avulsas e pode compor kits</span>
                 </button>
                 <button
                   type="button"
@@ -1304,11 +1304,11 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                   }`}
                 >
                   <span>Apenas para Kit</span>
-                  <span className="text-[10px] font-normal text-zinc-400">Demanda gerada pela montagem dos kits</span>
+                  <span className="text-[11px] font-normal text-zinc-400">Demanda gerada pela montagem dos kits</span>
                 </button>
               </div>
               {selectedProduct?.parent_kits && selectedProduct.parent_kits.length > 0 && (
-                <p className="text-[10px] text-zinc-500 pt-1">
+                <p className="text-[11px] text-zinc-500 pt-1">
                   Utilizado nos kits: <strong className="text-zinc-700">{selectedProduct.parent_kits.join(', ')}</strong>
                 </p>
               )}
@@ -1317,10 +1317,10 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
             {/* Launch Parameters (conditional) */}
             {statusForm === 'lancamento' && (
               <div className="bg-zinc-50 border border-zinc-150 rounded-xl p-3.5 space-y-3 animate-in fade-in duration-200">
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Configurações de Lançamento</span>
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">Configurações de Lançamento</span>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-650 block">Meta de Giro (Meses)</label>
+                    <label className="text-[11px] font-bold text-zinc-650 block">Meta de Giro (Meses)</label>
                     <input
                       type="number"
                       min="1"
@@ -1330,7 +1330,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-650 block">Data de Início</label>
+                    <label className="text-[11px] font-bold text-zinc-650 block">Data de Início</label>
                     <input
                       type="date"
                       value={lancamentoDataInicioForm}
@@ -1378,7 +1378,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                     <option key={p.codigo} value={p.codigo}>{p.descricao}</option>
                   ))}
                 </datalist>
-                <span className="text-[10px] text-zinc-400 block">Usado como sugestão na resolução de lotes de produção.</span>
+                <span className="text-[11px] text-zinc-400 block">Usado como sugestão na resolução de lotes de produção.</span>
               </div>
             )}
 
@@ -1466,7 +1466,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
                     onChange={(e) => setIdealStockOverride(e.target.value)}
                     className="w-full px-3 py-1.5 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-bold text-zinc-900"
                   />
-                  <span className="text-[10px] text-zinc-400 block">
+                  <span className="text-[11px] text-zinc-400 block">
                     O sistema usará fixamente {idealStockOverride || 0} unidades como alvo ideal, sem recalcular por média móvel.
                   </span>
                 </div>
@@ -1478,7 +1478,7 @@ export default function StatusTab({ onIrParaLinhas, products, categories, config
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-3">Overrides de Vendas & Carteira</span>
+              <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block mb-3">Overrides de Vendas & Carteira</span>
               
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">

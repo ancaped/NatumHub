@@ -127,7 +127,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
     max: number
   ) => (
     <div className="space-y-1">
-      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+      <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
         {label}
       </label>
       <input
@@ -138,7 +138,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
         onChange={(e) => onChange(Math.max(0, Math.min(max, Number(e.target.value) || 0)))}
         className="w-full border border-zinc-300 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-zinc-950 focus:outline-none bg-white text-zinc-800 font-semibold"
       />
-      <p className="text-[10px] text-zinc-400">{hint}</p>
+      <p className="text-[11px] text-zinc-400">{hint}</p>
     </div>
   );
 
@@ -146,12 +146,12 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
     <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm space-y-5">
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-4">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-sky-50 text-sky-700 rounded-xl">
+          <div className="p-2 bg-zinc-50 text-zinc-900 rounded-xl">
             <Archive className="h-5 w-5" />
           </div>
           <div>
             <h3 className="font-black text-sm tracking-tight">Backup PostgreSQL</h3>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+            <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
               Pasta local · retenção por faixa
             </p>
           </div>
@@ -168,7 +168,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
       </div>
 
       <p className="text-xs text-zinc-600 leading-relaxed">
-        Agenda <code className="text-[10px] bg-zinc-100 px-1 rounded">pg_dump</code> no servidor
+        Agenda <code className="text-[11px] bg-zinc-100 px-1 rounded">pg_dump</code> no servidor
         (formato custom). Defina quantos arquivos manter em cada faixa — <strong>0</strong> desliga a
         faixa. Destino somente em disco local por enquanto.
       </p>
@@ -179,7 +179,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
             <div className="flex items-center gap-1.5 font-bold text-zinc-700">
               <FolderOpen className="h-3.5 w-3.5" /> Pasta efetiva
             </div>
-            <p className="font-mono text-[10px] text-zinc-600 break-all">{status.pastaEfetiva}</p>
+            <p className="font-mono text-[11px] text-zinc-600 break-all">{status.pastaEfetiva}</p>
           </div>
           <div className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2 space-y-1">
             <p className="font-bold text-zinc-700">
@@ -189,7 +189,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
               </span>
             </p>
             {status.pgDumpPath && (
-              <p className="font-mono text-[10px] text-zinc-500 break-all">{status.pgDumpPath}</p>
+              <p className="font-mono text-[11px] text-zinc-500 break-all">{status.pgDumpPath}</p>
             )}
             <p className="text-zinc-500">
               Último: {status.ultimaExecucao || 'nunca'} · arquivos:{' '}
@@ -249,7 +249,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1">
-          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+          <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
             Horário diário / semanal / mensal
           </label>
           <input
@@ -260,7 +260,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
           />
         </div>
         <div className="space-y-1">
-          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+          <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
             Pasta local (opcional)
           </label>
           <input
@@ -270,7 +270,7 @@ export default function PostgresBackupPanel({ setMessage }: PostgresBackupPanelP
             placeholder="vazio = Saves/pg-backups"
             className="w-full border border-zinc-300 rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-zinc-950 focus:outline-none bg-white text-zinc-800 font-semibold"
           />
-          <p className="text-[10px] text-zinc-400">Absoluta ou relativa a Saves/</p>
+          <p className="text-[11px] text-zinc-400">Absoluta ou relativa a Saves/</p>
         </div>
       </div>
 

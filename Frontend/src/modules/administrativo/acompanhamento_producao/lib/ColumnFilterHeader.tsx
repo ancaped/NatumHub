@@ -186,7 +186,7 @@ export function ColumnFilterHeader({
           >
             <Filter className={cn("h-3 w-3", isFiltered ? "text-white" : "text-zinc-500")} />
             {isFiltered && (
-              <span className="text-[9px] font-mono font-bold leading-none bg-zinc-700 px-1 py-0.5 rounded">
+              <span className="text-[11px] font-mono font-bold leading-none bg-zinc-700 px-1 py-0.5 rounded">
                 {selectedValues!.size}
               </span>
             )}
@@ -273,13 +273,13 @@ export function ColumnFilterHeader({
                             e.stopPropagation();
                             handleSelectOnly(opt.value);
                           }}
-                          className="opacity-0 group-hover/opt:opacity-100 text-[10px] text-zinc-600 hover:text-zinc-800 hover:underline px-1 py-0.5 rounded transition-opacity cursor-pointer font-semibold"
+                          className="opacity-0 group-hover/opt:opacity-100 text-[11px] text-zinc-600 hover:text-zinc-800 hover:underline px-1 py-0.5 rounded transition-opacity cursor-pointer font-semibold"
                           title={`Filtrar somente por "${opt.label}"`}
                         >
                           Somente
                         </button>
                         {opt.count !== undefined && (
-                          <span className="text-[10px] text-zinc-400 font-mono">
+                          <span className="text-[11px] text-zinc-400 font-mono">
                             {opt.count}
                           </span>
                         )}
@@ -289,7 +289,7 @@ export function ColumnFilterHeader({
                 })}
                 {filteredOptions.length > 100 && (
                   <div className="pt-2 pb-1 text-center">
-                    <p className="text-[10px] text-zinc-400 font-medium">
+                    <p className="text-[11px] text-zinc-400 font-medium">
                       Exibindo 100 de {filteredOptions.length} opções (utilize a busca para refinar)
                     </p>
                   </div>

@@ -9,8 +9,8 @@ import { cn } from '../../../geral/lib/utils';
 const STATUS_MAP: Record<string, { label: string, color: string }> = {
   draft: { label: 'Rascunho', color: 'bg-zinc-100 text-zinc-800 border-zinc-200' },
   pending_demand_approval: { label: 'Aguard. Aprovação Inicial', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-  quoting: { label: 'Em Cotação', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-  quoted: { label: 'Cotada', color: 'bg-purple-100 text-purple-800 border-purple-200' },
+  quoting: { label: 'Em Cotação', color: 'bg-zinc-100 text-zinc-900 border-zinc-200' },
+  quoted: { label: 'Cotada', color: 'bg-zinc-100 text-zinc-900 border-zinc-200' },
   pending_final_approval: { label: 'Aguard. Aprovação Final', color: 'bg-amber-100 text-amber-800 border-amber-200' },
   approved: { label: 'Aprovada', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   ordered: { label: 'Pedido Feito', color: 'bg-zinc-800 text-zinc-100 border-zinc-900' },
@@ -144,7 +144,7 @@ export function QuotationManager({ active = false }: { active?: boolean }) {
                   className="bg-white border border-zinc-200 rounded-lg p-5 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col gap-4 group"
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <h3 className="font-semibold text-zinc-900 line-clamp-2 leading-tight group-hover:text-blue-600 transition-colors">
+                    <h3 className="font-semibold text-zinc-900 line-clamp-2 leading-tight group-hover:text-zinc-700 transition-colors">
                       {q.title}
                     </h3>
                     <span className={cn("text-xs font-medium px-2 py-1 rounded-full border whitespace-nowrap", statusInfo.color)}>

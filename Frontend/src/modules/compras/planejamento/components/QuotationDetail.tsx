@@ -4,6 +4,9 @@ import { Quotation, QuotationItem, Supplier, QuotationPrice, DemandResult } from
 import { QuotationReport } from './QuotationReport';
 import { ArrowLeft, Plus, Check, CheckCircle2, AlertCircle, FileText, ShoppingCart, Loader2, Printer } from 'lucide-react';
 import { cn } from '../../../geral/lib/utils';
+import Modal from '../../../geral/components/ui/Modal';
+import { useAviso } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 interface QuotationDetailProps {
   id: string;
@@ -21,6 +24,8 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
   // Modal / Add Price State
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [addingPrice, setAddingPrice] = useState(false);
+  const [statusNotesModal, setStatusNotesModal] = useState<{ newStatus: string; notes: string } | null>(null);
+  const { avisar, aviso } = useAviso();
   const [priceForm, setPriceForm] = useState({
     supplierId: '',
     unitPrice: '',
@@ -59,7 +64,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
       setDemands(demandsRes);
     } catch (e) {
       console.error(e);
-      alert('Erro ao carregar detalhes da cotação');
+      avisar(mensagemErroApi(e, 'Erro ao carregar detalhes da cotação.'), 'erro');
     } finally {
       setLoading(false);
     }
@@ -81,22 +86,26 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
       }));
     } catch (e) {
       console.error(e);
-      alert('Erro ao atualizar quantidade do item.');
+      avisar(mensagemErroApi(e, 'Erro ao atualizar quantidade do item.'), 'erro');
     }
   };
 
   const handleUpdateStatus = async (newStatus: string) => {
-    let notes = undefined;
     if (newStatus === 'pending_demand_approval' || newStatus === 'pending_final_approval') {
-      notes = prompt('Adicionar notas para a aprovação (opcional):') || undefined;
+      setStatusNotesModal({ newStatus, notes: '' });
+      return;
     }
-    
+    await executarUpdateStatus(newStatus);
+  };
+
+  const executarUpdateStatus = async (newStatus: string, notes?: string) => {
     try {
-      await api.updateQuotationStatus(id, newStatus, notes);
+      await api.updateQuotationStatus(id, newStatus, notes?.trim() || undefined);
+      setStatusNotesModal(null);
       loadData();
     } catch (e) {
       console.error(e);
-      alert('Erro ao atualizar status');
+      avisar(mensagemErroApi(e, 'Erro ao atualizar status.'), 'erro');
     }
   };
 
@@ -120,7 +129,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
       loadData();
     } catch (err) {
       console.error(err);
-      alert('Erro ao adicionar preço');
+      avisar(mensagemErroApi(err, 'Erro ao adicionar preço.'), 'erro');
     }
   };
 
@@ -130,7 +139,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
       loadData();
     } catch (e) {
       console.error(e);
-      alert('Erro ao selecionar fornecedor');
+      avisar(mensagemErroApi(e, 'Erro ao selecionar fornecedor.'), 'erro');
     }
   };
 
@@ -158,14 +167,14 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
             <button onClick={() => handleUpdateStatus('draft')} className="bg-zinc-200 text-zinc-800 px-4 py-2 rounded-md text-sm font-medium hover:bg-zinc-300">
               Rejeitar
             </button>
-            <button onClick={() => handleUpdateStatus('quoting')} className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700">
+            <button onClick={() => handleUpdateStatus('quoting')} className="bg-zinc-900 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-zinc-800">
               Aprovar Demanda (Iniciar Cotação)
             </button>
           </div>
         );
       case 'quoting':
         return (
-          <button onClick={() => handleUpdateStatus('quoted')} className="bg-purple-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-purple-700">
+          <button onClick={() => handleUpdateStatus('quoted')} className="bg-zinc-900 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-zinc-800">
             Concluir Cotação
           </button>
         );
@@ -223,7 +232,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
             <React.Fragment key={stage.key}>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className={cn(
-                  "w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors",
+                  "w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold border transition-colors",
                   isDone && "bg-emerald-500 border-emerald-500 text-white",
                   isCurrent && "bg-zinc-950 border-zinc-950 text-white font-extrabold shadow-sm animate-pulse",
                   !isDone && !isCurrent && "bg-white border-zinc-300 text-zinc-400"
@@ -231,7 +240,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                   {isDone ? '✓' : idx + 1}
                 </span>
                 <span className={cn(
-                  "text-[10px] font-bold uppercase tracking-wider",
+                  "text-[11px] font-bold uppercase tracking-wider",
                   isCurrent ? "text-zinc-950" : isDone ? "text-emerald-600" : "text-zinc-400"
                 )}>
                   {stage.label}
@@ -289,7 +298,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
               colorClass = "text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg p-2";
             } else if (daysDuration < 45) {
               recommendation = "ℹ️ Operacional: Baixa cobertura de estoque. Indicado para giro rápido.";
-              colorClass = "text-blue-700 bg-blue-50 border border-blue-100 rounded-lg p-2";
+              colorClass = "text-zinc-900 bg-zinc-50 border border-zinc-200 rounded-lg p-2";
             } else {
               recommendation = `Duração de estoque: ${daysDuration === 9999 ? 'indefinida' : `${daysDuration} dias`}.`;
               colorClass = "text-zinc-650 bg-zinc-100 rounded-lg p-2";
@@ -302,16 +311,16 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                     <span className="truncate max-w-[120px]">{price.supplierName}</span>
                     <span className="text-zinc-500 font-mono">{qty.toLocaleString('pt-BR')} {item.unit}</span>
                   </div>
-                  <div className="text-[10px] text-zinc-500 mt-0.5">
+                  <div className="text-[11px] text-zinc-500 mt-0.5">
                     Unitário: R$ {price.unitPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Total: R$ {totalCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                   </div>
                   {discountPercent > 0 && (
-                    <div className="text-[10px] text-emerald-600 font-extrabold mt-1">
+                    <div className="text-[11px] text-emerald-600 font-extrabold mt-1">
                       🏷️ Economia de {discountPercent.toFixed(1)}% vs menor lote
                     </div>
                   )}
                 </div>
-                <div className={cn("text-[10px] font-semibold mt-2", colorClass)}>
+                <div className={cn("text-[11px] font-semibold mt-2", colorClass)}>
                   {recommendation}
                 </div>
               </div>
@@ -323,7 +332,8 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col h-[calc(100vh-6.25rem)] relative">
+    <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col h-[calc(100dvh-6.25rem)] relative">
+      {aviso}
       {/* Header */}
       <div className="p-4 border-b border-zinc-200 bg-white flex items-center justify-between shrink-0">
         <div className="flex items-center gap-4">
@@ -391,7 +401,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
               <div key={categoryName} className="space-y-4">
                 <h3 className="text-sm font-extrabold text-zinc-800 border-b border-zinc-200 pb-2 flex items-center justify-between">
                   <span>📁 {categoryName}</span>
-                  <span className="text-[10px] text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-full">{groupItems.length} {groupItems.length === 1 ? 'item' : 'itens'}</span>
+                  <span className="text-[11px] text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-full">{groupItems.length} {groupItems.length === 1 ? 'item' : 'itens'}</span>
                 </h3>
                 
                 <div className="space-y-4">
@@ -404,20 +414,20 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                         </div>
                         <div className="flex items-start gap-4 text-right self-end sm:self-auto">
                           <div>
-                            <div className="text-[10px] text-zinc-400 font-bold uppercase">Recomendado</div>
+                            <div className="text-[11px] text-zinc-400 font-bold uppercase">Recomendado</div>
                             <div className="font-bold text-zinc-700 text-sm">{item.recommendedQty.toLocaleString('pt-BR')} {item.unit}</div>
                             {(() => {
                               const demand = demands.find(d => d.itemCode === item.itemCode);
                               if (!demand) return null;
                               return (
-                                <div className="text-[10px] text-zinc-400 font-medium">
+                                <div className="text-[11px] text-zinc-400 font-medium">
                                   Atual: {demand.estimatedDurationDays === 9999 ? '∞' : `${demand.estimatedDurationDays}d`}
                                 </div>
                               );
                             })()}
                           </div>
                           <div className="flex flex-col items-end">
-                            <div className="text-[10px] text-zinc-400 font-bold uppercase">Qtd Aprovada</div>
+                            <div className="text-[11px] text-zinc-400 font-bold uppercase">Qtd Aprovada</div>
                             <input
                               type="number"
                               disabled={!['draft', 'quoting', 'quoted', 'pending_demand_approval'].includes(quotation.status)}
@@ -438,7 +448,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                               const duration = daily > 0 ? Math.round(postStock / daily) : 9999;
                               return (
                                 <div className={cn(
-                                  "text-[9px] font-bold mt-0.5 text-right whitespace-nowrap",
+                                  "text-[11px] font-bold mt-0.5 text-right whitespace-nowrap",
                                   duration < 60 ? "text-red-700" : duration < 90 ? "text-amber-700" : "text-emerald-700"
                                 )}>
                                   Pós: {duration === 9999 ? '∞' : `${duration}d (${Math.round(duration / 30)}m)`}
@@ -447,7 +457,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                             })()}
                           </div>
                           <div className="flex flex-col items-end">
-                            <div className="text-[10px] text-zinc-400 font-bold uppercase">Qtd Final</div>
+                            <div className="text-[11px] text-zinc-400 font-bold uppercase">Qtd Final</div>
                             <input
                               type="number"
                               disabled={!['approved', 'pending_final_approval'].includes(quotation.status)}
@@ -469,7 +479,7 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                               const duration = daily > 0 ? Math.round(postStock / daily) : 9999;
                               return (
                                 <div className={cn(
-                                  "text-[9px] font-bold mt-0.5 text-right whitespace-nowrap",
+                                  "text-[11px] font-bold mt-0.5 text-right whitespace-nowrap",
                                   duration < 60 ? "text-red-700" : duration < 90 ? "text-amber-700" : "text-emerald-700"
                                 )}>
                                   Pós: {duration === 9999 ? '∞' : `${duration}d (${Math.round(duration / 30)}m)`}
@@ -506,14 +516,14 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
                                     <td className="px-4 py-3 text-right text-xs">{price.paymentTerms || '-'}</td>
                                     <td className="px-4 py-3 text-center">
                                       {price.isSelected ? (
-                                        <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded text-[10px] font-bold">
+                                        <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded text-[11px] font-bold">
                                           <Check className="h-3 w-3" /> Vencedor
                                         </span>
                                       ) : (
                                         <button 
                                           onClick={() => handleSelectSupplier(item.id, price.id)}
                                           disabled={!['quoting', 'quoted'].includes(quotation.status)}
-                                          className="text-[10px] text-blue-600 hover:text-blue-800 font-bold px-2 py-0.5 rounded hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                          className="text-[11px] text-zinc-700 hover:text-zinc-900 font-bold px-2 py-0.5 rounded hover:bg-zinc-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                           Selecionar
                                         </button>
@@ -650,6 +660,45 @@ export function QuotationDetail({ id, onBack }: QuotationDetailProps) {
         </div>
       )}
 
+      <Modal
+        isOpen={Boolean(statusNotesModal)}
+        onClose={() => setStatusNotesModal(null)}
+        title="Notas para aprovação"
+        size="sm"
+      >
+        {statusNotesModal && (
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                Adicionar notas para a aprovação (opcional)
+              </label>
+              <textarea
+                rows={3}
+                value={statusNotesModal.notes}
+                onChange={(e) => setStatusNotesModal({ ...statusNotesModal, notes: e.target.value })}
+                className="w-full border border-zinc-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-zinc-900 focus:outline-none resize-none"
+                placeholder="Observações..."
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
+              <button
+                type="button"
+                onClick={() => setStatusNotesModal(null)}
+                className="px-4 py-2 text-xs font-bold text-zinc-600 hover:bg-zinc-100 rounded-md cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void executarUpdateStatus(statusNotesModal.newStatus, statusNotesModal.notes)}
+                className="px-4 py-2 text-xs font-bold text-white bg-zinc-900 rounded-md hover:bg-zinc-800 cursor-pointer"
+              >
+                Enviar para aprovação
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

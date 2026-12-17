@@ -853,34 +853,34 @@ export function PosicaoDrawer({
                             {item.produtoCodigo}
                           </span>
                           {item.caixaCodigo && (
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
                               CX {item.caixaCodigo}
                             </span>
                           )}
                           {item.amarrado && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
                               Amarrado
                             </span>
                           )}
                           {!item.amarrado && item.orientacaoEfetiva === 'rotacionado' && (
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
                               Girado 90°
                             </span>
                           )}
                           {item.modoAplicado && (
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono text-[11px]">
                               {item.modoPedido ? `${item.modoPedido} → ` : ''}
                               {item.modoAplicado}
                             </span>
                           )}
                           {item.empilhadoSobre && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px]">
                               Sobre {item.empilhadoSobre}
                               {item.apoioPct != null ? ` · apoio ${Math.round(item.apoioPct)}%` : ''}
                             </span>
                           )}
                           {(prodItem?.opPendenteCaixas ?? 0) > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px]">
                               +{prodItem?.opPendenteCaixas} cx em OP ({prodItem?.opProximaEtapa ?? 'Produção'})
                             </span>
                           )}
@@ -1265,7 +1265,7 @@ export function PosicaoDrawer({
                         </span>
                         {le.statusErp && (
                           <span
-                            className={`text-[10px] font-bold ${
+                            className={`text-[11px] font-bold ${
                               le.statusErp === 'EA' ? 'text-emerald-700' : 'text-zinc-500'
                             }`}
                           >

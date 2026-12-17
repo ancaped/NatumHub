@@ -32,7 +32,7 @@ export default function ModulePlaceholderView({
           )}
           <div>
             <h1 className="font-bold text-lg tracking-tight">{title}</h1>
-            <p className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wider">{subtitle}</p>
+            <p className="text-[11px] text-zinc-500 font-semibold uppercase tracking-wider">{subtitle}</p>
           </div>
         </div>
       </div>

@@ -61,7 +61,7 @@ function qualityBarClass(q: Quality): string {
     case 'regular':
       return 'bg-amber-400 w-1/2';
     case 'ruim':
-      return 'bg-orange-500 w-1/4';
+      return 'bg-amber-500 w-1/4';
     default:
       return 'bg-zinc-300 w-0';
   }
@@ -75,7 +75,7 @@ function qualityTextClass(q: Quality): string {
     case 'regular':
       return 'text-amber-700';
     case 'ruim':
-      return 'text-orange-700';
+      return 'text-amber-700';
     default:
       return 'text-red-600';
   }
@@ -233,7 +233,7 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
             </div>
             <div>
               <h3 className="font-black text-sm tracking-tight text-zinc-900">Acesso na Rede Local (Outros PCs)</h3>
-              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+              <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
                 Link dinâmico mDNS · Não depende de IP fixo
               </p>
             </div>
@@ -258,7 +258,7 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
                 <Sparkles className="w-4 h-4 text-zinc-400" />
                 <span className="text-xs font-bold text-zinc-200">Link Dinâmico Oficial:</span>
               </div>
-              <span className="text-[10px] font-bold bg-zinc-800 text-zinc-200 border border-zinc-700 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-bold bg-zinc-800 text-zinc-200 border border-zinc-700 px-2 py-0.5 rounded-full">
                 nexus.local
               </span>
             </div>
@@ -294,7 +294,7 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
 
         {/* Lista de Outros Endereços de Conexão */}
         <div className="space-y-2 pt-1">
-          <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+          <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
             Outros Endereços Disponíveis
           </span>
 
@@ -335,7 +335,7 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
           </div>
           <div>
             <h3 className="font-black text-sm tracking-tight">Conexão PostgreSQL</h3>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+            <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
               Qualidade da conexão com o banco
               {dbHostMasked ? ` · ${dbHostMasked}` : ''}
             </p>
@@ -361,8 +361,8 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
           </div>
 
           <p className="text-[11px] text-zinc-500 leading-relaxed">
-            Medição do ping <code className="text-[10px]">SELECT 1</code> no banco (via API local).
-            Atualiza a cada 30s. Cutover de host: edite <code className="text-[10px]">Saves/postgres.env</code> e reinicie o master.
+            Medição do ping <code className="text-[11px]">SELECT 1</code> no banco (via API local).
+            Atualiza a cada 30s. Cutover de host: edite <code className="text-[11px]">Saves/postgres.env</code> e reinicie o master.
           </p>
         </div>
 
@@ -386,12 +386,12 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
             </div>
             <div>
               <h3 className="font-black text-sm tracking-tight text-zinc-900">Infraestrutura ZimaOS Dual-Stack</h3>
-              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+              <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
                 Serviços de Produção e Desenvolvimento Isolados
               </p>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
             Resiliente · Auto-restart
           </span>
         </div>
@@ -403,29 +403,29 @@ export default function ConexaoServidorPanel({ setMessage }: ConexaoServidorPane
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
           <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nexus Prod</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nexus Prod</span>
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
             </div>
             <p className="text-sm font-black text-zinc-900">Porta :3001</p>
-            <p className="text-[10px] text-zinc-500">PostgreSQL 17 (:5432) · natumhub</p>
+            <p className="text-[11px] text-zinc-500">PostgreSQL 17 (:5432) · natumhub</p>
           </div>
 
           <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nexus Dev</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nexus Dev</span>
               <span className="h-2 w-2 rounded-full bg-amber-500" />
             </div>
             <p className="text-sm font-black text-zinc-900">Porta :3002</p>
-            <p className="text-[10px] text-zinc-500">PostgreSQL 17 (:5433) · natumhub_dev</p>
+            <p className="text-[11px] text-zinc-500">PostgreSQL 17 (:5433) · natumhub_dev</p>
           </div>
 
           <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">ai-memory</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">ai-memory</span>
               <span className="h-2 w-2 rounded-full bg-zinc-900" />
             </div>
             <p className="text-sm font-black text-zinc-900">Porta :49374</p>
-            <p className="text-[10px] text-zinc-500">Memória vetorial & regras IA</p>
+            <p className="text-[11px] text-zinc-500">Memória vetorial & regras IA</p>
           </div>
         </div>
       </div>

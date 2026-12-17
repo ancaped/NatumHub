@@ -126,14 +126,14 @@ export function ProductSalesDrawer({
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-4">
                 <div className="border border-zinc-200 rounded-xl p-4">
-                  <span className="text-[10px] font-bold uppercase text-zinc-400">Estoque</span>
+                  <span className="text-[11px] font-bold uppercase text-zinc-400">Estoque</span>
                   <p className="text-xl font-extrabold mt-1">
                     {details.currentStock.toLocaleString('pt-BR')}{' '}
                     <span className="text-xs text-zinc-400">{details.unit}</span>
                   </p>
                 </div>
                 <div className="border border-zinc-200 rounded-xl p-4">
-                  <span className="text-[10px] font-bold uppercase text-zinc-400">YoY</span>
+                  <span className="text-[11px] font-bold uppercase text-zinc-400">YoY</span>
                   <div className="mt-2 space-y-1">
                     {details.salesYoy.slice(0, 4).map((y) => (
                       <div key={y.year} className="flex justify-between text-xs">
@@ -157,7 +157,7 @@ export function ProductSalesDrawer({
                         style={{ height: `${Math.max(4, (m.qty / maxMonthly) * 100)}%` }}
                         title={`${m.month}: ${m.qty}`}
                       />
-                      <span className="text-[8px] text-zinc-400 truncate w-full text-center">
+                      <span className="text-[11px] text-zinc-400 truncate w-full text-center">
                         {m.month.slice(5) || m.month}
                       </span>
                     </div>
@@ -174,7 +174,7 @@ export function ProductSalesDrawer({
             ) : (
               <div className="border border-zinc-200 rounded-xl overflow-hidden">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-zinc-50 text-[10px] uppercase text-zinc-500 font-bold">
+                  <thead className="bg-zinc-50 text-[11px] uppercase text-zinc-500 font-bold">
                     <tr>
                       <th className="px-3 py-2">Pedido</th>
                       <th className="px-3 py-2">Cliente</th>
@@ -194,7 +194,7 @@ export function ProductSalesDrawer({
                       >
                         <td className="px-3 py-2 font-bold">
                           #{p.n_pedido}
-                          <span className="block text-[10px] font-normal text-zinc-400">
+                          <span className="block text-[11px] font-normal text-zinc-400">
                             {formatSalesDate(p.d_pedido)}
                           </span>
                         </td>
@@ -224,14 +224,14 @@ export function ProductSalesDrawer({
                     key={`${po.n_pedido}-${idx}`}
                     className="border border-zinc-200 rounded-xl p-3 flex items-center gap-3 text-xs"
                   >
-                    <Truck className="h-4 w-4 text-sky-500 shrink-0" />
+                    <Truck className="h-4 w-4 text-zinc-500 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-zinc-800">PO #{po.n_pedido}</p>
                       <p className="text-zinc-500 truncate">{po.c_nome_f || 'Fornecedor'}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-extrabold">{po.n_pendente} un</p>
-                      <p className="text-[10px] text-zinc-400">
+                      <p className="text-[11px] text-zinc-400">
                         prev. {formatSalesDate(po.d_previsao)}
                       </p>
                     </div>

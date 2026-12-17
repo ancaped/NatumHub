@@ -228,7 +228,7 @@ export default function FormularioDrawer({ code, logoSrc, onClose, onMudou, onIm
         tabs={abas}
         activeTab={aba}
         onTabChange={(id) => setAba(id as Aba)}
-        badge={st ? <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.classe}`}>{st.texto}</span> : undefined}
+        badge={st ? <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.classe}`}>{st.texto}</span> : undefined}
         headerActions={det ? (
           <div className="flex gap-1.5">
             {det.emRevisao && (
@@ -286,7 +286,7 @@ export default function FormularioDrawer({ code, logoSrc, onClose, onMudou, onIm
                 </div>
                 {det.note && <p className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3">{det.note}</p>}
                 {det.emRevisao && (
-                  <p className="rounded-xl bg-sky-50 border border-sky-200 text-sky-900 p-3 text-xs">
+                  <p className="rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 p-3 text-xs">
                     Nova revisão em {det.status === 'draft' ? 'rascunho' : 'aprovação'}. A impressão oficial continua sendo a Rev. {rev2(det.revision)} até a nova ser aprovada.
                   </p>
                 )}

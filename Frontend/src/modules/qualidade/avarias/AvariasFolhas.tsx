@@ -4,6 +4,7 @@ import PrintModal from '../../ferramentas/etiquetas/components/PrintModal';
 import type { LabelTemplate } from '../../ferramentas/etiquetas/lib/types';
 import { obterModeloPorChave, preencherModelo } from '../../ferramentas/etiquetas/lib/modelos';
 import Modal from '../../geral/components/ui/Modal';
+import { ConfirmDialog } from '../../geral/components/ui';
 import { apiJson } from '../../geral/lib/http';
 import { cn } from '../../geral/lib/utils';
 import {
@@ -145,6 +146,7 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
   const [sheets, setSheets] = useState<Folha[]>([]);
   const [picked, setPicked] = useState<number[]>([]);
   const [open, setOpen] = useState<Folha | null>(null);
+  const [confirmMarkPath, setConfirmMarkPath] = useState<'devolver' | 'cancelar' | null>(null);
   const [boxes, setBoxes] = useState('1');
   const [labelSheet, setLabelSheet] = useState<{ sheet: Folha; etiqueta: LabelTemplate } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -262,12 +264,15 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
     await load(destination);
   };
 
-  const mark = async (path: 'devolver' | 'cancelar') => {
+  const mark = (path: 'devolver' | 'cancelar') => {
     if (!open) return;
-    const question = path === 'devolver'
-      ? `Registrar a conferência de ${open.sheetNumber}?`
-      : `Cancelar ${open.sheetNumber}? Os itens voltam para um novo controle.`;
-    if (!window.confirm(question)) return;
+    setConfirmMarkPath(path);
+  };
+
+  const executarMark = async () => {
+    if (!open || !confirmMarkPath) return;
+    const path = confirmMarkPath;
+    setConfirmMarkPath(null);
     setBusy(true);
     setError('');
     try {
@@ -338,7 +343,7 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
                 <div className="py-16 text-center text-sm text-zinc-500">Nenhum item de retorno aguardando controle.</div>
               ) : (
                 <table className="w-full text-xs">
-                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px] sticky top-0">
+                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0">
                     <tr>
                       <th className="text-left px-3 py-2.5 font-bold w-10">
                         <input
@@ -471,7 +476,7 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
                 <div className="py-16 text-center text-sm text-zinc-500">Nenhum controle emitido.</div>
               ) : (
                 <table className="w-full text-xs">
-                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px] sticky top-0">
+                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0">
                     <tr>
                       <th className="text-left px-3 py-2.5 font-bold">Nº</th>
                       <th className="text-left px-3 py-2.5 font-bold">Tipo</th>
@@ -548,7 +553,7 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
               <label className="bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Caixas</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Caixas</span>
                 <input
                   className="mt-1 w-full h-11 bg-transparent font-mono text-2xl font-bold text-zinc-900 outline-none"
                   inputMode="numeric"
@@ -563,7 +568,7 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
             </div>
             <div className="overflow-x-auto border border-zinc-200 rounded-xl">
               <table className="w-full text-xs">
-                <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px]">
+                <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px]">
                   <tr>
                     <th className="text-left font-semibold px-3 py-2">Registro</th>
                     <th className="text-left font-semibold px-3 py-2">Código</th>
@@ -637,6 +642,23 @@ export default function AvariasFolhas({ canEdit, screen }: { canEdit: boolean; s
           history={{ product_name: labelSheet.sheet.sheetNumber, product_code: labelSheet.sheet.sheetNumber }}
         />
       )}
+
+      <ConfirmDialog
+        aberto={confirmMarkPath !== null && open !== null}
+        titulo={confirmMarkPath === 'devolver' ? 'Registrar conferência' : 'Cancelar controle'}
+        mensagem={
+          open && confirmMarkPath
+            ? confirmMarkPath === 'devolver'
+              ? `Registrar a conferência de ${open.sheetNumber}?`
+              : `Cancelar ${open.sheetNumber}? Os itens voltam para um novo controle.`
+            : ''
+        }
+        confirmarTexto={confirmMarkPath === 'devolver' ? 'Confirmar conferência' : 'Cancelar controle'}
+        variante={confirmMarkPath === 'cancelar' ? 'perigo' : 'padrao'}
+        carregando={busy}
+        onConfirmar={() => void executarMark()}
+        onFechar={() => setConfirmMarkPath(null)}
+      />
     </>
   );
 }

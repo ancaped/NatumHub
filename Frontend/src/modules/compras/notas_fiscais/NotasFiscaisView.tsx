@@ -301,25 +301,25 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                       {/* Info Header */}
                       <div className="px-6 py-5 grid grid-cols-2 md:grid-cols-3 gap-6">
                         <div className="space-y-1">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Valor Total Faturado</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Valor Total Faturado</span>
                           <p className="text-base font-black text-zinc-900">{formatCurrency(selectedInvoice.totalValue)}</p>
                         </div>
                         {selectedInvoice.origem !== 'recebimento' && (
                         <div className="space-y-1">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">CNPJ Fornecedor</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">CNPJ Fornecedor</span>
                           <p className="text-sm font-mono font-bold text-zinc-700">{selectedInvoice.supplierCnpj || '-'}</p>
                         </div>
                         )}
                         <div className="space-y-1">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Data Emissão</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Data Emissão</span>
                           <p className="text-sm font-semibold text-zinc-700">{formatDate(selectedInvoice.invoiceDate)}</p>
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Data de Entrada</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Data de Entrada</span>
                           <p className="text-sm font-semibold text-zinc-700">{formatDate(selectedInvoice.entryDate)}</p>
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Pedido(s)</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Pedido(s)</span>
                           <p className="text-sm font-mono font-bold text-zinc-700">
                             {(() => {
                               const nums = [...new Set((selectedInvoice.vinculos ?? []).map((v) => v.nRegistro))];
@@ -329,7 +329,7 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                         </div>
                         {(selectedInvoice.icmsValue > 0 || selectedInvoice.ipiValue > 0) && (
                           <div className="space-y-1">
-                            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Impostos (itens)</span>
+                            <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Impostos (itens)</span>
                             <p className="text-xs font-semibold text-zinc-700 flex flex-wrap gap-2">
                               {selectedInvoice.icmsValue > 0 && <span className="bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">ICMS: {formatCurrency(selectedInvoice.icmsValue)}</span>}
                               {selectedInvoice.ipiValue > 0 && <span className="bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">IPI: {formatCurrency(selectedInvoice.ipiValue)}</span>}
@@ -338,13 +338,13 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                         )}
                         {selectedInvoice.freightValue > 0 && (
                           <div className="space-y-1">
-                            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Frete (NF)</span>
+                            <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Frete (NF)</span>
                             <p className="text-sm font-bold text-emerald-700">{formatCurrency(selectedInvoice.freightValue)}</p>
                           </div>
                         )}
                         {selectedInvoice.carrierName && (
                           <div className="space-y-1 col-span-2">
-                            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Transportadora (NF)</span>
+                            <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Transportadora (NF)</span>
                             <p className="text-sm font-semibold text-zinc-700">{selectedInvoice.carrierName}</p>
                           </div>
                         )}
@@ -365,9 +365,9 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                               {installments.map((inst, i) => (
                                 <div key={i} className="bg-white border border-zinc-200 p-3 rounded-xl shadow-sm hover:border-zinc-350 transition-all">
-                                  <div className="text-[10px] text-zinc-400 font-bold font-mono">Parc. {inst.numero}</div>
+                                  <div className="text-[11px] text-zinc-400 font-bold font-mono">Parc. {inst.numero}</div>
                                   <div className="text-sm font-extrabold text-zinc-950 mt-1">{formatCurrency(inst.valor)}</div>
-                                  <div className="text-[10px] text-zinc-500 font-medium mt-1">Venc: {formatDate(inst.vencimento)}</div>
+                                  <div className="text-[11px] text-zinc-500 font-medium mt-1">Venc: {formatDate(inst.vencimento)}</div>
                                 </div>
                               ))}
                             </div>
@@ -396,12 +396,12 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                                     {item.description || 'Produto Sem Descrição'}
                                   </p>
                                   {item.cfop && (
-                                    <span className="px-1.5 py-0.5 bg-zinc-100 border border-zinc-250 text-zinc-650 rounded text-[9px] font-mono">
+                                    <span className="px-1.5 py-0.5 bg-zinc-100 border border-zinc-250 text-zinc-650 rounded text-[11px] font-mono">
                                       CFOP {item.cfop}
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[10px] font-mono text-zinc-400 mt-0.5">
+                                <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
                                   Cód. Item: {item.itemCode}
                                 </p>
                               </div>
@@ -442,12 +442,12 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                             {(item.icmsValue > 0 || item.ipiValue > 0) && (
                               <div className="flex gap-4 pt-1.5 border-t border-zinc-100/50 mt-1">
                                 {item.icmsValue > 0 && (
-                                  <span className="text-[10px] text-zinc-500">
+                                  <span className="text-[11px] text-zinc-500">
                                     ICMS: <strong className="text-zinc-700">{formatCurrency(item.icmsValue)}</strong>
                                   </span>
                                 )}
                                 {item.ipiValue > 0 && (
-                                  <span className="text-[10px] text-zinc-500">
+                                  <span className="text-[11px] text-zinc-500">
                                     IPI: <strong className="text-zinc-700">{formatCurrency(item.ipiValue)}</strong>
                                   </span>
                                 )}
@@ -469,31 +469,31 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                           </h4>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-5 bg-white border border-zinc-200/80 p-5 rounded-2xl shadow-sm">
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Nº Conhecimento</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Nº Conhecimento</span>
                               <p className="text-sm font-mono font-bold text-zinc-900">{selectedInvoice.fteNumber || '-'}</p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Valor Doc. Fiscal</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Valor Doc. Fiscal</span>
                               <p className="text-sm font-black text-zinc-900">
                                 {formatCurrency(selectedInvoice.fteValue || 0)}
                               </p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">CIF / FOB</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">CIF / FOB</span>
                               <p className="text-sm font-semibold text-zinc-700">
                                 {selectedInvoice.fteCifFob === '1' ? 'CIF' : selectedInvoice.fteCifFob === '2' ? 'FOB' : selectedInvoice.fteCifFob || '-'}
                               </p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Série</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Série</span>
                               <p className="text-sm font-semibold text-zinc-700">{selectedInvoice.fteSerie || '-'}</p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">CFOP Frete</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">CFOP Frete</span>
                               <p className="text-sm font-mono font-semibold text-zinc-700">{selectedInvoice.fteCfop || '-'}</p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">ICMS Frete</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">ICMS Frete</span>
                               <p className="text-sm font-semibold text-zinc-700">
                                 {(selectedInvoice.fteIcmsValue || 0) > 0
                                   ? formatCurrency(selectedInvoice.fteIcmsValue || 0)
@@ -501,24 +501,24 @@ export default function NotasFiscaisView({ onBackToHub }: NotasFiscaisViewProps)
                               </p>
                             </div>
                             <div className="space-y-1 col-span-2 md:col-span-3">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Natureza</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Natureza</span>
                               <p className="text-xs font-medium text-zinc-700">{selectedInvoice.fteNatureza || '-'}</p>
                             </div>
                             <div className="space-y-1 col-span-2 md:col-span-3 border-t border-zinc-100 pt-3 mt-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Transportadora (CTe)</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Transportadora (CTe)</span>
                               <p className="text-xs font-medium text-zinc-750 truncate">
                                 {selectedInvoice.fteCarrierName || '-'}
                                 {selectedInvoice.fteCarrierCnpj ? (
-                                  <span className="ml-2 font-mono text-zinc-500 text-[10px] bg-zinc-100 px-2 py-0.5 rounded">CNPJ {selectedInvoice.fteCarrierCnpj}</span>
+                                  <span className="ml-2 font-mono text-zinc-500 text-[11px] bg-zinc-100 px-2 py-0.5 rounded">CNPJ {selectedInvoice.fteCarrierCnpj}</span>
                                 ) : null}
                               </p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Emissão CTe</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Emissão CTe</span>
                               <p className="text-xs font-semibold text-zinc-700">{formatDate(selectedInvoice.fteIssueDate || null)}</p>
                             </div>
                             <div className="space-y-1">
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">Entrada CTe</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Entrada CTe</span>
                               <p className="text-xs font-semibold text-zinc-700">{formatDate(selectedInvoice.fteEntryDate || null)}</p>
                             </div>
                           </div>

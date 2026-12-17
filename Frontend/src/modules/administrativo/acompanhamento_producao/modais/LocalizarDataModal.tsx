@@ -26,7 +26,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
   return (
 <Drawer size="lg" onClose={() => setShowLocalizarDataModal(false)}
   title="Localizador de Datas e Agendamentos"
-  badge={<span className="text-[11px] md:text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Busca Rápida</span>}
+  badge={<span className="text-[11px] md:text-[11px] font-mono px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Busca Rápida</span>}
   subtitle={<span className="block whitespace-normal font-sans">Encontre em qual data qualquer lote está agendado no Envase, Rotulagem, Produção ou Pesagem.</span>}
   footer={
             <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -162,7 +162,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                 [{prodCode}]
                               </span>
                             )}
-                            <span className="text-[11px] md:text-[10px] px-2 py-0.5 rounded font-bold bg-zinc-100 text-zinc-800 border border-zinc-200">
+                            <span className="text-[11px] md:text-[11px] px-2 py-0.5 rounded font-bold bg-zinc-100 text-zinc-800 border border-zinc-200">
                               {effStatus}
                             </span>
                           </div>
@@ -195,7 +195,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                   <div className="font-bold text-zinc-900 text-xs">
                                     📅 {formatDateOnly(item.dataProgramada)}
                                   </div>
-                                  <div className="text-[11px] md:text-[10px] text-zinc-700">
+                                  <div className="text-[11px] md:text-[11px] text-zinc-700">
                                     {item.linha} • {item.ordem}º da fila
                                   </div>
                                 </div>
@@ -207,7 +207,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                     setCurrentTab('quadro_envase');
                                     setShowLocalizarDataModal(false);
                                   }}
-                                  className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[11px] md:text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                  className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[11px] md:text-[11px] font-bold cursor-pointer transition-colors shadow-2xs"
                                 >
                                   Ver no Envase
                                 </button>
@@ -225,7 +225,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                     setCurrentTab('quadro_envase');
                                     setShowLocalizarDataModal(false);
                                   }}
-                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] md:text-[10px] font-bold cursor-pointer transition-colors"
+                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] md:text-[11px] font-bold cursor-pointer transition-colors"
                                 >
                                   Ver na Fila
                                 </button>
@@ -249,7 +249,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                   <div className="font-bold text-emerald-900 text-xs">
                                     📅 {formatDateOnly(item.dataProgramada)}
                                   </div>
-                                  <div className="text-[11px] md:text-[10px] text-emerald-700">
+                                  <div className="text-[11px] md:text-[11px] text-emerald-700">
                                     {item.tipo === 'MAQUINA' ? 'Máquina' : 'Manual'} • {item.ordem}º da fila
                                   </div>
                                 </div>
@@ -261,7 +261,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                     setCurrentTab('quadro_rotulagem');
                                     setShowLocalizarDataModal(false);
                                   }}
-                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] md:text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] md:text-[11px] font-bold cursor-pointer transition-colors shadow-2xs"
                                 >
                                   Ver na Rotulagem
                                 </button>
@@ -278,7 +278,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                   setCurrentTab('quadro_rotulagem');
                                   setShowLocalizarDataModal(false);
                                 }}
-                                className="px-2 py-1 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 rounded text-[11px] md:text-[10px] font-bold cursor-pointer transition-colors"
+                                className="px-2 py-1 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 rounded text-[11px] md:text-[11px] font-bold cursor-pointer transition-colors"
                               >
                                 Ver Rotulagem
                               </button>
@@ -305,7 +305,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                   setCurrentTab('quadro_pesagem');
                                   setShowLocalizarDataModal(false);
                                 }}
-                                className="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] md:text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                className="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] md:text-[11px] font-bold cursor-pointer transition-colors shadow-2xs"
                               >
                                 Ir para Pesagem
                               </button>
@@ -332,7 +332,7 @@ export default function LocalizarDataModal({ localizarDataSearch, lotes, perform
                                   setCurrentTab('quadro_producao');
                                   setShowLocalizarDataModal(false);
                                 }}
-                                className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[11px] md:text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[11px] md:text-[11px] font-bold cursor-pointer transition-colors shadow-2xs"
                               >
                                 Ir para Produção
                               </button>

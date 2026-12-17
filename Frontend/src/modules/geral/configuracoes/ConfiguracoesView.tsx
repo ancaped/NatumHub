@@ -15,6 +15,7 @@ import ReportLogoPanel from './ReportLogoPanel';
 import { apiFetch, apiJson, getSetting, setSetting } from '../lib/http';
 import { isSupervisor, type AuthUser } from '../lib/auth';
 import AppLayout, { type SidebarItem } from '../components/layout/AppLayout';
+import { ConfirmDialog } from '../components/ui';
 
 type SettingsTab = 'usuarios' | 'erp' | 'banco' | 'auditoria_produtos' | 'rede' | 'auditoria' | 'logo';
 
@@ -96,6 +97,7 @@ export default function ConfiguracoesView({
     status?: string | null;
   } | null>(null);
   const [releasingLock, setReleasingLock] = useState(false);
+  const [confirmReleaseLock, setConfirmReleaseLock] = useState(false);
   const [verifyingStock, setVerifyingStock] = useState(false);
   const [stockVerifyProgress, setStockVerifyProgress] = useState<{
     processed: number;
@@ -239,14 +241,12 @@ export default function ConfiguracoesView({
     };
   }, [canEditInfra]);
 
-  const handleReleaseSyncLock = async () => {
-    if (
-      !confirm(
-        'Liberar o lock só se o sync travou de verdade. Se ainda estiver rodando, pode corromper o progresso. Continuar?'
-      )
-    ) {
-      return;
-    }
+  const handleReleaseSyncLock = () => {
+    setConfirmReleaseLock(true);
+  };
+
+  const executarReleaseSyncLock = async () => {
+    setConfirmReleaseLock(false);
     setReleasingLock(true);
     try {
       await apiJson('/import/sync-lock/release', { method: 'POST' });
@@ -624,7 +624,7 @@ export default function ConfiguracoesView({
                 </div>
                 <div>
                   <h3 className="font-black text-sm tracking-tight text-zinc-900">Auditoria de Estoque & Produtos (Hub vs ERP)</h3>
-                  <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                  <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
                     Conferência de saldos físicos, reservas, produção e pedidos
                   </p>
                 </div>
@@ -679,7 +679,7 @@ export default function ConfiguracoesView({
                     />
                   </div>
                   {stockVerifyProgress.currentCode && (
-                    <p className="text-[10px] font-mono text-zinc-500 truncate">
+                    <p className="text-[11px] font-mono text-zinc-500 truncate">
                       Processando item: {stockVerifyProgress.currentCode}
                     </p>
                   )}
@@ -705,7 +705,7 @@ export default function ConfiguracoesView({
                   )}
                   {stockVerifyResult.samples.length > 0 && (
                     <div className="space-y-1 pt-2 border-t border-zinc-200">
-                      <p className="text-[10px] font-black uppercase text-zinc-400">Amostras de itens corrigidos:</p>
+                      <p className="text-[11px] font-black uppercase text-zinc-400">Amostras de itens corrigidos:</p>
                       <ul className="max-h-48 overflow-y-auto text-[11px] text-zinc-600 space-y-1 font-mono bg-white p-2 rounded-lg border border-zinc-200">
                         {stockVerifyResult.samples.map((s) => (
                           <li key={`${s.source || 'x'}-${s.code}`} className="flex justify-between py-0.5 border-b border-zinc-100 last:border-none">
@@ -783,7 +783,7 @@ export default function ConfiguracoesView({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                       <div className="bg-white/80 p-3 rounded-lg border border-zinc-200/60 font-mono text-[11px] space-y-1">
-                        <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-zinc-500 block">Hub Local</span>
+                        <span className="font-sans font-bold uppercase tracking-wider text-[11px] text-zinc-500 block">Hub Local</span>
                         {stockAuditResult.hub.error ? (
                           <span className="text-rose-600">{stockAuditResult.hub.error}</span>
                         ) : (
@@ -797,7 +797,7 @@ export default function ConfiguracoesView({
                       </div>
 
                       <div className="bg-white/80 p-3 rounded-lg border border-zinc-200/60 font-mono text-[11px] space-y-1">
-                        <span className="font-sans font-bold uppercase tracking-wider text-[10px] text-zinc-500 block">ERP SQL Server</span>
+                        <span className="font-sans font-bold uppercase tracking-wider text-[11px] text-zinc-500 block">ERP SQL Server</span>
                         {stockAuditResult.erp.error ? (
                           <span className="text-rose-600">{stockAuditResult.erp.error}</span>
                         ) : (
@@ -850,6 +850,16 @@ export default function ConfiguracoesView({
           <ReportLogoPanel canUpload={canEditInfra} setMessage={setMessage} />
         )}
       </div>
+      <ConfirmDialog
+        aberto={confirmReleaseLock}
+        titulo="Liberar trava de sincronização"
+        mensagem="Liberar o lock só se o sync travou de verdade. Se ainda estiver rodando, pode corromper o progresso. Continuar?"
+        confirmarTexto="Liberar lock"
+        variante="perigo"
+        carregando={releasingLock}
+        onConfirmar={() => void executarReleaseSyncLock()}
+        onFechar={() => setConfirmReleaseLock(false)}
+      />
     </AppLayout>
   );
 }

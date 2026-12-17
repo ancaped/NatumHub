@@ -34,7 +34,7 @@ export function StatusBadge({
           : CheckCircle2;
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${STYLES[status]}`}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${STYLES[status]}`}
     >
       <Icon className="h-3 w-3" />
       {LABELS[status]}

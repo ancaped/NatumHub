@@ -130,7 +130,7 @@ export default function VisualizarLaudoModal({
         <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+              <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                 Matéria-Prima
               </span>
               <span className="font-bold text-zinc-900 text-sm block mt-0.5">
@@ -139,7 +139,7 @@ export default function VisualizarLaudoModal({
               <span className="text-zinc-500 font-mono text-[11px] block mt-0.5">Ref: {laudo.codigo_ref}</span>
             </div>
             <div>
-              <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+              <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                 Fornecedor
               </span>
               <span className="font-semibold text-zinc-800 block mt-0.5">
@@ -149,7 +149,7 @@ export default function VisualizarLaudoModal({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Lote
                 </span>
                 <span className="font-mono font-bold text-zinc-900 block mt-0.5">
@@ -157,7 +157,7 @@ export default function VisualizarLaudoModal({
                 </span>
               </div>
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Quantidade
                 </span>
                 <span className="font-mono font-bold text-zinc-900 block mt-0.5">
@@ -165,7 +165,7 @@ export default function VisualizarLaudoModal({
                 </span>
               </div>
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Entrada
                 </span>
                 <span className="font-mono text-zinc-700 block mt-0.5">
@@ -173,7 +173,7 @@ export default function VisualizarLaudoModal({
                 </span>
               </div>
               <div>
-                <span className="block text-zinc-400 uppercase font-bold text-[10px] tracking-wider">
+                <span className="block text-zinc-400 uppercase font-bold text-[11px] tracking-wider">
                   Validade
                 </span>
                 <span className="font-mono text-zinc-700 block mt-0.5">
@@ -283,7 +283,7 @@ export default function VisualizarLaudoModal({
 
           <div className="border border-zinc-200 rounded-2xl overflow-hidden bg-white">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[10px] tracking-wider">
+              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[11px] tracking-wider">
                 <tr>
                   <th className="px-4 py-2.5 w-1/4">Ensaio</th>
                   <th className="px-4 py-2.5 w-1/3">Especificação</th>

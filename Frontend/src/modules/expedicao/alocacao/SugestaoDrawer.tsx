@@ -414,7 +414,7 @@ export function SugestaoDrawer({
                         {h.motivosAmostra.map((m) => (
                           <span
                             key={`${h.id}-${m}`}
-                            className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[10px]"
+                            className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[11px]"
                           >
                             {m}
                           </span>
@@ -642,7 +642,7 @@ export function SugestaoDrawer({
 
                   {motivosEntries.length > 0 && (
                     <div className="pt-1.5 border-t border-zinc-100 space-y-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                         Motivos de orientação aplicados
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -705,24 +705,24 @@ export function SugestaoDrawer({
                                 <span className="font-mono font-bold text-zinc-900">
                                   {p.posicaoCodigo}
                                 </span>
-                                <span className="text-[10px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 font-bold">
+                                <span className="text-[11px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 font-bold">
                                   {p.papel}
                                 </span>
                                 {p.acessoEquipamento && (
-                                  <span className="text-[10px] px-1.5 py-0.2 rounded border border-zinc-200 text-zinc-600 font-semibold">
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded border border-zinc-200 text-zinc-600 font-semibold">
                                     {p.acessoEquipamento === 'empilhadeira' ? 'Empilh.' : 'Manual'}
                                   </span>
                                 )}
                                 {amarradoReal && (
-                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
                                     Amarrado
                                   </span>
                                 )}
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono">
+                                <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono">
                                   {modoPed} → {modoApl}
                                 </span>
                                 {p.empilhadoSobre && (
-                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
                                     Sobre {p.empilhadoSobre}
                                   </span>
                                 )}
@@ -740,7 +740,7 @@ export function SugestaoDrawer({
                             </div>
                             <div className="text-right font-mono shrink-0">
                               <div className="font-bold text-zinc-900">{p.totalCaixas} cx</div>
-                              <div className="text-[10px] text-zinc-500">
+                              <div className="text-[11px] text-zinc-500">
                                 {p.fileirasLargura}×{p.camadasAltura} · {p.larguraOcupadaCm.toFixed(1)} cm
                               </div>
                             </div>

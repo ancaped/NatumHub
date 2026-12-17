@@ -278,7 +278,7 @@ export default function ConferenciaAdicionarDrawer({
                               {p.productCode || 'SEM-COD'}
                             </span>
                             {p.jaNoQuadro && !lote.jaNoQuadro && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="text-[11px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 Já no quadro
                               </span>
                             )}
@@ -301,14 +301,14 @@ export default function ConferenciaAdicionarDrawer({
                                 <span
                                   key={`${tag.etapa}-${tidx}`}
                                   className={cn(
-                                    'text-[10px] font-bold px-1.5 py-0.5 rounded border',
+                                    'text-[11px] font-bold px-1.5 py-0.5 rounded border',
                                     tag.status === 'concluido' || tag.status === 'liberado'
                                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                       : tag.status === 'parado'
                                       ? 'bg-red-50 text-red-700 border-red-200'
                                       : tag.status === 'em_andamento'
                                       ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                      : 'bg-sky-50 text-sky-800 border-sky-200'
+                                      : 'bg-zinc-50 text-zinc-900 border-zinc-200'
                                   )}
                                 >
                                   {tag.texto}

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Scale, Check, FastForward, Undo2, ArrowUp, ArrowDown, CalendarPlus, Eye, CheckCircle2, Plus, Search, X, PauseCircle, Play, Pencil, EyeOff } from 'lucide-react';
+import { ConfirmDialog } from '../../../geral/components/ui';
 import { cn } from '../../../geral/lib/utils';
 import { getLoteEtapaStatus, loteRowKey, renderCardTimelineDates, formatarUnidadesLote, getLoteEsperaDetails } from '../lib/lotes';
 import { formatDateOnly, parseLoteDateToIso } from '../lib/datas';
@@ -62,6 +63,7 @@ export interface QuadroPesagemProps {
 }
 
 export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragOverTarget, fetchLotes, filteredLotesPesando, getLoteAdiadoInfo, handleCancelAdiarLote, handleDropPesagem, handleMoveLoteNextDay, handleOpenAddLoteModal, handleOpenEditTimestamps, handleOpenPauseModal, handleRemoverDaFila, handleReorderPesagem, handleResumeLote, insumosFaltantesList, loading, lotesEsperaPesagemCount, lotesFilaPesagem, manualFilasAdicionados, multiProductLoteNumbers, performRemoteLookup, pesagemConcluidosLotes, pesagemFilaFilter, pesagemFilaSearch, pesagemSearch, pesagemSelectedDate, pesagemShowAllDates, programacaoEnvase, programacaoRotulagem, renderLoteEsperaBadge, renderLoteNumberBadge, renderLoteProblemaBanner, renderLoteProductsInfo, renderUnifiedQuadroHeader, saveEtapaStatus, selectedInsumoFaltanteFilter, setDragCardInfo, setDragOverTarget, setLotes, setPesagemConcluidosLotes, setPesagemFilaFilter, setPesagemFilaSearch, setPesagemOrderOverrides, setPesagemSelectedDate, setPesagemShowAllDates, setSelectedInsumoFaltanteFilter, setSelectedLoteDetails, setShowFilaPesagem, showFilaPesagem, showToast, sortedLotesPesando }: QuadroPesagemProps) {
+  const [confirmOcultarLote, setConfirmOcultarLote] = useState<string | null>(null);
   return (
 <div className="space-y-4">
           {renderUnifiedQuadroHeader({
@@ -240,23 +242,23 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                               {idx + 1}º
                             </span>
                             {isPesagemConcluida ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 font-mono">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 font-mono">
                                 <Check className="h-3 w-3 text-emerald-700" />
                                 Concluído
                               </span>
                             ) : etapaPesagem.isAtrasado ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
                                 Pendente / Atrasado
                               </span>
                             ) : (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
                                 Pesando
                               </span>
                             )}
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -265,7 +267,7 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(lote.loteNumber, adiadoInfo.dataOriginal, 'pesagem', lote.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -274,12 +276,12 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                               </div>
                             )}
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isSearched && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
                             )}
                           </div>
 
@@ -464,7 +466,7 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                       )}
                     >
                       <span>Todos na Fila</span>
-                      <span className="font-mono text-[11px] md:text-[10px] opacity-80">({baseLotesFilaPesagem.length})</span>
+                      <span className="font-mono text-[11px] md:text-[11px] opacity-80">({baseLotesFilaPesagem.length})</span>
                     </button>
                   </div>
 
@@ -557,21 +559,21 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 font-mono text-xs font-extrabold text-zinc-900 flex-wrap">
                             {renderLoteNumberBadge(lote.loteNumber)}
-                            {!isMulti && lote.productCode && <span className="text-[11px] md:text-[10px] text-zinc-400 font-normal">({lote.productCode})</span>}
+                            {!isMulti && lote.productCode && <span className="text-[11px] md:text-[11px] text-zinc-400 font-normal">({lote.productCode})</span>}
                             {isEspera ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 flex items-center gap-1 font-sans">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 flex items-center gap-1 font-sans">
                                 <PauseCircle className="h-3 w-3 text-amber-600" />
                                 {esperaDetails.etapaLabel || 'Pausado'}
                               </span>
                             ) : (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono">
                                 Fila
                               </span>
                             )}
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -580,7 +582,7 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(lote.loteNumber, adiadoInfo.dataOriginal, 'pesagem', lote.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -589,12 +591,12 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                               </div>
                             )}
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isSearched && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
                             )}
                           </div>
                           <div className="flex items-center gap-1">
@@ -621,9 +623,7 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
                                 if (isManual) {
                                   handleRemoverDaFila(lote.loteNumber, 'pesagem');
                                 } else {
-                                  if (window.confirm(`Deseja realmente ocultar o lote #${lote.loteNumber} de todo o Quadro de Pesagem? (Ele continuará visível no Quadro de Ordens)`)) {
-                                    handleRemoverDaFila(lote.loteNumber, 'pesagem');
-                                  }
+                                  setConfirmOcultarLote(lote.loteNumber);
                                 }
                               }}
                               className="p-1 hover:bg-red-50 rounded text-zinc-400 hover:text-red-600 cursor-pointer transition-colors max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center"
@@ -715,6 +715,23 @@ export default function QuadroPesagem({ baseLotesFilaPesagem, currentUser, dragO
             </div>
             )}
           </div>
+          <ConfirmDialog
+            aberto={confirmOcultarLote !== null}
+            titulo="Ocultar lote do Quadro de Pesagem"
+            mensagem={
+              confirmOcultarLote
+                ? `Deseja realmente ocultar o lote #${confirmOcultarLote} de todo o Quadro de Pesagem? (Ele continuará visível no Quadro de Ordens)`
+                : ''
+            }
+            confirmarTexto="Ocultar lote"
+            variante="perigo"
+            onConfirmar={() => {
+              const lote = confirmOcultarLote;
+              setConfirmOcultarLote(null);
+              if (lote) void handleRemoverDaFila(lote, 'pesagem');
+            }}
+            onFechar={() => setConfirmOcultarLote(null)}
+          />
         </div>
   );
 }

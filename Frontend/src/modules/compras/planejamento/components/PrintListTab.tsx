@@ -7,6 +7,9 @@ import { cn } from '../../../geral/lib/utils';
 import { getAuthUser } from '../../../geral/lib/auth';
 import { imprimirRelatorioCompra } from '../imprimirRelatorioCompra';
 import type { ItemRelatorio } from '../relatorioCompra';
+import Modal from '../../../geral/components/ui/Modal';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 
 const COLUMN_METADATA: Record<string, { label: string; align: 'left' | 'center' | 'right' }> = {
@@ -35,6 +38,8 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
   const [editingStock, setEditingStock] = useState<string | null>(null);
   const [stockDraft, setStockDraft] = useState('');
   const [stockError, setStockError] = useState<string | null>(null);
+  const [confirmLimpar, setConfirmLimpar] = useState(false);
+  const { avisar, aviso } = useAviso();
   // Quantidade e média digitadas à mão (chave = código sem pontos). Vêm do servidor; a digitação vale na hora
   // e é gravada com atraso (debounce) por item.
   const [manualQtys, setManualQtys] = useState<Record<string, number>>({});
@@ -435,11 +440,13 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
   };
 
   const handleClearList = () => {
-    const nome = mode === 'materia_prima' ? 'Matéria-Prima' : mode === 'embalagens' ? 'Embalagens' : mode === 'coloracao' ? 'Coloração' : mode === 'apoio' ? 'Material de Apoio' : 'este módulo';
-    if (confirm(`Tem certeza que deseja limpar a Lista de Compra de ${nome}? Só os itens deste módulo saem.`)) {
-      cancelarAjustes();
-      lista.remover(lista.codigos);
-    }
+    setConfirmLimpar(true);
+  };
+
+  const executaLimparLista = () => {
+    setConfirmLimpar(false);
+    cancelarAjustes();
+    lista.remover(lista.codigos);
   };
 
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -450,7 +457,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
 
   const handlePrint = (customLoteNumero?: string, customTitle?: string) => {
     if (selectedDemands.length === 0) {
-      alert("A lista está vazia ou os itens filtrados não correspondem.");
+      avisar('A lista está vazia ou os itens filtrados não correspondem.', 'erro');
       return;
     }
 
@@ -511,7 +518,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
 
   const handleGenerateBatch = async () => {
     if (selectedDemands.length === 0) {
-      alert("A lista está vazia ou os itens filtrados não correspondem.");
+      avisar('A lista está vazia ou os itens filtrados não correspondem.', 'erro');
       return;
     }
     setBatchGenerating(true);
@@ -566,14 +573,15 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
       onLoteGerado?.(res.batch.id);
     } catch (e: any) {
       console.error('Erro ao gerar lote de solicitação:', e);
-      alert(e?.message || 'Erro ao gerar lote de solicitação.');
+      avisar(mensagemErroApi(e, 'Erro ao gerar lote de solicitação.'), 'erro');
     } finally {
       setBatchGenerating(false);
     }
   };
 
   return (
-    <div className="flex flex-col gap-4 h-[calc(100vh-12.25rem)] animate-in fade-in duration-200">
+    <div className="flex flex-col gap-4 min-h-[calc(100dvh-12.25rem)] animate-in fade-in duration-200">
+      {aviso}
       {/* Top Header Card */}
       <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0">
         <div className="text-left">
@@ -627,84 +635,83 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
       )}
 
       {/* Modal Gerar Lote */}
-      {showBatchModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 cursor-pointer" onClick={() => !batchGenerating && setShowBatchModal(false)} />
-          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 border border-zinc-200 z-10 text-left animate-in zoom-in-95 duration-150">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-zinc-100">
-              <div className="flex items-center gap-2">
-                <ClipboardList className="h-5 w-5 text-zinc-900" />
-                <h3 className="font-extrabold text-zinc-900 text-base">Gerar Lote de Solicitação</h3>
-              </div>
-              <button 
-                onClick={() => !batchGenerating && setShowBatchModal(false)} 
-                className="text-zinc-400 hover:text-zinc-600 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <Modal
+        isOpen={showBatchModal}
+        onClose={() => !batchGenerating && setShowBatchModal(false)}
+        title="Gerar Lote de Solicitação"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-zinc-600">
+            Esta ação criará um número de lote oficial (ex: LOTE #001) para os <strong>{selectedDemands.length} itens</strong> desta lista, congelando as quantidades e estoques para acompanhamento com o ERP.
+          </p>
+
+          <div className="space-y-3">
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block mb-1">
+                Título / Identificador Opcional
+              </label>
+              <input
+                type="text"
+                placeholder="Ex: Solicitação Semanal, Urgência Fornecedor X..."
+                value={batchTitle}
+                onChange={e => setBatchTitle(e.target.value)}
+                className="w-full border border-zinc-300 rounded-lg px-3 py-1.5 text-xs text-zinc-800 focus:ring-1 focus:ring-zinc-900 focus:outline-none bg-white"
+              />
             </div>
 
-            <p className="text-xs text-zinc-600 mb-4">
-              Esta ação criará um número de lote oficial (ex: LOTE #001) para os <strong>{selectedDemands.length} itens</strong> desta lista, congelando as quantidades e estoques para acompanhamento com o ERP.
-            </p>
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block mb-1">
-                  Título / Identificador Opcional
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: Solicitação Semanal, Urgência Fornecedor X..."
-                  value={batchTitle}
-                  onChange={e => setBatchTitle(e.target.value)}
-                  className="w-full border border-zinc-300 rounded-lg px-3 py-1.5 text-xs text-zinc-800 focus:ring-1 focus:ring-zinc-900 focus:outline-none bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block mb-1">
-                  Observações / Justificativas
-                </label>
-                <textarea
-                  placeholder="Observações adicionais para o setor de compras ou diretoria..."
-                  value={batchNotes}
-                  onChange={e => setBatchNotes(e.target.value)}
-                  rows={3}
-                  className="w-full border border-zinc-300 rounded-lg px-3 py-1.5 text-xs text-zinc-800 focus:ring-1 focus:ring-zinc-900 focus:outline-none bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={batchGenerating}
-                onClick={() => setShowBatchModal(false)}
-                className="px-4 py-2 border border-zinc-200 text-zinc-700 hover:bg-zinc-50 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={batchGenerating}
-                onClick={handleGenerateBatch}
-                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-              >
-                {batchGenerating ? (
-                  <>
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Gerando Lote...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-3.5 w-3.5" /> Confirmar e Imprimir Lote
-                  </>
-                )}
-              </button>
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block mb-1">
+                Observações / Justificativas
+              </label>
+              <textarea
+                placeholder="Observações adicionais para o setor de compras ou diretoria..."
+                value={batchNotes}
+                onChange={e => setBatchNotes(e.target.value)}
+                rows={3}
+                className="w-full border border-zinc-300 rounded-lg px-3 py-1.5 text-xs text-zinc-800 focus:ring-1 focus:ring-zinc-900 focus:outline-none bg-white"
+              />
             </div>
           </div>
+
+          <div className="pt-2 flex justify-end gap-2.5 border-t border-zinc-100">
+            <button
+              type="button"
+              disabled={batchGenerating}
+              onClick={() => setShowBatchModal(false)}
+              className="px-4 py-2 border border-zinc-200 text-zinc-700 hover:bg-zinc-50 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={batchGenerating}
+              onClick={handleGenerateBatch}
+              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {batchGenerating ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Gerando Lote...
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" /> Confirmar e Imprimir Lote
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      )}
+      </Modal>
+
+      <ConfirmDialog
+        aberto={confirmLimpar}
+        titulo="Limpar Lista de Compra"
+        mensagem={`Tem certeza que deseja limpar a Lista de Compra de ${mode === 'materia_prima' ? 'Matéria-Prima' : mode === 'embalagens' ? 'Embalagens' : mode === 'coloracao' ? 'Coloração' : mode === 'apoio' ? 'Material de Apoio' : 'este módulo'}? Só os itens deste módulo saem.`}
+        confirmarTexto="Limpar lista"
+        variante="perigo"
+        onConfirmar={executaLimparLista}
+        onFechar={() => setConfirmLimpar(false)}
+      />
 
 
       {/* Column Customization & Reordering Panel */}
@@ -728,7 +735,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                   <button
                     onClick={() => handleMoveColumn(idx, 'up')}
                     disabled={idx === 0}
-                    className="p-0.5 hover:bg-zinc-200 rounded disabled:opacity-30 text-[10px] cursor-pointer"
+                    className="p-0.5 hover:bg-zinc-200 rounded disabled:opacity-30 text-[11px] cursor-pointer"
                     title="Mover para esquerda"
                   >
                     ◀
@@ -736,7 +743,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                   <button
                     onClick={() => handleMoveColumn(idx, 'down')}
                     disabled={idx === columnOrder.length - 1}
-                    className="p-0.5 hover:bg-zinc-200 rounded disabled:opacity-30 text-[10px] cursor-pointer"
+                    className="p-0.5 hover:bg-zinc-200 rounded disabled:opacity-30 text-[11px] cursor-pointer"
                     title="Mover para direita"
                   >
                     ▶
@@ -807,7 +814,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                             <span className="font-mono text-xs font-bold text-zinc-800 block">{d.itemCode}</span>
                             <span className="text-xs text-zinc-600 truncate block">{d.description}</span>
                             {d.categoryName && (
-                              <span className="text-[10px] text-zinc-400 block font-sans">
+                              <span className="text-[11px] text-zinc-400 block font-sans">
                                 Subcategoria: {d.categoryName} ({d.targetDays || 90}d meta)
                               </span>
                             )}
@@ -840,7 +847,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
               </div>
             ) : (
               <table className="w-full text-xs text-left">
-                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10">
+                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[11px] tracking-wider sticky top-0 z-10">
                   <tr>
                     {columnOrder.map(colKey => {
                       if (!columns[colKey]) return null;
@@ -881,7 +888,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                                   {d.description}
                                 </div>
                                 {d.categoryName && (
-                                  <span className="text-[10px] text-zinc-400 font-sans">
+                                  <span className="text-[11px] text-zinc-400 font-sans">
                                     {d.categoryName}
                                   </span>
                                 )}
@@ -930,8 +937,8 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                                       setStockDraft(String(d.currentStock ?? 0));
                                     }}
                                   >
-                                    {calibrated.has(d.itemCode) && <span className="inline-block h-1.5 w-1.5 rounded-full bg-blue-600" />}
-                                    {d.currentStock.toLocaleString('pt-BR')} <span className="text-[10px] text-zinc-400 font-sans">{d.unit}</span>
+                                    {calibrated.has(d.itemCode) && <span className="inline-block h-1.5 w-1.5 rounded-full bg-zinc-900" />}
+                                    {d.currentStock.toLocaleString('pt-BR')} <span className="text-[11px] text-zinc-400 font-sans">{d.unit}</span>
                                     <Pencil className="h-3 w-3 text-zinc-400 opacity-0 group-hover:opacity-100" />
                                   </button>
                                 )}
@@ -965,7 +972,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                           if (colKey === 'futureStockForecast') {
                             return (
                               <td key={colKey} className="py-2.5 px-3 text-right font-mono font-semibold text-zinc-800">
-                                {d.futureStockForecast.toLocaleString('pt-BR')} <span className="text-[10px] text-zinc-400 font-sans">{d.unit}</span>
+                                {d.futureStockForecast.toLocaleString('pt-BR')} <span className="text-[11px] text-zinc-400 font-sans">{d.unit}</span>
                               </td>
                             );
                           }
@@ -990,7 +997,7 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                           }
                           if (colKey === 'targetDays') {
                             return (
-                              <td key={colKey} className="py-2.5 px-3 text-center font-mono font-bold text-blue-700 bg-blue-50/40 text-xs">
+                              <td key={colKey} className="py-2.5 px-3 text-center font-mono font-bold text-zinc-900 bg-zinc-50/40 text-xs">
                                 {itemTargetDays}d
                               </td>
                             );
@@ -1009,10 +1016,10 @@ export function PrintListTab({ active = true, mode = 'all', onLoteGerado }: { ac
                                     )}
                                     title={manualQtys[chaveItem(d.itemCode)] !== undefined ? "Quantidade alterada manualmente" : `Calculada automaticamente para atingir a meta de ${itemTargetDays} dias`}
                                   />
-                                  <span className="text-[10px] text-zinc-400 font-sans">{d.unit}</span>
+                                  <span className="text-[11px] text-zinc-400 font-sans">{d.unit}</span>
                                 </div>
                                 <span className={cn(
-                                  "text-[9px] block text-right mt-0.5 font-mono",
+                                  "text-[11px] block text-right mt-0.5 font-mono",
                                   postDuration < itemTriggerDays ? "text-red-600 font-bold" : postDuration < itemTargetDays ? "text-amber-600 font-bold" : "text-emerald-700 font-medium"
                                 )}>
                                   Pós: {postDuration === 9999 ? '∞' : `${postDuration}d`}
