@@ -330,13 +330,6 @@ pub async fn get_product_detalhes(
 ) -> impl IntoResponse {
     let pool = state.db.pool();
 
-    // Consulta ao vivo pontual no ERP (com timeout de 2s) para garantir dado fresco no Drawer de produto
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        crate::core::legacy_db::refresh_stock_snapshot_from_erp(pool, &code),
-    )
-    .await;
-
     let product_row = sqlx::query(
         "SELECT p.codigo, p.descricao, COALESCE(i.unit, 'UN') as unidade, COALESCE(e.estoque, 0.0)
          FROM produtos p

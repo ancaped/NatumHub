@@ -216,11 +216,68 @@ fn exigir_aberta(estado: Option<bool>) -> Result<(), axum::response::Response> {
     }
 }
 
-async fn saldo_do_erp(pool: &sqlx::PgPool, code: &str) -> Result<f64, String> {
-    match crate::core::legacy_db::refresh_stock_snapshot_from_erp(pool, code).await {
-        Ok(live) => Ok(live.stock_qty),
-        Err(e) => Err(format!("Não foi possível ler o saldo de {code} no ERP: {e}")),
-    }
+/// Resolve o saldo a partir do espelho local no PostgreSQL, sem depender do SQL Server ao vivo.
+fn selecionar_saldo_local(
+    escopo: Option<&str>,
+    saldo_insumo_pg: Option<f64>,
+    saldo_produto_pg: Option<f64>,
+    fallback_body: Option<f64>,
+) -> f64 {
+    let prefere_produto = escopo == Some("produtos");
+    let principal = if prefere_produto {
+        saldo_produto_pg.or(saldo_insumo_pg)
+    } else {
+        saldo_insumo_pg.or(saldo_produto_pg)
+    };
+    principal
+        .or(fallback_body.filter(|v| v.is_finite() && *v >= 0.0))
+        .unwrap_or(0.0)
+}
+
+async fn saldo_do_postgres(
+    pool: &sqlx::PgPool,
+    code: &str,
+    escopo: Option<&str>,
+    fallback_body: Option<f64>,
+) -> Result<f64, String> {
+    let trimmed = code.trim();
+    let saldo_insumo: Option<f64> = sqlx::query_scalar(
+        "SELECT CAST(stock_qty AS FLOAT8)
+         FROM stock_snapshots
+         WHERE TRIM(item_code) = $1
+         ORDER BY snapshot_date DESC, id DESC
+         LIMIT 1",
+    )
+    .bind(trimmed)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let saldo_produto: Option<f64> = sqlx::query_scalar(
+        "SELECT CAST(estoque AS FLOAT8)
+         FROM estoque_atual
+         WHERE TRIM(codigo) = $1
+         LIMIT 1",
+    )
+    .bind(trimmed)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    Ok(selecionar_saldo_local(
+        escopo,
+        saldo_insumo,
+        saldo_produto,
+        fallback_body,
+    ))
+}
+
+async fn escopo_da_lista(pool: &sqlx::PgPool, id: &str) -> Result<Option<String>, String> {
+    sqlx::query_scalar("SELECT escopo FROM estoque_contagem_listas WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 fn err(status: StatusCode, message: &str) -> axum::response::Response {
@@ -316,6 +373,7 @@ pub async fn incluir_itens(
         }
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }
+    let escopo = escopo_da_lista(pool, &id).await.ok().flatten();
     for item in &body.itens {
         let code = item.item_code.trim();
         if code.is_empty() || item.description.trim().is_empty() {
@@ -324,9 +382,9 @@ pub async fn incluir_itens(
         if !qtd_ok(item.reservado) || !qtd_ok(item.em_pedido) {
             return err(StatusCode::BAD_REQUEST, "Reserva e pedido não podem ser negativos.");
         }
-        let saldo = match saldo_do_erp(pool, code).await {
+        let saldo = match saldo_do_postgres(pool, code, escopo.as_deref(), Some(item.saldo)).await {
             Ok(v) => v,
-            Err(msg) => return err(StatusCode::BAD_GATEWAY, &msg),
+            Err(msg) => return err(StatusCode::INTERNAL_SERVER_ERROR, &msg),
         };
         let item_id = uuid::Uuid::new_v4().to_string();
         if let Err(e) = sqlx::query(
@@ -503,10 +561,11 @@ pub async fn atualizar_saldos(
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
+    let escopo = escopo_da_lista(pool, &id).await.ok().flatten();
     for code in codes {
-        let saldo = match saldo_do_erp(pool, code.trim()).await {
+        let saldo = match saldo_do_postgres(pool, code.trim(), escopo.as_deref(), None).await {
             Ok(v) => v,
-            Err(msg) => return err(StatusCode::BAD_GATEWAY, &msg),
+            Err(msg) => return err(StatusCode::INTERNAL_SERVER_ERROR, &msg),
         };
         if let Err(e) = sqlx::query(
             "UPDATE estoque_contagem_lista_itens SET saldo = $3 WHERE lista_id = $1 AND item_code = $2",
@@ -565,5 +624,39 @@ pub async fn reabrir(
         Ok(Some(lista)) => (StatusCode::OK, Json(lista)).into_response(),
         Ok(None) => err(StatusCode::NOT_FOUND, "Lista não encontrada."),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::selecionar_saldo_local;
+
+    #[test]
+    fn contagem_de_produtos_prioriza_estoque_atual_e_faz_fallback() {
+        assert_eq!(
+            selecionar_saldo_local(Some("produtos"), Some(12.0), Some(45.5), Some(99.0)),
+            45.5
+        );
+        assert_eq!(
+            selecionar_saldo_local(Some("produtos"), Some(12.0), None, Some(99.0)),
+            12.0
+        );
+    }
+
+    #[test]
+    fn contagem_de_insumos_prioriza_stock_snapshots_e_usa_fallback_seguro() {
+        assert_eq!(
+            selecionar_saldo_local(Some("materia_prima"), Some(18.25), Some(40.0), Some(99.0)),
+            18.25
+        );
+        assert_eq!(
+            selecionar_saldo_local(Some("insumos"), None, None, Some(7.5)),
+            7.5
+        );
+        assert_eq!(
+            selecionar_saldo_local(Some("apoio"), None, None, Some(-5.0)),
+            0.0
+        );
+        assert_eq!(selecionar_saldo_local(None, None, None, None), 0.0);
     }
 }

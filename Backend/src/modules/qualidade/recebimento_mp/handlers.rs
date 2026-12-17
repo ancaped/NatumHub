@@ -272,8 +272,15 @@ pub async fn sync_erp_recebimentos(
     State(state): State<Arc<AppState>>,
     Query(q): Query<SyncErpQuery>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+    let pool = state.db.pool();
+    if !crate::integrations::dgi::client::leitura_habilitada(pool).await {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Ponte DGI: leitura do DGI está desligada nas Configurações Gerais.".to_string(),
+        ));
+    }
     let force_full = q.full.unwrap_or(false);
-    match crate::core::legacy_db::sync_recebe_insumos(state.db.pool(), force_full).await {
+    match crate::integrations::dgi::sync_legado::sync_recebe_insumos(pool, force_full).await {
         Ok((count, _)) => Ok(Json(json!({
             "success": true,
             "synced": count,
@@ -284,8 +291,8 @@ pub async fn sync_erp_recebimentos(
             }
         }))),
         Err(e) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Falha na sincronização do ERP: {}", e),
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("DGI indisponível ou falha ao sincronizar recebimentos: {}", e),
         )),
     }
 }

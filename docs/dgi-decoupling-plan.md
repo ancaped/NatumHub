@@ -8,7 +8,7 @@
 
 - [x] **Fase 1** — Mapa completo de dependências DGI, classificação de risco/vazamento e ordem de desacoplamento
 - [x] **Fase 2** — Camada única tradutora (`Backend/src/integrations/dgi/`) + proibição de `tiberius`/SQL DGI fora dela + eliminação de vazamentos no domínio/frontend + teste de arquitetura
-- [ ] **Fase 3** — Leituras operacionais 100% no Postgres do Nexus (sem chamadas bloqueantes em tempo real ao SQL Server) + tolerância à indisponibilidade do DGI
+- [x] **Fase 3** — Leituras operacionais 100% no Postgres do Nexus (sem chamadas bloqueantes em tempo real ao SQL Server) + tolerância à indisponibilidade do DGI
 - [ ] **Fase 4** — Escritas independentes (`dgi_outbox` com idempotência, retry e log de falhas) para Kits, Conversão e Físico-Química + chaves de desligamento por módulo
 
 ---
@@ -74,3 +74,9 @@
 - `kits_erp.rs`, `vira_erp.rs`, `handlers/kits.rs`, `hub_api/fisco.rs` e UI (`LancarKitErpDrawer.tsx`, `MovimentacaoInsumoTab.tsx`, `ImportacoesServidorPanel.tsx`) migrados para o contrato limpo do Nexus (`CategoriaMovimentoErp`, `DirecaoMovimento`, `LaudoQualidadeNexus`), sem `ENTDEV`/`ENTDEVINS`.
 - Scripts CLI (`bin/discover_*.rs`, `bin/run_import_recebimento_mp.rs`) migrados para `integrations::dgi::discovery`.
 - Testes de arquitetura em `arquitetura_tests.rs` bloqueiam `tiberius`, `connect_sql_server`, `conectar_leitura`, hints/SQL DGI fora de `integrations/dgi/` e vazamento de `ENTDEV`/`ENTDEVINS` no domínio/UI.
+
+### Fase 3 (Concluída)
+- `Backend/src/modules/estoque/estoque_geral/listas.rs`: contagem física (`inserir_itens`, `atualizar_saldos`) agora lê saldos diretamente do Postgres (`stock_snapshots` para insumos/embalagens e `estoque_atual` para produtos, com fallback seguro), eliminando dependência do SQL Server e HTTP 502; testes unitários adicionados (`contagem_de_produtos_prioriza_estoque_atual_e_faz_fallback`, `contagem_de_insumos_prioriza_stock_snapshots_e_usa_fallback_seguro`).
+- `Backend/src/handlers/estoque.rs` (`get_product_detalhes`) e `Backend/src/modules/compras/planejamento/handlers.rs` (`get_item_details`): removidas as chamadas síncronas bloqueantes (`tokio::time::timeout(2s, refresh_stock_snapshot_from_erp)`) na abertura de Drawers — leitura 100% instantânea do Postgres alimentado pelo sync em background.
+- `Backend/src/modules/qualidade/recebimento_mp/handlers.rs` (`sync_erp_recebimentos`): agora respeita `integrations::dgi::client::leitura_habilitada` e devolve `503 Service Unavailable` amigável se a ponte estiver desligada ou o DGI inacessível.
+- Teste de arquitetura `modulos_operacionais_nao_fazem_leitura_ao_vivo_no_dgi` impede reintrodução de consultas síncronas ao DGI em `handlers/estoque.rs`, `estoque/`, `compras/`, `producao/` e `expedicao/`.

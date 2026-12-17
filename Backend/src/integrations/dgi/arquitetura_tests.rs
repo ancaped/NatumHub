@@ -106,3 +106,51 @@ fn dominio_e_ui_nao_vazam_tabelas_internas_dgi_entdev() {
         violacoes.join("\n")
     );
 }
+
+#[test]
+fn modulos_operacionais_nao_fazem_leitura_ao_vivo_no_dgi() {
+    let backend_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let modulos_operacionais = [
+        backend_src.join("handlers/estoque.rs"),
+        backend_src.join("modules/estoque"),
+        backend_src.join("modules/compras"),
+        backend_src.join("modules/producao"),
+        backend_src.join("modules/expedicao"),
+    ];
+
+    let mut arquivos = Vec::new();
+    for alvo in modulos_operacionais {
+        if alvo.is_dir() {
+            coletar_arquivos(&alvo, &["rs"], &mut arquivos);
+        } else if alvo.is_file() {
+            arquivos.push(alvo);
+        }
+    }
+
+    let funcoes_ao_vivo = [
+        "refresh_stock_snapshot_from_erp",
+        "fetch_erp_stock_live",
+        "sync_from_sql_server",
+        "sync_lotes_leve",
+    ];
+    let mut violacoes = Vec::new();
+    for arq in arquivos {
+        let conteudo = fs::read_to_string(&arq).unwrap_or_default();
+        let codigo = remover_comentarios_simples(&conteudo);
+        for f in funcoes_ao_vivo {
+            if codigo.contains(f) {
+                violacoes.push(format!(
+                    "{}: consulta bloqueante/direta ao DGI `{}` não permitida no fluxo operacional",
+                    arq.strip_prefix(&backend_src).unwrap_or(&arq).display(),
+                    f
+                ));
+            }
+        }
+    }
+
+    assert!(
+        violacoes.is_empty(),
+        "Leitura ao vivo no SQL Server em fluxo operacional detectada:\n{}",
+        violacoes.join("\n")
+    );
+}
