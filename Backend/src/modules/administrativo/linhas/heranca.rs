@@ -217,13 +217,12 @@ struct LinhaLida {
     principal: Option<String>,
     herda: [bool; 5],
     valores: [Value; 5],
-    visivel: i32,
 }
 
 async fn ler_linha(conn: &mut PgConnection, prefixo: &str) -> Result<LinhaLida, ErroApi> {
     let r = sqlx::query(
         "SELECT nome_linha, linha_principal, herda_estoque_ideal, herda_abrir_ordem, herda_abrir_prod, herda_fator_z, herda_atendimento, \
-                estoque_ideal_mult::float8, abrir_ordem_mult::float8, abrir_prod_mult::float8, fator_seguranca_z::float8, atendimento, visivel \
+                estoque_ideal_mult::float8, abrir_ordem_mult::float8, abrir_prod_mult::float8, fator_seguranca_z::float8, atendimento \
          FROM config_linhas WHERE linha_prefix = $1 FOR UPDATE",
     )
     .bind(prefixo)
@@ -235,7 +234,6 @@ async fn ler_linha(conn: &mut PgConnection, prefixo: &str) -> Result<LinhaLida, 
         principal: r.get(1),
         herda: [r.get(2), r.get(3), r.get(4), r.get(5), r.get(6)],
         valores: [json!(r.get::<f64, _>(7)), json!(r.get::<f64, _>(8)), json!(r.get::<f64, _>(9)), json!(r.get::<f64, _>(10)), json!(r.get::<String, _>(11))],
-        visivel: r.get(12),
     })
 }
 

@@ -795,7 +795,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         .find(|e| e.id == estrutura_ativa_id)
         .map(|e| e.teto_caixas_sku)
         .unwrap_or(400);
-    let folga_ativa = estruturas
+    let _folga_ativa = estruturas
         .iter()
         .find(|e| e.id == estrutura_ativa_id)
         .map(|e| e.folga_largura_palete_cm)

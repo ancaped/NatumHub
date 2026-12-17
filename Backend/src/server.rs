@@ -3,11 +3,12 @@
 use std::sync::Arc;
 
 use axum::{
+    http::{header, request::Parts, HeaderName, HeaderValue, Method},
     middleware,
     routing::{delete, get, post, put},
     Router,
 };
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::core;
@@ -98,11 +99,73 @@ async fn repair_corrupted_data_if_needed(pool: &sqlx::PgPool) {
     }
 }
 
+fn extrair_autoridade_origem(origin: &str) -> Option<&str> {
+    let resto = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))?;
+    let autoridade = resto.split('/').next().unwrap_or("");
+    (!autoridade.is_empty()).then_some(autoridade)
+}
+
+fn extrair_host_sem_porta(autoridade: &str) -> &str {
+    if let Some(rest) = autoridade.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or(autoridade);
+    }
+    autoridade.split(':').next().unwrap_or(autoridade)
+}
+
+fn is_allowed_cors_origin(origin: &HeaderValue, req: &Parts) -> bool {
+    let Ok(s) = origin.to_str() else {
+        return false;
+    };
+    if matches!(
+        s,
+        "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost"
+    ) {
+        return true;
+    }
+    let Some(autoridade) = extrair_autoridade_origem(s) else {
+        return false;
+    };
+    if let Some(req_host) = req.headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+        if autoridade.eq_ignore_ascii_case(req_host) {
+            return true;
+        }
+    }
+    let host = extrair_host_sem_porta(autoridade).to_ascii_lowercase();
+    if matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1")
+        || host.ends_with(".local")
+        || host.ends_with(".ts.net")
+    {
+        return true;
+    }
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
+        let [a, b, _, _] = ip.octets();
+        let tailscale_cgnat = a == 100 && (64..=127).contains(&b);
+        return ip.is_private() || ip.is_loopback() || tailscale_cgnat;
+    }
+    false
+}
+
 fn build_router(state: Arc<handlers::AppState>) -> Router {
     let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_origin(AllowOrigin::predicate(|origin, req| {
+            is_allowed_cors_origin(origin, req)
+        }))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            HeaderName::from_static("x-natum-device-id"),
+        ]);
 
     let api = Router::new()
         .route(
@@ -460,5 +523,37 @@ mod tests {
             .unwrap();
         let state = Arc::new(handlers::AppState { db: crate::core::db::Db::new(pool) });
         let _ = build_router(state);
+    }
+
+    #[test]
+    fn cors_permite_lan_tailscale_e_bloqueia_externo() {
+        let req_localhost = axum::http::Request::builder()
+            .header(header::HOST, "nexus.local:3001")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+
+        for ok in [
+            "http://localhost:5173",
+            "http://127.0.0.1:3001",
+            "http://nexus.local:3001",
+            "https://nexus.tail1234.ts.net",
+            "http://192.168.1.50:3001",
+            "http://100.64.207.54:3001",
+            "tauri://localhost",
+        ] {
+            let hdr = HeaderValue::from_str(ok).unwrap();
+            assert!(is_allowed_cors_origin(&hdr, &req_localhost), "deveria permitir {ok}");
+        }
+
+        for blocked in [
+            "https://evil.com",
+            "http://8.8.8.8:3001",
+            "https://nexus.local.evil.com",
+        ] {
+            let hdr = HeaderValue::from_str(blocked).unwrap();
+            assert!(!is_allowed_cors_origin(&hdr, &req_localhost), "deveria bloquear {blocked}");
+        }
     }
 }

@@ -452,6 +452,7 @@ pub fn set_autostart_enabled(enable: bool) -> Result<(), String> {
 
     #[cfg(not(target_os = "windows"))]
     {
+        let _ = enable;
         Ok(())
     }
 }

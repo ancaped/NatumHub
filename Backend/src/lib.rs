@@ -204,7 +204,6 @@ pub use crate::modules::compras::planejamento::commands::{
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqlx::Row;
 
     #[tokio::test]
     async fn test_sync_execution() {
