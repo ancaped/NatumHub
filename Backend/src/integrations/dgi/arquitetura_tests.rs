@@ -1,0 +1,108 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn coletar_arquivos(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for ent in entries.flatten() {
+        let p = ent.path();
+        if p.is_dir() {
+            coletar_arquivos(&p, exts, out);
+        } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.contains(&e)) {
+            out.push(p);
+        }
+    }
+}
+
+fn remover_comentarios_simples(src: &str) -> String {
+    src.lines()
+        .filter(|line| {
+            let t = line.trim_start();
+            !t.starts_with("//")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn nenhum_arquivo_fora_de_integrations_dgi_acessa_sql_server_ou_tiberius() {
+    let backend_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let integrations_dgi_dir = backend_src.join("integrations").join("dgi");
+
+    let mut arquivos = Vec::new();
+    coletar_arquivos(&backend_src, &["rs"], &mut arquivos);
+
+    let padroes_proibidos = [
+        "tiberius",
+        "connect_sql_server",
+        "conectar_leitura",
+        "WITH (NOLOCK)",
+        "WITH (UPDLOCK",
+        "INSERT INTO ENTDEV",
+        "INSERT INTO ENTDEVINS",
+        "UPDATE Lotes SET",
+    ];
+
+    let mut violacoes = Vec::new();
+    for arq in arquivos {
+        if arq.starts_with(&integrations_dgi_dir) {
+            continue;
+        }
+        let conteudo = fs::read_to_string(&arq).unwrap_or_default();
+        let codigo = remover_comentarios_simples(&conteudo);
+        for padrao in padroes_proibidos {
+            if codigo.contains(padrao) {
+                violacoes.push(format!(
+                    "{}: contém `{}` fora de src/integrations/dgi/",
+                    arq.strip_prefix(&backend_src).unwrap_or(&arq).display(),
+                    padrao
+                ));
+            }
+        }
+    }
+
+    assert!(
+        violacoes.is_empty(),
+        "Violação de fronteira DGI detectada:\n{}",
+        violacoes.join("\n")
+    );
+}
+
+#[test]
+fn dominio_e_ui_nao_vazam_tabelas_internas_dgi_entdev() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let alvos_codigo = [
+        manifest_dir.join("src/modules/producao/kits_erp.rs"),
+        manifest_dir.join("src/modules/producao/vira_erp.rs"),
+        manifest_dir.join("src/handlers/kits.rs"),
+        manifest_dir.join("src/modules/hub_api/fisco.rs"),
+        manifest_dir.join("../Frontend/src/modules/producao/montagem_kits/LancarKitErpDrawer.tsx"),
+        manifest_dir.join("../Frontend/src/modules/estoque/components/MovimentacaoInsumoTab.tsx"),
+        manifest_dir.join("../Frontend/src/modules/geral/configuracoes/ImportacoesServidorPanel.tsx"),
+    ];
+
+    let mut violacoes = Vec::new();
+    for arq in alvos_codigo {
+        let Ok(conteudo) = fs::read_to_string(&arq) else {
+            violacoes.push(format!("{}: arquivo esperado não encontrado", arq.display()));
+            continue;
+        };
+        let codigo = remover_comentarios_simples(&conteudo);
+        for termo in ["ENTDEV", "ENTDEVINS"] {
+            if codigo.contains(termo) {
+                violacoes.push(format!(
+                    "{}: tabela interna DGI `{}` vazou fora de src/integrations/dgi/",
+                    arq.display(),
+                    termo
+                ));
+            }
+        }
+    }
+
+    assert!(
+        violacoes.is_empty(),
+        "Vazamento de nomenclatura DGI no domínio/UI:\n{}",
+        violacoes.join("\n")
+    );
+}

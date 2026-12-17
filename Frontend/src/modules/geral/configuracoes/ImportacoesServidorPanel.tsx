@@ -69,18 +69,18 @@ const CHAVES_PONTE_META: {
   },
   {
     key: 'escritaKits',
-    titulo: 'Escrita de Kits (ENTDEV)',
-    descricao: 'Permite gravar montagem e desmontagem de kits no DGI.',
+    titulo: 'Espelhamento de Kits',
+    descricao: 'Permite espelhar montagem e desmontagem de kits no DGI.',
   },
   {
     key: 'escritaConversao',
-    titulo: 'Escrita de Conversão (Vira)',
-    descricao: 'Permite gravar ordens de conversão/reembalagem no DGI.',
+    titulo: 'Espelhamento de Conversão (Vira)',
+    descricao: 'Permite espelhar ordens de conversão/reembalagem no DGI.',
   },
   {
     key: 'escritaFisco',
-    titulo: 'Escrita do Físico-Químico (Lotes)',
-    descricao: 'Permite gravar laudos físico-químicos aprovados na tabela Lotes do DGI.',
+    titulo: 'Espelhamento do Físico-Químico',
+    descricao: 'Permite espelhar laudos físico-químicos aprovados nos lotes do DGI.',
   },
 ];
 

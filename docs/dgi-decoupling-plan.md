@@ -7,7 +7,7 @@
 ## Checklist Executivo
 
 - [x] **Fase 1** — Mapa completo de dependências DGI, classificação de risco/vazamento e ordem de desacoplamento
-- [ ] **Fase 2** — Camada única tradutora (`Backend/src/integrations/dgi/`) + proibição de `tiberius`/SQL DGI fora dela + eliminação de vazamentos no domínio/frontend + teste de arquitetura
+- [x] **Fase 2** — Camada única tradutora (`Backend/src/integrations/dgi/`) + proibição de `tiberius`/SQL DGI fora dela + eliminação de vazamentos no domínio/frontend + teste de arquitetura
 - [ ] **Fase 3** — Leituras operacionais 100% no Postgres do Nexus (sem chamadas bloqueantes em tempo real ao SQL Server) + tolerância à indisponibilidade do DGI
 - [ ] **Fase 4** — Escritas independentes (`dgi_outbox` com idempotência, retry e log de falhas) para Kits, Conversão e Físico-Química + chaves de desligamento por módulo
 
@@ -63,3 +63,14 @@
 - **Unificação de `ponte_dgi` e `integrations/dgi`:** Em vez de duplicar dois conectores, `Backend/src/integrations/dgi/` passa a ser o **único** diretório autorizado a importar `tiberius` e montar queries T-SQL do DGI. `modules::ponte_dgi` reexporta/expõe o router HTTP `/api/import/ponte-dgi` e o catálogo de ações delegando a `integrations::dgi`.
 - **Segurança em `lancar_laudos_lotes`:** Substituição de interpolação SQL (`format!`) em `UPDATE Lotes` por parâmetros vinculados (`@P1..@P7`) no `tiberius`.
 - **Migração SQL aditiva:** `158_dgi_outbox.sql` cria apenas a nova tabela `dgi_outbox` e índices (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`), sem alterar ou remover dados legados.
+
+---
+
+## Log de Execução por Fase
+
+### Fase 2 (Concluída)
+- Criado `Backend/src/integrations/dgi/` (`mod.rs`, `contrato.rs`, `tradutor.rs`, `client.rs`, `escrita.rs`, `discovery.rs`, `sync_legado.rs`, `arquitetura_tests.rs`).
+- `Backend/src/core/legacy_db.rs` e `Backend/src/modules/ponte_dgi/mod.rs` reduzidos a fachadas finas delegando a `integrations::dgi`.
+- `kits_erp.rs`, `vira_erp.rs`, `handlers/kits.rs`, `hub_api/fisco.rs` e UI (`LancarKitErpDrawer.tsx`, `MovimentacaoInsumoTab.tsx`, `ImportacoesServidorPanel.tsx`) migrados para o contrato limpo do Nexus (`CategoriaMovimentoErp`, `DirecaoMovimento`, `LaudoQualidadeNexus`), sem `ENTDEV`/`ENTDEVINS`.
+- Scripts CLI (`bin/discover_*.rs`, `bin/run_import_recebimento_mp.rs`) migrados para `integrations::dgi::discovery`.
+- Testes de arquitetura em `arquitetura_tests.rs` bloqueiam `tiberius`, `connect_sql_server`, `conectar_leitura`, hints/SQL DGI fora de `integrations/dgi/` e vazamento de `ENTDEV`/`ENTDEVINS` no domínio/UI.

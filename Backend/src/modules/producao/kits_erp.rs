@@ -1,8 +1,6 @@
-//! Lançamento da montagem/desmontagem de kit no ERP (ENTDEV / ENTDEVINS), SÓ PRÉVIA.
-//! Formato levantado em 2026-11-05 (ai-memory `concepts/erp-montagem-kits`): uma linha E do kit e uma
-//! linha S por componente (produto acabado em ENTDEV, insumo/embalagem `9.*` em ENTDEVINS), mesmo
-//! `nRegistro`/hora e observação `MONTAGEM DO KIT <cód> - OM <nº da ordem>`. Desmontagem inverte E/S.
-//! Esta rota NÃO grava no ERP; a gravação só entra depois da prova contra uma cópia do ERP.
+//! Lançamento da montagem/desmontagem de kit no ERP legado, SÓ PRÉVIA / espelhamento.
+//! Regra: uma entrada do kit acabado e uma saída por componente (desmontagem inverte),
+//! reutilizando `integrations::dgi` para tradução e gravação.
 
 use axum::{
     extract::{Path, Query, State},
@@ -10,15 +8,19 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 use sqlx::Row;
 use std::sync::Arc;
 use sqlx::PgPool;
 
-use crate::modules::ponte_dgi::{
-    escrita_kits_habilitada, gravar_lancamento_entdev, AlvoEscritaEntdev, ErroGravacaoDgi,
+use crate::integrations::dgi::contrato::{
+    AlvoEscritaMovimento, CategoriaMovimentoErp, DirecaoMovimento, ErroIntegracaoDgi,
+    LinhaMovimentoNexus, SolicitacaoMovimentoNexus,
 };
+use crate::integrations::dgi::escrita::codigo_item_seguro;
+use crate::integrations::dgi::tradutor::categoria_movimento_por_codigo;
+use crate::modules::ponte_dgi::{escrita_kits_habilitada, gravar_lancamento_movimentos};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
 use axum::Extension;
@@ -34,31 +36,31 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/kits/orders/:id/lancamento-erp", post(lancar_no_erp))
 }
 
-pub fn acoes() -> Vec<Acao> {
-    vec![Acao::leitura(
-        "previa_lancamento_kit_erp",
-        "montagem_kits",
-        "Prévia do lançamento no ERP de uma ordem de montagem de kit: as linhas que seriam gravadas em ENTDEV (produtos) e ENTDEVINS (embalagens/insumos), com a observação padrão e o número da ordem. Não grava nada no ERP.",
-        "/api/kits/orders/:id/lancamento-erp",
-        vec![
-            param("id", "caminho", "inteiro", true, "Id da ordem de montagem."),
-            param("tipo", "query", "texto", false, "montagem (padrão) ou desmontagem."),
-        ],
-    ),
-    Acao::gravacao(
-        "lancar_kit_no_erp",
-        "montagem_kits",
-        "Grava no ERP (ENTDEV/ENTDEVINS) a montagem ou desmontagem de uma ordem de kit. Sem confirmar=true devolve só a prévia; com confirmar=true grava uma vez por ordem e tipo, guarda o backup do saldo dos itens e marca a ordem como lançada no ERP.",
-        "POST",
-        "/api/kits/orders/:id/lancamento-erp",
-        true,
-        vec![
-            param("id", "caminho", "inteiro", true, "Id da ordem de montagem."),
-            param("tipo", "query", "texto", false, "montagem (padrão) ou desmontagem."),
-            param("confirmar", "query", "booleano", false, "true grava; sem isso só mostra a prévia."),
-        ],
-    )]
-}
+    pub fn acoes() -> Vec<Acao> {
+        vec![Acao::leitura(
+            "previa_lancamento_kit_erp",
+            "montagem_kits",
+            "Prévia dos movimentos gerados por uma ordem de montagem/desmontagem de kit (produto acabado e insumos/embalagens), com observação padrão e número da ordem. Não grava nada no ERP.",
+            "/api/kits/orders/:id/lancamento-erp",
+            vec![
+                param("id", "caminho", "inteiro", true, "Id da ordem de montagem."),
+                param("tipo", "query", "texto", false, "montagem (padrão) ou desmontagem."),
+            ],
+        ),
+        Acao::gravacao(
+            "lancar_kit_no_erp",
+            "montagem_kits",
+            "Espelha no ERP a montagem ou desmontagem de uma ordem de kit. Sem confirmar=true devolve só a prévia; com confirmar=true grava uma vez por ordem e tipo, guarda backup do saldo dos itens e marca a ordem como lançada.",
+            "POST",
+            "/api/kits/orders/:id/lancamento-erp",
+            true,
+            vec![
+                param("id", "caminho", "inteiro", true, "Id da ordem de montagem."),
+                param("tipo", "query", "texto", false, "montagem (padrão) ou desmontagem."),
+                param("confirmar", "query", "booleano", false, "true grava; sem isso só mostra a prévia."),
+            ],
+        )]
+    }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,23 +69,8 @@ pub enum Tipo {
     Desmontagem,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LinhaErp {
-    /// `ENTDEV` (produto acabado) ou `ENTDEVINS` (insumo/embalagem).
-    pub tabela: &'static str,
-    pub codigo: String,
-    pub quantidade: i64,
-    /// `E` entrada ou `S` saída.
-    pub tipo_es: &'static str,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Lancamento {
-    pub observacao: String,
-    pub linhas: Vec<LinhaErp>,
-}
+pub type LinhaErp = LinhaMovimentoNexus;
+pub type Lancamento = SolicitacaoMovimentoNexus;
 
 pub struct Componente {
     pub codigo: String,
@@ -92,7 +79,7 @@ pub struct Componente {
     pub fator_kits: Option<i32>,
 }
 
-/// Monta as linhas do lançamento. Função pura: o mesmo cálculo de necessidade da tela de kits.
+/// Monta as linhas do lançamento no modelo limpo do Nexus.
 pub fn montar_lancamento(
     tipo: Tipo,
     kit: &str,
@@ -100,19 +87,31 @@ pub fn montar_lancamento(
     componentes: &[Componente],
     numero_ordem: &str,
 ) -> Lancamento {
-    let (rotulo, tipo_kit, tipo_comp) = match tipo {
-        Tipo::Montagem => ("MONTAGEM", "E", "S"),
-        Tipo::Desmontagem => ("DESMONTAGEM", "S", "E"),
+    let (rotulo, dir_kit, dir_comp) = match tipo {
+        Tipo::Montagem => ("MONTAGEM", DirecaoMovimento::Entrada, DirecaoMovimento::Saida),
+        Tipo::Desmontagem => ("DESMONTAGEM", DirecaoMovimento::Saida, DirecaoMovimento::Entrada),
     };
-    let tabela_de = |cod: &str| if cod.starts_with("9.") { "ENTDEVINS" } else { "ENTDEV" };
-    let mut linhas = vec![LinhaErp { tabela: "ENTDEV", codigo: kit.to_string(), quantidade: kits, tipo_es: tipo_kit }];
+    let mut linhas = vec![LinhaMovimentoNexus {
+        categoria: CategoriaMovimentoErp::ProdutoAcabado,
+        codigo: kit.to_string(),
+        quantidade: kits,
+        direcao: dir_kit,
+    }];
     for c in componentes {
         let q = necessidade_componente(c.qtd_por_kit, kits, c.fator_qtd, c.fator_kits);
         if q > 0 {
-            linhas.push(LinhaErp { tabela: tabela_de(&c.codigo), codigo: c.codigo.clone(), quantidade: q, tipo_es: tipo_comp });
+            linhas.push(LinhaMovimentoNexus {
+                categoria: categoria_movimento_por_codigo(&c.codigo),
+                codigo: c.codigo.clone(),
+                quantidade: q,
+                direcao: dir_comp,
+            });
         }
     }
-    Lancamento { observacao: format!("{rotulo} DO KIT {kit} - OM {numero_ordem}"), linhas }
+    SolicitacaoMovimentoNexus {
+        observacao: format!("{rotulo} DO KIT {kit} - OM {numero_ordem}"),
+        linhas,
+    }
 }
 
 #[derive(Deserialize)]
@@ -195,9 +194,8 @@ struct LancarQuery {
     confirmar: Option<bool>,
 }
 
-/// Só códigos de produto/insumo comuns entram em SQL montado à mão (a consulta de saldo usa IN).
 pub(crate) fn codigo_seguro(c: &str) -> bool {
-    !c.is_empty() && c.len() <= 30 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ".-_ ".contains(ch))
+    codigo_item_seguro(c)
 }
 
 async fn lancar_no_erp(
@@ -242,9 +240,9 @@ async fn lancar_no_erp(
         return ErroApi::conflito(format!("A ordem {} já foi lançada no ERP como {}.", o.numero, texto_tipo(tipo)))
             .into_response();
     }
-    match gravar_lancamento_entdev(
+    match gravar_lancamento_movimentos(
         pool,
-        AlvoEscritaEntdev::Kits,
+        AlvoEscritaMovimento::Kits,
         &lanc,
         texto_tipo(tipo),
         id,
@@ -270,8 +268,10 @@ async fn lancar_no_erp(
             .await;
             Json(json!({ "gravado": true, "lancamentoId": res.lancamento_id, "dataRegistro": res.data_registro, "nRegistro": res.n_registro, "lancamento": lanc })).into_response()
         }
-        Err(ErroGravacaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
-        Err(ErroGravacaoDgi::Falha(msg)) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response(),
+        Err(ErroIntegracaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
+        Err(ErroIntegracaoDgi::Indisponivel(msg) | ErroIntegracaoDgi::Falha(msg)) => {
+            (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response()
+        }
     }
 }
 
@@ -293,10 +293,18 @@ mod testes {
             "269026",
         );
         assert_eq!(l.observacao, "MONTAGEM DO KIT 2.11.064 - OM 269026");
-        assert_eq!(l.linhas[0], LinhaErp { tabela: "ENTDEV", codigo: "2.11.064".into(), quantidade: 12, tipo_es: "E" });
-        assert_eq!(l.linhas[1].tabela, "ENTDEV");
-        assert_eq!(l.linhas[1].tipo_es, "S");
-        assert_eq!(l.linhas[3].tabela, "ENTDEVINS");
+        assert_eq!(
+            l.linhas[0],
+            LinhaMovimentoNexus {
+                categoria: CategoriaMovimentoErp::ProdutoAcabado,
+                codigo: "2.11.064".into(),
+                quantidade: 12,
+                direcao: DirecaoMovimento::Entrada,
+            }
+        );
+        assert_eq!(l.linhas[1].categoria, CategoriaMovimentoErp::ProdutoAcabado);
+        assert_eq!(l.linhas[1].direcao, DirecaoMovimento::Saida);
+        assert_eq!(l.linhas[3].categoria, CategoriaMovimentoErp::InsumoEmbalagem);
         assert_eq!(l.linhas[4].quantidade, 3, "0,1667 x 12 = 2,0004 sobe para 3 (mesma regra da tela)");
     }
 
@@ -304,8 +312,8 @@ mod testes {
     fn desmontagem_inverte_entrada_e_saida() {
         let l = montar_lancamento(Tipo::Desmontagem, "10.13.003", 1, &[c("10.12.004", 1.0), c("10.11.004", 1.0)], "7");
         assert_eq!(l.observacao, "DESMONTAGEM DO KIT 10.13.003 - OM 7");
-        assert_eq!(l.linhas[0].tipo_es, "S");
-        assert!(l.linhas[1..].iter().all(|x| x.tipo_es == "E"));
+        assert_eq!(l.linhas[0].direcao, DirecaoMovimento::Saida);
+        assert!(l.linhas[1..].iter().all(|x| x.direcao == DirecaoMovimento::Entrada));
     }
 
     #[test]

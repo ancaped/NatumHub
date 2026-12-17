@@ -11,15 +11,15 @@ const ROTULOS: Record<Tipo, string> = {
   reversao: 'Reversão',
 };
 
-interface LinhaErp {
+interface LinhaMovimento {
   codigo: string;
   quantidade: number;
-  tabela: string;
-  tipoEs: string;
+  categoria?: 'produto_acabado' | 'insumo_embalagem';
+  direcao?: 'entrada' | 'saida';
 }
 
 interface Previa {
-  lancamento: { observacao: string; linhas: LinhaErp[] };
+  lancamento: { observacao: string; linhas: LinhaMovimento[] };
   ordem: { numero: string; kit?: string; kits?: number; de?: string; para?: string; jaLancadaNoErp: boolean };
   ponteDgiAtiva?: boolean;
 }
@@ -170,7 +170,7 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
                 <thead className="bg-zinc-50 text-zinc-500 text-[11px] uppercase">
                   <tr>
                     <th className="text-left p-2">Código</th>
-                    <th className="text-left p-2">Tabela</th>
+                    <th className="text-left p-2">Tipo de item</th>
                     <th className="text-center p-2">Mov.</th>
                     <th className="text-right p-2">Qtd</th>
                   </tr>
@@ -179,14 +179,16 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
                   {previa.lancamento.linhas.map((l, i) => (
                     <tr key={i} className="border-t border-zinc-100">
                       <td className="p-2 font-mono font-bold text-zinc-900">{l.codigo}</td>
-                      <td className="p-2 text-zinc-600">{l.tabela}</td>
+                      <td className="p-2 text-zinc-600">
+                        {l.categoria === 'produto_acabado' ? 'Produto Acabado' : 'Insumo / Embalagem'}
+                      </td>
                       <td className="p-2 text-center">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                            l.tipoEs === 'E' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-700'
+                            l.direcao === 'entrada' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-700'
                           }`}
                         >
-                          {l.tipoEs === 'E' ? 'Entrada' : 'Saída'}
+                          {l.direcao === 'entrada' ? 'Entrada' : 'Saída'}
                         </span>
                       </td>
                       <td className="p-2 text-right font-bold">{l.quantidade}</td>

@@ -1,9 +1,4 @@
-//! Lançamento da conversão (vira / reembalagem) no ERP (ENTDEV / ENTDEVINS), em 2 passos.
-//! O ERP não tem registro próprio de conversão (levantado em 2026-11-07, ai-memory `concepts/erp-montagem-kits`);
-//! desenho decidido com o Edson: sai o produto de origem (S) e entra o de destino (E) em ENTDEV, as embalagens
-//! consumidas saem (S) e as devolvidas voltam (E) em ENTDEVINS, tudo no mesmo `nRegistro`, com a observação
-//! `CONVERSAO <de> PARA <para> - OV <nº da ordem>`. Reversão inverte E/S. A gravação reaproveita a de kits
-//! (`kits_erp::gravar_no_erp`): backup antes, transação, recusa lançamento repetido, não mexe em nQtdeEstoque.
+//! Lançamento da conversão (vira / reembalagem) no ERP legado, em 2 passos.
 
 use axum::{
     extract::{Path, Query, State},
@@ -21,12 +16,14 @@ use std::sync::Arc;
 use crate::core::acao::ErroApi;
 use crate::core::catalogo::{param, Acao};
 use crate::handlers::{AppState, ViraPackagingDeductions};
+use crate::integrations::dgi::contrato::{
+    AlvoEscritaMovimento, CategoriaMovimentoErp, DirecaoMovimento, ErroIntegracaoDgi,
+    LinhaMovimentoNexus, SolicitacaoMovimentoNexus,
+};
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
-use crate::modules::producao::kits_erp::{codigo_seguro, Lancamento, LinhaErp};
-use crate::modules::ponte_dgi::{
-    escrita_conversao_habilitada, gravar_lancamento_entdev, AlvoEscritaEntdev, ErroGravacaoDgi,
-};
+use crate::modules::producao::kits_erp::{codigo_seguro, Lancamento};
+use crate::modules::ponte_dgi::{escrita_conversao_habilitada, gravar_lancamento_movimentos};
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
@@ -39,7 +36,7 @@ pub fn acoes() -> Vec<Acao> {
         Acao::leitura(
             "previa_lancamento_conversao_erp",
             "montagem_kits",
-            "Prévia do lançamento no ERP de uma ordem de conversão: saída do produto de origem, entrada do de destino e as embalagens (ENTDEV/ENTDEVINS), com a observação padrão e o número da ordem. Não grava nada no ERP.",
+            "Prévia dos movimentos de uma ordem de conversão: saída do produto de origem, entrada do de destino e embalagens consumidas/devolvidas, com a observação padrão e o número da ordem. Não grava nada no ERP.",
             "/api/turnovers/orders/:id/lancamento-erp",
             vec![
                 param("id", "caminho", "inteiro", true, "Id da ordem de conversão."),
@@ -85,7 +82,7 @@ pub struct Embalagem {
     pub consumida: bool,
 }
 
-/// Monta as linhas do lançamento. Função pura.
+/// Monta as linhas do lançamento no modelo limpo do Nexus.
 pub fn montar_lancamento(
     tipo: Tipo,
     de: &str,
@@ -96,16 +93,40 @@ pub fn montar_lancamento(
     numero_ordem: &str,
 ) -> Lancamento {
     let direto = tipo == Tipo::Conversao;
-    let es = |sai: bool| if sai == direto { "S" } else { "E" };
+    let dir = |sai: bool| {
+        if sai == direto {
+            DirecaoMovimento::Saida
+        } else {
+            DirecaoMovimento::Entrada
+        }
+    };
     let mut linhas = vec![
-        LinhaErp { tabela: "ENTDEV", codigo: de.to_string(), quantidade: qtd_de, tipo_es: es(true) },
-        LinhaErp { tabela: "ENTDEV", codigo: para.to_string(), quantidade: qtd_para, tipo_es: es(false) },
+        LinhaMovimentoNexus {
+            categoria: CategoriaMovimentoErp::ProdutoAcabado,
+            codigo: de.to_string(),
+            quantidade: qtd_de,
+            direcao: dir(true),
+        },
+        LinhaMovimentoNexus {
+            categoria: CategoriaMovimentoErp::ProdutoAcabado,
+            codigo: para.to_string(),
+            quantidade: qtd_para,
+            direcao: dir(false),
+        },
     ];
     for e in embalagens.iter().filter(|e| e.quantidade > 0) {
-        linhas.push(LinhaErp { tabela: "ENTDEVINS", codigo: e.codigo.clone(), quantidade: e.quantidade, tipo_es: es(e.consumida) });
+        linhas.push(LinhaMovimentoNexus {
+            categoria: CategoriaMovimentoErp::InsumoEmbalagem,
+            codigo: e.codigo.clone(),
+            quantidade: e.quantidade,
+            direcao: dir(e.consumida),
+        });
     }
     let rotulo = if direto { "CONVERSAO" } else { "REVERSAO DA CONVERSAO" };
-    Lancamento { observacao: format!("{rotulo} {de} PARA {para} - OV {numero_ordem}"), linhas }
+    SolicitacaoMovimentoNexus {
+        observacao: format!("{rotulo} {de} PARA {para} - OV {numero_ordem}"),
+        linhas,
+    }
 }
 
 struct OrdemVira {
@@ -236,9 +257,9 @@ async fn lancar(
         return ErroApi::conflito(format!("A ordem {} já foi lançada no ERP como {}.", o.numero, texto_tipo(tipo))).into_response();
     }
     let produto = format!("{}>{}", o.de, o.para);
-    match gravar_lancamento_entdev(
+    match gravar_lancamento_movimentos(
         pool,
-        AlvoEscritaEntdev::Conversao,
+        AlvoEscritaMovimento::Conversao,
         &lanc,
         texto_tipo(tipo),
         id,
@@ -264,8 +285,10 @@ async fn lancar(
             .await;
             Json(json!({ "gravado": true, "lancamentoId": res.lancamento_id, "dataRegistro": res.data_registro, "nRegistro": res.n_registro, "lancamento": lanc })).into_response()
         }
-        Err(ErroGravacaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
-        Err(ErroGravacaoDgi::Falha(msg)) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response(),
+        Err(ErroIntegracaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
+        Err(ErroIntegracaoDgi::Indisponivel(msg) | ErroIntegracaoDgi::Falha(msg)) => {
+            (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg, "gravado": false }))).into_response()
+        }
     }
 }
 
@@ -289,17 +312,49 @@ mod testes {
             "V-1001",
         );
         assert_eq!(l.observacao, "CONVERSAO 2.13.101 PARA 2.13.115 - OV V-1001");
-        assert_eq!(l.linhas[0], LinhaErp { tabela: "ENTDEV", codigo: "2.13.101".into(), quantidade: 10, tipo_es: "S" });
-        assert_eq!(l.linhas[1], LinhaErp { tabela: "ENTDEV", codigo: "2.13.115".into(), quantidade: 25, tipo_es: "E" });
-        assert_eq!(l.linhas[2], LinhaErp { tabela: "ENTDEVINS", codigo: "9.31.042".into(), quantidade: 25, tipo_es: "S" });
-        assert_eq!(l.linhas[3].tipo_es, "E", "embalagem devolvida volta ao estoque");
+        assert_eq!(
+            l.linhas[0],
+            LinhaMovimentoNexus {
+                categoria: CategoriaMovimentoErp::ProdutoAcabado,
+                codigo: "2.13.101".into(),
+                quantidade: 10,
+                direcao: DirecaoMovimento::Saida,
+            }
+        );
+        assert_eq!(
+            l.linhas[1],
+            LinhaMovimentoNexus {
+                categoria: CategoriaMovimentoErp::ProdutoAcabado,
+                codigo: "2.13.115".into(),
+                quantidade: 25,
+                direcao: DirecaoMovimento::Entrada,
+            }
+        );
+        assert_eq!(
+            l.linhas[2],
+            LinhaMovimentoNexus {
+                categoria: CategoriaMovimentoErp::InsumoEmbalagem,
+                codigo: "9.31.042".into(),
+                quantidade: 25,
+                direcao: DirecaoMovimento::Saida,
+            }
+        );
+        assert_eq!(l.linhas[3].direcao, DirecaoMovimento::Entrada, "embalagem devolvida volta ao estoque");
     }
 
     #[test]
     fn reversao_inverte_tudo() {
         let l = montar_lancamento(Tipo::Reversao, "A", "B", 1, 2, &[emb("9.1", 3, true), emb("9.2", 4, false), emb("9.3", 0, true)], "7");
         assert_eq!(l.observacao, "REVERSAO DA CONVERSAO A PARA B - OV 7");
-        assert_eq!(l.linhas.iter().map(|x| x.tipo_es).collect::<Vec<_>>(), vec!["E", "S", "E", "S"]);
+        assert_eq!(
+            l.linhas.iter().map(|x| x.direcao).collect::<Vec<_>>(),
+            vec![
+                DirecaoMovimento::Entrada,
+                DirecaoMovimento::Saida,
+                DirecaoMovimento::Entrada,
+                DirecaoMovimento::Saida,
+            ]
+        );
         assert_eq!(l.linhas.len(), 4, "embalagem com quantidade 0 não entra");
     }
 }

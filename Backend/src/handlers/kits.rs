@@ -69,12 +69,18 @@ async fn movimentar_kit_concluido_tx(
         if l.quantidade <= 0 {
             continue;
         }
-        let mtype = if l.tipo_es == "E" { "entrada" } else { "saida" };
-        let itype = if l.tabela == "ENTDEV" { "produto" } else { "insumo" };
+        let (sigla, mtype) = match l.direcao {
+            crate::integrations::dgi::contrato::DirecaoMovimento::Entrada => ("E", "entrada"),
+            crate::integrations::dgi::contrato::DirecaoMovimento::Saida => ("S", "saida"),
+        };
+        let itype = match l.categoria {
+            crate::integrations::dgi::contrato::CategoriaMovimentoErp::ProdutoAcabado => "produto",
+            crate::integrations::dgi::contrato::CategoriaMovimentoErp::InsumoEmbalagem => "insumo",
+        };
         aplicar_movimento_tx(
             tx,
             &MovimentoNexusInput {
-                referencia_chave: format!("KIT:{}:{}:{}", id, l.tipo_es, l.codigo.trim()),
+                referencia_chave: format!("KIT:{}:{}:{}", id, sigla, l.codigo.trim()),
                 item_code: l.codigo.clone(),
                 item_type: Some(itype.into()),
                 movement_type: mtype.into(),
@@ -149,12 +155,18 @@ async fn movimentar_vira_concluido_tx(
         if l.quantidade <= 0 {
             continue;
         }
-        let mtype = if l.tipo_es == "E" { "entrada" } else { "saida" };
-        let itype = if l.tabela == "ENTDEV" { "produto" } else { "insumo" };
+        let (sigla, mtype) = match l.direcao {
+            crate::integrations::dgi::contrato::DirecaoMovimento::Entrada => ("E", "entrada"),
+            crate::integrations::dgi::contrato::DirecaoMovimento::Saida => ("S", "saida"),
+        };
+        let itype = match l.categoria {
+            crate::integrations::dgi::contrato::CategoriaMovimentoErp::ProdutoAcabado => "produto",
+            crate::integrations::dgi::contrato::CategoriaMovimentoErp::InsumoEmbalagem => "insumo",
+        };
         aplicar_movimento_tx(
             tx,
             &MovimentoNexusInput {
-                referencia_chave: format!("VIRA:{}:{}:{}", id, l.tipo_es, l.codigo.trim()),
+                referencia_chave: format!("VIRA:{}:{}:{}", id, sigla, l.codigo.trim()),
                 item_code: l.codigo.clone(),
                 item_type: Some(itype.into()),
                 movement_type: mtype.into(),

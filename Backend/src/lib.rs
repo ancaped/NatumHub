@@ -73,6 +73,8 @@ pub mod modules {
     pub mod vendas_online;
 }
 
+pub mod integrations;
+
 pub mod handlers;
 pub mod models;
 pub mod server;

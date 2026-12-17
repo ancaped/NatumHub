@@ -733,7 +733,7 @@ pub async fn lancar_laudos_no_erp(
 
     let lotes: Vec<String> = rows.iter().map(|r| r.get::<String, _>(2)).collect();
     if rows.is_empty() || !confirmar {
-        let ponte_ativa = crate::modules::ponte_dgi::escrita_fisco_habilitada(pool).await;
+        let ponte_ativa = crate::integrations::dgi::client::escrita_fisco_habilitada(pool).await;
         return Ok(serde_json::json!({
             "success": true,
             "previa": !confirmar,
@@ -747,9 +747,9 @@ pub async fn lancar_laudos_no_erp(
         }));
     }
 
-    let laudos: Vec<crate::modules::ponte_dgi::LaudoLoteDgi> = rows
+    let laudos: Vec<crate::integrations::dgi::contrato::LaudoQualidadeNexus> = rows
         .into_iter()
-        .map(|row| crate::modules::ponte_dgi::LaudoLoteDgi {
+        .map(|row| crate::integrations::dgi::contrato::LaudoQualidadeNexus {
             analysis_id: row.get(0),
             batch: row.get(2),
             ph: row.get(3),
@@ -761,7 +761,7 @@ pub async fn lancar_laudos_no_erp(
         })
         .collect();
 
-    let res = crate::modules::ponte_dgi::lancar_laudos_lotes(pool, &laudos).await?;
+    let res = crate::integrations::dgi::escrita::lancar_laudos_lotes(pool, &laudos).await?;
     let updated_count = res.updated_count;
     let error_messages = res.errors;
 

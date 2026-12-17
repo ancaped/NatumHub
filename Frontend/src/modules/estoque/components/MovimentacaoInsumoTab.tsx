@@ -292,8 +292,8 @@ export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
         </TabelaResponsiva>
       ) : null}
       <p className="text-[11px] text-zinc-400">
-        Fontes do ERP: acertos/ajustes (ENTDEVINS), reservas por lote e entradas por NF. O Nexus guarda só o estoque
-        atual, por isso não há comparação de estoque início/fim.
+        Fontes sincronizadas do ERP: acertos/ajustes manuais, reservas por lote e entradas por NF. O Nexus guarda só o
+        estoque atual, por isso não há comparação de estoque início/fim.
       </p>
     </div>
   );
