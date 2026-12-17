@@ -1,0 +1,65 @@
+# Plano de Desacoplamento do DGI (`refactor/decouple-dgi`)
+
+> Documento vivo da migração incremental do Nexus para independência completa do SQL Server do ERP legado (**DGI**), preservando 100% da operação atual da fábrica durante a convivência.
+
+---
+
+## Checklist Executivo
+
+- [x] **Fase 1** — Mapa completo de dependências DGI, classificação de risco/vazamento e ordem de desacoplamento
+- [ ] **Fase 2** — Camada única tradutora (`Backend/src/integrations/dgi/`) + proibição de `tiberius`/SQL DGI fora dela + eliminação de vazamentos no domínio/frontend + teste de arquitetura
+- [ ] **Fase 3** — Leituras operacionais 100% no Postgres do Nexus (sem chamadas bloqueantes em tempo real ao SQL Server) + tolerância à indisponibilidade do DGI
+- [ ] **Fase 4** — Escritas independentes (`dgi_outbox` com idempotência, retry e log de falhas) para Kits, Conversão e Físico-Química + chaves de desligamento por módulo
+
+---
+
+## Fase 1 — Mapa Completo de Dependências do DGI
+
+### 1.1 Inventário de pontos que acessam SQL Server ou vazam DGI
+
+| # | Módulo Nexus | Arquivo / Ponto | Tipo | Tabelas/Objetos DGI | Vazamento para Domínio / Frontend | Risco & Dependência Operacional |
+|---|---|---|---|---|---|---|
+| 1 | Núcleo / Integração | `Backend/src/modules/ponte_dgi/mod.rs` | Leitura + Escrita (`tiberius`) | `ENTDEV`, `ENTDEVINS`, `Produtos`, `Insumos`, `Lotes` | Parcial — recebe `kits_erp::Lancamento` com `tabela: "ENTDEV"\|"ENTDEVINS"` e `tipo_es: "E"\|"S"`; monta `UPDATE Lotes` por concatenação (`format!`) | **Alto** (ponto de conexão + escrita ativa de Kits, Conversão e Laudos) |
+| 2 | Núcleo / Sync ERP | `Backend/src/core/legacy_db.rs` | Leitura (`tiberius`) + Escrita PG | `Produtos`, `Insumos`, `Materiais`, `Fornecedores`, `Clientes`, `Composicao`, `Kits`, `COMPRAS1/2`, `VENDAS1/2`, `PedidoCpa1/2`, `Pedidos1/2`, `Lotes`, `Lotes_Baixas`, `ENTDEVINS`, `Recebe_Insumos`, `Recebe_Insumos_Rel` | **Alto** — `tiberius::Client`/`Row` e queries `WITH (NOLOCK)` misturados no módulo `core`; status crus (`c_status`, `PP/LB/EX/CF/AL/FT/CA/T`, `PG/PR/RP/EN/EA`) gravados no PG | **Crítico** (alimenta espelho PG e `verify_and_repair_all_stocks`) |
+| 3 | Estoque — Contagem | `Backend/src/modules/estoque/estoque_geral/listas.rs` (`saldo_do_erp`) | Leitura síncrona em tempo real (via `legacy_db::refresh_stock_snapshot_from_erp`) | `Insumos`, `Materiais`, `Produtos`, `VENDAS2`, `Lotes`, `Lotes_Baixas` | Usa `saldo_do_erp` direto; **retorna HTTP 502** se o SQL Server estiver offline ao incluir item ou atualizar saldos | **Alto** (trava contagem física se DGI estiver fora/lento) |
+| 4 | Estoque — Produtos (Drawer) | `Backend/src/handlers/estoque.rs` (`get_product_detalhes`) | Leitura em tempo real (timeout 2s via `legacy_db::refresh_stock_snapshot_from_erp`) | `Produtos`, `VENDAS2`, `Lotes`, `Lotes_Baixas` | Chama `refresh_stock_snapshot_from_erp` a cada abertura do Drawer | **Baixo-Médio** (degrada silente após 2s, mas gera latência no Drawer quando DGI está offline) |
+| 5 | Compras — Item (Drawer) | `Backend/src/modules/compras/planejamento/handlers.rs` (`get_item_details`) | Leitura em tempo real (timeout 2s via `legacy_db::refresh_stock_snapshot_from_erp`) | `Insumos`, `Materiais` | Chama `refresh_stock_snapshot_from_erp` a cada abertura do Drawer | **Baixo-Médio** (gera atraso de 2s quando DGI está inacessível) |
+| 6 | Qualidade — Recebimento MP | `Backend/src/modules/qualidade/recebimento_mp/handlers.rs` (`sync_erp_recebimentos`) | Leitura (`legacy_db::sync_recebe_insumos`) | `Recebe_Insumos` | Rota operacional chama `core::legacy_db` diretamente; falha com 500 se DGI estiver offline | **Baixo** (operação sob demanda; leitura diária já usa `erp_recebimentos_insumos` no PG) |
+| 7 | Configurações — Sync & Auditoria | `Backend/src/handlers/imports.rs`, `configuracoes/admin_handlers.rs`, `configuracoes/erp_sync_scheduler.rs`, `Backend/src/lib.rs` | Leitura / Orquestração (`legacy_db`) | Todas as tabelas de sync + `STOCK_VERIFY_EPS` | Referenciam `legacy_db::*` diretamente nas rotas HTTP e scheduler | **Médio** (rotas de administração/sync e jobs em background) |
+| 8 | Produção — Montagem de Kits | `Backend/src/modules/producao/kits_erp.rs` + `Backend/src/handlers/kits.rs` | Escrita síncrona no DGI (via `ponte_dgi`) | `ENTDEV`, `ENTDEVINS`, `Produtos`, `Insumos` | **Alto** — `LinhaErp` usa `"ENTDEV"` / `"ENTDEVINS"` e `"E"` / `"S"` no domínio e no Drawer (`LancarKitErpDrawer.tsx`); `POST` falha se SQL Server cair | **Médio-Alto** (`movimento_nexus` já atualiza PG na conclusão, mas lançamento ERP depende do SQL Server online) |
+| 9 | Produção — Conversão (Vira) | `Backend/src/modules/producao/vira_erp.rs` + `Backend/src/handlers/kits.rs` | Escrita síncrona no DGI (via `ponte_dgi`) | `ENTDEV`, `ENTDEVINS`, `Produtos`, `Insumos` | **Alto** — reutiliza `LinhaErp` com `"ENTDEV"`/`"ENTDEVINS"` e `"E"`/`"S"` no domínio e UI | **Médio-Alto** (mesmo perfil de Kits) |
+| 10 | Qualidade — Físico-Química | `Backend/src/modules/hub_api/fisco.rs` (`lancar_laudos_no_erp`) | Escrita síncrona no DGI (via `ponte_dgi::lancar_laudos_lotes`) | `Lotes` | Envia `LaudoLoteDgi` direto do handler HTTP; falha se SQL Server estiver indisponível | **Médio** (laudo já fica no PG, espelho no DGI travava sem fila) |
+| 11 | Estoque — Movimentação & UI | `Frontend/src/modules/estoque/components/MovimentacaoInsumoTab.tsx`, `Frontend/src/modules/geral/configuracoes/ImportacoesServidorPanel.tsx` | Somente leitura PG / Config UI | — | Textos de UI mencionam siglas internas do DGI (`ENTDEVINS`, `ENTDEV`) | **Baixo** (cosmético/vazamento semântico na UI) |
+| 12 | Scripts / CLIs (`bin/`) | `discover_movimentos_insumos.rs`, `discover_produtos_barcode.rs`, `discover_recebimento_erp.rs`, `run_import_recebimento_mp.rs`, `run_sync.rs` | Leitura (`connect_sql_server` + SQL direto) | `Insumos`, `Produtos`, `Lotes_Baixas`, `Recebe_Insumos`, `Recebe_Insumos_Rel` | Queries DGI e `WITH (NOLOCK)` direto nos binários | **Baixo** (ferramentas CLI fora do fluxo web de produção) |
+| 13 | Vendas / Fiscal / NF-e / Tiny | `handlers/vendas.rs`, `handlers/vendas_pedidos.rs`, `core/sales_open.rs`, `modules/vendas_online/*`, `modules/financeiro/*`, `legacy_db.rs` (Passos E, J, K, M, N) | Leitura DGI (`COMPRAS1/2`, `VENDAS1/2`, `Pedidos1/2`, `PedidoCpa1/2`) + API Tiny | `COMPRAS1/2`, `VENDAS1/2`, `Pedidos1/2`, `PedidoCpa1/2` | `sales_orders` e `purchase_orders` já têm `status_nexus` (`144_e10...sql`), mas ainda carregam `c_status` legado (`PP/LB/EX/CF/AL/FT/CA/T`); deduplicação Tiny NF série 2 depende do espelho DGI | **Crítico / Fiscal — ÚLTIMO** (faturamento/NF e relatórios comerciais) |
+
+### 1.2 O que já é independente (base aproveitada sem duplicação)
+- `Backend/src/modules/estoque/movimento_nexus.rs`: já grava movimentos locais Nexus-first em `stock_movements` (`origem = 'nexus'`, `sincronizado_erp = FALSE`, idempotente por `referencia_chave`).
+- `Backend/src/core/sales_open.rs` e `Backend/src/handlers/vendas_pedidos.rs`: já usam contrato canônico `status_nexus` (`aberto`, `em_separacao`, `faturado`, `despachado`, `cancelado`) com `origem = 'erp' | 'nexus' | 'ecommerce'`.
+- `Backend/src/modules/ponte_dgi/mod.rs`: já concentra `connect_sql_server` e as chaves liga/desliga (`leitura_dgi`, `escrita_kits`, `escrita_conversao`, `escrita_fisco`).
+
+---
+
+## Ordem de Desacoplamento (Menor Risco → Fiscal por Último)
+
+1. **Infraestrutura e Camada Tradutora (`integrations/dgi`) + Guarda de Arquitetura**:
+   Mover 100% de `tiberius`, strings SQL de SQL Server e tradução de tabelas/status DGI para `Backend/src/integrations/dgi/`. Manter `ponte_dgi` e `core::legacy_db` como adaptadores finos sem acesso direto ao SQL Server.
+2. **Eliminação de vazamentos no Domínio & Frontend (`kits_erp`, `vira_erp`, `fisco`, `LancarKitErpDrawer`, UI)**:
+   Substituir `"ENTDEV"` / `"ENTDEVINS"` / `"E"` / `"S"` por enums/tipos do domínio Nexus (`DestinoEstoqueErp::ProdutoAcabado | Insumo`, `DirecaoMovimento::Entrada | Saida`).
+3. **Estoque — Contagem (`listas.rs`) & Detalhes de Produto/Insumo (`estoque.rs`, `compras/planejamento/handlers.rs`)**:
+   Remover consultas síncronas ao SQL Server no caminho crítico da UI; ler exclusivamente do Postgres do Nexus (`stock_snapshots`, `estoque_atual`, `movimentos_estoque`) com tolerância total à indisponibilidade do DGI.
+4. **Qualidade — Recebimento MP (`recebimento_mp/handlers.rs`) & Config/Sync (`imports.rs`, `admin_handlers.rs`, `erp_sync_scheduler.rs`)**:
+   Consumir somente a interface do adaptador `integrations/dgi`, degradando graciosamente quando a ponte estiver desligada ou o SQL Server indisponível.
+5. **Escritas Assíncronas com Outbox (`dgi_outbox`) — Kits, Conversão e Físico-Química**:
+   Gravar o estado/intenção primeiro no Postgres do Nexus (`dgi_outbox`), espelhar para o DGI de forma idempotente com retry/backoff e log de falhas via worker em background (mantendo execução imediata opcional quando online e enfileiramento automático ou sob flag sem quebrar a operação).
+6. **Fiscal / NF-e e Comercial Legado (ÚLTIMA FASE — NÃO DESLIGAR AGORA)**:
+   `VENDAS1/2`, `COMPRAS1/2`, `Pedidos1/2`, deduplicação de NF série 2 (`vendas_online`) e faturamento (`n_nota_fiscal`) permanecem isolados por trás de `integrations/dgi` / Tiny para revisão humana específica antes de qualquer corte fiscal.
+
+---
+
+## Decisões de Arquitetura Tomadas
+
+- **Compatibilidade da API durante a transição:** Endpoints existentes (`/api/kits/orders/:id/lancamento-erp`, `/api/turnovers/orders/:id/lancamento-erp`, `/api/hub/fisco/lancar-erp`, `/api/import/ponte-dgi`) preservam o contrato esperado pelo frontend, evoluindo os campos internos para o modelo limpo do Nexus (`categoriaItem`, `direcao`, `enfileirado`) sem quebrar fluxos em uso.
+- **Unificação de `ponte_dgi` e `integrations/dgi`:** Em vez de duplicar dois conectores, `Backend/src/integrations/dgi/` passa a ser o **único** diretório autorizado a importar `tiberius` e montar queries T-SQL do DGI. `modules::ponte_dgi` reexporta/expõe o router HTTP `/api/import/ponte-dgi` e o catálogo de ações delegando a `integrations::dgi`.
+- **Segurança em `lancar_laudos_lotes`:** Substituição de interpolação SQL (`format!`) em `UPDATE Lotes` por parâmetros vinculados (`@P1..@P7`) no `tiberius`.
+- **Migração SQL aditiva:** `158_dgi_outbox.sql` cria apenas a nova tabela `dgi_outbox` e índices (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`), sem alterar ou remover dados legados.
