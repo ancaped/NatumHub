@@ -153,19 +153,19 @@ export function MesmaFormulaPanel({
                           <div className="font-bold text-zinc-900">{item.descricao}</div>
                         )}
                         <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          <span className="font-mono text-[10px] text-zinc-500">{item.codigo}</span>
+                          <span className="font-mono text-[11px] text-zinc-500">{item.codigo}</span>
                           {item.base && (
-                            <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 text-[10px]">
+                            <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 text-[11px]">
                               Base: {item.base}
                             </span>
                           )}
                           {spBadge && (
-                            <span className={`px-1.5 py-0.2 rounded border text-[10px] font-semibold ${spBadge.classe}`}>
+                            <span className={`px-1.5 py-0.2 rounded border text-[11px] font-semibold ${spBadge.classe}`}>
                               {spBadge.rotulo}
                             </span>
                           )}
                           {item.planejado_semana && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
                               <CalendarCheck size={10} />
                               Planejado
                             </span>
@@ -174,10 +174,10 @@ export function MesmaFormulaPanel({
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono">
                         <div className="font-bold text-zinc-900">
-                          {(item.estoque ?? 0).toLocaleString('pt-BR')} <span className="text-[10px] text-zinc-500 font-normal">{unidade}</span>
+                          {(item.estoque ?? 0).toLocaleString('pt-BR')} <span className="text-[11px] text-zinc-500 font-normal">{unidade}</span>
                         </div>
                         {(item.pedidos_aberto ?? 0) > 0 && (
-                          <div className="text-[10px] text-amber-700 font-semibold">
+                          <div className="text-[11px] text-amber-700 font-semibold">
                             Ped: {(item.pedidos_aberto ?? 0).toLocaleString('pt-BR')}
                           </div>
                         )}
@@ -199,7 +199,7 @@ export function MesmaFormulaPanel({
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {item.na_fila ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 text-white text-[10px] font-bold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 text-white text-[11px] font-bold">
                             <CheckCircle2 size={11} />
                             Na fila
                           </span>
@@ -214,7 +214,7 @@ export function MesmaFormulaPanel({
                             {enviandoCodigo === item.codigo ? 'Enviando...' : 'Fila'}
                           </button>
                         ) : (
-                          <span className="text-[10px] text-zinc-400">—</span>
+                          <span className="text-[11px] text-zinc-400">—</span>
                         )}
                       </td>
                     </tr>

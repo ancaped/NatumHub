@@ -65,7 +65,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
             <form onSubmit={handleUpdateViraOrder} className="space-y-4 text-xs font-medium text-zinc-700">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Status da Produção</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Status da Produção</label>
                   <select
                     value={editViraStatus}
                     onChange={(e) => setEditViraStatus(e.target.value)}
@@ -76,7 +76,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Lançado no ERP?</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Lançado no ERP?</label>
                   <div className="flex items-center min-h-11 sm:min-h-9">
                     {selectedViraOrder.erpLaunched === 1 ? (
                       <span className="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-800">
@@ -98,26 +98,26 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Quem montou</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Quem montou</label>
                   <SeletorColaborador setor="kits" value={editViraAssembledBy} onChange={setEditViraAssembledBy} placeholder="Quem montou…" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Quem conferiu</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Quem conferiu</label>
                   <SeletorColaborador setor="kits" value={editViraCheckedBy} onChange={setEditViraCheckedBy} placeholder="Quem conferiu…" />
                 </div>
               </div>
 
               <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
-                <h4 className="font-extrabold text-[10px] uppercase text-zinc-500 tracking-wider">
+                <h4 className="font-extrabold text-[11px] uppercase text-zinc-500 tracking-wider">
                   Ajuste de Quantidade Realizada (itens PARA)
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                   <div className="space-y-0.5">
-                    <span className="text-[9px] text-zinc-400 font-bold block">QTD. PROGRAMADA PARA:</span>
+                    <span className="text-[11px] text-zinc-400 font-bold block">QTD. PROGRAMADA PARA:</span>
                     <span className="font-bold text-zinc-650 block">{selectedViraOrder.quantity} un</span>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Qtd. real convertida</label>
+                    <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Qtd. real convertida</label>
                     <input
                       type="number"
                       value={editViraQuantityAssembled}
@@ -131,7 +131,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
 
               {editViraPackagingLines.length > 0 && (
                 <div className="border border-zinc-200 rounded-xl p-4 space-y-3">
-                  <h4 className="font-extrabold text-[10px] uppercase text-zinc-500 tracking-wider">
+                  <h4 className="font-extrabold text-[11px] uppercase text-zinc-500 tracking-wider">
                     Embalagens — confirmar retornos
                   </h4>
                   {editViraPackagingLines
@@ -162,7 +162,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
                     })}
                   {editViraPackagingLines.filter((l) => l.role === 'consume').length > 0 && (
                     <div className="pt-2 border-t border-zinc-100 space-y-1">
-                      <p className="text-[9px] font-bold text-amber-700 uppercase">Saídas (destino)</p>
+                      <p className="text-[11px] font-bold text-amber-700 uppercase">Saídas (destino)</p>
                       {editViraPackagingLines
                         .filter((l) => l.role === 'consume')
                         .map((line, i) => (
@@ -179,7 +179,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
               )}
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Motivo / embalagem</label>
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Motivo / embalagem</label>
                 <input
                   type="text"
                   value={editViraMotivo}
@@ -190,7 +190,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
                   <FileText size={10} />
                   Observações de Retorno / Ocorrências
                 </label>
@@ -223,12 +223,12 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
 
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-extrabold text-[10px] uppercase text-zinc-500 tracking-wider">Ajustar embalagens e fator deste par</h4>
-                <span className="font-mono text-[10px] text-zinc-500">{de} → {para}</span>
+                <h4 className="font-extrabold text-[11px] uppercase text-zinc-500 tracking-wider">Ajustar embalagens e fator deste par</h4>
+                <span className="font-mono text-[11px] text-zinc-500">{de} → {para}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Fator de conversão (1→N)</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Fator de conversão (1→N)</label>
                   <input
                     type="number"
                     min="0"
@@ -254,7 +254,7 @@ export default function DrawerEditarOrdemConversao({ ctx }: { ctx: any }) {
                   <b className="text-zinc-900">Vende como o destino:</b> a venda do destino baixa a origem no planejamento.
                 </span>
               </label>
-              <p className="text-[10px] text-zinc-500">
+              <p className="text-[11px] text-zinc-500">
                 As embalagens confirmadas nesta ordem viram a sugestão da próxima ordem deste par. A mudança do fator vale para as próximas ordens; não altera esta ordem nem lançamentos já feitos no ERP.
               </p>
             </div>

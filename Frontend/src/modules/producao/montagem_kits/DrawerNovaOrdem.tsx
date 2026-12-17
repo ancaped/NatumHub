@@ -27,7 +27,7 @@ export default function DrawerNovaOrdem({ ctx }: { ctx: any }) {
             <form onSubmit={handleCreateOrder} className="space-y-4 text-xs font-medium text-zinc-700">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Lote da Ordem</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Lote da Ordem</label>
                   <input 
                     type="text" 
                     value={newOrderNumber}
@@ -36,10 +36,10 @@ export default function DrawerNovaOrdem({ ctx }: { ctx: any }) {
                     className="w-full border border-zinc-300 rounded-xl p-2.5 text-xs focus:ring-1 focus:ring-zinc-900 focus:outline-none"
                     required
                   />
-                  <p className="text-[9px] text-zinc-455 italic mt-0.5">Editável. As próximas ordens seguirão a ordem sequencial.</p>
+                  <p className="text-[11px] text-zinc-455 italic mt-0.5">Editável. As próximas ordens seguirão a ordem sequencial.</p>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Quantidade a Montar</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Quantidade a Montar</label>
                   <input 
                     type="number" 
                     value={newKitQty}
@@ -52,7 +52,7 @@ export default function DrawerNovaOrdem({ ctx }: { ctx: any }) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Selecionar Kit</label>
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Selecionar Kit</label>
                 <SeletorKit kits={allKitsDropdown} valor={selectedKitCode} onChange={(c: string) => handleKitChange(c)} />
               </div>
 
@@ -63,7 +63,7 @@ export default function DrawerNovaOrdem({ ctx }: { ctx: any }) {
                     <ClipboardList size={14} />
                     <span>Lotes de Fabricação dos Componentes (Opcional)</span>
                   </div>
-                  <p className="text-[9px] text-zinc-400">
+                  <p className="text-[11px] text-zinc-400">
                     Se você já souber quais lotes dos produtos individuais serão usados, digite-os abaixo. Caso contrário, imprima a ordem em branco para preenchimento manual no chão de fábrica e registre depois.
                   </p>
                   
@@ -80,7 +80,7 @@ export default function DrawerNovaOrdem({ ctx }: { ctx: any }) {
                       <div key={comp.codigo} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-150 pb-2 last:border-none">
                         <div className="flex-1 truncate">
                           <span className="font-bold text-zinc-900 text-[11px] block truncate">{comp.descricao}</span>
-                          <span className="text-[9px] text-zinc-500">
+                          <span className="text-[11px] text-zinc-500">
                             REF: {comp.codigo} |{' '}
                             {formatQtyPerKitLabel(
                               Number(comp.quantidade) || 1,
@@ -106,7 +106,7 @@ export default function DrawerNovaOrdem({ ctx }: { ctx: any }) {
               )}
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Observações da Ordem</label>
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Observações da Ordem</label>
                 <textarea 
                   value={newKitNotes}
                   onChange={(e) => setNewKitNotes(e.target.value)}

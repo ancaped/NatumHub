@@ -156,11 +156,11 @@ export function AgendarDrawer({
                       >
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold text-zinc-900 truncate">{p.descricao}</div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500 mt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 mt-0.5">
                             <span className="font-mono">{p.codigo}</span>
                             {p.base && <span>• Base: <strong>{p.base}</strong></span>}
                             {badge && (
-                              <span className={`px-1 py-0.2 rounded border text-[9px] font-semibold ${badge.classe}`}>
+                              <span className={`px-1 py-0.2 rounded border text-[11px] font-semibold ${badge.classe}`}>
                                 {badge.rotulo}
                               </span>
                             )}
@@ -231,9 +231,9 @@ export function AgendarDrawer({
                     >
                       <Plus size={12} className="text-zinc-600 shrink-0" />
                       <span className="truncate max-w-[170px] sm:max-w-[230px]">{cand.descricao}</span>
-                      <span className="font-mono text-[10px] text-zinc-500 shrink-0">({cand.codigo})</span>
+                      <span className="font-mono text-[11px] text-zinc-500 shrink-0">({cand.codigo})</span>
                       {badge && (
-                        <span className={`px-1 py-0.2 rounded border text-[9px] font-semibold shrink-0 ${badge.classe}`}>
+                        <span className={`px-1 py-0.2 rounded border text-[11px] font-semibold shrink-0 ${badge.classe}`}>
                           {badge.rotulo}
                         </span>
                       )}
@@ -270,18 +270,18 @@ export function AgendarDrawer({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-zinc-900 truncate" title={p.descricao}>{p.descricao}</div>
-                      <div className="flex items-center gap-2 text-[10px] text-zinc-500 mt-0.5">
+                      <div className="flex items-center gap-2 text-[11px] text-zinc-500 mt-0.5">
                         <span className="font-mono font-medium">{p.codigo}</span>
                         {p.base && <span>• Base: <strong>{p.base}</strong></span>}
                         <span>• {pct}% da ordem</span>
-                        <span className="text-[9px] text-zinc-400">({procP.label})</span>
+                        <span className="text-[11px] text-zinc-400">({procP.label})</span>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <div className="flex flex-col items-end">
                         <div className="flex items-center gap-1">
-                          <label className="text-[10px] text-zinc-500 font-medium">Qtd:</label>
+                          <label className="text-[11px] text-zinc-500 font-medium">Qtd:</label>
                           <input
                             type="number"
                             min={1}
@@ -292,7 +292,7 @@ export function AgendarDrawer({
                           />
                           <span className="text-xs font-semibold text-zinc-700">kg</span>
                         </div>
-                        <span className="text-[10px] text-zinc-700 font-bold mt-0.5">
+                        <span className="text-[11px] text-zinc-700 font-bold mt-0.5">
                           {itemYield == null ? '— un' : `~${itemYield.toLocaleString('pt-BR')} un`}
                         </span>
                       </div>
@@ -354,7 +354,7 @@ export function AgendarDrawer({
             <div className="flex items-center justify-between mb-1">
               <label className="font-semibold text-zinc-700">Massa Total da Ordem (kg):</label>
               {scheduleSelectedProducts.length > 1 && (
-                <span className="text-[10px] text-zinc-500">
+                <span className="text-[11px] text-zinc-500">
                   (Soma automática dos {scheduleSelectedProducts.length} itens)
                 </span>
               )}

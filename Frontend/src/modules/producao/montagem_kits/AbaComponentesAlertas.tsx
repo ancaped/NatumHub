@@ -71,14 +71,14 @@ export default function AbaComponentesAlertas({ ctx }: { ctx: any }) {
                           </div>
                           <div className="text-right shrink-0">
                             <span className="font-extrabold text-zinc-900 block">{k.estoque} un</span>
-                            <span className="text-[10px] text-zinc-400">Ped: {k.pedidos_aberto} un</span>
+                            <span className="text-[11px] text-zinc-400">Ped: {k.pedidos_aberto} un</span>
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge variante={k.status}>{k.status_label}</StatusBadge>
-                          <span className={`px-2 py-1 rounded border text-[9px] font-extrabold ${capClass}`}>Máx: {k.max_montavel} un</span>
+                          <span className={`px-2 py-1 rounded border text-[11px] font-extrabold ${capClass}`}>Máx: {k.max_montavel} un</span>
                           {k.producao_recomendada > 0 && (
-                            <span className="text-[10px] font-bold text-red-600 ml-auto">Produzir {k.producao_recomendada} un</span>
+                            <span className="text-[11px] font-bold text-red-600 ml-auto">Produzir {k.producao_recomendada} un</span>
                           )}
                         </div>
                         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -91,7 +91,7 @@ export default function AbaComponentesAlertas({ ctx }: { ctx: any }) {
                             className="w-20 min-h-11 text-right border border-zinc-300 rounded-xl px-2 text-sm font-bold text-zinc-900 bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
                             aria-label="Quantidade a montar"
                           />
-                          <span className="text-[10px] text-zinc-400 font-semibold">un</span>
+                          <span className="text-[11px] text-zinc-400 font-semibold">un</span>
                           <button onClick={() => handleOpenNewOrderModal(k.codigo)} className="flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">
                             <PlusCircle size={14} /> Ordem
                           </button>
@@ -137,7 +137,7 @@ export default function AbaComponentesAlertas({ ctx }: { ctx: any }) {
                               <td className="font-bold text-zinc-900">{k.descricao}</td>
                               <td className="text-right font-bold text-zinc-900">
                                 {k.estoque} un
-                                <span className="block font-medium text-[10px] text-zinc-400">Ped: {k.pedidos_aberto} un</span>
+                                <span className="block font-medium text-[11px] text-zinc-400">Ped: {k.pedidos_aberto} un</span>
                               </td>
                               <td>
                                 <StatusBadge variante={k.status}>{k.status_label}</StatusBadge>
@@ -150,7 +150,7 @@ export default function AbaComponentesAlertas({ ctx }: { ctx: any }) {
                                 )}
                               </td>
                               <td>
-                                <span className={`px-2 py-1 rounded border text-[9px] font-extrabold tracking-wide ${capacityClass}`}>
+                                <span className={`px-2 py-1 rounded border text-[11px] font-extrabold tracking-wide ${capacityClass}`}>
                                   Máx: {k.max_montavel} un
                                 </span>
                               </td>
@@ -167,7 +167,7 @@ export default function AbaComponentesAlertas({ ctx }: { ctx: any }) {
                                     className="w-20 text-right border border-zinc-300 rounded-lg px-2 py-1 text-xs font-bold text-zinc-900 bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
                                     title="Editar quantidade a montar para este kit"
                                   />
-                                  <span className="text-[10px] text-zinc-400 font-semibold">un</span>
+                                  <span className="text-[11px] text-zinc-400 font-semibold">un</span>
                                 </div>
                               </td>
                               <td className="text-center" onClick={(e) => e.stopPropagation()}>

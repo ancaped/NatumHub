@@ -2,11 +2,10 @@ import { CorrectiveWeekSummary } from '../../../geral/lib/types';
 import { escapeHtml } from './fiscoUtils';
 
 /** Folha A4 da baixa semanal dos agentes corretivos (para anexar ao controle de estoque). */
-export function imprimirBaixaSemanal(week: CorrectiveWeekSummary): void {
+export function imprimirBaixaSemanal(week: CorrectiveWeekSummary): boolean {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Permita as janelas pop-up para imprimir o relatório de baixas.');
-    return;
+    return false;
   }
 
   const rowsHtml = week.items

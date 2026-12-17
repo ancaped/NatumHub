@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ProcGenerateResponse } from '../../../geral/lib/types';
 import { api } from '../../../geral/lib/api';
+import Modal from '../../../geral/components/ui/Modal';
 
 interface ProcGeneratorModalProps {
   isOpen: boolean;
@@ -117,37 +118,14 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-3xl overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between bg-zinc-900 text-white">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-white/10 rounded-xl">
-              <Sparkles className="w-5 h-5 text-amber-300 animate-pulse" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                Gerador Inteligente de PROC
-                <span className="text-[10px] bg-amber-400 text-zinc-900 px-2 py-0.5 rounded-full font-black uppercase">
-                  Novo Produto
-                </span>
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Padrões operacionais, etapas de fabricação e parâmetros ANVISA por família
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-6 space-y-5 overflow-y-auto flex-1 bg-zinc-50/40">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Gerador Inteligente de PROC"
+      subtitle="Padrões operacionais, etapas de fabricação e parâmetros ANVISA por família"
+      size="lg"
+    >
+      <div className="space-y-5">
           {error && (
             <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 flex items-center gap-2.5">
               <AlertTriangle size={17} className="text-red-600 shrink-0" />
@@ -159,7 +137,7 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
           <form onSubmit={handleGenerate} className="bg-white p-4.5 rounded-2xl border border-zinc-200 shadow-2xs space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block">
+                <label className="text-[11px] font-bold text-zinc-600 uppercase tracking-wider block">
                   Código (Opcional)
                 </label>
                 <input
@@ -172,7 +150,7 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
               </div>
 
               <div className="sm:col-span-2 space-y-1">
-                <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block">
+                <label className="text-[11px] font-bold text-zinc-600 uppercase tracking-wider block">
                   Nome / Descrição do Novo Produto *
                 </label>
                 <input
@@ -188,7 +166,7 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block">
+                <label className="text-[11px] font-bold text-zinc-600 uppercase tracking-wider block">
                   Família / Categoria Cosmética
                 </label>
                 <select
@@ -243,7 +221,7 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
                 {/* Similar Approved References */}
                 {result.similaresReferencia.length > 0 && (
                   <div className="space-y-1.5">
-                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+                    <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
                       Referências Similares no Banco Natum ({result.similaresReferencia.length}):
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -257,7 +235,7 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
                         >
                           <span className="truncate max-w-[200px]">{sim.descricao}</span>
                           {sim.proc && (
-                            <span className="text-[9px] font-mono font-bold text-zinc-500 bg-white px-1 py-0.5 rounded border">
+                            <span className="text-[11px] font-mono font-bold text-zinc-500 bg-white px-1 py-0.5 rounded border">
                               {sim.proc}
                             </span>
                           )}
@@ -271,29 +249,29 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
               {/* Quality Standards Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase block">pH Recomendado</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase block">pH Recomendado</span>
                   <span className="text-sm font-black text-zinc-900 block">{result.phFaixaSugerida}</span>
                 </div>
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase block">Viscosidade Esperada</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase block">Viscosidade Esperada</span>
                   <span className="text-xs font-bold text-zinc-900 block truncate" title={result.viscosidadeFaixaSugerida}>
                     {result.viscosidadeFaixaSugerida}
                   </span>
                 </div>
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase block">Densidade Alvo</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase block">Densidade Alvo</span>
                   <span className="text-sm font-black text-zinc-900 block">{result.densidadeFaixaSugerida}</span>
                 </div>
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase block">Aspecto</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase block">Aspecto</span>
                   <span className="text-xs text-zinc-800 block truncate" title={result.aspectoSugerido}>{result.aspectoSugerido}</span>
                 </div>
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase block">Cor</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase block">Cor</span>
                   <span className="text-xs text-zinc-800 block truncate" title={result.corSugerida}>{result.corSugerida}</span>
                 </div>
                 <div className="p-3 bg-white border border-zinc-200 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase block">Odor</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase block">Odor</span>
                   <span className="text-xs text-zinc-800 block truncate" title={result.odorSugerido}>{result.odorSugerido}</span>
                 </div>
               </div>
@@ -320,13 +298,13 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
                     <div key={step.ordem} className="p-3 bg-zinc-50 border border-zinc-200/80 rounded-xl space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                          <span className="w-5 h-5 rounded-full bg-zinc-900 text-white text-[10px] font-black flex items-center justify-center">
+                          <span className="w-5 h-5 rounded-full bg-zinc-900 text-white text-[11px] font-black flex items-center justify-center">
                             {step.ordem}
                           </span>
                           {step.titulo}
                         </span>
                         {step.temperatura && (
-                          <span className="text-[10px] text-zinc-600 bg-white px-2 py-0.5 rounded border flex items-center gap-1">
+                          <span className="text-[11px] text-zinc-600 bg-white px-2 py-0.5 rounded border flex items-center gap-1">
                             <Thermometer className="w-3 h-3 text-amber-600" />
                             {step.temperatura}
                           </span>
@@ -392,8 +370,7 @@ export const ProcGeneratorModal: React.FC<ProcGeneratorModalProps> = ({
               </div>
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 };

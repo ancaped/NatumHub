@@ -228,7 +228,7 @@ export function LoteDetailsDrawer({
                 <h3 className="font-extrabold text-zinc-900 text-base tracking-tight truncate">
                   Lote #{selectedLoteDetails?.lote_number || loteNumber || '...'}
                 </h3>
-                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider mt-0.5 truncate">
+                <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider mt-0.5 truncate">
                   Análise Detalhada de Lote
                 </p>
                 {selectedLoteDetails && (
@@ -647,10 +647,10 @@ function LotePesagemTab({ details, highlightInsumoCode }: { details: any; highli
       <div className="flex justify-between items-center border-b border-zinc-200 pb-3">
         <div>
           <h4 className="font-extrabold text-sm text-zinc-900">Ficha de Pesagem de Matérias-Primas</h4>
-          <p className="text-[10px] text-zinc-500 mt-0.5">Comparativo do previsto em formulação vs o real lançado pelas baixas no lote.</p>
+          <p className="text-[11px] text-zinc-500 mt-0.5">Comparativo do previsto em formulação vs o real lançado pelas baixas no lote.</p>
         </div>
         <div className="text-right">
-          <span className="text-[10px] text-zinc-400 font-bold uppercase">Total Pesado</span>
+          <span className="text-[11px] text-zinc-400 font-bold uppercase">Total Pesado</span>
           <p className="text-sm font-extrabold text-zinc-900">
             {(details.pesagem_total_actual ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} Kg
           </p>
@@ -673,12 +673,12 @@ function LotePesagemTab({ details, highlightInsumoCode }: { details: any; highli
                 key={item.ingredient_code}
                 className={cn(
                   'hover:bg-zinc-50/50 transition-colors',
-                  highlightInsumoCode && item.ingredient_code === highlightInsumoCode && 'bg-indigo-50 ring-1 ring-inset ring-indigo-200'
+                  highlightInsumoCode && item.ingredient_code === highlightInsumoCode && 'bg-zinc-100 ring-1 ring-inset ring-zinc-400'
                 )}
               >
                 <td className="px-4 py-3">
                   <div className="font-bold text-zinc-800">{item.description}</div>
-                  <div className="text-[9px] text-zinc-400 font-mono mt-0.5">{item.ingredient_code}</div>
+                  <div className="text-[11px] text-zinc-400 font-mono mt-0.5">{item.ingredient_code}</div>
                 </td>
                 <td className="px-4 py-3 text-right font-medium text-zinc-500 font-mono">
                   {(item.expected_qty ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} Kg
@@ -693,7 +693,7 @@ function LotePesagemTab({ details, highlightInsumoCode }: { details: any; highli
                 )}>
                   {(item.difference ?? 0) > 0.0 ? '+' : ''}{(item.difference ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} Kg
                   {item.expected_qty > 0.0 && (
-                    <span className="text-[9px] font-normal block opacity-80 mt-0.5">
+                    <span className="text-[11px] font-normal block opacity-80 mt-0.5">
                       ({item.percentage_diff > 0.0 ? '+' : ''}{item.percentage_diff.toFixed(1)}%)
                     </span>
                   )}
@@ -703,11 +703,11 @@ function LotePesagemTab({ details, highlightInsumoCode }: { details: any; highli
                     <StatusBadge variante="apoio" title="Usado no lugar de um insumo planejado (equivalente cadastrado)">Equivalente</StatusBadge>
                   ) : (
                   <span className={cn(
-                    'px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border',
+                    'px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wider border',
                     item.status === 'OK' ? 'bg-emerald-50 text-emerald-700 border-emerald-200/50' :
                     (item.status === 'OK (Na Base)' || item.status === 'OK (Base)' || item.status === 'OK_BASE') ? 'bg-sky-50 text-sky-700 border-sky-200/50' :
                     item.status === 'MISSING' ? 'bg-red-50 text-red-700 border-red-200/50' :
-                    item.status === 'EXTRA' ? 'bg-blue-50 text-blue-700 border-blue-200/50' :
+                    item.status === 'EXTRA' ? 'bg-zinc-100 text-zinc-800 border-zinc-300' :
                     'bg-amber-50 text-amber-700 border-amber-200/50'
                   )}>
                     {item.status === 'OK' ? 'OK' :
@@ -734,23 +734,23 @@ function LoteEnvaseTab({ details }: { details: any }) {
           <div className="flex justify-between items-center border-b border-zinc-150 pb-2">
             <div>
               <h4 className="font-extrabold text-sm text-zinc-850">{prod.description}</h4>
-              <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
+              <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
                 Código: {prod.product_code} | Embalagem Unitária: {prod.unit_weight_kg * 1000}g
               </p>
             </div>
             <div className="text-right">
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">Unidades Envasadas</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase">Unidades Envasadas</span>
               <p className="text-sm font-extrabold text-zinc-900">{(prod.actual_units_envasadas ?? 0).toLocaleString('pt-BR')} un</p>
             </div>
           </div>
           {!prod.has_packaging_formula ? (
-            <div className="flex items-center gap-3 bg-blue-50/80 border border-blue-200/60 rounded-xl px-4 py-3.5">
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100/80 text-blue-600 flex-shrink-0">
+            <div className="flex items-center gap-3 bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3.5">
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-zinc-200 text-zinc-700 flex-shrink-0">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-xs font-bold text-blue-800">Nenhuma embalagem cadastrada</p>
-                <p className="text-[10px] text-blue-600 mt-0.5">Este produto não possui embalagens registradas na formulação.</p>
+                <p className="text-xs font-bold text-zinc-900">Nenhuma embalagem cadastrada</p>
+                <p className="text-[11px] text-zinc-600 mt-0.5">Este produto não possui embalagens registradas na formulação.</p>
               </div>
             </div>
           ) : prod.packaging_items.length === 0 ? (
@@ -760,7 +760,7 @@ function LoteEnvaseTab({ details }: { details: any }) {
               </div>
               <div>
                 <p className="text-xs font-bold text-amber-800">Sem movimentação de embalagens</p>
-                <p className="text-[10px] text-amber-600 mt-0.5">Nenhuma saída de embalagem foi registrada neste lote.</p>
+                <p className="text-[11px] text-amber-600 mt-0.5">Nenhuma saída de embalagem foi registrada neste lote.</p>
               </div>
             </div>
           ) : (
@@ -780,7 +780,7 @@ function LoteEnvaseTab({ details }: { details: any }) {
                     <tr key={item.packaging_code} className="hover:bg-zinc-50/50 transition-colors">
                       <td className="px-4 py-2.5">
                         <div className="font-bold text-zinc-800">{item.description}</div>
-                        <div className="text-[9px] text-zinc-400 font-mono mt-0.5">{item.packaging_code}</div>
+                        <div className="text-[11px] text-zinc-400 font-mono mt-0.5">{item.packaging_code}</div>
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold text-zinc-500 font-mono">
                         {(item.expected_qty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
@@ -800,7 +800,7 @@ function LoteEnvaseTab({ details }: { details: any }) {
                           <StatusBadge variante="apoio" title="Usado no lugar de um item da fórmula (equivalente cadastrado)">Equivalente</StatusBadge>
                         ) : (
                         <span className={cn(
-                          'px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border',
+                          'px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wider border',
                           item.status === 'OK' ? 'bg-emerald-50 text-emerald-700 border-emerald-200/50' :
                           (item.status === 'OK (Na Base)' || item.status === 'OK (Base)' || item.status === 'OK_BASE') ? 'bg-sky-50 text-sky-700 border-sky-200/50' :
                           item.status === 'MISSING' ? 'bg-red-50 text-red-700 border-red-200/50' :
@@ -827,16 +827,16 @@ function LoteConferenciaTab({ details }: { details: any }) {
     <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-200">
       <div className="border-b border-zinc-200 pb-3">
         <h4 className="font-extrabold text-sm text-zinc-900">Conferência de Finalização do Lote</h4>
-        <p className="text-[10px] text-zinc-500 mt-0.5">Validação das unidades envasadas versus o saldo lançado em Estoque Atualizado (EA).</p>
+        <p className="text-[11px] text-zinc-500 mt-0.5">Validação das unidades envasadas versus o saldo lançado em Estoque Atualizado (EA).</p>
       </div>
       {details.status.toUpperCase() !== 'EA' && (
-        <div className="flex items-center gap-3 bg-blue-50/80 border border-blue-200/60 rounded-xl px-4 py-3.5">
-          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100/80 text-blue-600 flex-shrink-0">
+        <div className="flex items-center gap-3 bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3.5">
+          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-zinc-200 text-zinc-700 flex-shrink-0">
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
-            <p className="text-xs font-bold text-blue-800">Lote em aberto — Status: {details.status_label}</p>
-            <p className="text-[10px] text-blue-600 mt-0.5">A conferência de estoque só é possível após a finalização do lote (status EA).</p>
+            <p className="text-xs font-bold text-zinc-900">Lote em aberto — Status: {details.status_label}</p>
+            <p className="text-[11px] text-zinc-600 mt-0.5">A conferência de estoque só é possível após a finalização do lote (status EA).</p>
           </div>
         </div>
       )}
@@ -861,7 +861,7 @@ function LoteConferenciaTab({ details }: { details: any }) {
               <tr key={item.product_code} className="hover:bg-zinc-50/50 transition-colors">
                 <td className="px-4 py-3">
                   <div className="font-bold text-zinc-800">{item.description}</div>
-                  <div className="text-[9px] text-zinc-400 font-mono mt-0.5">{item.product_code}</div>
+                  <div className="text-[11px] text-zinc-400 font-mono mt-0.5">{item.product_code}</div>
                 </td>
                 <td className="px-4 py-3 text-right font-semibold text-zinc-550 font-mono">
                   {(item.actual_units_envasadas ?? 0).toLocaleString('pt-BR')} un
@@ -882,7 +882,7 @@ function LoteConferenciaTab({ details }: { details: any }) {
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={cn(
-                        'px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border',
+                        'px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wider border',
                         item.status === 'OK' ? 'bg-emerald-50 text-emerald-700 border-emerald-250/50' :
                         'bg-red-50 text-red-700 border-red-250/50'
                       )}>

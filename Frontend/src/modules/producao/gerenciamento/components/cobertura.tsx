@@ -191,7 +191,7 @@ export function SeloCobertura({ resultado, onClick, compacto }: { resultado?: Re
         onClick?.();
       }}
       title={linhas.length > 0 ? linhas.join('\n') : 'Insumos cobrem esta produção no dia planejado'}
-      className={`shrink-0 px-1.5 py-0.5 text-[9px] font-bold rounded border cursor-pointer ${cls}`}
+      className={`shrink-0 px-1.5 py-0.5 text-[11px] font-bold rounded border cursor-pointer ${cls}`}
     >
       {rotulo}
     </button>

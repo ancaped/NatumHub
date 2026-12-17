@@ -104,7 +104,7 @@ export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, reatore
 
       <div className="flex flex-wrap items-center gap-1.5">
         {!podeEditar && (
-          <span className="px-2 py-1 rounded-md border border-zinc-200 bg-zinc-100 text-zinc-600 text-[11px] md:text-[10px] font-bold">Somente leitura</span>
+          <span className="px-2 py-1 rounded-md border border-zinc-200 bg-zinc-100 text-zinc-600 text-[11px] md:text-[11px] font-bold">Somente leitura</span>
         )}
         <button
           onClick={() => setDemandBankOpen(!demandBankOpen)}
@@ -113,7 +113,7 @@ export function BarraSemana({ semana, acoes, podeEditar, demandBankOpen, reatore
         >
           <Package size={14} />
           <span>Fila</span>
-          <span className={`font-mono px-1.5 rounded text-[11px] md:text-[10px] ${demandBankOpen ? 'bg-white/15 text-white' : 'bg-zinc-100 text-zinc-800'}`}>{filaTodos.length}</span>
+          <span className={`font-mono px-1.5 rounded text-[11px] md:text-[11px] ${demandBankOpen ? 'bg-white/15 text-white' : 'bg-zinc-100 text-zinc-800'}`}>{filaTodos.length}</span>
         </button>
 
         {podeEditar && (

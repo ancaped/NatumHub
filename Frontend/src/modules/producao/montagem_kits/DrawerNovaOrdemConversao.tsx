@@ -35,7 +35,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
             <form onSubmit={handleCreateViraOrder} className="space-y-4 text-xs font-medium text-zinc-700">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Lote da Ordem</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Lote da Ordem</label>
                   <input
                     type="text"
                     value={newViraOrderNumber}
@@ -48,7 +48,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Produto de origem (o que será convertido)</label>
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Produto de origem (o que será convertido)</label>
                 <SeletorKit
                   kits={(products || []).map((pr: any) => ({ codigo: pr.codigo, descricao: pr.descricao, estoque: pr.estoque }))}
                   valor={newViraDeCodigo}
@@ -56,7 +56,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                   placeholder="Digite o código ou o nome do produto de origem…"
                 />
                 {viraConteudoOrigem != null && (
-                  <p className="text-[10px] text-zinc-500">Conteúdo por unidade (pela formulação): <b className="text-zinc-800">{rotuloConteudo(viraConteudoOrigem)}</b></p>
+                  <p className="text-[11px] text-zinc-500">Conteúdo por unidade (pela formulação): <b className="text-zinc-800">{rotuloConteudo(viraConteudoOrigem)}</b></p>
                 )}
               </div>
 
@@ -67,7 +67,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                 const opcoes = [...(viraVariacoes || []).map((v: any) => ({ ...v, fixa: false })), ...trocasFixas];
                 return (
                   <div className="space-y-2">
-                    <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Produto de destino (em quê será convertido)</label>
+                    <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Produto de destino (em quê será convertido)</label>
                     {loadingVariacoes ? (
                       <p className="text-[11px] text-zinc-500">Buscando itens com a mesma formulação…</p>
                     ) : opcoes.length > 0 ? (
@@ -83,7 +83,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                             >
                               <span className="min-w-0">
                                 <span className="block text-xs font-bold break-words">{o.descricao}</span>
-                                <span className={`font-mono text-[10px] ${marcado ? 'text-zinc-300' : 'text-zinc-500'}`}>{o.codigo}</span>
+                                <span className={`font-mono text-[11px] ${marcado ? 'text-zinc-300' : 'text-zinc-500'}`}>{o.codigo}</span>
                               </span>
                               <span className="shrink-0 text-right text-[11px]">
                                 <b className="block">{o.fixa ? 'Troca fixa' : rotuloConteudo(o.conteudoKg)}</b>
@@ -120,10 +120,10 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                 return (
                   <div className="flex flex-wrap items-center gap-2 text-[11px] rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2">
                     {newViraFormula === 'igual' && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border bg-zinc-100 text-zinc-700 border-zinc-200" title="Mesma formulação de matéria-prima: muda só a embalagem ou o tamanho">Mesma formulação</span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold uppercase border bg-zinc-100 text-zinc-700 border-zinc-200" title="Mesma formulação de matéria-prima: muda só a embalagem ou o tamanho">Mesma formulação</span>
                     )}
                     {newViraFormula === 'diferente' && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border bg-amber-50 text-amber-700 border-amber-200" title="As formulações de matéria-prima são diferentes: é uma troca fixa entre produtos">Formulação diferente · troca fixa</span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold uppercase border bg-amber-50 text-amber-700 border-amber-200" title="As formulações de matéria-prima são diferentes: é uma troca fixa entre produtos">Formulação diferente · troca fixa</span>
                     )}
                     <span className="text-zinc-600 basis-full sm:basis-0 sm:flex-1 min-w-0">
                       {destinoVar && viraConteudoOrigem
@@ -137,7 +137,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                       <button
                         type="button"
                         onClick={() => handleDeleteViraComposicao(selectedViraComp.deProdutoCodigo, selectedViraComp.paraProdutoCodigo)}
-                        className="text-[10px] font-bold text-zinc-400 hover:text-red-600 underline cursor-pointer min-h-11 sm:min-h-0"
+                        className="text-[11px] font-bold text-zinc-400 hover:text-red-600 underline cursor-pointer min-h-11 sm:min-h-0"
                       >
                         Excluir este par
                       </button>
@@ -151,7 +151,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                       />
                       <span className="text-zinc-700">
                         <b className="text-zinc-900">Vende como o destino:</b> a venda do destino baixa a origem no planejamento.
-                        <span className="block text-[10px] text-zinc-500">Use na troca fixa em que a origem sai de fato (ex.: Natum 5 L vendido como Liss Shine 5 L).{marcaMudou ? ' Será salvo ao criar a ordem.' : ''}</span>
+                        <span className="block text-[11px] text-zinc-500">Use na troca fixa em que a origem sai de fato (ex.: Natum 5 L vendido como Liss Shine 5 L).{marcaMudou ? ' Será salvo ao criar a ordem.' : ''}</span>
                       </span>
                     </label>
                   </div>
@@ -160,12 +160,12 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
 
               {selectedViraComp && (
                 <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
-                  <h4 className="font-extrabold text-[10px] uppercase text-zinc-500 tracking-wider">
+                  <h4 className="font-extrabold text-[11px] uppercase text-zinc-500 tracking-wider">
                     Quantidade (origem × fator de conversão → destino)
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[9px] text-zinc-400 font-bold uppercase block">Qtd origem (DE)</label>
+                      <label className="text-[11px] text-zinc-400 font-bold uppercase block">Qtd origem (DE)</label>
                       <input
                         type="number"
                         min="0"
@@ -188,7 +188,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9px] text-zinc-400 font-bold uppercase block">Fator de conversão (1→N)</label>
+                      <label className="text-[11px] text-zinc-400 font-bold uppercase block">Fator de conversão (1→N)</label>
                       <input
                         type="number"
                         min="0"
@@ -207,7 +207,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9px] text-zinc-400 font-bold uppercase block">Qtd estimada PARA</label>
+                      <label className="text-[11px] text-zinc-400 font-bold uppercase block">Qtd estimada PARA</label>
                       <input
                         type="number"
                         min="0"
@@ -224,7 +224,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                       />
                     </div>
                   </div>
-                  <p className="text-[9px] text-zinc-450">
+                  <p className="text-[11px] text-zinc-450">
                     {selectedViraComp.deProdutoCodigo} → {selectedViraComp.paraProdutoCodigo}
                     {loadingViraPackaging ? ' · atualizando embalagens…' : ''}
                   </p>
@@ -233,14 +233,14 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
 
               {selectedViraComp && (
                 <div className="space-y-3 border border-zinc-200 rounded-xl p-4">
-                  <h4 className="font-extrabold text-[10px] uppercase text-zinc-500 tracking-wider">
+                  <h4 className="font-extrabold text-[11px] uppercase text-zinc-500 tracking-wider">
                     Embalagens da conversão (registro — não movimenta estoque no Hub)
                   </h4>
                   {viraEmbalagensFonte && (
-                    <p className="text-[10px] text-zinc-500">Sugeridas a partir da {viraEmbalagensFonte}. Confira e ajuste se preciso.</p>
+                    <p className="text-[11px] text-zinc-500">Sugeridas a partir da {viraEmbalagensFonte}. Confira e ajuste se preciso.</p>
                   )}
                   <div className="space-y-2">
-                    <p className="text-[9px] font-bold text-emerald-700 uppercase">Retorno ao estoque (origem)</p>
+                    <p className="text-[11px] font-bold text-emerald-700 uppercase">Retorno ao estoque (origem)</p>
                     {newViraPackagingLines.filter((l) => l.role === 'return').length === 0 ? (
                       <p className="text-[11px] text-zinc-400">Nenhuma embalagem sugerida na formulação DE</p>
                     ) : (
@@ -282,7 +282,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
                     )}
                   </div>
                   <div className="space-y-2 pt-2 border-t border-zinc-100">
-                    <p className="text-[9px] font-bold text-amber-700 uppercase">Saída (destino)</p>
+                    <p className="text-[11px] font-bold text-amber-700 uppercase">Saída (destino)</p>
                     {newViraPackagingLines.filter((l) => l.role === 'consume').length === 0 ? (
                       <p className="text-[11px] text-zinc-400">Nenhuma embalagem sugerida na formulação PARA</p>
                     ) : (
@@ -315,7 +315,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
               )}
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Motivo / observação de embalagem</label>
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Motivo / observação de embalagem</label>
                 <input
                   type="text"
                   value={newViraMotivo}
@@ -326,7 +326,7 @@ export default function DrawerNovaOrdemConversao({ ctx }: { ctx: any }) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Observações / Instruções</label>
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Observações / Instruções</label>
                 <textarea
                   value={newViraOrderNotes}
                   onChange={(e) => setNewViraOrderNotes(e.target.value)}

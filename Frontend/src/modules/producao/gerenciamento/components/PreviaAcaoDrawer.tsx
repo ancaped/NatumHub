@@ -82,7 +82,7 @@ export default function PreviaAcaoDrawer({ previa, onClose }: { previa: PreviaAc
             {previa.linhas.map((l, i) => (
               <li key={`${l.titulo}-${i}`} className="flex items-center justify-between gap-2 px-2.5 py-2">
                 <span className="font-semibold text-zinc-900 truncate">{l.titulo}</span>
-                {l.detalhe && <span className="font-mono text-[10px] text-zinc-600 shrink-0">{l.detalhe}</span>}
+                {l.detalhe && <span className="font-mono text-[11px] text-zinc-600 shrink-0">{l.detalhe}</span>}
               </li>
             ))}
           </ul>

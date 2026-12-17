@@ -444,7 +444,7 @@ export function InventoryTab({
             >
               <Zap size={14} className={segment === 'needed' ? 'text-amber-600' : ''} />
               <span>Tudo p/ Produzir Hoje</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
                 {counts.needed}
               </span>
             </button>
@@ -459,7 +459,7 @@ export function InventoryTab({
             >
               <Layers size={14} />
               <span>Linha Normal</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
                 {counts.normal}
               </span>
             </button>
@@ -474,7 +474,7 @@ export function InventoryTab({
             >
               <Package size={14} className={segment === 'kit_mixed' ? 'text-sky-600' : ''} />
               <span>Venda + Kit (Misto)</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
                 {counts.kit_mixed}
               </span>
             </button>
@@ -487,9 +487,9 @@ export function InventoryTab({
                   : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
-              <Package size={14} className={segment === 'kit_only' ? 'text-violet-600' : ''} />
+              <Package size={14} className={segment === 'kit_only' ? 'text-zinc-900' : ''} />
               <span>Somente em Kits</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
                 {counts.kit_only}
               </span>
             </button>
@@ -504,7 +504,7 @@ export function InventoryTab({
             >
               <Calendar size={14} />
               <span>Programadas</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
                 {counts.programadas}
               </span>
             </button>
@@ -519,7 +519,7 @@ export function InventoryTab({
             >
               <Target size={14} />
               <span>Fixas / Metas</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
                 {counts.fixas}
               </span>
             </button>
@@ -687,7 +687,7 @@ export function InventoryTab({
                   <th 
                     style={{ width: '9%', cursor: 'pointer' }}
                     onClick={() => toggleSort('codigo', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       REF
@@ -697,7 +697,7 @@ export function InventoryTab({
                   <th 
                     style={{ width: '33%', cursor: 'pointer' }}
                     onClick={() => toggleSort('descricao', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       Descrição / Linha
@@ -707,7 +707,7 @@ export function InventoryTab({
                   <th 
                     style={{ width: '10%', cursor: 'pointer' }}
                     onClick={() => toggleSort('estoque_futuro_com_producao', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right"
                     title="EFP = Estoque + Produção − Pedidos (disponível projetado)"
                   >
                     <div className="flex items-center gap-1 justify-end">
@@ -718,7 +718,7 @@ export function InventoryTab({
                   <th 
                     style={{ width: '21%', cursor: 'pointer' }}
                     onClick={() => toggleSort('duracao_meses', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       Duração
@@ -728,7 +728,7 @@ export function InventoryTab({
                   <th 
                     style={{ width: '10%', cursor: 'pointer' }}
                     onClick={() => toggleSort('status', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       Status
@@ -738,15 +738,15 @@ export function InventoryTab({
                   <th 
                     style={{ width: '10%', cursor: 'pointer' }}
                     onClick={() => toggleSort('producao_recomendada', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right"
                   >
                     <div className="flex items-center gap-1 justify-end">
                       Sug. Prod.
                       <SortIcon field="producao_recomendada" activeField={sortField} activeDir={sortDir} />
                     </div>
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-center" style={{ width: '9%' }}>Fila PCP</th>
-                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-center" style={{ width: '7%' }}>Ações</th>
+                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-center" style={{ width: '9%' }}>Fila PCP</th>
+                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-center" style={{ width: '7%' }}>Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -787,15 +787,15 @@ export function InventoryTab({
                           </button>
                         </div>
                         <div className="product-subinfo flex flex-wrap gap-1.5 mt-1 items-center">
-                          <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {rotuloLinhaProducao(configs, p.linha_prefix, p.nome_linha)}</span>
-                          {p.base && <span className="text-[10px] text-zinc-600 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">Base: {p.base}</span>}
+                          <span className="text-[11px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {rotuloLinhaProducao(configs, p.linha_prefix, p.nome_linha)}</span>
+                          {p.base && <span className="text-[11px] text-zinc-600 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">Base: {p.base}</span>}
                           {p.is_kit_component ? (
                             p.produzir_apenas_kit === 1 ? (
-                              <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide bg-violet-50 text-violet-700 border border-violet-200 rounded">
+                              <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide bg-zinc-100 text-zinc-800 border border-zinc-300 rounded">
                                 Somente Kit {p.parent_kits?.length ? `(${p.parent_kits.join(', ')})` : ''}
                               </span>
                             ) : (
-                              <span className="px-1.5 py-0.5 text-[9px] font-medium bg-sky-50 text-sky-700 border border-sky-200 rounded">
+                              <span className="px-1.5 py-0.5 text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200 rounded">
                                 Venda + Kit {p.parent_kits?.length ? `(${p.parent_kits.join(', ')})` : ''}
                               </span>
                             )
@@ -804,31 +804,31 @@ export function InventoryTab({
                             <button
                               type="button"
                               onClick={() => onToggleApenasKit(p.codigo, p.produzir_apenas_kit ?? 0)}
-                              className="text-[9px] text-zinc-500 hover:text-zinc-900 underline cursor-pointer"
+                              className="text-[11px] text-zinc-500 hover:text-zinc-900 underline cursor-pointer"
                               title="Alternar entre Somente Kit e Venda + Kit"
                             >
                               {p.produzir_apenas_kit === 1 ? 'Mudar p/ Venda + Kit' : 'Mudar p/ Somente Kit'}
                             </button>
                           )}
                           {(p.is_producao_programada === 1 || (p.programada_gatilho ?? 0) > 0 || (p.producao_programada_disparo ?? 0) > 0) && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-zinc-900 text-white rounded">
+                            <span className="px-1.5 py-0.5 text-[11px] font-semibold bg-zinc-900 text-white rounded">
                               Programada {(p.programada_gatilho || p.producao_programada_disparo) ? `(Gat: ${p.programada_gatilho || p.producao_programada_disparo} | Obj: ${p.programada_objetivo || p.producao_programada_objetivo || p.producao_programada_meta || '—'})` : ''}
                             </span>
                           )}
                           {(p.is_lancamento || (p.lancamento_gatilho ?? 0) > 0 || (p.lancamento_estoque_maximo ?? 0) > 0) && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-zinc-100 text-zinc-800 border border-zinc-300 rounded">
+                            <span className="px-1.5 py-0.5 text-[11px] font-semibold bg-zinc-100 text-zinc-800 border border-zinc-300 rounded">
                               Fixa / Meta {p.lancamento_gatilho ? `(Gat: ${p.lancamento_gatilho} | Máx: ${p.lancamento_estoque_maximo || '—'})` : ''}
                             </span>
                           )}
                           {!p.has_formulation && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-red-50 text-red-700 border border-red-200 rounded">
+                            <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase bg-red-50 text-red-700 border border-red-200 rounded">
                               Sem Fórmula
                             </span>
                           )}
                           {p.missing_ingredients && p.missing_ingredients.length > 0 && (
                             <button
                               onClick={() => setBatchModalProduct(p)}
-                              className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100 flex items-center gap-1 cursor-pointer"
+                              className="px-1.5 py-0.5 text-[11px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200 rounded hover:bg-amber-100 flex items-center gap-1 cursor-pointer"
                               title="Clique para ver insumos faltantes e oportunidades de batelada"
                             >
                               <AlertTriangle size={10} />
@@ -836,13 +836,13 @@ export function InventoryTab({
                             </button>
                           )}
                           {isOverridden && (
-                            <span className="text-[9px] font-semibold text-zinc-500 flex items-center gap-0.5">
+                            <span className="text-[11px] font-semibold text-zinc-500 flex items-center gap-0.5">
                               <Edit3 size={10} /> Editado
                             </span>
                           )}
                         </div>
                         {p.observacao && (
-                          <div className="observation-text flex items-center gap-1 mt-1 text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-100 w-fit">
+                          <div className="observation-text flex items-center gap-1 mt-1 text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-100 w-fit">
                             <AlertTriangle size={11} className="shrink-0" />
                             <span>Obs: {p.observacao}</span>
                           </div>
@@ -850,14 +850,14 @@ export function InventoryTab({
                       </td>
                       <td className="px-4 py-2.5 border-b border-zinc-100 align-middle text-right font-bold font-mono text-zinc-900">
                         <span>{p.estoque_futuro_com_producao}</span>
-                        <div className="text-[10px] text-zinc-400 font-mono mt-0.5">
+                        <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
                           Est: {p.estoque} | Prod: {p.producao} | Ped: {p.pedidos_aberto}
                         </div>
                       </td>
 
                       <td className="px-4 py-2.5 border-b border-zinc-100 align-middle">
                         <div className="flex flex-col gap-1">
-                          <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[10px]">
+                          <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[11px]">
                             <span>{p.duracao_meses.toFixed(1)}m</span>
                             <span>{duracaoDiasCalculada.toFixed(0)}d</span>
                           </div>
@@ -867,11 +867,11 @@ export function InventoryTab({
                               style={{ width: `${pct}%` }}
                             ></div>
                           </div>
-                          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-zinc-400 font-mono mt-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-zinc-400 font-mono mt-0.5">
                             <span>Vendas: {p.demanda_ajustada.toFixed(1)}/m</span>
                             {p.tendencia_status === 'acelerando' && (
                               <span
-                                className="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[9px] font-sans font-bold"
+                                className="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[11px] font-sans font-bold"
                                 title={`Média 3m: ${(p.media_3m ?? 0).toFixed(1)} | 12m: ${(p.media_12m ?? 0).toFixed(1)} | 30d: ${p.vendas_30d ?? 0}`}
                               >
                                 ↑ +{Math.round(p.tendencia_pct ?? 0)}% (3m)
@@ -879,7 +879,7 @@ export function InventoryTab({
                             )}
                             {p.tendencia_status === 'reprimido_por_falta' && (
                               <span
-                                className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-sans font-bold"
+                                className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-sans font-bold"
                                 title="As vendas caíram por falta de estoque; a média continua preservada"
                               >
                                 Faltou estoque
@@ -887,7 +887,7 @@ export function InventoryTab({
                             )}
                             {p.tendencia_status === 'caindo_com_estoque' && (
                               <span
-                                className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-300 text-[9px] font-sans font-bold"
+                                className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-300 text-[11px] font-sans font-bold"
                                 title={`Queda de vendas com estoque disponível (${Math.round(p.tendencia_pct ?? 0)}%)`}
                               >
                                 Em queda
@@ -898,7 +898,7 @@ export function InventoryTab({
                       </td>
 
                       <td className="px-4 py-2.5 border-b border-zinc-100 align-middle">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
                           p.status === 'critico' 
                             ? 'bg-red-50 text-red-700 border border-red-200' 
                             : p.status === 'ordem' 
@@ -909,7 +909,7 @@ export function InventoryTab({
                         </span>
                         {p.ate_acabar_embalagem != null && (
                           <div
-                            className="mt-1 text-[10px] leading-tight text-zinc-500"
+                            className="mt-1 text-[11px] leading-tight text-zinc-500"
                             title={`Saindo de linha: a sugestão é o menor entre o que a embalagem exclusiva que sobrou permite (${p.ate_acabar_embalagem} un) e 6 meses de venda (${p.saindo_teto_meses ?? 0} un). Embalagem que limita: ${p.embalagem_limitante ?? ''}`}
                           >
                             {p.saindo_limite === 'teto'
@@ -921,7 +921,7 @@ export function InventoryTab({
                           </div>
                         )}
                         {p.saindo_sem_embalagem && (
-                          <div className="mt-1 text-[10px] leading-tight text-zinc-400" title="Saindo de linha sem embalagem exclusiva: a sugestão segue pela venda, a decidir.">
+                          <div className="mt-1 text-[11px] leading-tight text-zinc-400" title="Saindo de linha sem embalagem exclusiva: a sugestão segue pela venda, a decidir.">
                             sem embalagem exclusiva
                           </div>
                         )}
@@ -930,7 +930,7 @@ export function InventoryTab({
                         {p.producao_recomendada > 0 ? (
                           <div>
                             <span className="text-zinc-900">{p.producao_recomendada} un</span>
-                            <div className="text-[10px] text-zinc-500 font-normal font-mono">
+                            <div className="text-[11px] text-zinc-500 font-normal font-mono">
                               (~{formatUnitsToKg(p.producao_recomendada, p, ehBaseProduto(p))})
                             </div>
                           </div>
@@ -941,7 +941,7 @@ export function InventoryTab({
                       {/* Fila PCP Action with Popover */}
                       <td className="px-4 py-2.5 border-b border-zinc-100 align-middle text-center relative">
                         {inPlan ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200" title="Item agendado no Planejamento Semanal">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200" title="Item agendado no Planejamento Semanal">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                             Planejado
                           </span>
@@ -958,7 +958,7 @@ export function InventoryTab({
                                   setEditQueueQty(String(queuedItem?.quantidade || p.producao_recomendada || 100));
                                 }
                               }}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
                               title="Clique para ajustar a quantidade na fila ou remover"
                             >
                               <Check size={12} />
@@ -971,7 +971,7 @@ export function InventoryTab({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex items-center justify-between mb-2">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                                     Ajustar Fila PCP (un)
                                   </span>
                                   <button
@@ -999,7 +999,7 @@ export function InventoryTab({
                                     Salvar
                                   </button>
                                 </div>
-                                <div className="text-[10px] text-zinc-500 font-mono mb-2">
+                                <div className="text-[11px] text-zinc-500 font-mono mb-2">
                                   Volume estimado: ~{formatUnitsToKg(parseFloat(editQueueQty) || 0, p, ehBaseProduto(p))}
                                 </div>
                                 <div className="flex flex-wrap gap-1 mb-2.5">
@@ -1008,7 +1008,7 @@ export function InventoryTab({
                                       key={`${preset}-${idx}`}
                                       type="button"
                                       onClick={() => setEditQueueQty(String(preset))}
-                                      className="px-1.5 py-0.5 text-[10px] font-mono bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded cursor-pointer"
+                                      className="px-1.5 py-0.5 text-[11px] font-mono bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded cursor-pointer"
                                     >
                                       {preset}un
                                     </button>
@@ -1016,7 +1016,7 @@ export function InventoryTab({
                                 </div>
                                 {motivoPara === p.codigo ? (
                                   <div className="space-y-1">
-                                    <div className="text-[10px] font-bold text-zinc-700">Por que tirar da fila?</div>
+                                    <div className="text-[11px] font-bold text-zinc-700">Por que tirar da fila?</div>
                                     <div className="flex flex-wrap gap-1">
                                       {MOTIVOS_FILA.map((m) => (
                                         <button
@@ -1024,7 +1024,7 @@ export function InventoryTab({
                                           type="button"
                                           disabled={isBusyQueue}
                                           onClick={() => handleRemoveFromQueue(p, m.id)}
-                                          className="px-1.5 py-0.5 text-[10px] font-bold rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
+                                          className="px-1.5 py-0.5 text-[11px] font-bold rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
                                         >
                                           {m.rotulo}
                                         </button>
@@ -1035,20 +1035,20 @@ export function InventoryTab({
                                         value={motivoOutro}
                                         onChange={(e) => setMotivoOutro(e.target.value)}
                                         placeholder="Outro motivo"
-                                        className="flex-1 min-w-0 px-1.5 py-0.5 text-[10px] border border-zinc-200 rounded"
+                                        className="flex-1 min-w-0 px-1.5 py-0.5 text-[11px] border border-zinc-200 rounded"
                                       />
                                       <button
                                         type="button"
                                         disabled={isBusyQueue || !motivoOutro.trim()}
                                         onClick={() => handleRemoveFromQueue(p, `outro: ${motivoOutro.trim()}`)}
-                                        className="px-1.5 py-0.5 text-[10px] font-bold rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                                        className="px-1.5 py-0.5 text-[11px] font-bold rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
                                       >
                                         OK
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setMotivoPara(null)}
-                                        className="px-1.5 py-0.5 text-[10px] font-bold rounded border border-zinc-200 bg-white text-zinc-600 cursor-pointer"
+                                        className="px-1.5 py-0.5 text-[11px] font-bold rounded border border-zinc-200 bg-white text-zinc-600 cursor-pointer"
                                       >
                                         Cancelar
                                       </button>
@@ -1062,7 +1062,7 @@ export function InventoryTab({
                                       setMotivoPara(p.codigo);
                                       setMotivoOutro('');
                                     }}
-                                    className="w-full py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                                    className="w-full py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                                   >
                                     <Trash2 size={11} />
                                     Remover da Fila
@@ -1074,14 +1074,14 @@ export function InventoryTab({
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
                           {descartados.has(String(p.codigo).trim()) && (
-                            <span className="text-[10px] font-semibold text-amber-700" title="Você tirou este item da fila antes; o envio em lote o ignora">
+                            <span className="text-[11px] font-semibold text-amber-700" title="Você tirou este item da fila antes; o envio em lote o ignora">
                               tirado: {rotuloMotivo(descartados.get(String(p.codigo).trim()) ?? '')}
                             </span>
                           )}
                           <button
                             disabled={isBusyQueue}
                             onClick={() => handleEnqueue(p)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
                             title="Adicionar à fila de demandas do PCP"
                           >
                             <Plus size={12} />

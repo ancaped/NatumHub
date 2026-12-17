@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
 import { api } from '../../../geral/lib/api';
 import { Product } from '../../../geral/lib/types';
-import { Plus, Trash2, Loader2, Database } from 'lucide-react';
+import { Plus, Loader2, Trash2 } from 'lucide-react';
+import { Button, Modal, useAviso } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 interface ProductManagerProps {
   products: Product[];
@@ -16,6 +18,7 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
   const [newP, setNewP] = useState<Product>({ code: '', name: '', packaging: 'Pote', validity: '3 anos', isEa: false });
   const [showConfirmDeleteAll, setShowConfirmDeleteAll] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { avisar, aviso } = useAviso();
 
   const handleBulkImport = async () => {
     try {
@@ -38,10 +41,11 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
       }
       setShowImport(false);
       setImportText('');
+      avisar('Importação concluída com sucesso.', 'sucesso');
       if (onRefresh) onRefresh();
     } catch (e) {
       console.error(e);
-      alert('Erro na importação em lote.');
+      avisar(mensagemErroApi(e, 'Erro na importação em lote.'), 'erro');
     }
   };
 
@@ -51,10 +55,11 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
       await api.saveProduct(newP);
       setNewP({ code: '', name: '', packaging: 'Pote', validity: '3 anos', isEa: false });
       setShowAdd(false);
+      avisar('Produto salvo com sucesso.', 'sucesso');
       if (onRefresh) onRefresh();
     } catch (e) {
       console.error(e);
-      alert('Erro ao salvar produto.');
+      avisar(mensagemErroApi(e, 'Erro ao salvar produto.'), 'erro');
     }
   };
 
@@ -183,12 +188,13 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
       if (onRefresh) onRefresh();
     } catch (e) {
       console.error(e);
-      alert('Erro ao realizar carga rápida.');
+      avisar(mensagemErroApi(e, 'Erro ao realizar carga rápida.'), 'erro');
     }
   };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 lg:px-6 animate-in fade-in duration-200">
+      {aviso}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-zinc-800">Biblioteca de Itens</h1>
@@ -197,17 +203,17 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
         <div className="flex gap-2 items-center flex-wrap">
           {showConfirmDeleteAll ? (
             <div className="flex items-center gap-2 bg-red-50 p-2 rounded-md border border-red-200">
-              <span className="text-[10px] font-black text-red-700 uppercase px-2">Excluir Tudo?</span>
+              <span className="text-[11px] font-black text-red-700 uppercase px-2">Excluir Tudo?</span>
               <button
                 onClick={handleDeleteAll}
                 disabled={saving}
-                className="text-[10px] bg-red-600 text-white px-3 py-1.5 rounded-md font-bold cursor-pointer"
+                className="text-[11px] bg-red-600 text-white px-3 py-1.5 rounded-md font-bold cursor-pointer"
               >
                 {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : 'SIM'}
               </button>
               <button
                 onClick={() => setShowConfirmDeleteAll(false)}
-                className="text-[10px] bg-white border border-zinc-200 text-zinc-600 px-3 py-1.5 rounded-md font-bold hover:bg-zinc-50 cursor-pointer"
+                className="text-[11px] bg-white border border-zinc-200 text-zinc-600 px-3 py-1.5 rounded-md font-bold hover:bg-zinc-50 cursor-pointer"
               >
                 NÃO
               </button>
@@ -243,40 +249,36 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
         </div>
       </div>
 
-      {showImport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 no-print">
-          <div className="w-full max-w-2xl bg-white rounded-md p-6 shadow-sm border border-zinc-200">
-            <h3 className="text-lg font-bold text-zinc-900 mb-1">Importação Massiva</h3>
-            <p className="text-xs text-zinc-500 mb-4">Cole os dados da planilha (Código, Descrição, Embalagem, Validade):</p>
-            <textarea
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder="5.11.011	SHAMPOO CACHOS...	Pote	3 anos"
-              className="w-full h-48 bg-white border border-zinc-300 rounded-md p-3 font-mono text-xs focus:ring-1 focus:ring-zinc-800 focus:border-zinc-800 outline-none mb-4 text-zinc-900"
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={handleBulkImport}
-                className="flex-1 bg-zinc-900 text-white py-2 rounded-md text-sm font-medium hover:bg-zinc-800 cursor-pointer"
-              >
-                Processar Importação
-              </button>
-              <button
-                onClick={() => setShowImport(false)}
-                className="px-4 border border-zinc-300 rounded-md text-sm font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
+      <Modal
+        isOpen={showImport}
+        onClose={() => setShowImport(false)}
+        size="lg"
+        title="Importação Massiva"
+        subtitle="Cole os dados da planilha (Código, Descrição, Embalagem, Validade)"
+      >
+        <div className="space-y-4">
+          <textarea
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder="5.11.011	SHAMPOO CACHOS...	Pote	3 anos"
+            className="w-full h-48 bg-white border border-zinc-300 rounded-md p-3 font-mono text-xs focus:ring-1 focus:ring-zinc-800 focus:border-zinc-800 outline-none text-zinc-900"
+          />
+          <div className="flex gap-2 justify-end">
+            <Button variant="secondary" onClick={() => setShowImport(false)}>
+              Cancelar
+            </Button>
+            <Button variant="primary" onClick={handleBulkImport}>
+              Processar Importação
+            </Button>
           </div>
         </div>
-      )}
+      </Modal>
 
       {showAdd && (
         <div className="rounded-md border border-zinc-200 bg-white p-6 space-y-4 shadow-sm">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
             <div className="col-span-4 flex flex-col">
-              <label className="text-[10px] font-bold uppercase text-zinc-500 mb-1">Código</label>
+              <label className="text-[11px] font-bold uppercase text-zinc-500 mb-1">Código</label>
               <input
                 value={newP.code}
                 onChange={(e) => setNewP({ ...newP, code: e.target.value })}
@@ -285,7 +287,7 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
               />
             </div>
             <div className="col-span-8 flex flex-col">
-              <label className="text-[10px] font-bold uppercase text-zinc-500 mb-1">Descrição Completa</label>
+              <label className="text-[11px] font-bold uppercase text-zinc-500 mb-1">Descrição Completa</label>
               <input
                 value={newP.name}
                 onChange={(e) => setNewP({ ...newP, name: e.target.value })}
@@ -293,7 +295,7 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
               />
             </div>
             <div className="col-span-6 flex flex-col">
-              <label className="text-[10px] font-bold uppercase text-zinc-500 mb-1">Embalagem</label>
+              <label className="text-[11px] font-bold uppercase text-zinc-500 mb-1">Embalagem</label>
               <input
                 value={newP.packaging}
                 onChange={(e) => setNewP({ ...newP, packaging: e.target.value })}
@@ -301,7 +303,7 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
               />
             </div>
             <div className="col-span-6 flex flex-col">
-              <label className="text-[10px] font-bold uppercase text-zinc-500 mb-1">Validade</label>
+              <label className="text-[11px] font-bold uppercase text-zinc-500 mb-1">Validade</label>
               <input
                 value={newP.validity}
                 onChange={(e) => setNewP({ ...newP, validity: e.target.value })}
@@ -340,7 +342,7 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
 
       <div className="bg-white rounded-md border border-zinc-200 shadow-sm overflow-hidden overflow-x-auto">
         <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-zinc-50 border-b border-zinc-200 text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
+          <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase font-bold text-zinc-500 tracking-wider">
             <tr>
               <th className="px-4 py-3 text-left w-32">Código</th>
               <th className="px-4 py-3 text-left">Descrição</th>
@@ -359,11 +361,11 @@ export function ProductManager({ products, onRefresh }: ProductManagerProps) {
                 <td className="px-4 py-2 text-zinc-500 text-xs text-center">{p.validity}</td>
                 <td className="px-4 py-2 text-center">
                   {p.isEa ? (
-                    <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                       EA
                     </span>
                   ) : (
-                    <span className="bg-zinc-100 text-zinc-400 border border-zinc-200 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <span className="bg-zinc-100 text-zinc-400 border border-zinc-200 text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                       Não EA
                     </span>
                   )}

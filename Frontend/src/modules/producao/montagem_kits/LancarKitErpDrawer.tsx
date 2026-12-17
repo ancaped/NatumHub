@@ -167,7 +167,7 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
             </p>
             <div className="border border-zinc-200 rounded-xl overflow-hidden">
               <table className="w-full text-xs">
-                <thead className="bg-zinc-50 text-zinc-500 text-[10px] uppercase">
+                <thead className="bg-zinc-50 text-zinc-500 text-[11px] uppercase">
                   <tr>
                     <th className="text-left p-2">Código</th>
                     <th className="text-left p-2">Tabela</th>
@@ -182,7 +182,7 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
                       <td className="p-2 text-zinc-600">{l.tabela}</td>
                       <td className="p-2 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                             l.tipoEs === 'E' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-700'
                           }`}
                         >

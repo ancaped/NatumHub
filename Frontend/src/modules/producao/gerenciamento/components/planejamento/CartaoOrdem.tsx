@@ -78,7 +78,7 @@ export function CartaoOrdem({ batch, arraste, acoes, coberturaPorOrdem }: Cartao
         <span className="font-mono font-extrabold text-zinc-900 text-xs shrink-0 whitespace-nowrap">{batch.totalKg.toLocaleString('pt-BR')} kg</span>
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <span className={`px-1.5 rounded border text-[11px] md:text-[10px] font-semibold ${sit.classe}`}>{sit.rotulo}</span>
+        <span className={`px-1.5 rounded border text-[11px] font-semibold ${sit.classe}`}>{sit.rotulo}</span>
         <span onClick={(e) => e.stopPropagation()}>
           <SeloCobertura
             resultado={piorResultado(batch.items.map(it => coberturaPorOrdem[it.id]))}

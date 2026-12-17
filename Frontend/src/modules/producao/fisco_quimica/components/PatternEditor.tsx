@@ -14,7 +14,7 @@ const ODORES = ['Característico', 'Floral', 'Frutado', 'Herbal', 'Inodoro / Sem
 const limiteVisc = (v: string) => parseInt(String(v).replace(/[.,\s]/g, ''), 10) || 0;
 
 const campoCls = 'w-full min-h-11 border border-zinc-300 rounded-xl px-3 text-sm text-zinc-900 bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900';
-const rotuloCls = 'text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1';
+const rotuloCls = 'text-[11px] font-bold text-zinc-600 uppercase tracking-wider block mb-1';
 
 /** Converte a unidade de `produtos.conteudo_unidade` para o formato exibido no padrão. */
 function embalagemDoCadastro(

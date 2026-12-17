@@ -270,10 +270,10 @@ export function HistoryTab({
                                   width: '5.5rem',
                                   padding: '0.15rem 0.35rem',
                                   fontSize: '0.75rem',
-                                  border: '1px solid #d4d4d8',
+                                  border: '1px solid hsl(var(--border-hsl))',
                                   borderRadius: '0.25rem',
                                   fontWeight: 'bold',
-                                  color: '#18181b',
+                                  color: 'hsl(var(--text-primary-hsl))',
                                   outline: 'none'
                                 }}
                                 autoFocus
@@ -300,7 +300,7 @@ export function HistoryTab({
                                 setEditVal(r.lote_erp || '');
                               }}
                               className="flex items-center gap-1 cursor-pointer group"
-                              style={{ fontWeight: '700', color: r.lote_erp ? '#18181b' : '#a3a3a3', fontSize: '0.8rem', display: 'flex', alignItems: 'center' }}
+                              style={{ fontWeight: '700', color: r.lote_erp ? 'hsl(var(--text-primary-hsl))' : 'hsl(var(--text-secondary-hsl))', fontSize: '0.8rem', display: 'flex', alignItems: 'center' }}
                               title="Clique para editar o Lote ERP"
                             >
                               <span>{r.lote_erp || 'Inserir Lote'}</span>

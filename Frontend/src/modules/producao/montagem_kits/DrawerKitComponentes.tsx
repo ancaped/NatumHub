@@ -38,26 +38,26 @@ export default function DrawerKitComponentes({ ctx }: { ctx: any }) {
     >
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
         <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-          <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Estoque</span>
+          <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Estoque</span>
           <b className="font-mono text-zinc-900">{k.estoque} un</b>
-          <span className="block text-[10px] text-zinc-400">Ped: {k.pedidos_aberto} un</span>
+          <span className="block text-[11px] text-zinc-400">Ped: {k.pedidos_aberto} un</span>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-          <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Alerta</span>
+          <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Alerta</span>
           <b className="text-zinc-900">{k.status_label}</b>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-          <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Produzir</span>
+          <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Produzir</span>
           <b className="font-mono text-zinc-900">{k.producao_recomendada > 0 ? `${k.producao_recomendada} un` : '—'}</b>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-          <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Máx. montável</span>
+          <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Máx. montável</span>
           <b className="font-mono text-zinc-900">{k.max_montavel} un</b>
         </div>
       </div>
 
       <div>
-        <h4 className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 mb-2">Componentes do kit ({comps.length})</h4>
+        <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-2">Componentes do kit ({comps.length})</h4>
         {comps.length === 0 ? (
           <p className="text-xs text-zinc-500">Este kit não tem componentes na composição.</p>
         ) : (
@@ -78,9 +78,9 @@ export default function DrawerKitComponentes({ ctx }: { ctx: any }) {
                   <span>Produção {comp.producao} un</span>
                   <span>Pedidos {comp.pedidos_aberto} un</span>
                   {comp.fonte === 'item' ? (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold uppercase text-[9px]">embalagem/insumo</span>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold uppercase text-[11px]">embalagem/insumo</span>
                   ) : comp.necessita_producao ? (
-                    <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold uppercase text-[9px]">Precisa produzir</span>
+                    <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold uppercase text-[11px]">Precisa produzir</span>
                   ) : null}
                 </div>
               </div>

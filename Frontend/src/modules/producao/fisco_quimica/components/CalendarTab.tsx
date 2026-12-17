@@ -8,6 +8,8 @@ import {
   ProcItem,
 } from '../../../geral/lib/types';
 import { api } from '../../../geral/lib/api';
+import { useAviso } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 import {
   ChevronLeft,
   ChevronRight,
@@ -82,6 +84,7 @@ export function CalendarTab({
   onBuscarServidor,
   onMesVisivel,
 }: CalendarTabProps) {
+  const { avisar, aviso } = useAviso();
   const today = new Date();
   const [currentYear, setCurrentYear] = useState<number>(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState<number>(today.getMonth());
@@ -443,7 +446,7 @@ export function CalendarTab({
       setLabelOpen(true);
     } catch (err) {
       console.error(err);
-      alert('Não foi possível montar a etiqueta.');
+      avisar(mensagemErroApi(err, 'Não foi possível montar a etiqueta.'), 'erro');
     } finally {
       setLabelBusy(false);
     }
@@ -451,6 +454,7 @@ export function CalendarTab({
 
   return (
     <div className="space-y-6">
+      {aviso}
       
       {/* Barra de Controle de Navegação do Mês */}
       <div className="bg-white rounded-2xl p-4 border border-zinc-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
@@ -531,9 +535,9 @@ export function CalendarTab({
                 >
                   <div>
                     <span className="font-bold text-zinc-900 block">Lote: {r.batch}</span>
-                    <span className="text-[10px] text-zinc-500 truncate block max-w-[200px]">{r.productName}</span>
+                    <span className="text-[11px] text-zinc-500 truncate block max-w-[200px]">{r.productName}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-zinc-400">
+                  <span className="text-[11px] font-mono text-zinc-400">
                     {(r.analysisDate || '').trim().split(' ')[0].split('T')[0]}
                   </span>
                 </button>
@@ -579,7 +583,7 @@ export function CalendarTab({
                       ? "border-zinc-950 ring-2 ring-zinc-950 shadow-md bg-zinc-50/90 z-10"
                       : "border-zinc-200 hover:border-zinc-400 hover:shadow-xs",
                     day.isToday && !isSelected && "border-amber-400 ring-1 ring-amber-400 bg-amber-50/20",
-                    hasSearchMatch && !isSelected && "border-indigo-400 ring-2 ring-indigo-300"
+                    hasSearchMatch && !isSelected && "border-zinc-900 ring-2 ring-zinc-400"
                   )}
                 >
                   {/* Topo do dia (Número e Badges) */}
@@ -604,7 +608,7 @@ export function CalendarTab({
                     )}
                     {day.holiday && (
                       <span
-                        className="text-[9px] font-bold text-rose-700 bg-rose-100 px-1 py-0.2 rounded truncate max-w-[55px] hidden sm:inline"
+                        className="text-[11px] font-bold text-rose-700 bg-rose-100 px-1 py-0.2 rounded truncate max-w-[55px] hidden sm:inline"
                         title={day.holiday.name}
                       >
                         {day.holiday.name}
@@ -615,7 +619,7 @@ export function CalendarTab({
                   {/* Badges de contagem de laudos e PROCs a anotar */}
                   <div className="space-y-1 mt-1">
                     {day.count > 0 && (
-                      <div className="flex items-center justify-center sm:justify-start gap-1 bg-zinc-900 text-white px-1 sm:px-1.5 py-0.5 rounded-md text-[10px] font-bold shadow-xs">
+                      <div className="flex items-center justify-center sm:justify-start gap-1 bg-zinc-900 text-white px-1 sm:px-1.5 py-0.5 rounded-md text-[11px] font-bold shadow-xs">
                         <Activity className="w-2.5 h-2.5 text-emerald-400" />
                         <span>{day.count}<span className="hidden sm:inline"> {day.count === 1 ? 'laudo' : 'laudos'}</span></span>
                       </div>
@@ -628,7 +632,7 @@ export function CalendarTab({
                       if (foraDoRotuloCount > 0) {
                         return (
                           <div
-                            className="flex items-center justify-center sm:justify-start gap-1 bg-amber-100 text-amber-950 border border-amber-300 px-1 sm:px-1.5 py-0.5 rounded-md text-[9px] font-bold"
+                            className="flex items-center justify-center sm:justify-start gap-1 bg-amber-100 text-amber-950 border border-amber-300 px-1 sm:px-1.5 py-0.5 rounded-md text-[11px] font-bold"
                             title={`${foraDoRotuloCount} lote(s) requer anotação manual de PROC (não consta no rótulo gráfico)`}
                           >
                             <FileText className="w-2.5 h-2.5 text-amber-700 shrink-0" />
@@ -672,7 +676,7 @@ export function CalendarTab({
           <div className="bg-white rounded-2xl p-5 border border-zinc-200 shadow-sm space-y-3">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <div>
-                <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
                   {selectedDayInfo?.dayOfWeekName || 'Dia'}
                 </span>
                 <h3 className="text-base font-black text-zinc-900">
@@ -749,7 +753,7 @@ export function CalendarTab({
                           </span>
                         </div>
                         <span className={cn(
-                          'px-2 py-0.5 rounded-full font-bold text-[9px] border shrink-0',
+                          'px-2 py-0.5 rounded-full font-bold text-[11px] border shrink-0',
                           fields.approved
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             : 'bg-rose-50 text-rose-900 border-rose-200'
@@ -773,7 +777,7 @@ export function CalendarTab({
                       </div>
 
                       {precisaAnotarProc && (
-                        <div className="text-[10px] font-bold text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 flex items-center justify-center gap-1">
+                        <div className="text-[11px] font-bold text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 flex items-center justify-center gap-1">
                           <FileText className="w-3 h-3 shrink-0" />
                           PROC: {procItem.proc} (anotar no lote)
                         </div>

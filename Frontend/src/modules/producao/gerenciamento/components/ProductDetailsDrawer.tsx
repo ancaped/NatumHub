@@ -37,7 +37,7 @@ export function CicloVidaTendenciaCard({ details }: { details: any }) {
     <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl space-y-2.5 text-left">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="text-[10px] text-zinc-500 font-bold uppercase block">
+          <span className="text-[11px] text-zinc-500 font-bold uppercase block">
             Ritmo de vendas
           </span>
           <span className="text-xs font-bold text-zinc-900">
@@ -52,7 +52,7 @@ export function CicloVidaTendenciaCard({ details }: { details: any }) {
         </div>
         {details.tendenciaStatus && details.tendenciaStatus !== 'estavel' && (
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
               details.tendenciaStatus === 'acelerando'
                 ? 'bg-zinc-900 text-white'
                 : details.tendenciaStatus === 'reprimido_por_falta'
@@ -70,19 +70,19 @@ export function CicloVidaTendenciaCard({ details }: { details: any }) {
       </div>
       <div className="grid grid-cols-3 gap-2 text-xs">
         <div className="bg-white border border-zinc-200 rounded-lg px-2.5 py-2">
-          <span className="text-[10px] text-zinc-500 font-semibold block">Média 12m</span>
+          <span className="text-[11px] text-zinc-500 font-semibold block">Média 12m</span>
           <span className="font-mono font-bold text-zinc-900">
             {(Number(details.media12m) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/m
           </span>
         </div>
         <div className="bg-white border border-zinc-200 rounded-lg px-2.5 py-2">
-          <span className="text-[10px] text-zinc-500 font-semibold block">Média 3m</span>
+          <span className="text-[11px] text-zinc-500 font-semibold block">Média 3m</span>
           <span className="font-mono font-bold text-zinc-900">
             {(Number(details.media3m) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/m
           </span>
         </div>
         <div className="bg-white border border-zinc-200 rounded-lg px-2.5 py-2">
-          <span className="text-[10px] text-zinc-500 font-semibold block">Últimos 30d</span>
+          <span className="text-[11px] text-zinc-500 font-semibold block">Últimos 30d</span>
           <span className="font-mono font-bold text-zinc-900">
             {(Number(details.vendas30d) || 0).toLocaleString('pt-BR')} {details.unit || 'UN'}
           </span>
@@ -243,7 +243,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
             <div className="space-y-6 animate-in fade-in duration-150">
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl">
-                  <span className="text-[10px] text-zinc-500 font-bold uppercase block">Estoque Atual</span>
+                  <span className="text-[11px] text-zinc-500 font-bold uppercase block">Estoque Atual</span>
                   <p className="text-base font-extrabold text-zinc-900 mt-1">
                     {(Number(details.currentStock) || 0).toLocaleString('pt-BR')}{' '}
                     <span className="text-xs font-semibold text-zinc-500">{details.unit || 'UN'}</span>
@@ -251,7 +251,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                 </div>
                 <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl flex flex-col justify-between">
                   <div>
-                    <span className="text-[10px] text-zinc-500 font-bold uppercase block">Última Produção</span>
+                    <span className="text-[11px] text-zinc-500 font-bold uppercase block">Última Produção</span>
                     <p className="text-xs font-extrabold text-zinc-900 mt-1">
                       {details.lastProductionDate 
                         ? new Date(details.lastProductionDate).toLocaleDateString('pt-BR') 
@@ -259,13 +259,13 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                     </p>
                   </div>
                   {details.lastProductionQty != null && (
-                    <div className="text-[10px] text-zinc-500 font-bold mt-1">
+                    <div className="text-[11px] text-zinc-500 font-bold mt-1">
                       Qtd: {Number(details.lastProductionQty).toLocaleString('pt-BR')} {details.unit || 'UN'}
                     </div>
                   )}
                 </div>
                 <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xl">
-                  <span className="text-[10px] text-zinc-500 font-bold uppercase block">Código ERP</span>
+                  <span className="text-[11px] text-zinc-500 font-bold uppercase block">Código ERP</span>
                   <p className="text-base font-extrabold text-zinc-900 mt-1 font-mono">
                     {details.code}
                   </p>
@@ -279,7 +279,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                 <div className="flex items-center gap-2">
                   <Tag className="h-4 w-4 text-zinc-600" />
                   <div>
-                    <span className="text-[10px] text-zinc-500 font-bold uppercase block">Rotulagem do Produto</span>
+                    <span className="text-[11px] text-zinc-500 font-bold uppercase block">Rotulagem do Produto</span>
                     <span className="text-xs font-bold text-zinc-800">
                       {details.rotulagemManual === true
                         ? 'Manual'
@@ -409,7 +409,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                                 <tr key={idx} className="hover:bg-zinc-50/50">
                                   <td className="px-3 py-2">
                                     <div className="font-bold text-zinc-900">{ing.description || codigo}</div>
-                                    <div className="font-mono text-[10px] text-zinc-400">{codigo}</div>
+                                    <div className="font-mono text-[11px] text-zinc-400">{codigo}</div>
                                   </td>
                                   <td className="px-3 py-2 text-right font-mono text-zinc-700">
                                     {Number(ing.quantity).toLocaleString('pt-BR', { maximumFractionDigits: 5 })} {ing.unit}
@@ -418,7 +418,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                                     {Number(ing.currentStock || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {ing.unit}
                                   </td>
                                   <td className="px-3 py-2 text-center">
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                       isOk ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
                                     }`}>
                                       {isOk ? 'OK' : 'Falta'}
@@ -485,7 +485,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                             {(Number(lote.quantity) || 0).toLocaleString('pt-BR')}
                           </td>
                           <td className="px-3.5 py-2 text-center">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200">
+                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200">
                               {lote.status || 'Finalizado'}
                             </span>
                           </td>
@@ -524,7 +524,7 @@ export const ProductDetailsDrawer: React.FC<ProductDetailsDrawerProps> = ({
                       </div>
                       <div className="text-right">
                         <div className="font-mono font-bold text-zinc-900">{(Number(so.n_qtde) || 0).toLocaleString('pt-BR')} {details.unit || 'UN'}</div>
-                        <div className="text-[10px] text-zinc-400">{so.d_pedido ? new Date(so.d_pedido).toLocaleDateString('pt-BR') : ''}</div>
+                        <div className="text-[11px] text-zinc-400">{so.d_pedido ? new Date(so.d_pedido).toLocaleDateString('pt-BR') : ''}</div>
                       </div>
                     </div>
                   ))}

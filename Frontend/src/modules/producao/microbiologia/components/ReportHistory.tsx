@@ -22,6 +22,8 @@ import {
 import { cn } from '../../../geral/lib/microbioUtils';
 import { parseMonthYear, MONTH_NAMES_PT } from '../../../geral/lib/reportNumberUtils';
 import { motion } from 'motion/react';
+import { useAviso } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 interface ReportHistoryProps {
   reports: Report[];
@@ -46,6 +48,7 @@ export function ReportHistory({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { avisar, aviso } = useAviso();
 
   const [sortKey, setSortKey] = useState<
     'reportRawNum' | 'productName' | 'batch' | 'collectionDate' | 'printed'
@@ -215,7 +218,7 @@ export function ReportHistory({
       if (onRefresh) onRefresh();
     } catch (e) {
       console.error('Erro ao alterar status de impressão:', e);
-      alert('Erro ao alterar status de impressão.');
+      avisar(`Erro ao alterar status de impressão: ${mensagemErroApi(e)}`, 'erro');
     }
   };
 
@@ -228,7 +231,7 @@ export function ReportHistory({
       if (onRefresh) onRefresh();
     } catch (e) {
       console.error('Erro em lote de impressão:', e);
-      alert('Erro ao atualizar status de impressão.');
+      avisar(`Erro ao atualizar status de impressão: ${mensagemErroApi(e)}`, 'erro');
     } finally {
       setSaving(false);
     }
@@ -276,6 +279,7 @@ export function ReportHistory({
 
   return (
     <div className="view-container animate-in fade-in duration-200">
+      {aviso}
       {/* Header */}
       <div className="view-header flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -351,7 +355,7 @@ export function ReportHistory({
               <Calendar className={`h-3.5 w-3.5 ${isSelected ? 'text-white' : 'text-zinc-400'}`} />
               <span>{grp.label}</span>
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                className={`px-1.5 py-0.2 rounded-full text-[11px] font-mono ${
                   isSelected
                     ? 'bg-zinc-700 text-zinc-100'
                     : grp.pending > 0
@@ -380,7 +384,7 @@ export function ReportHistory({
                     ? `Existem ${filteredPendingList.length} laudos pendentes de impressão no total`
                     : `Existem ${filteredPendingList.length} laudos pendentes em ${currentMonthGroup?.label || ''}`}
                 </span>
-                <span className="bg-amber-200/80 text-amber-900 text-[10px] px-2 py-0.5 rounded-full font-black">
+                <span className="bg-amber-200/80 text-amber-900 text-[11px] px-2 py-0.5 rounded-full font-black">
                   {filteredPendingList.length} PENDENTES
                 </span>
               </div>
@@ -419,7 +423,7 @@ export function ReportHistory({
 
           {/* Date range picker */}
           <div className="flex items-center gap-1.5 text-xs">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase">De</label>
+            <label className="text-[11px] font-bold text-zinc-400 uppercase">De</label>
             <input
               type="date"
               value={startDate}
@@ -427,7 +431,7 @@ export function ReportHistory({
               className="search-input text-xs w-auto"
               style={{ paddingLeft: '0.5rem', minWidth: '120px' }}
             />
-            <label className="text-[10px] font-bold text-zinc-400 uppercase">Até</label>
+            <label className="text-[11px] font-bold text-zinc-400 uppercase">Até</label>
             <input
               type="date"
               value={endDate}
@@ -458,19 +462,19 @@ export function ReportHistory({
             >
               {confirmBulkDelete ? (
                 <div className="flex items-center gap-1.5 bg-red-50 p-1 rounded-md border border-red-200">
-                  <span className="text-[10px] font-black text-red-700 uppercase px-1.5">
+                  <span className="text-[11px] font-black text-red-700 uppercase px-1.5">
                     Excluir {selectedIds.size}?
                   </span>
                   <button
                     onClick={handleBulkDelete}
                     disabled={saving}
-                    className="text-[10px] bg-red-600 text-white px-2.5 py-1 rounded font-bold flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] bg-red-600 text-white px-2.5 py-1 rounded font-bold flex items-center gap-1 cursor-pointer"
                   >
                     {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : 'SIM'}
                   </button>
                   <button
                     onClick={() => setConfirmBulkDelete(false)}
-                    className="text-[10px] bg-white border border-zinc-300 text-zinc-700 px-2 py-1 rounded font-bold hover:bg-zinc-50 cursor-pointer"
+                    className="text-[11px] bg-white border border-zinc-300 text-zinc-700 px-2 py-1 rounded font-bold hover:bg-zinc-50 cursor-pointer"
                   >
                     NÃO
                   </button>
@@ -517,7 +521,7 @@ export function ReportHistory({
       {/* Main Reports Table */}
       <div className="table-card overflow-x-auto">
         <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-zinc-50 border-b border-zinc-200 text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
+          <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase font-bold text-zinc-500 tracking-wider">
             <tr>
               <th
                 className="px-4 py-3 w-10 text-center cursor-pointer hover:bg-zinc-100 transition-colors"
@@ -634,7 +638,7 @@ export function ReportHistory({
                           e.stopPropagation();
                           handleTogglePrinted(r.id || '', false);
                         }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
                         title="Laudo já impresso. Clique para marcar como Pendente."
                       >
                         <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Impresso
@@ -645,7 +649,7 @@ export function ReportHistory({
                           e.stopPropagation();
                           handleTogglePrinted(r.id || '', true);
                         }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
                         title="Laudo pendente de impressão. Clique para marcar como Impresso."
                       >
                         <Clock className="h-3 w-3 text-amber-600" /> Pendente
@@ -662,13 +666,13 @@ export function ReportHistory({
                         <button
                           onClick={() => handleDelete(r.id || '')}
                           disabled={saving}
-                          className="text-[9px] bg-red-600 text-white px-2 py-1 rounded font-bold shadow-sm cursor-pointer"
+                          className="text-[11px] bg-red-600 text-white px-2 py-1 rounded font-bold shadow-sm cursor-pointer"
                         >
                           {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : 'SIM'}
                         </button>
                         <button
                           onClick={() => setConfirmDeleteId(null)}
-                          className="text-[9px] bg-white border border-zinc-300 text-zinc-600 px-2 py-1 rounded font-bold hover:bg-zinc-50 cursor-pointer"
+                          className="text-[11px] bg-white border border-zinc-300 text-zinc-600 px-2 py-1 rounded font-bold hover:bg-zinc-50 cursor-pointer"
                         >
                           NÃO
                         </button>

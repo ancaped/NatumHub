@@ -49,11 +49,11 @@
     "customOverlay": 3
   },
   "producao": {
-    "offPaletteTailwind": 72,
-    "hexLiteral": 227,
-    "microText": 632,
-    "nativeDialog": 26,
-    "customOverlay": 4
+    "offPaletteTailwind": 0,
+    "hexLiteral": 222,
+    "microText": 15,
+    "nativeDialog": 0,
+    "customOverlay": 0
   },
   "qualidade": {
     "offPaletteTailwind": 26,

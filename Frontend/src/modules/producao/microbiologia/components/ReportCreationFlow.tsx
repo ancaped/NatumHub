@@ -23,6 +23,9 @@ import {
   parseMonthYear,
   MONTH_NAMES_PT,
 } from '../../../geral/lib/reportNumberUtils';
+import { useAviso } from '../../../geral/components/ui';
+import { ConfirmDialog } from '../../../geral/components/ui/ConfirmDialog';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 const DAILY_LIMIT = 15;
 
@@ -121,6 +124,9 @@ export function ReportCreationFlow({
 
   const [saving, setSaving] = useState(false);
   const [loteHint, setLoteHint] = useState<string | null>(null);
+  const [confirmLimpar, setConfirmLimpar] = useState(false);
+  const [reportsParaImprimir, setReportsParaImprimir] = useState<Report[] | null>(null);
+  const { avisar, aviso } = useAviso();
   const debounceTimers = useRef<Record<number, any>>({});
   const lookupGuards = useRef<Record<number, ReturnType<typeof criarGuardaBuscaLote>>>({});
 
@@ -151,9 +157,8 @@ export function ReportCreationFlow({
 
   const handleClearDraft = () => {
     if (hasDraftData) {
-      if (!confirm('Deseja realmente limpar todos os lotes inseridos nesta tabela?')) {
-        return;
-      }
+      setConfirmLimpar(true);
+      return;
     }
     resetFormEntries();
   };
@@ -497,13 +502,14 @@ export function ReportCreationFlow({
     if (!config) return;
 
     if (validEntries.length === 0) {
-      alert('Nenhum lote válido para processar.');
+      avisar('Nenhum lote válido para processar.', 'erro');
       return;
     }
 
     if (blockedEntries.length > 0) {
-      alert(
+      avisar(
         `Não é possível processar: existem ${blockedEntries.length} lote(s) bloqueados por regras de calendário ou limite de 15 laudos por dia.`,
+        'erro',
       );
       return;
     }
@@ -542,12 +548,10 @@ export function ReportCreationFlow({
       resetFormEntries();
       if (onSaved) onSaved();
 
-      if (confirm(`${validEntries.length} relatórios gerados com sucesso! Deseja imprimir todos agora?`)) {
-        onReportGenerated(generatedReports);
-      }
+      setReportsParaImprimir(generatedReports);
     } catch (error: any) {
       console.error('Erro ao salvar lote:', error);
-      alert(`Erro ao salvar lote: ${error?.message || error || 'Falha na requisição'}`);
+      avisar(`Erro ao salvar lote: ${mensagemErroApi(error)}`, 'erro');
     } finally {
       setSaving(false);
     }
@@ -555,6 +559,7 @@ export function ReportCreationFlow({
 
   return (
     <div className="view-container animate-in fade-in duration-200">
+      {aviso}
       <div className="view-header flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h2 className="view-title flex items-center gap-2">
@@ -605,7 +610,7 @@ export function ReportCreationFlow({
       {/* Main Form Table / Card List */}
       <div className="table-card overflow-hidden">
         {/* Desktop Table Header */}
-        <div className="hidden md:flex px-4 py-3 border-b border-zinc-200 bg-zinc-50 items-center text-[10px] font-bold uppercase text-zinc-500 tracking-wider gap-3">
+        <div className="hidden md:flex px-4 py-3 border-b border-zinc-200 bg-zinc-50 items-center text-[11px] font-bold uppercase text-zinc-500 tracking-wider gap-3">
           <span className="w-24 text-center">Nº Laudo</span>
           <span className="w-32">Lote ERP</span>
           <span className="w-24">Código</span>
@@ -762,7 +767,7 @@ export function ReportCreationFlow({
             >
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-100">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase">Laudo:</span>
+                  <span className="text-[11px] font-bold text-zinc-400 uppercase">Laudo:</span>
                   <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-zinc-900 text-white shadow-xs">
                     {entry.allocatedReportId}
                   </span>
@@ -779,7 +784,7 @@ export function ReportCreationFlow({
 
               <div className="space-y-2.5">
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                     Nº Lote ERP
                   </label>
                   <div className="relative">
@@ -819,7 +824,7 @@ export function ReportCreationFlow({
                 {/* Produto Código e Nome */}
                 <div className="bg-zinc-50 border border-zinc-200/80 rounded-xl p-2.5 space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase">Código:</span>
+                    <span className="text-[11px] font-bold text-zinc-400 uppercase">Código:</span>
                     <span className="font-mono text-xs font-bold text-zinc-800">{entry.code || '—'}</span>
                   </div>
                   <p className="text-xs font-semibold text-zinc-800 truncate">
@@ -830,7 +835,7 @@ export function ReportCreationFlow({
                 {/* Datas (Fabricação e Envase) */}
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                       Data Fab.
                     </label>
                     <input
@@ -841,7 +846,7 @@ export function ReportCreationFlow({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                       Data Envase
                     </label>
                     <input
@@ -908,6 +913,37 @@ export function ReportCreationFlow({
           Processar e Salvar ({validEntries.length})
         </button>
       </div>
+
+      <ConfirmDialog
+        aberto={confirmLimpar}
+        titulo="Limpar lista de lotes"
+        mensagem="Deseja realmente limpar todos os lotes inseridos nesta tabela?"
+        confirmarTexto="Limpar"
+        variante="perigo"
+        onConfirmar={() => {
+          setConfirmLimpar(false);
+          resetFormEntries();
+        }}
+        onFechar={() => setConfirmLimpar(false)}
+      />
+
+      <ConfirmDialog
+        aberto={reportsParaImprimir !== null}
+        titulo="Relatórios gerados"
+        mensagem={
+          reportsParaImprimir
+            ? `${reportsParaImprimir.length} relatórios gerados com sucesso! Deseja imprimir todos agora?`
+            : ''
+        }
+        confirmarTexto="Imprimir todos"
+        cancelarTexto="Agora não"
+        onConfirmar={() => {
+          const lista = reportsParaImprimir;
+          setReportsParaImprimir(null);
+          if (lista) onReportGenerated(lista);
+        }}
+        onFechar={() => setReportsParaImprimir(null)}
+      />
     </div>
   );
 }

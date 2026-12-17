@@ -1520,10 +1520,9 @@ export function PlanejamentoSemanalTab({
   }, [ordemAbertaIds, plannedItems]);
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div className="flex flex-col gap-3 w-full">
       {aviso}
       <AvisoDesfazer acao={desfazer} onFechar={() => setDesfazer(null)} />
-      <AvisoProdutosSemPeso />
       {/* BARRA SUPERIOR DE COMANDOS */}
       <BarraSemana
         semana={{ currentWeekKey, weekDays, loadingPlan, plannedItems, filaTodos }}
@@ -1538,6 +1537,7 @@ export function PlanejamentoSemanalTab({
         setVisao={setVisao}
         onOpenSugerir={() => setSugerirAberto(true)}
       />
+      <AvisoProdutosSemPeso />
 
       {/* ÁREA PRINCIPAL: GRADE DE REATORES + GAVETA LATERAL DE DEMANDAS */}
       <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-start w-full">
