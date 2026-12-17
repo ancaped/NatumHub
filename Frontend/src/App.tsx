@@ -5,6 +5,7 @@ import RestartRequiredView from './modules/geral/acesso/RestartRequiredView';
 const ConfiguracoesView = lazy(() => import('./modules/geral/configuracoes/ConfiguracoesView'));
 const DesenvolvimentoView = lazy(() => import('./modules/geral/desenvolvimento/DesenvolvimentoView'));
 import AppShell from './modules/geral/components/layout/AppShell';
+import type { ManualOrderPrefill } from './modules/estoque/ordens_manuais/types';
 
 const ProducaoView = lazy(() => import('./modules/producao/gerenciamento/ProducaoView'));
 const PlanejamentoProducaoView = lazy(() => import('./modules/producao/planejamento/PlanejamentoProducaoView'));
@@ -112,6 +113,8 @@ export default function App() {
   const [equipTicket, setEquipTicket] = useState(0);
   const [almoxFocusCode, setAlmoxFocusCode] = useState<string | null>(null);
   const [almoxTicket, setAlmoxTicket] = useState(0);
+  const [manualOrderPrefill, setManualOrderPrefill] = useState<ManualOrderPrefill | null>(null);
+  const [manualOrderTicket, setManualOrderTicket] = useState(0);
 
   useEffect(() => {
     syncCurrentPageForView(view);
@@ -315,6 +318,13 @@ export default function App() {
 
   const renderContent = () => {
     const allow = (v: string) => canAccessView(currentUser as AuthUser | null, v);
+    const abrirOrdemManual = allow('estoque_ordens_manuais')
+      ? (prefill: ManualOrderPrefill) => {
+          setManualOrderPrefill(prefill);
+          setManualOrderTicket((n) => n + 1);
+          setView('estoque_ordens_manuais');
+        }
+      : undefined;
 
     if (!authReady || !setupChecked) {
       return (
@@ -681,7 +691,11 @@ export default function App() {
     if (view === 'estoque_materia_prima') {
       return (
         <ErrorBoundary onReset={() => setView('estoque_hub')} fallbackTitle="Erro no Estoque de Matéria-Prima">
-          <EstoqueView mode="materia_prima" onBackToHub={() => setView('estoque_hub')} />
+          <EstoqueView
+            mode="materia_prima"
+            onBackToHub={() => setView('estoque_hub')}
+            onOpenManualOrder={abrirOrdemManual}
+          />
         </ErrorBoundary>
       );
     }
@@ -689,7 +703,11 @@ export default function App() {
     if (view === 'estoque_embalagens') {
       return (
         <ErrorBoundary onReset={() => setView('estoque_hub')} fallbackTitle="Erro no Estoque de Embalagens">
-          <EstoqueView mode="embalagens" onBackToHub={() => setView('estoque_hub')} />
+          <EstoqueView
+            mode="embalagens"
+            onBackToHub={() => setView('estoque_hub')}
+            onOpenManualOrder={abrirOrdemManual}
+          />
         </ErrorBoundary>
       );
     }
@@ -798,7 +816,11 @@ export default function App() {
     if (view === 'estoque_insumos') {
       return (
         <ErrorBoundary onReset={() => setView('estoque_hub')} fallbackTitle="Erro no módulo de Estoque de Insumos">
-          <EstoqueView mode="insumos" onBackToHub={() => setView('estoque_hub')} />
+          <EstoqueView
+            mode="insumos"
+            onBackToHub={() => setView('estoque_hub')}
+            onOpenManualOrder={abrirOrdemManual}
+          />
         </ErrorBoundary>
       );
     }
@@ -814,7 +836,12 @@ export default function App() {
     if (view === 'estoque_ordens_manuais') {
       return (
         <ErrorBoundary onReset={() => setView('estoque_hub')} fallbackTitle="Erro em Ordens Manuais">
-          <OrdensManuaisView onBackToHub={() => setView('estoque_hub')} />
+          <OrdensManuaisView
+            onBackToHub={() => setView('estoque_hub')}
+            initialPrefill={manualOrderPrefill}
+            prefillTicket={manualOrderTicket}
+            onPrefillConsumed={() => setManualOrderPrefill(null)}
+          />
         </ErrorBoundary>
       );
     }

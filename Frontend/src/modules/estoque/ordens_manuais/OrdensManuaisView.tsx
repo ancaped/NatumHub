@@ -9,7 +9,6 @@ import {
   ClipboardList,
   Clock,
   Eye,
-  FileText,
   Layers,
   Pencil,
   Plus,
@@ -19,17 +18,25 @@ import {
   Search,
   Tag,
   Trash2,
-  X,
-  AlertCircle,
 } from 'lucide-react';
 import AppLayout from '../../geral/components/layout/AppLayout';
 import Modal from '../../geral/components/ui/Modal';
-import { ConfirmDialog, FilterToolbar } from '../../geral/components/ui';
+import {
+  BannerAviso,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FilterToolbar,
+  LoadingState,
+  StatusBadge,
+  TabelaResponsiva,
+} from '../../geral/components/ui';
 import { apiJson } from '../../geral/lib/http';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
 import { useMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import { printBlankSheets, printErpLaunchList, printSingleOrder } from './printHelpers';
+import type { ManualOrderPrefill } from './types';
 
 type Kind = 'entrada' | 'saida';
 type TabId = 'saidas' | 'entradas' | 'registro' | 'tipos';
@@ -62,7 +69,7 @@ type ManualOrder = {
 };
 
 type RecordType = { id: number; name: string; createdAt: string };
-type ItemHit = { code: string; description: string; unit: string };
+type ItemHit = { code: string; description: string; unit: string; stock?: number | null };
 type DraftLine = { itemCode: string; description: string; unit: string; qty: string };
 
 type SheetRegister = {
@@ -120,7 +127,17 @@ function fmtNum(val: number) {
   return val.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
 }
 
-export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => void }) {
+export default function OrdensManuaisView({
+  onBackToHub,
+  initialPrefill,
+  prefillTicket = 0,
+  onPrefillConsumed,
+}: {
+  onBackToHub: () => void;
+  initialPrefill?: ManualOrderPrefill | null;
+  prefillTicket?: number;
+  onPrefillConsumed?: () => void;
+}) {
   const [activeTab, setActiveTab] = useState<TabId>('saidas');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [orders, setOrders] = useState<ManualOrder[]>([]);
@@ -361,16 +378,35 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
     return types.filter((t) => (t.name || '').toLowerCase().includes(q));
   }, [types, typeSearch]);
 
-  const openCreate = (k: Kind) => {
-    setEditingId(null);
-    setKind(k);
-    setRecordType(types[0]?.name || 'Uso Interno');
-    setPartnerName('');
-    setOrderDate(todayIso());
-    setNotes('');
-    setLines([emptyDraft()]);
-    setEditorOpen(true);
-  };
+  const openCreate = useCallback(
+    (k: Kind, prefill?: Partial<ManualOrderPrefill>) => {
+      setEditingId(null);
+      setKind(k);
+      setRecordType(prefill?.recordType || types[0]?.name || 'Uso Interno');
+      setPartnerName(prefill?.partnerName || '');
+      setOrderDate(todayIso());
+      setNotes(prefill?.notes || '');
+      setLines(
+        prefill?.items && prefill.items.length > 0
+          ? prefill.items.map((it) => ({
+              itemCode: it.itemCode,
+              description: it.description,
+              unit: it.unit || 'UN',
+              qty: it.qty != null && it.qty > 0 ? String(it.qty) : '',
+            }))
+          : [emptyDraft()],
+      );
+      setEditorOpen(true);
+    },
+    [types],
+  );
+
+  useEffect(() => {
+    if (!initialPrefill) return;
+    setActiveTab(initialPrefill.kind === 'entrada' ? 'entradas' : 'saidas');
+    openCreate(initialPrefill.kind, initialPrefill);
+    onPrefillConsumed?.();
+  }, [prefillTicket, initialPrefill]);
 
   const openEdit = (o: ManualOrder) => {
     if (o.status !== 'OPEN') return;
@@ -643,57 +679,59 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
 
   // Header Actions
   const headerActions = (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        variant="secondary"
+        size="sm"
+        loading={loading}
         onClick={() => {
           if (activeTab === 'tipos') void loadTypes();
           else if (activeTab === 'registro') void loadSheets();
           else void loadOrders();
         }}
-        className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 hover:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95"
+        icon={<RefreshCw className="h-3.5 w-3.5" />}
         title="Atualizar dados"
       >
-        <RefreshCw size={16} className={loading ? 'animate-spin text-zinc-900' : ''} />
-      </button>
+        Atualizar
+      </Button>
 
       {(activeTab === 'entradas' || activeTab === 'saidas') && (
         <>
-          <button
-            type="button"
-            disabled={erpPrintBusy}
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={erpPrintBusy}
             onClick={() => void printErpQueue()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-800 hover:bg-zinc-50 hover:border-zinc-300 transition-all cursor-pointer shadow-xs disabled:opacity-50"
+            icon={<Printer className="h-3.5 w-3.5" />}
             title="Imprimir relatório executivo com todas as ordens abertas para lançamento no ERP"
           >
-            <Printer size={14} className="text-zinc-600" />
-            <span>{erpPrintBusy ? 'Preparando…' : 'A lançar no ERP'}</span>
-          </button>
+            {erpPrintBusy ? 'Preparando…' : 'A lançar no ERP'}
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => openCreate(activeTab === 'entradas' ? 'entrada' : 'saida')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition-all shadow-xs cursor-pointer active:scale-98"
+            icon={<Plus className="h-3.5 w-3.5" />}
           >
-            <Plus size={15} />
-            <span>{activeTab === 'entradas' ? 'Nova Entrada (CEI)' : 'Nova Saída (CSI)'}</span>
-          </button>
+            {activeTab === 'entradas' ? 'Nova Entrada (CEI)' : 'Nova Saída (CSI)'}
+          </Button>
         </>
       )}
 
       {activeTab === 'registro' && (
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           onClick={() => {
             setBlockKind('saida');
             setBlockQty('10');
             setBlockOpen(true);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition-all shadow-xs cursor-pointer active:scale-98"
+          icon={<Plus className="h-3.5 w-3.5" />}
         >
-          <Plus size={15} />
-          <span>Gerar Bloco de Folhas</span>
-        </button>
+          Gerar Bloco de Folhas
+        </Button>
       )}
     </div>
   );
@@ -720,34 +758,73 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
         <div className="no-print flex flex-col gap-4 h-full min-h-0">
           {/* Feedback Banners */}
           {error && (
-            <div className="rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700 flex items-center justify-between shadow-xs animate-in fade-in">
-              <div className="flex items-center gap-2 font-medium">
-                <AlertCircle size={16} className="text-red-600 shrink-0" />
-                <span>{error}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setError('')}
-                className="text-red-500 hover:text-red-800 p-1 rounded-lg hover:bg-red-100/50 cursor-pointer"
-              >
-                <X size={14} />
-              </button>
-            </div>
+            <BannerAviso
+              variante="erro"
+              mensagem={error}
+              acaoLabel="Fechar"
+              onAcao={() => setError('')}
+            />
           )}
 
           {successMsg && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-800 flex items-center justify-between shadow-xs animate-in fade-in">
-              <div className="flex items-center gap-2 font-medium">
-                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                <span>{successMsg}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSuccessMsg('')}
-                className="text-emerald-600 hover:text-emerald-900 p-1 rounded-lg hover:bg-emerald-100/50 cursor-pointer"
+            <BannerAviso
+              variante="sucesso"
+              mensagem={successMsg}
+              acaoLabel="Fechar"
+              onAcao={() => setSuccessMsg('')}
+            />
+          )}
+
+          {/* Ações principais no celular (AppLayout oculta headerActions no mobile com nav global) */}
+          {activeTab !== 'tipos' && (
+            <div className="flex md:hidden flex-wrap items-center gap-2">
+              {(activeTab === 'entradas' || activeTab === 'saidas') && (
+                <>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => openCreate(activeTab === 'entradas' ? 'entrada' : 'saida')}
+                    icon={<Plus className="h-3.5 w-3.5" />}
+                  >
+                    {activeTab === 'entradas' ? 'Nova Entrada (CEI)' : 'Nova Saída (CSI)'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={erpPrintBusy}
+                    onClick={() => void printErpQueue()}
+                    icon={<Printer className="h-3.5 w-3.5" />}
+                  >
+                    A lançar no ERP
+                  </Button>
+                </>
+              )}
+              {activeTab === 'registro' && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setBlockKind('saida');
+                    setBlockQty('10');
+                    setBlockOpen(true);
+                  }}
+                  icon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Gerar Bloco de Folhas
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={loading}
+                onClick={() => {
+                  if (activeTab === 'registro') void loadSheets();
+                  else void loadOrders();
+                }}
+                icon={<RefreshCw className="h-3.5 w-3.5" />}
               >
-                <X size={14} />
-              </button>
+                Atualizar
+              </Button>
             </div>
           )}
 
@@ -785,203 +862,252 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
               </FilterToolbar>
 
               {/* Tabela de Ordens */}
-              <div className="flex-1 bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-xs min-h-0 flex flex-col">
-                <div className="flex-1 overflow-auto">
-                  {loading ? (
-                    <div className="flex flex-col items-center justify-center py-20 text-zinc-400 gap-3">
-                      <RefreshCw size={24} className="animate-spin text-zinc-900" />
-                      <span className="text-xs font-semibold">Carregando ordens manuais…</span>
-                    </div>
-                  ) : filteredOrders.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-20 text-zinc-400 gap-3">
-                      <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-150 text-zinc-400">
-                        <FileText size={32} />
-                      </div>
-                      <div className="text-center">
-                        <p className="text-sm font-bold text-zinc-700">Nenhuma ordem encontrada</p>
-                        <p className="text-xs text-zinc-400 mt-1 max-w-sm">
-                          {search.trim()
-                            ? `Nenhum resultado corresponde à busca "${search}".`
-                            : statusFilter === 'OPEN'
-                            ? `Não há ordens abertas no momento (${statsOrders.posted} ordem(ns) já lançadas).`
-                            : `Não há ordens de ${activeTab === 'entradas' ? 'entrada' : 'saída'} registradas.`}
-                        </p>
-                      </div>
+              {loading ? (
+                <LoadingState mensagem="Carregando ordens manuais…" />
+              ) : filteredOrders.length === 0 ? (
+                <EmptyState
+                  titulo="Nenhuma ordem encontrada"
+                  descricao={
+                    search.trim()
+                      ? `Nenhum resultado corresponde à busca "${search}".`
+                      : statusFilter === 'OPEN'
+                        ? `Não há ordens abertas no momento (${statsOrders.posted} ordem(ns) já lançadas).`
+                        : `Não há ordens de ${activeTab === 'entradas' ? 'entrada' : 'saída'} registradas.`
+                  }
+                  acao={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       {statusFilter !== 'ALL' && statsOrders.total > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setStatusFilter('ALL')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                        >
+                        <Button variant="secondary" size="sm" onClick={() => setStatusFilter('ALL')}>
                           Ver todas ({statsOrders.total})
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         onClick={() => openCreate(activeTab === 'entradas' ? 'entrada' : 'saida')}
-                        className="mt-2 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer shadow-xs"
+                        icon={<Plus className="h-3.5 w-3.5" />}
                       >
-                        <Plus size={14} />
-                        <span>Criar {activeTab === 'entradas' ? 'Entrada' : 'Saída'}</span>
-                      </button>
+                        Criar {activeTab === 'entradas' ? 'Entrada' : 'Saída'}
+                      </Button>
                     </div>
-                  ) : (
-                    <table className="w-full text-xs">
-                      <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
-                        <tr>
-                          <th className="text-left px-4 py-3 font-bold">Nº Ordem</th>
-                          <th className="text-left px-4 py-3 font-bold">Registro / Destinatário</th>
-                          <th className="text-left px-4 py-3 font-bold">Data Emissão</th>
-                          <th className="text-center px-4 py-3 font-bold">Itens</th>
-                          <th className="text-center px-4 py-3 font-bold">Status ERP</th>
-                          <th className="text-right px-4 py-3 font-bold">Ações</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100">
-                        {filteredOrders.map((o) => {
-                          const isPosted = o.status === 'POSTED';
-                          const totalQtyOrder = (o.items || []).reduce(
-                            (acc, it) => acc + (Number(it.qty) || 0),
-                            0,
-                          );
-
-                          return (
-                            <tr
-                              key={o.id}
-                              onClick={() => setViewingOrder(o)}
-                              className="hover:bg-zinc-50/90 transition-colors cursor-pointer group"
-                            >
-                              {/* Nº Ordem */}
-                              <td className="px-4 py-3 font-mono font-bold text-zinc-900">
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[11px] ${
-                                    o.kind === 'saida'
-                                      ? 'bg-amber-50/80 text-amber-900 border-amber-200/80'
-                                      : 'bg-emerald-50/80 text-emerald-900 border-emerald-200/80'
-                                  }`}
-                                >
-                                  {o.orderNumber}
-                                </span>
-                              </td>
-
-                              {/* Registro / Solicitante */}
-                              <td className="px-4 py-3">
-                                <div className="flex flex-col gap-0.5">
-                                  <div className="flex items-center gap-2">
-                                    {o.recordType && (
-                                      <span className="inline-flex px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-bold text-[11px] uppercase border border-zinc-200/60">
-                                        {o.recordType}
-                                      </span>
-                                    )}
-                                    <span className="font-bold text-zinc-900 truncate max-w-[280px]">
-                                      {o.partnerName || '—'}
-                                    </span>
-                                  </div>
-                                  {o.notes && (
-                                    <p className="text-[11px] text-zinc-400 truncate max-w-sm">
-                                      {o.notes}
-                                    </p>
-                                  )}
-                                </div>
-                              </td>
-
-                              {/* Data */}
-                              <td className="px-4 py-3 text-zinc-600 font-medium">
-                                {formatDate(o.orderDate)}
-                              </td>
-
-                              {/* Itens */}
-                              <td className="px-4 py-3 text-center">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-700 font-bold text-[11px] border border-zinc-200/60">
-                                  <Boxes size={12} className="text-zinc-500" />
-                                  {o.items?.length || 0} ({fmtNum(totalQtyOrder)} un)
-                                </span>
-                              </td>
-
-                              {/* Status */}
-                              <td className="px-4 py-3 text-center">
-                                {isPosted ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[11px] uppercase border border-emerald-200">
-                                    <CheckCircle2 size={11} /> Movimentada
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-bold text-[11px] uppercase border border-amber-200">
-                                    <Clock size={11} /> Aberta (Pendente)
-                                  </span>
-                                )}
-                              </td>
-
-                              {/* Ações */}
-                              <td
-                                className="px-4 py-3 text-right"
-                                onClick={(e) => e.stopPropagation()}
+                  }
+                />
+              ) : (
+                <TabelaResponsiva
+                  mobileCards={filteredOrders.map((o) => {
+                    const isPosted = o.status === 'POSTED';
+                    const totalQtyOrder = (o.items || []).reduce((acc, it) => acc + (Number(it.qty) || 0), 0);
+                    return (
+                      <div
+                        key={o.id}
+                        onClick={() => setViewingOrder(o)}
+                        className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-2xs space-y-2.5 cursor-pointer active:bg-zinc-50"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${
+                                  o.kind === 'saida'
+                                    ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                }`}
                               >
-                                <div className="flex items-center justify-end gap-1">
+                                {o.orderNumber}
+                              </span>
+                              {o.recordType && (
+                                <StatusBadge variante="neutro">{o.recordType}</StatusBadge>
+                              )}
+                            </div>
+                            <p className="font-bold text-sm text-zinc-900 mt-1 truncate">
+                              {o.partnerName || '—'}
+                            </p>
+                          </div>
+                          <StatusBadge variante={isPosted ? 'sucesso' : 'alerta'}>
+                            {isPosted ? 'Movimentada' : 'Aberta'}
+                          </StatusBadge>
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs text-zinc-600">
+                          <span>{formatDate(o.orderDate)}</span>
+                          <span className="font-mono font-semibold text-zinc-900">
+                            {o.items?.length || 0} itens ({fmtNum(totalQtyOrder)} un)
+                          </span>
+                        </div>
+
+                        {o.notes && (
+                          <p className="text-[11px] text-zinc-500 line-clamp-2 border-t border-zinc-100 pt-1.5">
+                            {o.notes}
+                          </p>
+                        )}
+
+                        <div
+                          className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-zinc-100"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button variant="secondary" size="sm" onClick={() => printOrder(o)} icon={<Printer className="h-3.5 w-3.5" />}>
+                            Imprimir
+                          </Button>
+                          {!isPosted ? (
+                            <>
+                              <Button variant="secondary" size="sm" onClick={() => openEdit(o)} icon={<Pencil className="h-3.5 w-3.5" />}>
+                                Editar
+                              </Button>
+                              <Button variant="primary" size="sm" onClick={() => void markPosted(o)} icon={<CheckCircle2 className="h-3.5 w-3.5" />}>
+                                Efetivar
+                              </Button>
+                              <Button variant="danger" size="sm" onClick={() => void remove(o)} aria-label="Excluir ordem" icon={<Trash2 className="h-3.5 w-3.5" />} />
+                            </>
+                          ) : (
+                            <Button variant="secondary" size="sm" onClick={() => void reopen(o)} icon={<RotateCcw className="h-3.5 w-3.5" />}>
+                              Reabrir
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                >
+                  <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
+                    <tr>
+                      <th className="text-left px-4 py-3 font-bold">Nº Ordem</th>
+                      <th className="text-left px-4 py-3 font-bold">Registro / Destinatário</th>
+                      <th className="text-left px-4 py-3 font-bold">Data Emissão</th>
+                      <th className="text-center px-4 py-3 font-bold">Itens</th>
+                      <th className="text-center px-4 py-3 font-bold">Status ERP</th>
+                      <th className="text-right px-4 py-3 font-bold">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {filteredOrders.map((o) => {
+                      const isPosted = o.status === 'POSTED';
+                      const totalQtyOrder = (o.items || []).reduce(
+                        (acc, it) => acc + (Number(it.qty) || 0),
+                        0,
+                      );
+
+                      return (
+                        <tr
+                          key={o.id}
+                          onClick={() => setViewingOrder(o)}
+                          className="hover:bg-zinc-50/90 transition-colors cursor-pointer group"
+                        >
+                          <td className="px-4 py-3 font-mono font-bold text-zinc-900">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[11px] ${
+                                o.kind === 'saida'
+                                  ? 'bg-amber-50/80 text-amber-900 border-amber-200/80'
+                                  : 'bg-emerald-50/80 text-emerald-900 border-emerald-200/80'
+                              }`}
+                            >
+                              {o.orderNumber}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-2">
+                                {o.recordType && (
+                                  <StatusBadge variante="neutro">{o.recordType}</StatusBadge>
+                                )}
+                                <span className="font-bold text-zinc-900 truncate max-w-[280px]">
+                                  {o.partnerName || '—'}
+                                </span>
+                              </div>
+                              {o.notes && (
+                                <p className="text-[11px] text-zinc-400 truncate max-w-sm">
+                                  {o.notes}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-zinc-600 font-medium">
+                            {formatDate(o.orderDate)}
+                          </td>
+
+                          <td className="px-4 py-3 text-center">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-700 font-bold text-[11px] border border-zinc-200/60">
+                              <Boxes size={12} className="text-zinc-500" />
+                              {o.items?.length || 0} ({fmtNum(totalQtyOrder)} un)
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3 text-center">
+                            <StatusBadge variante={isPosted ? 'sucesso' : 'alerta'}>
+                              {isPosted ? <CheckCircle2 size={11} /> : <Clock size={11} />}
+                              {isPosted ? 'Movimentada' : 'Aberta (Pendente)'}
+                            </StatusBadge>
+                          </td>
+
+                          <td
+                            className="px-4 py-3 text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                title="Visualizar detalhes"
+                                className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
+                                onClick={() => setViewingOrder(o)}
+                              >
+                                <Eye size={14} />
+                              </button>
+
+                              <button
+                                type="button"
+                                title="Imprimir ordem em A4"
+                                className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
+                                onClick={() => printOrder(o)}
+                              >
+                                <Printer size={14} />
+                              </button>
+
+                              {!isPosted ? (
+                                <>
                                   <button
                                     type="button"
-                                    title="Visualizar detalhes"
+                                    title="Editar ordem"
                                     className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
-                                    onClick={() => setViewingOrder(o)}
+                                    onClick={() => openEdit(o)}
                                   >
-                                    <Eye size={14} />
+                                    <Pencil size={14} />
                                   </button>
-
                                   <button
                                     type="button"
-                                    title="Imprimir ordem em A4"
-                                    className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
-                                    onClick={() => printOrder(o)}
+                                    title="Marcar como lançada no ERP"
+                                    className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer transition-all"
+                                    onClick={() => void markPosted(o)}
                                   >
-                                    <Printer size={14} />
+                                    <CheckCircle2 size={14} />
                                   </button>
-
-                                  {!isPosted ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        title="Editar ordem"
-                                        className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
-                                        onClick={() => openEdit(o)}
-                                      >
-                                        <Pencil size={14} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        title="Marcar como lançada no ERP"
-                                        className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer transition-all"
-                                        onClick={() => void markPosted(o)}
-                                      >
-                                        <CheckCircle2 size={14} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        title="Excluir ordem"
-                                        className="p-1.5 rounded-lg border border-transparent hover:border-red-200 hover:bg-red-50 text-zinc-400 hover:text-red-600 cursor-pointer transition-all"
-                                        onClick={() => void remove(o)}
-                                      >
-                                        <Trash2 size={14} />
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      title="Reabrir ordem (retornar para pendente)"
-                                      className="p-1.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer transition-all"
-                                      onClick={() => void reopen(o)}
-                                    >
-                                      <RotateCcw size={14} />
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
+                                  <button
+                                    type="button"
+                                    title="Excluir ordem"
+                                    className="p-1.5 rounded-lg border border-transparent hover:border-red-200 hover:bg-red-50 text-zinc-400 hover:text-red-600 cursor-pointer transition-all"
+                                    onClick={() => void remove(o)}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title="Reabrir ordem (retornar para pendente)"
+                                  className="p-1.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer transition-all"
+                                  onClick={() => void reopen(o)}
+                                >
+                                  <RotateCcw size={14} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </TabelaResponsiva>
+              )}
             </div>
           )}
 
@@ -1029,119 +1155,152 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
               </FilterToolbar>
 
               {/* Tabela de Folhas */}
-              <div className="flex-1 bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-xs min-h-0 flex flex-col">
-                <div className="flex-1 overflow-auto">
-                  {loading ? (
-                    <div className="flex flex-col items-center justify-center py-20 text-zinc-400 gap-3">
-                      <RefreshCw size={24} className="animate-spin text-zinc-900" />
-                      <span className="text-xs font-semibold">Carregando folhas físicas…</span>
-                    </div>
-                  ) : filteredSheets.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-20 text-zinc-400 gap-3">
-                      <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-150 text-zinc-400">
-                        <ClipboardList size={32} />
+              {loading ? (
+                <LoadingState mensagem="Carregando folhas físicas…" />
+              ) : filteredSheets.length === 0 ? (
+                <EmptyState
+                  titulo="Nenhuma folha física encontrada"
+                  descricao="Use «Gerar Bloco de Folhas» para criar talões sequenciais numerados com layout A4 para prancheta física."
+                  acao={
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setBlockKind('saida');
+                        setBlockQty('10');
+                        setBlockOpen(true);
+                      }}
+                      icon={<Plus className="h-3.5 w-3.5" />}
+                    >
+                      Gerar Bloco de Folhas
+                    </Button>
+                  }
+                />
+              ) : (
+                <TabelaResponsiva
+                  mobileCards={filteredSheets.map((s) => (
+                    <div key={s.id} className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-2xs space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <span className="inline-flex px-2.5 py-0.5 rounded-md border border-zinc-200 bg-zinc-50 font-mono text-xs font-bold text-zinc-900">
+                            {s.registerNumber}
+                          </span>
+                          <p className="text-[11px] text-zinc-500">Emitida em {formatDate(s.createdAt)}</p>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <StatusBadge variante={s.kind === 'saida' ? 'alerta' : 'sucesso'}>
+                            {s.kind === 'saida' ? 'Saída (CSI)' : 'Entrada (CEI)'}
+                          </StatusBadge>
+                          <StatusBadge variante={s.status === 'conferida' ? 'sucesso' : 'neutro'}>
+                            {s.status === 'conferida' ? 'Conferida' : 'Retirada'}
+                          </StatusBadge>
+                        </div>
                       </div>
-                      <div className="text-center">
-                        <p className="text-sm font-bold text-zinc-700">Nenhuma folha física encontrada</p>
-                        <p className="text-xs text-zinc-400 mt-1 max-w-sm">
-                          Use «Gerar Bloco» para criar talões sequenciais numerados com layout A4 para prancheta física.
-                        </p>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-zinc-100">
+                        <Button variant="secondary" size="sm" onClick={() => printSheets([s])} icon={<Printer className="h-3.5 w-3.5" />}>
+                          Imprimir
+                        </Button>
+                        {s.status === 'retirada' && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => openCreate(s.kind, { notes: `Ref. folha física ${s.registerNumber}` })}
+                            icon={<Plus className="h-3.5 w-3.5" />}
+                          >
+                            Digitar ordem
+                          </Button>
+                        )}
+                        {s.status === 'retirada' ? (
+                          <Button variant="secondary" size="sm" onClick={() => void conferirSheet(s)} icon={<Archive className="h-3.5 w-3.5" />}>
+                            Conferir
+                          </Button>
+                        ) : (
+                          <Button variant="secondary" size="sm" onClick={() => void reabrirSheet(s)} icon={<RotateCcw className="h-3.5 w-3.5" />}>
+                            Reabrir
+                          </Button>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBlockKind('saida');
-                          setBlockQty('10');
-                          setBlockOpen(true);
-                        }}
-                        className="mt-2 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 cursor-pointer shadow-xs"
-                      >
-                        <Plus size={14} />
-                        <span>Gerar Bloco de Folhas</span>
-                      </button>
                     </div>
-                  ) : (
-                    <table className="w-full text-xs">
-                      <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
-                        <tr>
-                          <th className="text-left px-4 py-3 font-bold">Nº Registro</th>
-                          <th className="text-left px-4 py-3 font-bold">Movimento</th>
-                          <th className="text-left px-4 py-3 font-bold">Situação da Folha</th>
-                          <th className="text-left px-4 py-3 font-bold">Data Emissão</th>
-                          <th className="text-right px-4 py-3 font-bold">Ações</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100">
-                        {filteredSheets.map((s) => (
-                          <tr key={s.id} className="hover:bg-zinc-50/90 transition-colors">
-                            <td className="px-4 py-3 font-mono font-bold text-zinc-900">
-                              <span className="inline-flex px-2.5 py-1 rounded-lg border border-zinc-200 bg-zinc-50 font-mono text-[11px]">
-                                {s.registerNumber}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`inline-flex px-2.5 py-0.5 rounded-full font-bold text-[11px] uppercase border ${
-                                  s.kind === 'saida'
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                }`}
+                  ))}
+                >
+                  <thead className="bg-zinc-50/80 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0 border-b border-zinc-200 backdrop-blur-xs z-10">
+                    <tr>
+                      <th className="text-left px-4 py-3 font-bold">Nº Registro</th>
+                      <th className="text-left px-4 py-3 font-bold">Movimento</th>
+                      <th className="text-left px-4 py-3 font-bold">Situação da Folha</th>
+                      <th className="text-left px-4 py-3 font-bold">Data Emissão</th>
+                      <th className="text-right px-4 py-3 font-bold">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {filteredSheets.map((s) => (
+                      <tr key={s.id} className="hover:bg-zinc-50/90 transition-colors">
+                        <td className="px-4 py-3 font-mono font-bold text-zinc-900">
+                          <span className="inline-flex px-2.5 py-1 rounded-lg border border-zinc-200 bg-zinc-50 font-mono text-[11px]">
+                            {s.registerNumber}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge variante={s.kind === 'saida' ? 'alerta' : 'sucesso'}>
+                            {s.kind === 'saida' ? 'Saída (CSI)' : 'Entrada (CEI)'}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge variante={s.status === 'conferida' ? 'sucesso' : 'alerta'}>
+                            {s.status === 'conferida' ? <Check size={11} /> : <Clock size={11} />}
+                            {s.status === 'conferida' ? 'Conferida no Estoque' : 'Retirada (Em uso)'}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-4 py-3 text-zinc-500 font-medium">
+                          {formatDate(s.createdAt)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {s.status === 'retirada' && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                title="Abrir ordem já preenchida com referência a esta folha"
+                                onClick={() => openCreate(s.kind, { notes: `Ref. folha física ${s.registerNumber}` })}
+                                icon={<Plus className="h-3.5 w-3.5" />}
                               >
-                                {s.kind === 'saida' ? 'Saída (CSI)' : 'Entrada (CEI)'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3">
-                              {s.status === 'conferida' ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                  <Check size={11} /> Conferida no Estoque
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] bg-amber-50 text-amber-800 border border-amber-200">
-                                  <Clock size={11} /> Retirada (Em uso)
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-zinc-500 font-medium">
-                              {formatDate(s.createdAt)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  title="Imprimir folha em branco A4"
-                                  className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
-                                  onClick={() => printSheets([s])}
-                                >
-                                  <Printer size={14} />
-                                </button>
-                                {s.status === 'retirada' ? (
-                                  <button
-                                    type="button"
-                                    title="Marcar folha como conferida"
-                                    className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer transition-all"
-                                    onClick={() => void conferirSheet(s)}
-                                  >
-                                    <Archive size={14} />
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    title="Reabrir folha (voltar para retirada)"
-                                    className="p-1.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer transition-all"
-                                    onClick={() => void reabrirSheet(s)}
-                                  >
-                                    <RotateCcw size={14} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
+                                Digitar ordem
+                              </Button>
+                            )}
+                            <button
+                              type="button"
+                              title="Imprimir folha em branco A4"
+                              className="p-1.5 rounded-lg border border-transparent hover:border-zinc-200 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 cursor-pointer transition-all"
+                              onClick={() => printSheets([s])}
+                            >
+                              <Printer size={14} />
+                            </button>
+                            {s.status === 'retirada' ? (
+                              <button
+                                type="button"
+                                title="Marcar folha como conferida"
+                                className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer transition-all"
+                                onClick={() => void conferirSheet(s)}
+                              >
+                                <Archive size={14} />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                title="Reabrir folha (voltar para retirada)"
+                                className="p-1.5 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer transition-all"
+                                onClick={() => void reabrirSheet(s)}
+                              >
+                                <RotateCcw size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </TabelaResponsiva>
+              )}
             </div>
           )}
 
@@ -1201,7 +1360,7 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                           onClick={() => void saveType(sug)}
                           className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
                             alreadyExists
-                              ? 'bg-zinc-50 text-zinc-300 border-zinc-150 cursor-not-allowed'
+                              ? 'bg-zinc-50 text-zinc-300 border-zinc-200 cursor-not-allowed'
                               : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100 hover:border-zinc-300 active:scale-95'
                           }`}
                         >
@@ -1565,12 +1724,12 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
               {lines.map((line, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200 shadow-2xs relative"
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 sm:p-2 rounded-xl border border-zinc-200 shadow-2xs relative"
                 >
                   {/* Código com Autocomplete */}
-                  <div className="col-span-3 relative">
+                  <div className="sm:col-span-3">
                     <input
-                      className="w-full border border-zinc-200 rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold bg-zinc-50 focus:bg-white focus:border-zinc-400 focus:outline-none"
+                      className="w-full border border-zinc-200 rounded-lg px-2.5 py-2 sm:py-1.5 font-mono text-xs font-bold bg-zinc-50 focus:bg-white focus:border-zinc-400 focus:outline-none"
                       placeholder="Código item"
                       value={line.itemCode}
                       onChange={(e) => {
@@ -1581,80 +1740,90 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
                       }}
                       onFocus={() => {
                         setActiveLineIdx(idx);
-                        setItemQuery(line.itemCode);
+                        setItemQuery(line.itemCode || line.description);
                       }}
                     />
-
-                    {/* Popover de Resultados do Autocomplete */}
-                    {activeLineIdx === idx && (itemHits.length > 0 || itemHitsLoading) && (
-                      <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-zinc-200 rounded-xl shadow-xl max-h-48 overflow-y-auto">
-                        {itemHitsLoading ? (
-                          <div className="p-3 text-center text-zinc-400 text-[11px]">Buscando insumos…</div>
-                        ) : (
-                          itemHits.map((h) => (
-                            <button
-                              key={h.code}
-                              type="button"
-                              className="w-full text-left px-3 py-2 text-xs hover:bg-zinc-50 border-b border-zinc-100 last:border-0 cursor-pointer flex flex-col"
-                              onClick={() => pickItem(idx, h)}
-                            >
-                              <span className="font-mono font-extrabold text-zinc-900">{h.code}</span>
-                              <span className="text-zinc-600 text-[11px] truncate">{h.description}</span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    )}
                   </div>
 
-                  {/* Descrição */}
-                  <div className="col-span-5">
+                  {/* Descrição (também dispara autocomplete) */}
+                  <div className="sm:col-span-5">
                     <input
-                      className="w-full border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:border-zinc-400 focus:outline-none"
-                      placeholder="Descrição do insumo"
+                      className="w-full border border-zinc-200 rounded-lg px-2.5 py-2 sm:py-1.5 text-xs bg-white focus:border-zinc-400 focus:outline-none"
+                      placeholder="Descrição do insumo (ou busque pelo nome)…"
                       value={line.description}
-                      onChange={(e) =>
-                        setLines((p) => p.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l)))
-                      }
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setLines((p) => p.map((l, i) => (i === idx ? { ...l, description: v } : l)));
+                        setActiveLineIdx(idx);
+                        setItemQuery(v);
+                      }}
+                      onFocus={() => {
+                        setActiveLineIdx(idx);
+                        setItemQuery(line.description || line.itemCode);
+                      }}
                     />
                   </div>
 
-                  {/* Quantidade */}
-                  <div className="col-span-2">
-                    <input
-                      type="number"
-                      step="any"
-                      className="w-full border border-zinc-200 rounded-lg px-2 py-1.5 text-xs text-right font-bold bg-white focus:border-zinc-400 focus:outline-none"
-                      placeholder="Qtd"
-                      value={line.qty}
-                      onChange={(e) =>
-                        setLines((p) => p.map((l, i) => (i === idx ? { ...l, qty: e.target.value } : l)))
-                      }
-                    />
+                  {/* Quantidade, Unidade e Remover */}
+                  <div className="sm:col-span-4 grid grid-cols-12 gap-2 items-center">
+                    <div className="col-span-6">
+                      <input
+                        type="number"
+                        step="any"
+                        className="w-full border border-zinc-200 rounded-lg px-2 py-2 sm:py-1.5 text-xs text-right font-bold bg-white focus:border-zinc-400 focus:outline-none"
+                        placeholder="Qtd"
+                        value={line.qty}
+                        onChange={(e) =>
+                          setLines((p) => p.map((l, i) => (i === idx ? { ...l, qty: e.target.value } : l)))
+                        }
+                      />
+                    </div>
+                    <div className="col-span-4">
+                      <input
+                        className="w-full border border-zinc-200 rounded-lg px-1.5 py-2 sm:py-1.5 text-xs text-center font-bold uppercase bg-zinc-50 focus:bg-white focus:border-zinc-400 focus:outline-none"
+                        value={line.unit}
+                        onChange={(e) =>
+                          setLines((p) => p.map((l, i) => (i === idx ? { ...l, unit: e.target.value } : l)))
+                        }
+                      />
+                    </div>
+                    <div className="col-span-2 text-center">
+                      <button
+                        type="button"
+                        className="p-2 sm:p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
+                        title="Excluir item"
+                        onClick={() => setLines((p) => (p.length <= 1 ? [emptyDraft()] : p.filter((_, i) => i !== idx)))}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Unidade */}
-                  <div className="col-span-1">
-                    <input
-                      className="w-full border border-zinc-200 rounded-lg px-1.5 py-1.5 text-xs text-center font-bold uppercase bg-zinc-50 focus:bg-white focus:border-zinc-400 focus:outline-none"
-                      value={line.unit}
-                      onChange={(e) =>
-                        setLines((p) => p.map((l, i) => (i === idx ? { ...l, unit: e.target.value } : l)))
-                      }
-                    />
-                  </div>
-
-                  {/* Remover Linha */}
-                  <div className="col-span-1 text-center">
-                    <button
-                      type="button"
-                      className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
-                      title="Excluir item"
-                      onClick={() => setLines((p) => (p.length <= 1 ? [emptyDraft()] : p.filter((_, i) => i !== idx)))}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
+                  {/* Popover de Resultados do Autocomplete (código ou descrição + saldo atual) */}
+                  {activeLineIdx === idx && (itemHits.length > 0 || itemHitsLoading) && (
+                    <div className="sm:col-span-12 bg-white border border-zinc-200 rounded-xl shadow-lg max-h-48 overflow-y-auto divide-y divide-zinc-100 mt-1">
+                      {itemHitsLoading ? (
+                        <div className="p-3 text-center text-zinc-400 text-[11px]">Buscando insumos…</div>
+                      ) : (
+                        itemHits.map((h) => (
+                          <button
+                            key={h.code}
+                            type="button"
+                            className="w-full text-left px-3 py-2 text-xs hover:bg-zinc-50 cursor-pointer flex items-center justify-between gap-2"
+                            onClick={() => pickItem(idx, h)}
+                          >
+                            <div className="min-w-0">
+                              <span className="font-mono font-extrabold text-zinc-900 mr-2">{h.code}</span>
+                              <span className="text-zinc-700 truncate">{h.description}</span>
+                            </div>
+                            <span className="font-mono text-[11px] font-semibold text-zinc-500 shrink-0">
+                              {h.stock != null ? `Saldo: ${fmtNum(h.stock)} ` : ''}{h.unit}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

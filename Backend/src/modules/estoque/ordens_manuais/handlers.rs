@@ -482,8 +482,15 @@ pub async fn search_items(
     let pattern = format!("%{q}%");
     let rows = sqlx::query(
         r#"
-        SELECT i.code, i.description, COALESCE(i.unit, 'UN'), i.category_id
+        SELECT i.code, i.description, COALESCE(i.unit, 'UN'), i.category_id, snap.stock
         FROM items i
+        LEFT JOIN LATERAL (
+            SELECT s.stock_qty::float8 AS stock
+            FROM stock_snapshots s
+            WHERE TRIM(s.item_code) = TRIM(i.code)
+            ORDER BY s.snapshot_date DESC, s.id DESC
+            LIMIT 1
+        ) snap ON TRUE
         WHERE i.is_ignored = 0
           AND (i.code ILIKE $1 OR i.description ILIKE $1)
           AND (
@@ -509,6 +516,7 @@ pub async fn search_items(
                     description: r.get(1),
                     unit: r.get(2),
                     category_id: r.get(3),
+                    stock: r.get(4),
                 })
                 .collect();
             (StatusCode::OK, Json(hits)).into_response()

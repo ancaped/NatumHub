@@ -3,27 +3,43 @@ import { pedirMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import { salesOrderStatusLabel } from '../../geral/lib/salesOrderStatus';
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../../geral/lib/api';
-import { 
-  ArrowLeft, Search, Database, Layers, Boxes, Calculator, 
-  RefreshCw, CheckCircle2, AlertTriangle, ArrowUpRight, ArrowDownRight, 
-  Info, Shield, Package, ShoppingCart, User, HelpCircle, FileSpreadsheet, Lock,
-  Truck, Receipt, Clock, X, Link, Palette, Tag, Calendar
+import {
+  Search, Database, Layers, Boxes, Calculator,
+  RefreshCw, ArrowUpRight, ArrowDownRight, ArrowUpDown, ArrowDownToLine, ArrowUpFromLine,
+  Info, Package, FileSpreadsheet,
+  Truck, Receipt, Link, Palette, Tag, Calendar
 } from 'lucide-react';
 import { cn } from '../../geral/lib/utils';
-import { StockMovement, FormulationLine, DbDumpResult } from '../../geral/lib/types';
+import { StockMovement, FormulationLine } from '../../geral/lib/types';
 import AppLayout from '../../geral/components/layout/AppLayout';
 import Drawer from '../../geral/components/ui/Drawer';
-import { Modal, useAviso } from '../../geral/components/ui';
+import {
+  BannerAviso,
+  Button,
+  EmptyState,
+  ErrorState,
+  FilterToolbar,
+  LoadingState,
+  Modal,
+  StatusBadge,
+  TabelaResponsiva,
+  useAviso,
+} from '../../geral/components/ui';
 import { MovimentacaoInsumoTab } from '../components/MovimentacaoInsumoTab';
 import { ListaContagem, type CatalogoContagem } from './components/ListaContagem';
+import type { ManualOrderPrefill } from '../ordens_manuais/types';
 
 type EstoqueMode = 'materia_prima' | 'embalagens' | 'coloracao' | 'apoio' | 'insumos' | 'produtos';
 type DataKind = 'insumos' | 'produtos';
+type SituacaoFiltro = 'todos' | 'negativos' | 'criticos' | 'atencao' | 'com_pedido' | 'pend_manual';
+type SortKey = 'codigo' | 'descricao' | 'saldo' | 'disponivel' | 'situacao';
+type PendingManualMap = Record<string, { entrada: number; saida: number; net: number }>;
 
 interface EstoqueViewProps {
   mode: EstoqueMode;
   onBackToHub: () => void;
-  initialInsumosSubTab?: 'todas' | 'mp' | 'emb' | 'mat' | 'relatorios';
+  initialInsumosSubTab?: 'todas' | 'mp' | 'emb' | 'mat';
+  onOpenManualOrder?: (prefill: ManualOrderPrefill) => void;
 }
 
 function activeTabForMode(mode: EstoqueMode): DataKind {
@@ -151,16 +167,22 @@ const MODE_CONFIGS: Record<EstoqueMode, { title: string; subtitle: string; icon:
   },
 };
 
-export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initialInsumosSubTab }: EstoqueViewProps) {
+export default function EstoqueView({
+  mode = 'materia_prima',
+  onBackToHub,
+  initialInsumosSubTab,
+  onOpenManualOrder,
+}: EstoqueViewProps) {
   const activeTab = activeTabForMode(mode);
   const lockedSub = lockedInsumosSubTab(mode);
   const [insumosSubTab, setInsumosSubTab] = useState<'todas' | 'mp' | 'emb' | 'mat'>(
-    initialInsumosSubTab && initialInsumosSubTab !== 'relatorios' ? initialInsumosSubTab : lockedSub ?? 'todas'
+    initialInsumosSubTab ?? lockedSub ?? 'todas'
   );
   const [painel, setPainel] = useState<'consulta' | 'contagem'>('consulta');
+  const [focusContagemCode, setFocusContagemCode] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialInsumosSubTab && initialInsumosSubTab !== 'relatorios') {
+    if (initialInsumosSubTab) {
       setInsumosSubTab(initialInsumosSubTab);
       return;
     }
@@ -173,8 +195,13 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
   const [demands, setDemands] = useState<DemandResultWithIgnored[]>([]);
   const [products, setProducts] = useState<ProductCalculationResult[]>([]);
   const [comprasPendentes, setComprasPendentes] = useState<Record<string, number>>({});
+  const [pendingManualByItem, setPendingManualByItem] = useState<PendingManualMap>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [situacaoFiltro, setSituacaoFiltro] = useState<SituacaoFiltro>('todos');
+  const [sortKey, setSortKey] = useState<SortKey>('descricao');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   // Side Drawer States
   const [selectedItem, setSelectedItem] = useState<{
@@ -208,19 +235,22 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
   // Invoice detail modal state
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
 
   const handleOpenInvoiceDetail = async (invoiceNumber: string, supplierId: string | null) => {
     setInvoiceLoading(true);
     setSelectedInvoice(null);
+    setInvoiceError(null);
     try {
       const params = new URLSearchParams();
       if (supplierId) params.set('supplier_id', supplierId);
       const res = await apiFetch(`/compras/notas/${invoiceNumber}?${params.toString()}`);
-      if (res.ok) {
-        setSelectedInvoice(await res.json());
+      if (!res.ok) {
+        throw new Error(`Erro HTTP ${res.status} ao carregar a nota fiscal.`);
       }
-    } catch (e) {
-      console.error("Erro ao carregar detalhes da nota fiscal:", e);
+      setSelectedInvoice(await res.json());
+    } catch (e: unknown) {
+      setInvoiceError(e instanceof Error ? e.message : 'Não foi possível carregar os detalhes da nota fiscal.');
     } finally {
       setInvoiceLoading(false);
     }
@@ -229,36 +259,60 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
   // Load Main Data
   const loadData = async (silent = false) => {
     if (!silent) setLoading(true);
+    setLoadError(null);
     try {
+      const pendingManualPromise = apiFetch('/estoque/ordens-manuais/pendencias/por-item')
+        .then(async (r) => {
+          if (!r.ok) return {} as PendingManualMap;
+          const rows: { itemCode: string; entrada: number; saida: number; net: number }[] = await r.json();
+          const map: PendingManualMap = {};
+          for (const row of rows || []) {
+            map[row.itemCode.trim()] = {
+              entrada: Number(row.entrada) || 0,
+              saida: Number(row.saida) || 0,
+              net: Number(row.net) || 0,
+            };
+          }
+          return map;
+        })
+        .catch(() => ({} as PendingManualMap));
+
       if (activeTab === 'produtos') {
         const params = new URLSearchParams({ limit: '5000' });
         if (mode === 'coloracao') params.set('categoria', 'cat_coloracao');
         if (mode === 'apoio') params.set('categoria', 'cat_apoio');
-        const [res, comprasRes] = await Promise.all([
+        const [res, comprasRes, pendingMap] = await Promise.all([
           apiFetch(`/products?${params.toString()}`),
           apiFetch('/estoque/compras-pendentes'),
+          pendingManualPromise,
         ]);
-        if (res.ok) {
-          const data = await res.json();
-          setProducts(data.items || []);
+        if (!res.ok) {
+          throw new Error(`Não foi possível carregar o estoque de produtos (HTTP ${res.status}).`);
         }
+        const data = await res.json();
+        setProducts(data.items || []);
         if (comprasRes.ok) {
           const rows: { code: string; pendente: number }[] = await comprasRes.json();
           const mapa: Record<string, number> = {};
           for (const row of rows) mapa[row.code.trim()] = Number(row.pendente) || 0;
           setComprasPendentes(mapa);
         }
+        setPendingManualByItem(pendingMap);
       } else {
         const categoryId =
           mode === 'materia_prima' ? 'cat_mp'
           : mode === 'embalagens' ? 'cat_emb'
           : mode === 'insumos' ? undefined
           : undefined;
-        const demandsData = await api.getDemands(categoryId);
+        const [demandsData, pendingMap] = await Promise.all([
+          api.getDemands(categoryId),
+          pendingManualPromise,
+        ]);
         setDemands(demandsData as any);
+        setPendingManualByItem(pendingMap);
       }
-    } catch (e) {
-      console.error("Erro ao carregar dados de estoque:", e);
+    } catch (e: unknown) {
+      setLoadError(e instanceof Error ? e.message : 'Não foi possível carregar os dados de estoque.');
     } finally {
       if (!silent) setLoading(false);
     }
@@ -346,42 +400,131 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
     }
   };
 
-  // Filter demands based on activeTab, insumosSubTab and search
-  const filteredDemands = useMemo(() => {
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'saldo' || key === 'disponivel' ? 'asc' : 'asc');
+    }
+  };
+
+  const baseDemands = useMemo(() => {
     if (activeTab !== 'insumos') return [];
     let list = demands;
-
     const sub = lockedSub ?? insumosSubTab;
     if (sub === 'mp') {
-      list = list.filter(d => d.itemCode.startsWith('9.15.'));
+      list = list.filter((d) => d.itemCode.startsWith('9.15.'));
     } else if (sub === 'emb') {
-      list = list.filter(d => d.itemCode.startsWith('9.') && !d.itemCode.startsWith('9.15.'));
+      list = list.filter((d) => d.itemCode.startsWith('9.') && !d.itemCode.startsWith('9.15.'));
     } else if (sub === 'mat') {
-      list = list.filter(d => d.itemCode.startsWith('08.'));
+      list = list.filter((d) => d.itemCode.startsWith('08.'));
+    }
+    return list;
+  }, [demands, activeTab, insumosSubTab, lockedSub]);
+
+  // Filter demands based on activeTab, insumosSubTab, situation and search
+  const filteredDemands = useMemo(() => {
+    if (activeTab !== 'insumos') return [];
+    let list = baseDemands;
+
+    if (situacaoFiltro === 'negativos') list = list.filter((d) => d.currentStock < 0);
+    else if (situacaoFiltro === 'criticos') list = list.filter((d) => d.urgency === 'critical');
+    else if (situacaoFiltro === 'atencao') list = list.filter((d) => d.urgency === 'warning');
+    else if (situacaoFiltro === 'com_pedido') list = list.filter((d) => d.inOrders > 0);
+    else if (situacaoFiltro === 'pend_manual') {
+      list = list.filter((d) => Boolean(pendingManualByItem[d.itemCode.trim()]));
     }
 
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(d => 
-        d.itemCode.toLowerCase().includes(q) || 
-        d.description.toLowerCase().includes(q)
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (d) =>
+          d.itemCode.toLowerCase().includes(q) ||
+          d.description.toLowerCase().includes(q),
       );
     }
-    return list;
-  }, [demands, activeTab, insumosSubTab, lockedSub, search]);
+
+    const rankUrgency: Record<string, number> = { critical: 0, warning: 1, ok: 2 };
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'codigo') cmp = a.itemCode.localeCompare(b.itemCode);
+      else if (sortKey === 'descricao') cmp = a.description.localeCompare(b.description, 'pt-BR');
+      else if (sortKey === 'saldo' || sortKey === 'disponivel') cmp = a.currentStock - b.currentStock;
+      else cmp = (rankUrgency[a.urgency] ?? 9) - (rankUrgency[b.urgency] ?? 9);
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [baseDemands, activeTab, situacaoFiltro, pendingManualByItem, search, sortKey, sortDir]);
 
   const filteredProducts = useMemo(() => {
     if (activeTab !== 'produtos') return [];
     let list = products;
+
+    if (situacaoFiltro === 'negativos') list = list.filter((p) => p.estoque < 0);
+    else if (situacaoFiltro === 'criticos') list = list.filter((p) => p.status === 'critico');
+    else if (situacaoFiltro === 'atencao') list = list.filter((p) => p.status === 'ordem');
+    else if (situacaoFiltro === 'com_pedido') {
+      list = list.filter((p) => (Number(p.pedidos_aberto) || 0) > 0 || (comprasPendentes[p.codigo.trim()] || 0) > 0);
+    } else if (situacaoFiltro === 'pend_manual') {
+      list = list.filter((p) => Boolean(pendingManualByItem[p.codigo.trim()]));
+    }
+
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(p => 
-        p.codigo.toLowerCase().includes(q) || 
-        p.descricao.toLowerCase().includes(q)
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.codigo.toLowerCase().includes(q) ||
+          p.descricao.toLowerCase().includes(q),
       );
     }
-    return list;
-  }, [products, activeTab, search]);
+
+    const rankStatus: Record<string, number> = { critico: 0, ordem: 1, saudavel: 2, abundante: 3 };
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'codigo') cmp = a.codigo.localeCompare(b.codigo);
+      else if (sortKey === 'descricao') cmp = a.descricao.localeCompare(b.descricao, 'pt-BR');
+      else if (sortKey === 'saldo') cmp = a.estoque - b.estoque;
+      else if (sortKey === 'disponivel') {
+        const da = a.estoque - (Number(a.pedidos_aberto) || 0);
+        const db = b.estoque - (Number(b.pedidos_aberto) || 0);
+        cmp = da - db;
+      } else {
+        cmp = (rankStatus[a.status] ?? 9) - (rankStatus[b.status] ?? 9);
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [products, activeTab, situacaoFiltro, comprasPendentes, pendingManualByItem, search, sortKey, sortDir]);
+
+  const resumoSituacao = useMemo(() => {
+    if (activeTab === 'produtos') {
+      let negativos = 0;
+      let criticos = 0;
+      let atencao = 0;
+      let comPedido = 0;
+      let pendManual = 0;
+      for (const p of products) {
+        if (p.estoque < 0) negativos++;
+        if (p.status === 'critico') criticos++;
+        if (p.status === 'ordem') atencao++;
+        if ((Number(p.pedidos_aberto) || 0) > 0 || (comprasPendentes[p.codigo.trim()] || 0) > 0) comPedido++;
+        if (pendingManualByItem[p.codigo.trim()]) pendManual++;
+      }
+      return { total: products.length, negativos, criticos, atencao, comPedido, pendManual };
+    }
+    let negativos = 0;
+    let criticos = 0;
+    let atencao = 0;
+    let comPedido = 0;
+    let pendManual = 0;
+    for (const d of baseDemands) {
+      if (d.currentStock < 0) negativos++;
+      if (d.urgency === 'critical') criticos++;
+      if (d.urgency === 'warning') atencao++;
+      if (d.inOrders > 0) comPedido++;
+      if (pendingManualByItem[d.itemCode.trim()]) pendManual++;
+    }
+    return { total: baseDemands.length, negativos, criticos, atencao, comPedido, pendManual };
+  }, [activeTab, products, baseDemands, comprasPendentes, pendingManualByItem]);
 
   const formatCurrency = (val: number) =>
     val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -471,14 +614,15 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
         if (id === 'todas' || id === 'mp' || id === 'emb' || id === 'mat') setInsumosSubTab(id);
       }}
       headerActions={
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={loading}
           onClick={() => void loadData(false)}
-          className="inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 cursor-pointer"
+          icon={<RefreshCw className="h-3.5 w-3.5" />}
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           Atualizar
-        </button>
+        </Button>
       }
     >
       {painel === 'contagem' ? (
@@ -486,150 +630,382 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
           escopo={mode}
           catalogo={catalogoContagem}
           tipo={activeTab === 'produtos' ? 'produto' : 'insumo'}
+          focusCode={focusContagemCode}
           onSaldosAtualizados={() => void loadData(true)}
+          onGerarOrdemManual={onOpenManualOrder}
         />
       ) : (
+        <div className="space-y-3">
+          <FilterToolbar
+            search={search}
+            onSearchChange={setSearch}
+            placeholder="Buscar por código ou descrição..."
+          >
+            {(
+              [
+                { id: 'todos', label: `Todos (${resumoSituacao.total})` },
+                { id: 'negativos', label: `Negativos (${resumoSituacao.negativos})` },
+                { id: 'criticos', label: `Críticos (${resumoSituacao.criticos})` },
+                { id: 'atencao', label: `Atenção (${resumoSituacao.atencao})` },
+                { id: 'com_pedido', label: `Com pedido (${resumoSituacao.comPedido})` },
+                ...(resumoSituacao.pendManual > 0
+                  ? [{ id: 'pend_manual' as const, label: `Pend. manual (${resumoSituacao.pendManual})` }]
+                  : []),
+              ] as { id: SituacaoFiltro; label: string }[]
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setSituacaoFiltro(pill.id)}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer max-md:min-h-10',
+                  situacaoFiltro === pill.id
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50',
+                )}
+              >
+                {pill.label}
+              </button>
+            ))}
 
-                <div className="bg-white border border-zinc-200 rounded-2xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-zinc-100 flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[16rem] max-w-md">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                  <input
-                    type="text"
-                    placeholder="Buscar por código ou descrição"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:bg-white focus:border-zinc-900 text-sm"
-                  />
-                </div>
-                <p className="ml-auto text-xs text-zinc-500">
-                  <b className="text-zinc-900">{activeTab === 'produtos' ? filteredProducts.length : filteredDemands.length}</b>
-                  {' '}itens
-                  {' · '}
-                  <b className="text-rose-700">
-                    {activeTab === 'produtos'
-                      ? filteredProducts.filter((p) => p.estoque < 0).length
-                      : filteredDemands.filter((d) => d.currentStock < 0).length}
-                  </b>
-                  {' '}com saldo negativo
-                </p>
-              </div>
-              <div className="overflow-x-auto">
-                  {loading ? (
-                    <div className="px-6 py-16 text-center text-sm text-zinc-500 flex items-center justify-center gap-3">
-                      <RefreshCw className="h-4 w-4 animate-spin text-zinc-400" />
-                      Carregando estoque
-                    </div>
-                  ) : activeTab === 'produtos' ? (
-                    filteredProducts.length === 0 ? (
-                      <div className="px-6 py-16 text-center text-sm text-zinc-500">Nenhum produto encontrado.</div>
-                    ) : (
-                      <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wide text-zinc-500 sticky top-0">
-                          <tr>
-                            <th className="px-4 py-3">Item</th>
-                            <th className="px-4 py-3 text-right">Saldo</th>
-                            <th className="px-4 py-3 text-right">Em produção</th>
-                            <th className="px-4 py-3 text-right">Pedido de venda</th>
-                            <th className="px-4 py-3 text-right">Pedido de compra</th>
-                            <th className="px-4 py-3 text-right">Disponível</th>
-                            <th className="px-4 py-3 text-right">Situação</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-100">
-                          {filteredProducts.map((p) => {
-                            const pedidoVenda = Number(p.pedidos_aberto) || 0;
-                            const pedidoCompra = comprasPendentes[p.codigo.trim()] || 0;
-                            const disponivel = p.estoque - pedidoVenda;
-                            return (
-                            <tr
-                              key={p.codigo}
-                              onClick={() => handleOpenDrawer(p.codigo, p.descricao, 'UN', 'produto', p.estoque)}
-                              className="hover:bg-zinc-50 cursor-pointer"
-                            >
-                              <td className="px-4 py-3 max-w-[28rem]">
-                                <p className="font-medium text-zinc-900 truncate">{p.descricao}</p>
-                                <p className="font-mono text-[11px] text-zinc-400">{p.codigo}</p>
-                              </td>
-                              <td className={cn('px-4 py-3 text-right font-mono text-xs tabular-nums font-semibold', p.estoque < 0 ? 'text-rose-700' : 'text-zinc-900')}>{p.estoque.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="font-sans text-zinc-400">UN</span></td>
-                              <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{p.producao > 0 ? p.producao.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
-                              <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{pedidoVenda > 0 ? pedidoVenda.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
-                              <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{pedidoCompra > 0 ? pedidoCompra.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
-                              <td className={cn('px-4 py-3 text-right font-mono text-xs tabular-nums font-semibold', disponivel < 0 ? 'text-rose-700' : 'text-zinc-900')}>{disponivel.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</td>
-                              <td className="px-4 py-3 text-right">
-                                <span className={cn(
-                                  'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border',
-                                  p.status === 'critico' && 'bg-rose-50 text-rose-700 border-rose-200',
-                                  p.status === 'ordem' && 'bg-amber-50 text-amber-700 border-amber-200',
-                                  p.status === 'saudavel' && 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                                  p.status === 'abundante' && 'bg-zinc-50 text-zinc-900 border-zinc-200',
-                                  (p.status === 'descontinuado' || p.status === 'bases' || !['critico', 'ordem', 'saudavel', 'abundante'].includes(p.status)) && 'bg-zinc-50 text-zinc-600 border-zinc-200',
-                                )}>
-                                  {p.status_label}
-                                </span>
-                              </td>
-                            </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    )
-                  ) : (
-                    filteredDemands.length === 0 ? (
-                      <div className="px-6 py-16 text-center text-sm text-zinc-500">Nenhum item encontrado.</div>
-                    ) : (
-                      <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wide text-zinc-500 sticky top-0">
-                          <tr>
-                            <th className="px-4 py-3">Item</th>
-                            <th className="px-4 py-3 text-right">Saldo</th>
-                            <th className="px-4 py-3 text-right">Reserva de produção</th>
-                            <th className="px-4 py-3 text-right">Pedido de compra</th>
-                            <th className="px-4 py-3 text-right">Situação</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-100">
-                          {filteredDemands.map((d) => (
-                            <tr
-                              key={d.itemCode}
-                              onClick={() => handleOpenDrawer(
-                                d.itemCode,
-                                d.description,
-                                d.unit,
-                                d.itemCode.startsWith('08.') ? 'material' : 'insumo',
-                                d.currentStock
-                              )}
-                              className="hover:bg-zinc-50 cursor-pointer"
-                            >
-                              <td className="px-4 py-3 max-w-[32rem]">
-                                <p className="font-medium text-zinc-900 truncate">{d.description}</p>
-                                <p className="font-mono text-[11px] text-zinc-400">{d.itemCode}</p>
-                              </td>
-                              <td className={cn('px-4 py-3 text-right font-mono text-xs tabular-nums font-semibold', d.currentStock < 0 ? 'text-rose-700' : 'text-zinc-900')}>
-                                {d.currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="font-sans text-zinc-400">{d.unit}</span>
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{(d.reservedQtyOrdens ?? 0) > 0 ? (d.reservedQtyOrdens ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
-                              <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{d.inOrders > 0 ? d.inOrders.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
-                              <td className="px-4 py-3 text-right">
-                                <span className={cn(
-                                  'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border',
-                                  d.urgency === 'critical' && 'bg-rose-50 text-rose-700 border-rose-200',
-                                  d.urgency === 'warning' && 'bg-amber-50 text-amber-700 border-amber-200',
-                                  d.urgency === 'ok' && 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                                )}>
-                                  {d.urgency === 'critical' && 'Crítico'}
-                                  {d.urgency === 'warning' && 'Atenção'}
-                                  {d.urgency === 'ok' && 'Ok'}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )
-                  )}
-              </div>
+            <div className="md:hidden flex items-center gap-1.5">
+              <ArrowUpDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+              <select
+                aria-label="Ordenar por"
+                value={`${sortKey}:${sortDir}`}
+                onChange={(e) => {
+                  const [k, d] = e.target.value.split(':') as [SortKey, 'asc' | 'desc'];
+                  setSortKey(k);
+                  setSortDir(d);
+                }}
+                className="text-xs border border-zinc-200 rounded-lg px-2 py-1.5 bg-white text-zinc-700 min-h-10"
+              >
+                <option value="descricao:asc">Descrição (A-Z)</option>
+                <option value="codigo:asc">Código (A-Z)</option>
+                <option value="saldo:asc">Menor saldo</option>
+                <option value="saldo:desc">Maior saldo</option>
+                {activeTab === 'produtos' && <option value="disponivel:asc">Menor disponível</option>}
+                <option value="situacao:asc">Mais urgentes</option>
+              </select>
             </div>
+          </FilterToolbar>
+
+          {loadError ? (
+            <ErrorState
+              mensagem={loadError}
+              onTentarNovamente={() => void loadData(false)}
+            />
+          ) : loading ? (
+            <LoadingState mensagem="Carregando estoque…" />
+          ) : activeTab === 'produtos' ? (
+            filteredProducts.length === 0 ? (
+              <EmptyState
+                titulo="Nenhum produto encontrado"
+                descricao={search || situacaoFiltro !== 'todos' ? 'Nenhum item corresponde aos filtros aplicados.' : undefined}
+                acao={
+                  (search || situacaoFiltro !== 'todos') ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearch('');
+                        setSituacaoFiltro('todos');
+                      }}
+                    >
+                      Limpar filtros
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <TabelaResponsiva
+                mobileCards={filteredProducts.map((p) => {
+                  const pedidoVenda = Number(p.pedidos_aberto) || 0;
+                  const pedidoCompra = comprasPendentes[p.codigo.trim()] || 0;
+                  const disponivel = p.estoque - pedidoVenda;
+                  const pendManual = pendingManualByItem[p.codigo.trim()];
+                  const badgeVar =
+                    p.status === 'critico' ? 'erro' : p.status === 'ordem' ? 'alerta' : p.status === 'saudavel' ? 'sucesso' : 'neutro';
+                  return (
+                    <button
+                      key={p.codigo}
+                      type="button"
+                      onClick={() => handleOpenDrawer(p.codigo, p.descricao, 'UN', 'produto', p.estoque)}
+                      className="w-full text-left bg-white border border-zinc-200 rounded-xl p-3.5 shadow-2xs space-y-2.5 active:bg-zinc-50 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-zinc-900 leading-snug">{p.descricao}</p>
+                          <p className="font-mono text-xs text-zinc-500">{p.codigo}</p>
+                        </div>
+                        <StatusBadge variante={badgeVar}>{p.status_label}</StatusBadge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 bg-zinc-50 rounded-lg p-2.5 text-xs">
+                        <div>
+                          <span className="text-[11px] font-bold uppercase text-zinc-500 block">Saldo</span>
+                          <span className={cn('font-mono font-bold tabular-nums', p.estoque < 0 ? 'text-rose-700' : 'text-zinc-900')}>
+                            {p.estoque.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} UN
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] font-bold uppercase text-zinc-500 block">Disponível</span>
+                          <span className={cn('font-mono font-bold tabular-nums', disponivel < 0 ? 'text-rose-700' : 'text-zinc-900')}>
+                            {disponivel.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] font-bold uppercase text-zinc-500 block">Produção</span>
+                          <span className="font-mono text-zinc-700 tabular-nums">
+                            {p.producao > 0 ? p.producao.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}
+                          </span>
+                        </div>
+                      </div>
+                      {(pedidoVenda > 0 || pedidoCompra > 0 || pendManual) && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-600">
+                          {pedidoVenda > 0 && <span>Venda: <b className="text-zinc-900">{pedidoVenda.toLocaleString('pt-BR')}</b></span>}
+                          {pedidoCompra > 0 && <span>Compra: <b className="text-zinc-900">{pedidoCompra.toLocaleString('pt-BR')}</b></span>}
+                          {pendManual && (
+                            <StatusBadge variante={pendManual.net >= 0 ? 'sucesso' : 'alerta'}>
+                              Manual {pendManual.net >= 0 ? '+' : ''}{pendManual.net.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                            </StatusBadge>
+                          )}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              >
+                <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wide text-zinc-500 sticky top-0">
+                  <tr>
+                    <th className="px-4 py-3">
+                      <button type="button" onClick={() => toggleSort('descricao')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer">
+                        Item <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      <button type="button" onClick={() => toggleSort('saldo')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer ml-auto">
+                        Saldo <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-right">Em produção</th>
+                    <th className="px-4 py-3 text-right">Pedido de venda</th>
+                    <th className="px-4 py-3 text-right">Pedido de compra</th>
+                    <th className="px-4 py-3 text-right">
+                      <button type="button" onClick={() => toggleSort('disponivel')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer ml-auto">
+                        Disponível <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      <button type="button" onClick={() => toggleSort('situacao')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer ml-auto">
+                        Situação <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {filteredProducts.map((p) => {
+                    const pedidoVenda = Number(p.pedidos_aberto) || 0;
+                    const pedidoCompra = comprasPendentes[p.codigo.trim()] || 0;
+                    const disponivel = p.estoque - pedidoVenda;
+                    const pendManual = pendingManualByItem[p.codigo.trim()];
+                    const badgeVar =
+                      p.status === 'critico' ? 'erro' : p.status === 'ordem' ? 'alerta' : p.status === 'saudavel' ? 'sucesso' : 'neutro';
+                    return (
+                      <tr
+                        key={p.codigo}
+                        onClick={() => handleOpenDrawer(p.codigo, p.descricao, 'UN', 'produto', p.estoque)}
+                        className="hover:bg-zinc-50 cursor-pointer"
+                      >
+                        <td className="px-4 py-3 max-w-[28rem]">
+                          <div className="flex items-center gap-2">
+                            <div className="min-w-0">
+                              <p className="font-medium text-zinc-900 truncate">{p.descricao}</p>
+                              <p className="font-mono text-[11px] text-zinc-400">{p.codigo}</p>
+                            </div>
+                            {pendManual && (
+                              <StatusBadge variante={pendManual.net >= 0 ? 'sucesso' : 'alerta'} title="Ordens manuais em aberto">
+                                {pendManual.net >= 0 ? '+' : ''}{pendManual.net.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} manual
+                              </StatusBadge>
+                            )}
+                          </div>
+                        </td>
+                        <td className={cn('px-4 py-3 text-right font-mono text-xs tabular-nums font-semibold', p.estoque < 0 ? 'text-rose-700' : 'text-zinc-900')}>
+                          {p.estoque.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="font-sans text-zinc-400">UN</span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{p.producao > 0 ? p.producao.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{pedidoVenda > 0 ? pedidoVenda.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">{pedidoCompra > 0 ? pedidoCompra.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>
+                        <td className={cn('px-4 py-3 text-right font-mono text-xs tabular-nums font-semibold', disponivel < 0 ? 'text-rose-700' : 'text-zinc-900')}>
+                          {disponivel.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <StatusBadge variante={badgeVar}>{p.status_label}</StatusBadge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </TabelaResponsiva>
+            )
+          ) : filteredDemands.length === 0 ? (
+            <EmptyState
+              titulo="Nenhum item encontrado"
+              descricao={search || situacaoFiltro !== 'todos' ? 'Nenhum insumo corresponde aos filtros aplicados.' : undefined}
+              acao={
+                (search || situacaoFiltro !== 'todos') ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setSituacaoFiltro('todos');
+                    }}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <TabelaResponsiva
+              mobileCards={filteredDemands.map((d) => {
+                const pendManual = pendingManualByItem[d.itemCode.trim()];
+                const badgeVar = d.urgency === 'critical' ? 'erro' : d.urgency === 'warning' ? 'alerta' : 'sucesso';
+                const badgeLabel = d.urgency === 'critical' ? 'Crítico' : d.urgency === 'warning' ? 'Atenção' : 'Ok';
+                return (
+                  <button
+                    key={d.itemCode}
+                    type="button"
+                    onClick={() =>
+                      handleOpenDrawer(
+                        d.itemCode,
+                        d.description,
+                        d.unit,
+                        d.itemCode.startsWith('08.') ? 'material' : 'insumo',
+                        d.currentStock,
+                      )
+                    }
+                    className="w-full text-left bg-white border border-zinc-200 rounded-xl p-3.5 shadow-2xs space-y-2.5 active:bg-zinc-50 cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-zinc-900 leading-snug">{d.description}</p>
+                        <p className="font-mono text-xs text-zinc-500">{d.itemCode}</p>
+                      </div>
+                      <StatusBadge variante={badgeVar}>{badgeLabel}</StatusBadge>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 bg-zinc-50 rounded-lg p-2.5 text-xs">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase text-zinc-500 block">Saldo</span>
+                        <span className={cn('font-mono font-bold tabular-nums', d.currentStock < 0 ? 'text-rose-700' : 'text-zinc-900')}>
+                          {d.currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {d.unit}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] font-bold uppercase text-zinc-500 block">Reserva</span>
+                        <span className="font-mono text-zinc-700 tabular-nums">
+                          {(d.reservedQtyOrdens ?? 0) > 0 ? (d.reservedQtyOrdens ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] font-bold uppercase text-zinc-500 block">Compra</span>
+                        <span className="font-mono text-zinc-700 tabular-nums">
+                          {d.inOrders > 0 ? d.inOrders.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}
+                        </span>
+                      </div>
+                    </div>
+                    {pendManual && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        {pendManual.entrada > 0 && (
+                          <StatusBadge variante="sucesso">+{pendManual.entrada.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} CEI aberta</StatusBadge>
+                        )}
+                        {pendManual.saida > 0 && (
+                          <StatusBadge variante="alerta">-{pendManual.saida.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} CSI aberta</StatusBadge>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            >
+              <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wide text-zinc-500 sticky top-0">
+                <tr>
+                  <th className="px-4 py-3">
+                    <button type="button" onClick={() => toggleSort('descricao')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer">
+                      Item <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-right">
+                    <button type="button" onClick={() => toggleSort('saldo')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer ml-auto">
+                      Saldo <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-right">Reserva de produção</th>
+                  <th className="px-4 py-3 text-right">Pedido de compra</th>
+                  <th className="px-4 py-3 text-right">Pend. manual</th>
+                  <th className="px-4 py-3 text-right">
+                    <button type="button" onClick={() => toggleSort('situacao')} className="inline-flex items-center gap-1 hover:text-zinc-900 cursor-pointer ml-auto">
+                      Situação <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {filteredDemands.map((d) => {
+                  const pendManual = pendingManualByItem[d.itemCode.trim()];
+                  const badgeVar = d.urgency === 'critical' ? 'erro' : d.urgency === 'warning' ? 'alerta' : 'sucesso';
+                  const badgeLabel = d.urgency === 'critical' ? 'Crítico' : d.urgency === 'warning' ? 'Atenção' : 'Ok';
+                  return (
+                    <tr
+                      key={d.itemCode}
+                      onClick={() =>
+                        handleOpenDrawer(
+                          d.itemCode,
+                          d.description,
+                          d.unit,
+                          d.itemCode.startsWith('08.') ? 'material' : 'insumo',
+                          d.currentStock,
+                        )
+                      }
+                      className="hover:bg-zinc-50 cursor-pointer"
+                    >
+                      <td className="px-4 py-3 max-w-[32rem]">
+                        <p className="font-medium text-zinc-900 truncate">{d.description}</p>
+                        <p className="font-mono text-[11px] text-zinc-400">{d.itemCode}</p>
+                      </td>
+                      <td className={cn('px-4 py-3 text-right font-mono text-xs tabular-nums font-semibold', d.currentStock < 0 ? 'text-rose-700' : 'text-zinc-900')}>
+                        {d.currentStock.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} <span className="font-sans text-zinc-400">{d.unit}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">
+                        {(d.reservedQtyOrdens ?? 0) > 0 ? (d.reservedQtyOrdens ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-zinc-500">
+                        {d.inOrders > 0 ? d.inOrders.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {pendManual ? (
+                          <div className="inline-flex flex-wrap justify-end gap-1">
+                            {pendManual.entrada > 0 && (
+                              <StatusBadge variante="sucesso">+{pendManual.entrada.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</StatusBadge>
+                            )}
+                            {pendManual.saida > 0 && (
+                              <StatusBadge variante="alerta">-{pendManual.saida.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</StatusBadge>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-zinc-400 font-mono text-xs">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <StatusBadge variante={badgeVar}>{badgeLabel}</StatusBadge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </TabelaResponsiva>
+          )}
+        </div>
       )}
 
       {/* Side Detail Drawer (Movimentações, Fórmula, Notas, Pedidos, Lotes) */}
@@ -646,25 +1022,85 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
         loading={drawerLoading}
         loadingText="Carregando informações..."
         footer={
-          <button 
-            onClick={() => setSelectedItem(null)} 
-            className="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-all"
-          >
-            Fechar Painel
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedItem && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Calculator className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    const code = selectedItem.code;
+                    setSelectedItem(null);
+                    setFocusContagemCode(code);
+                    setPainel('contagem');
+                  }}
+                >
+                  Contar item
+                </Button>
+              )}
+              {selectedItem && selectedItem.type !== 'produto' && onOpenManualOrder && (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<ArrowUpFromLine className="h-3.5 w-3.5 text-amber-700" />}
+                    onClick={() => {
+                      const item = selectedItem;
+                      setSelectedItem(null);
+                      onOpenManualOrder({
+                        kind: 'saida',
+                        items: [{ itemCode: item.code, description: item.description, unit: item.unit || 'UN' }],
+                      });
+                    }}
+                  >
+                    Nova Saída (CSI)
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<ArrowDownToLine className="h-3.5 w-3.5 text-emerald-700" />}
+                    onClick={() => {
+                      const item = selectedItem;
+                      setSelectedItem(null);
+                      onOpenManualOrder({
+                        kind: 'entrada',
+                        items: [{ itemCode: item.code, description: item.description, unit: item.unit || 'UN' }],
+                      });
+                    }}
+                  >
+                    Nova Entrada (CEI)
+                  </Button>
+                </>
+              )}
+            </div>
+            <Button variant="primary" size="md" onClick={() => setSelectedItem(null)}>
+              Fechar Painel
+            </Button>
+          </div>
         }
       >
         <div className="space-y-6">
-              {drawerLoading ? (
-                <div className="h-full flex items-center justify-center text-zinc-400 font-semibold gap-2">
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  Carregando informações...
-                </div>
+              {selectedItem && pendingManualByItem[selectedItem.code.trim()] && (
+                <BannerAviso
+                  variante="info"
+                  mensagem={
+                    <>
+                      Ordens manuais em aberto (não lançadas no ERP):
+                      {pendingManualByItem[selectedItem.code.trim()].entrada > 0 && (
+                        <> <b>+{pendingManualByItem[selectedItem.code.trim()].entrada.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</b> entrada (CEI)</>
+                      )}
+                      {pendingManualByItem[selectedItem.code.trim()].saida > 0 && (
+                        <> <b>-{pendingManualByItem[selectedItem.code.trim()].saida.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</b> saída (CSI)</>
+                      )}
+                    </>
+                  }
+                />
+              )}
+              {!selectedItem ? null : drawerLoading ? (
+                <LoadingState mensagem="Carregando informações…" />
               ) : drawerError ? (
-                <div className="bg-rose-50 border border-rose-100 text-rose-800 p-4 rounded-xl text-xs flex gap-2">
-                  <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-                  <span>{drawerError}</span>
-                </div>
+                <BannerAviso variante="erro" mensagem={drawerError} />
               ) : drawerTab === 'formulacao' ? (
                 /* Product Recipe Formulation Table OR Insumo Usage */
                 <div className="space-y-4">
@@ -915,7 +1351,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                               <div className="space-y-1">
                                 <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
                                   <div
-                                    className="h-full bg-zinc-100 rounded-full transition-all duration-500"
+                                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
                                     style={{ width: `${Math.min(percent, 100)}%` }}
                                   />
                                 </div>
@@ -1151,8 +1587,11 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
 
       {/* Invoice Detail Modal inside EstoqueView */}
       <Modal
-        isOpen={Boolean(selectedInvoice || invoiceLoading)}
-        onClose={() => setSelectedInvoice(null)}
+        isOpen={Boolean(selectedInvoice || invoiceLoading || invoiceError)}
+        onClose={() => {
+          setSelectedInvoice(null);
+          setInvoiceError(null);
+        }}
         title={selectedInvoice ? `NF #${selectedInvoice.invoiceNumber}` : 'Nota Fiscal de Compra'}
         subtitle={
           selectedInvoice
@@ -1162,9 +1601,15 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
         size="md"
       >
         {invoiceLoading ? (
-          <div className="p-12 flex items-center justify-center text-zinc-400 font-semibold gap-2">
-            <RefreshCw className="h-5 w-5 animate-spin" />
-            Carregando detalhes da nota fiscal...
+          <LoadingState mensagem="Carregando detalhes da nota fiscal…" />
+        ) : invoiceError ? (
+          <div className="space-y-4">
+            <BannerAviso variante="erro" mensagem={invoiceError} />
+            <div className="flex justify-end">
+              <Button variant="primary" size="sm" onClick={() => setInvoiceError(null)}>
+                Fechar
+              </Button>
+            </div>
           </div>
         ) : selectedInvoice ? (
           <div className="space-y-4">
@@ -1182,7 +1627,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
             <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
               <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">Itens Faturados nesta Nota</h4>
               {selectedInvoice.items.map((item: any, idx: number) => (
-                <div key={item.id || idx} className="bg-zinc-50 border border-zinc-150 rounded-xl p-3 shadow-sm space-y-1 hover:border-zinc-350 transition-colors">
+                <div key={item.id || idx} className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 shadow-2xs space-y-1 hover:border-zinc-300 transition-colors">
                   <div className="flex justify-between items-start">
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-zinc-800 text-xs truncate">{item.description || item.itemCode}</p>
@@ -1190,7 +1635,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                     </div>
                   </div>
                   <div className="flex justify-between items-baseline text-xs pt-1">
-                    <span className="font-semibold text-zinc-750">{item.quantity.toLocaleString('pt-BR')} {item.unit || 'UN'}</span>
+                    <span className="font-semibold text-zinc-800">{item.quantity.toLocaleString('pt-BR')} {item.unit || 'UN'}</span>
                     <span className="text-zinc-500 text-[11px]">P.U. {formatCurrency(item.unitPrice)}</span>
                     <span className="font-extrabold text-zinc-900">{formatCurrency(item.totalValue)}</span>
                   </div>
@@ -1199,12 +1644,9 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
             </div>
 
             <div className="pt-3 border-t border-zinc-200 flex justify-end">
-              <button
-                onClick={() => setSelectedInvoice(null)}
-                className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition-all"
-              >
+              <Button variant="primary" size="md" onClick={() => setSelectedInvoice(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}

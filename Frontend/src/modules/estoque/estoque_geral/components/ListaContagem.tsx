@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
-import { ClipboardList, Plus, Search } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ClipboardList, Plus, Printer, Search, X } from 'lucide-react';
 import { apiJson } from '../../../geral/lib/http';
 import { cn } from '../../../geral/lib/utils';
+import { BannerAviso, Button, EmptyState, FilterToolbar, StatusBadge } from '../../../geral/components/ui';
+import { printContagemLista } from '../../ordens_manuais/printHelpers';
+import type { ManualOrderPrefill } from '../../ordens_manuais/types';
 
 export interface CatalogoContagem {
   code: string;
@@ -109,7 +112,7 @@ function Campo({
         if (n == null && antes == null) return;
         onCommit(n);
       }}
-      className="ml-auto block w-[5.5rem] px-2 py-1.5 text-right font-mono text-xs tabular-nums rounded-lg border border-zinc-200 bg-white focus:outline-none focus:border-zinc-900 disabled:bg-zinc-50 disabled:text-zinc-400"
+      className="block w-full md:w-[5.5rem] md:ml-auto px-2 py-1.5 max-md:min-h-10 text-right font-mono text-xs tabular-nums rounded-lg border border-zinc-200 bg-white focus:outline-none focus:border-zinc-900 disabled:bg-zinc-50 disabled:text-zinc-400"
     />
   );
 }
@@ -130,23 +133,43 @@ function somaAnterior(listas: Lista[], lista: Lista, itemCode: string) {
 export function ListaContagem({
   escopo,
   catalogo,
+  tipo,
+  focusCode,
   onSaldosAtualizados,
+  onGerarOrdemManual,
 }: {
   escopo: string;
   catalogo: CatalogoContagem[];
   tipo: 'insumo' | 'produto';
+  focusCode?: string | null;
   onSaldosAtualizados?: () => void;
+  onGerarOrdemManual?: (prefill: ManualOrderPrefill) => void;
 }) {
   const papel = rotulos(escopo);
   const [listas, setListas] = useState<Lista[]>([]);
   const [listaId, setListaId] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
+  const [filtroTexto, setFiltroTexto] = useState('');
+  const [filtroSituacao, setFiltroSituacao] = useState<'todos' | 'sem' | 'falta' | 'sobra' | 'zero'>('todos');
   const [marcados, setMarcados] = useState<string[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   const lista = listas.find((l) => l.id === listaId) ?? null;
   const aberta = lista?.status === 'aberta';
+
+  useEffect(() => {
+    if (!focusCode || !lista) return;
+    const code = focusCode.trim();
+    const jaNaLista = lista.itens.some((i) => i.itemCode.trim() === code);
+    if (jaNaLista) {
+      setFiltroTexto(code);
+      setFiltroSituacao('todos');
+    } else if (aberta) {
+      setBusca(code);
+      setMarcados((prev) => (prev.includes(code) ? prev : [...prev, code]));
+    }
+  }, [focusCode, lista?.id, aberta]);
 
   useEffect(() => {
     let vivo = true;
@@ -302,14 +325,81 @@ export function ListaContagem({
     let faltas = 0;
     let sobras = 0;
     let semContagem = 0;
+    let conformes = 0;
     for (const item of itens) {
       const diff = diferenca(item);
       if (diff == null) semContagem += 1;
       else if (diff < -0.0001) faltas += 1;
       else if (diff > 0.0001) sobras += 1;
+      else conformes += 1;
     }
-    return { total: itens.length, faltas, sobras, semContagem };
+    return { total: itens.length, faltas, sobras, semContagem, conformes };
   }, [lista]);
+
+  const itensFiltrados = useMemo(() => {
+    const itens = lista?.itens ?? [];
+    const q = filtroTexto.trim().toLowerCase();
+    return itens.filter((item) => {
+      if (q && !item.itemCode.toLowerCase().includes(q) && !item.description.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (filtroSituacao === 'todos') return true;
+      const diff = diferenca(item);
+      if (filtroSituacao === 'sem') return diff == null;
+      if (filtroSituacao === 'falta') return diff != null && diff < -0.0001;
+      if (filtroSituacao === 'sobra') return diff != null && diff > 0.0001;
+      return diff != null && Math.abs(diff) <= 0.0001;
+    });
+  }, [lista, filtroTexto, filtroSituacao]);
+
+  function imprimirLista() {
+    if (!lista) return;
+    printContagemLista({
+      titulo: 'Lista de Contagem Física',
+      escopoLabel: escopo.replace(/_/g, ' ').toUpperCase(),
+      statusLabel: aberta ? 'Aguardando lançamento' : `Lançada em ${quando(lista.encerradaEm || '')}`,
+      criadaEm: quando(lista.criadaEm),
+      criadaPor: lista.criadaPor,
+      reservadoLabel: papel.reservado,
+      emPedidoLabel: papel.emPedido,
+      itens: itensFiltrados.map((item) => ({
+        itemCode: item.itemCode,
+        description: item.description,
+        unit: item.unit,
+        saldo: item.saldo,
+        reservado: item.reservado,
+        emPedido: item.emPedido,
+        contagem1: item.contagem1,
+        contagem2: item.contagem2,
+        contagem3: item.contagem3,
+        soma: somaContagens(item),
+        diferenca: diferenca(item),
+      })),
+    });
+  }
+
+  function gerarOrdemDasDiferencas(kind: 'entrada' | 'saida') {
+    if (!lista || !onGerarOrdemManual) return;
+    const itens = lista.itens
+      .map((item) => ({ item, diff: diferenca(item) }))
+      .filter(({ diff }) =>
+        diff != null && (kind === 'entrada' ? diff > 0.0001 : diff < -0.0001),
+      )
+      .map(({ item, diff }) => ({
+        itemCode: item.itemCode,
+        description: item.description,
+        unit: item.unit || 'UN',
+        qty: Number(Math.abs(diff ?? 0).toFixed(3)),
+      }));
+    if (itens.length === 0) return;
+    onGerarOrdemManual({
+      kind,
+      recordType: 'Ajuste de Inventário',
+      partnerName: 'Contagem Física de Estoque',
+      notes: `Diferenças apuradas na contagem de ${quando(lista.criadaEm)} (${escopo})`,
+      items: itens,
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -318,7 +408,7 @@ export function ListaContagem({
           <select
             value={listaId ?? ''}
             onChange={(e) => setListaId(e.target.value)}
-            className="min-w-[16rem] text-sm rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 focus:outline-none focus:border-zinc-900"
+            className="w-full sm:w-auto sm:min-w-[16rem] text-sm rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 focus:outline-none focus:border-zinc-900"
           >
             {listas.map((l) => (
               <option key={l.id} value={l.id}>
@@ -331,88 +421,102 @@ export function ListaContagem({
           <p className="text-sm text-zinc-500">Nenhuma lista ainda.</p>
         )}
         {lista && (
-          <span className={cn(
-            'text-[11px] font-bold px-2.5 py-1 rounded-full border',
-            aberta ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700',
-          )}>
+          <StatusBadge variante={aberta ? 'alerta' : 'sucesso'}>
             {aberta ? 'Aguardando lançamento' : `Lançada em ${quando(lista.encerradaEm || '')}`}
-          </span>
+          </StatusBadge>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
+          {lista && lista.itens.length > 0 && (
+            <Button variant="secondary" size="sm" onClick={imprimirLista} icon={<Printer className="h-3.5 w-3.5" />}>
+              Imprimir A4
+            </Button>
+          )}
           {lista && aberta && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={ocupado || lista.itens.length === 0}
               onClick={() => void atualizarSaldos()}
-              className="text-xs font-bold rounded-xl border border-zinc-200 bg-white px-3 py-2 text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
             >
               Atualizar saldos
-            </button>
+            </Button>
           )}
-        {lista && aberta && (
-            <button
-              type="button"
+          {lista && aberta && (
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={ocupado}
               onClick={() => void mudarStatus('encerrar')}
-              className="text-xs font-bold rounded-xl border border-zinc-200 bg-white px-3 py-2 text-zinc-700 hover:bg-zinc-100"
             >
               Marcar como lançada
-            </button>
+            </Button>
           )}
           {lista && !aberta && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={ocupado}
               onClick={() => void mudarStatus('reabrir')}
-              className="text-xs font-bold rounded-xl border border-zinc-200 bg-white px-3 py-2 text-zinc-700 hover:bg-zinc-100"
             >
               Reabrir
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             disabled={ocupado}
             onClick={() => void novaLista()}
-            className="inline-flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold rounded-xl px-3 py-2 disabled:opacity-50"
+            icon={<Plus className="h-3.5 w-3.5" />}
           >
-            <Plus className="h-4 w-4" />
             Nova lista
-          </button>
+          </Button>
         </div>
       </div>
 
-      {erro && (
-        <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{erro}</p>
-      )}
+      {erro && <BannerAviso variante="erro" mensagem={erro} />}
 
       {!lista ? (
-        <div className="bg-white border border-zinc-200 rounded-2xl shadow-sm px-6 py-16 text-center">
-          <ClipboardList className="h-5 w-5 mx-auto text-zinc-400" />
-          <p className="mt-3 text-sm font-semibold text-zinc-900">Nenhuma lista neste módulo</p>
-          <p className="mt-1 text-sm text-zinc-500">Crie uma lista, escolha os itens e conte em até três lugares.</p>
-        </div>
+        <EmptyState
+          titulo="Nenhuma lista neste módulo"
+          descricao="Crie uma lista, escolha os itens e conte em até três lugares."
+          acao={
+            <Button variant="primary" size="sm" onClick={() => void novaLista()} icon={<Plus className="h-3.5 w-3.5" />}>
+              Criar primeira lista
+            </Button>
+          }
+        />
       ) : (
         <>
           {aberta && (
             <div className="bg-white border border-zinc-200 rounded-2xl shadow-sm p-4">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[16rem]">
+                <div className="relative flex-1 min-w-[14rem]">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
                   <input
                     value={busca}
                     onChange={(e) => setBusca(e.target.value)}
-                    placeholder="Buscar código ou descrição para incluir"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 bg-zinc-50 text-sm focus:bg-white focus:outline-none focus:border-zinc-900"
+                    placeholder="Buscar código ou descrição para incluir na lista"
+                    className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-zinc-200 bg-zinc-50 text-sm focus:bg-white focus:outline-none focus:border-zinc-900"
                   />
+                  {busca && (
+                    <button
+                      type="button"
+                      onClick={() => setBusca('')}
+                      aria-label="Limpar busca de inclusão"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="md"
                   disabled={ocupado || marcados.length === 0}
                   onClick={() => void incluir()}
-                  className="text-xs font-bold rounded-xl bg-zinc-900 text-white px-3 py-2.5 disabled:opacity-40"
                 >
                   Incluir {marcados.length > 0 ? marcados.length : ''}
-                </button>
+                </Button>
               </div>
               {busca.trim() && (
                 <ul className="mt-3 max-h-56 overflow-auto divide-y divide-zinc-100 border border-zinc-200 rounded-xl">
@@ -444,9 +548,64 @@ export function ListaContagem({
             </div>
           )}
 
+          {lista.itens.length > 0 && (
+            <FilterToolbar
+              search={filtroTexto}
+              onSearchChange={setFiltroTexto}
+              placeholder="Filtrar itens já na lista..."
+            >
+              {(
+                [
+                  { id: 'todos', label: `Todos (${resumo.total})` },
+                  { id: 'sem', label: `Sem contagem (${resumo.semContagem})` },
+                  { id: 'falta', label: `Faltas (${resumo.faltas})` },
+                  { id: 'sobra', label: `Sobras (${resumo.sobras})` },
+                  { id: 'zero', label: `Conformes (${resumo.conformes})` },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setFiltroSituacao(pill.id)}
+                  className={cn(
+                    'px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer max-md:min-h-10',
+                    filtroSituacao === pill.id
+                      ? 'bg-zinc-900 text-white border-zinc-900'
+                      : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50',
+                  )}
+                >
+                  {pill.label}
+                </button>
+              ))}
+              {tipo === 'insumo' && onGerarOrdemManual && resumo.sobras > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => gerarOrdemDasDiferencas('entrada')}
+                  icon={<ArrowDownToLine className="h-3.5 w-3.5 text-emerald-700" />}
+                >
+                  Gerar CEI ({resumo.sobras} sobras)
+                </Button>
+              )}
+              {tipo === 'insumo' && onGerarOrdemManual && resumo.faltas > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => gerarOrdemDasDiferencas('saida')}
+                  icon={<ArrowUpFromLine className="h-3.5 w-3.5 text-amber-700" />}
+                >
+                  Gerar CSI ({resumo.faltas} faltas)
+                </Button>
+              )}
+            </FilterToolbar>
+          )}
+
           <div className="bg-white border border-zinc-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-zinc-100 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
-              <span><b className="text-zinc-900">{resumo.total}</b> itens</span>
+              <span>
+                <b className="text-zinc-900">{itensFiltrados.length}</b>
+                {itensFiltrados.length !== resumo.total ? ` de ${resumo.total}` : ''} itens
+              </span>
               <span><b className="text-zinc-900">{resumo.semContagem}</b> sem contagem</span>
               <span><b className="text-rose-700">{resumo.faltas}</b> faltas</span>
               <span><b className="text-emerald-700">{resumo.sobras}</b> sobras</span>
@@ -454,10 +613,14 @@ export function ListaContagem({
             </div>
             {/* Mobile View: Touch Cards */}
             <div className="block md:hidden divide-y divide-zinc-100">
-              {lista.itens.length === 0 ? (
-                <p className="px-6 py-14 text-center text-sm text-zinc-500">Busque um item acima para congelar o saldo e começar a contar.</p>
+              {itensFiltrados.length === 0 ? (
+                <p className="px-6 py-14 text-center text-sm text-zinc-500">
+                  {lista.itens.length === 0
+                    ? 'Busque um item acima para congelar o saldo e começar a contar.'
+                    : 'Nenhum item encontrado com este filtro.'}
+                </p>
               ) : (
-                lista.itens.map((item) => {
+                itensFiltrados.map((item) => {
                   const soma = somaContagens(item);
                   const diff = diferenca(item);
                   const tom = diff == null ? 'vazio' : diff < -0.0001 ? 'falta' : diff > 0.0001 ? 'sobra' : 'zero';
@@ -547,8 +710,12 @@ export function ListaContagem({
 
             {/* Desktop View: Wide Table */}
             <div className="hidden md:block overflow-x-auto">
-              {lista.itens.length === 0 ? (
-                <p className="px-6 py-14 text-center text-sm text-zinc-500">Busque um item acima para congelar o saldo e começar a contar.</p>
+              {itensFiltrados.length === 0 ? (
+                <p className="px-6 py-14 text-center text-sm text-zinc-500">
+                  {lista.itens.length === 0
+                    ? 'Busque um item acima para congelar o saldo e começar a contar.'
+                    : 'Nenhum item encontrado com este filtro.'}
+                </p>
               ) : (
                 <table className="w-full text-left text-sm whitespace-nowrap">
                   <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wide text-zinc-500">
@@ -568,7 +735,7 @@ export function ListaContagem({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
-                    {lista.itens.map((item) => {
+                    {itensFiltrados.map((item) => {
                       const soma = somaContagens(item);
                       const diff = diferenca(item);
                       const anterior = somaAnterior(listas, lista, item.itemCode);

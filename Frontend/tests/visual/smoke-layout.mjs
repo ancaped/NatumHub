@@ -192,20 +192,62 @@ function mockPayload(url) {
   }
   if (p === '/api/almox/maintenances') return { maintenances: [] };
   if (p === '/api/almox/demands') return { demands: [] };
+  if (p === '/api/estoque/ordens-manuais/pendencias/por-item') {
+    return [{ itemCode: '9.15.001', entrada: 50, saida: 10, net: 40 }];
+  }
+  if (p === '/api/estoque/ordens-manuais/tipos') {
+    return [{ id: 1, name: 'Uso Interno', createdAt: '2026-12-01T10:00:00Z' }];
+  }
+  if (p === '/api/estoque/ordens-manuais/registros') {
+    return [
+      {
+        id: 1,
+        registerNumber: 'CSI-2026-0001',
+        kind: 'saida',
+        status: 'retirada',
+        createdBy: 'Operador Teste',
+        createdAt: '2026-12-17T10:00:00Z',
+      },
+    ];
+  }
+  if (p === '/api/estoque/ordens-manuais') {
+    return [
+      {
+        id: 1,
+        orderNumber: 'CSI-2026-0001',
+        kind: 'saida',
+        recordType: 'Uso Interno',
+        partnerName: 'Envase',
+        orderDate: '2026-12-17',
+        status: 'OPEN',
+        notes: 'Amostra de lote',
+        createdBy: 'Operador Teste',
+        createdAt: '2026-12-17T10:00:00Z',
+        items: [{ id: 1, itemCode: '9.15.001', description: 'Ácido Cítrico Anidro', unit: 'KG', qty: 10 }],
+      },
+    ];
+  }
   if (p.includes('demands')) {
     return [
       {
-        itemCode: '01.001',
+        itemCode: '9.15.001',
         description: 'Lauril Éter Sulfato de Sódio',
         unit: 'KG',
         currentStock: 120,
+        reservedQty: 30,
+        reservedQtyOrdens: 30,
+        inProduction: 0,
+        inOrders: 200,
+        avg2024: 400,
+        avg2025: 420,
+        avg2026: 450,
         overallAvg: 450,
         futureStockForecast: -180,
         estimatedDurationDays: 8,
         triggerDays: 30,
         targetDays: 90,
         recommendedQty: 1200,
-        urgency: 'critico',
+        urgency: 'critical',
         lastSupplierInvoice: 'OXITENO',
       },
     ];
@@ -351,8 +393,10 @@ async function run() {
     { name: 'planejamento-mobile', path: '/?module=planejamento_producao', width: 390, height: 844, auth: true, expectText: 'sem peso' },
     { name: 'compras-desktop', path: '/?module=compras_materia_prima', width: 1366, height: 768, auth: true },
     { name: 'compras-mobile', path: '/?module=compras_materia_prima', width: 390, height: 844, auth: true },
-    { name: 'estoque-desktop', path: '/?module=estoque_materia_prima', width: 1366, height: 768, auth: true },
-    { name: 'estoque-mobile', path: '/?module=estoque_materia_prima', width: 390, height: 844, auth: true },
+    { name: 'estoque-desktop', path: '/?module=estoque_materia_prima', width: 1366, height: 768, auth: true, expectText: 'Lauril' },
+    { name: 'estoque-mobile', path: '/?module=estoque_materia_prima', width: 390, height: 844, auth: true, expectText: 'Lauril' },
+    { name: 'ordens-manuais-desktop', path: '/?module=estoque_ordens_manuais', width: 1366, height: 768, auth: true, expectText: 'CSI-2026-0001' },
+    { name: 'ordens-manuais-mobile', path: '/?module=estoque_ordens_manuais', width: 390, height: 844, auth: true, expectText: 'CSI-2026-0001' },
     { name: 'almox-desktop', path: '/?module=estoque_almoxarifado', width: 1366, height: 768, auth: true, expectText: 'Papel Toalha' },
     { name: 'almox-mobile', path: '/?module=estoque_almoxarifado', width: 390, height: 844, auth: true, expectText: 'Papel Toalha' },
     { name: 'equipamentos-desktop', path: '/?module=estoque_equipamentos', width: 1366, height: 768, auth: true, expectText: 'Envasadora' },
@@ -396,6 +440,15 @@ async function run() {
 
       await cdp('Page.navigate', { url: `http://127.0.0.1:${appPort}${item.path}` });
       await new Promise((r) => setTimeout(r, 1500));
+      for (let w = 0; w < 10; w++) {
+        const probe = await cdp('Runtime.evaluate', {
+          expression: `(document.body.innerText || '').trim()`,
+          returnByValue: true,
+        });
+        const t = probe.result.value || '';
+        if (t && !t.endsWith('Carregando...') && (!item.expectText || t.includes(item.expectText))) break;
+        await new Promise((r) => setTimeout(r, 300));
+      }
 
       const metrics = await cdp('Runtime.evaluate', {
         expression: `({

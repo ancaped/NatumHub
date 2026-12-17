@@ -69,6 +69,7 @@ pub struct ItemSearchHit {
     pub description: String,
     pub unit: String,
     pub category_id: Option<String>,
+    pub stock: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -572,3 +572,103 @@ export function printSingleOrder(o: PrintOrder) {
 
   printHtmlDocument(`Ordem ${o.orderNumber}`, body);
 }
+
+export type PrintCountItem = {
+  itemCode: string;
+  description: string;
+  unit: string;
+  saldo: number;
+  reservado: number;
+  emPedido: number;
+  contagem1: number | null;
+  contagem2: number | null;
+  contagem3: number | null;
+  soma: number | null;
+  diferenca: number | null;
+};
+
+/** Impressão A4 da lista de contagem física (com espaços em branco se ainda não contado). */
+export function printContagemLista(opts: {
+  titulo: string;
+  escopoLabel: string;
+  statusLabel: string;
+  criadaEm: string;
+  criadaPor?: string | null;
+  reservadoLabel: string;
+  emPedidoLabel: string;
+  itens: PrintCountItem[];
+}) {
+  const { itens } = opts;
+  const rows = itens
+    .map((it, idx) => {
+      const diffTxt =
+        it.diferenca == null
+          ? ''
+          : it.diferenca < -0.0001
+            ? `Falta ${fmtNum(Math.abs(it.diferenca))}`
+            : it.diferenca > 0.0001
+              ? `Sobra ${fmtNum(it.diferenca)}`
+              : 'Conforme';
+      return `<tr>
+        <td class="text-center" style="color: #6b7280;">${idx + 1}</td>
+        <td class="mono font-bold">${escapeHtml(it.itemCode)}</td>
+        <td class="font-bold">${escapeHtml(it.description)}</td>
+        <td class="text-right mono">${fmtNum(it.saldo)} ${escapeHtml(it.unit)}</td>
+        <td class="text-right mono">${it.reservado ? fmtNum(it.reservado) : '—'}</td>
+        <td class="text-right mono">${it.emPedido ? fmtNum(it.emPedido) : '—'}</td>
+        <td class="text-right mono">${it.contagem1 != null ? fmtNum(it.contagem1) : '&nbsp;'}</td>
+        <td class="text-right mono">${it.contagem2 != null ? fmtNum(it.contagem2) : '&nbsp;'}</td>
+        <td class="text-right mono">${it.contagem3 != null ? fmtNum(it.contagem3) : '&nbsp;'}</td>
+        <td class="text-right mono font-bold">${it.soma != null ? fmtNum(it.soma) : '&nbsp;'}</td>
+        <td class="text-right font-bold">${escapeHtml(diffTxt)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const body = `
+<header>
+  <h1 class="header-title">${escapeHtml(opts.titulo)}</h1>
+  <div class="header-meta">
+    <div>Escopo: <strong>${escapeHtml(opts.escopoLabel)}</strong></div>
+    <div>Situação: <strong>${escapeHtml(opts.statusLabel)}</strong></div>
+    <div>Criada em: <strong>${escapeHtml(opts.criadaEm)}</strong>${opts.criadaPor ? ` (${escapeHtml(opts.criadaPor)})` : ''}</div>
+  </div>
+</header>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width: 24px; text-align: center;">#</th>
+      <th style="width: 90px;">Código</th>
+      <th>Item</th>
+      <th style="width: 65px; text-align: right;">Saldo ERP</th>
+      <th style="width: 60px; text-align: right;">${escapeHtml(opts.reservadoLabel)}</th>
+      <th style="width: 60px; text-align: right;">${escapeHtml(opts.emPedidoLabel)}</th>
+      <th style="width: 48px; text-align: right;">Cont. 1</th>
+      <th style="width: 48px; text-align: right;">Cont. 2</th>
+      <th style="width: 48px; text-align: right;">Cont. 3</th>
+      <th style="width: 52px; text-align: right;">Soma</th>
+      <th style="width: 65px; text-align: right;">Diferença</th>
+    </tr>
+  </thead>
+  <tbody>${rows || '<tr><td colspan="11" class="text-center">Lista sem itens</td></tr>'}</tbody>
+</table>
+
+<div class="signatures">
+  <div class="signature-box">
+    <div class="signature-line"></div>
+    <div class="signature-title">Conferente</div>
+  </div>
+  <div class="signature-box">
+    <div class="signature-line"></div>
+    <div class="signature-title">Responsável pelo Estoque</div>
+  </div>
+</div>
+
+<footer>
+  <div>Nexus — Lista de Contagem Física</div>
+  <div>${itens.length} itens</div>
+</footer>`;
+
+  printHtmlDocument(opts.titulo, body);
+}

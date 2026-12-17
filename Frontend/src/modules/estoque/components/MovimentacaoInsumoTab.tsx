@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiJson } from '../../geral/lib/http';
 import { cn } from '../../geral/lib/utils';
+import {
+  BannerAviso,
+  EmptyState,
+  LoadingState,
+  StatusBadge,
+  TabelaResponsiva,
+  type BadgeVariante,
+} from '../../geral/components/ui';
 
 interface Movimento {
   data: string;
@@ -37,11 +44,20 @@ interface Resposta {
   resumo: Resumo;
 }
 
-const ORIGEM: Record<Movimento['origem'], { label: string; cls: string }> = {
-  ajuste: { label: 'Acerto/Ajuste', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-  lote: { label: 'Lote', cls: 'bg-zinc-100 text-zinc-700 border-zinc-200' },
-  nf: { label: 'NF', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+type OrigemFiltro = 'todos' | Movimento['origem'];
+
+const ORIGEM: Record<Movimento['origem'], { label: string; variante: BadgeVariante }> = {
+  ajuste: { label: 'Acerto/Ajuste', variante: 'alerta' },
+  lote: { label: 'Lote', variante: 'neutro' },
+  nf: { label: 'NF', variante: 'sucesso' },
 };
+
+const PERIODOS = [
+  { id: '30d', label: '30d', dias: -30 },
+  { id: '90d', label: '90d', dias: -90 },
+  { id: '6m', label: '6m', dias: -180 },
+  { id: '12m', label: '12m', dias: -365 },
+] as const;
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
@@ -59,6 +75,7 @@ function dataBr(iso: string): string {
 export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
   const [desde, setDesde] = useState(() => isoDias(-90));
   const [ate, setAte] = useState(() => isoDias(0));
+  const [origemFiltro, setOrigemFiltro] = useState<OrigemFiltro>('todos');
   const [dados, setDados] = useState<Resposta | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -79,25 +96,91 @@ export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
   }, [codigo, desde, ate]);
 
   const r = dados?.resumo;
+  const hoje = isoDias(0);
+
+  const movimentosFiltrados = useMemo(() => {
+    const lista = dados?.movimentos ?? [];
+    if (origemFiltro === 'todos') return lista;
+    return lista.filter((m) => m.origem === origemFiltro);
+  }, [dados, origemFiltro]);
 
   return (
     <div className="space-y-3 text-left">
       <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+        <div className="flex flex-wrap items-center gap-1">
+          {PERIODOS.map((p) => {
+            const ativo = desde === isoDias(p.dias) && ate === hoje;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setDesde(isoDias(p.dias));
+                  setAte(hoje);
+                }}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer max-md:min-h-10',
+                  ativo
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50',
+                )}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
         <label className="flex items-center gap-1.5">
           De
-          <input type="date" value={desde} max={ate} onChange={(e) => e.target.value && setDesde(e.target.value)}
-            className="border border-zinc-200 rounded-lg px-2 py-1 text-xs" />
+          <input
+            type="date"
+            value={desde}
+            max={ate}
+            onChange={(e) => e.target.value && setDesde(e.target.value)}
+            className="border border-zinc-200 rounded-lg px-2 py-1 text-xs max-md:min-h-10"
+          />
         </label>
         <label className="flex items-center gap-1.5">
           Até
-          <input type="date" value={ate} min={desde} onChange={(e) => e.target.value && setAte(e.target.value)}
-            className="border border-zinc-200 rounded-lg px-2 py-1 text-xs" />
+          <input
+            type="date"
+            value={ate}
+            min={desde}
+            onChange={(e) => e.target.value && setAte(e.target.value)}
+            className="border border-zinc-200 rounded-lg px-2 py-1 text-xs max-md:min-h-10"
+          />
         </label>
-        {carregando && <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />}
       </div>
 
+      {dados && (
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              { id: 'todos', label: `Todos (${dados.movimentos.length})` },
+              { id: 'ajuste', label: `Ajustes (${dados.movimentos.filter((m) => m.origem === 'ajuste').length})` },
+              { id: 'lote', label: `Lotes (${dados.movimentos.filter((m) => m.origem === 'lote').length})` },
+              { id: 'nf', label: `NFs (${dados.movimentos.filter((m) => m.origem === 'nf').length})` },
+            ] as { id: OrigemFiltro; label: string }[]
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setOrigemFiltro(f.id)}
+              className={cn(
+                'px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer max-md:min-h-10',
+                origemFiltro === f.id
+                  ? 'bg-zinc-900 text-white border-zinc-900'
+                  : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50',
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {r && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-y border-zinc-100 py-2 text-xs text-zinc-600">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-y border-zinc-100 py-2 text-xs text-zinc-600">
           {r.estoqueInicio != null && <span>Estoque no início <b className="text-zinc-900">{fmt(r.estoqueInicio)}</b></span>}
           <span>Entradas <b className="text-emerald-700">{fmt(r.entradas)}</b></span>
           <span>Saídas <b className="text-rose-700">{fmt(r.saidas)}</b></span>
@@ -110,69 +193,104 @@ export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
             </span>
           )}
           {r.acertosGrandes > 0 && (
-            <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
-              {r.acertosGrandes} acerto(s) grande(s)
-            </span>
+            <StatusBadge variante="alerta">{r.acertosGrandes} acerto(s) grande(s)</StatusBadge>
           )}
           {r.acertosSemMotivo > 0 && (
-            <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
-              {r.acertosSemMotivo} acerto(s) sem motivo
-            </span>
+            <StatusBadge variante="alerta">{r.acertosSemMotivo} acerto(s) sem motivo</StatusBadge>
           )}
         </div>
       )}
 
-      {erro && <p className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{erro}</p>}
+      {erro && <BannerAviso variante="erro" mensagem={erro} />}
 
-      {dados && dados.movimentos.length === 0 && !carregando && (
-        <p className="rounded-xl border border-zinc-100 bg-zinc-50 p-4 text-center text-xs text-zinc-500">
-          Nenhum movimento no período.
-        </p>
-      )}
-
-      {dados && dados.movimentos.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 font-bold text-zinc-600">
-              <tr>
-                <th className="px-3 py-2">Data/hora</th>
-                <th className="px-3 py-2">Origem</th>
-                <th className="px-3 py-2">E/S</th>
-                <th className="px-3 py-2 text-right">Qtde</th>
-                <th className="px-3 py-2">Lote</th>
-                <th className="px-3 py-2">Usuário</th>
-                <th className="px-3 py-2">Motivo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {dados.movimentos.map((m, i) => {
-                const o = ORIGEM[m.origem];
-                return (
-                  <tr key={i} className={cn('hover:bg-zinc-50/60', m.origem === 'ajuste' && 'bg-amber-50/40')}>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-zinc-700">
-                      {dataBr(m.data)} {m.hora}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className={cn('rounded-md border px-1.5 py-0.5 text-[11px] font-bold', o.cls)}>{o.label}</span>
-                      {m.origem === 'ajuste' && (
-                        <span className="ml-1 text-[11px] text-zinc-400">{m.tipo.replace(/_/g, ' ')}</span>
-                      )}
-                    </td>
-                    <td className={cn('px-3 py-2 font-bold', m.es === 'E' ? 'text-emerald-700' : 'text-rose-700')}>{m.es}</td>
-                    <td className="px-3 py-2 text-right font-mono font-semibold text-zinc-900">{fmt(m.qtde)}</td>
-                    <td className="px-3 py-2 font-mono text-zinc-600">{m.lote ?? m.loteFornecedor ?? m.documento ?? '-'}</td>
-                    <td className="px-3 py-2 text-zinc-600">{m.usuario ?? '-'}</td>
-                    <td className="max-w-[220px] truncate px-3 py-2 text-zinc-600" title={m.motivo ?? ''}>
-                      {m.origem === 'nf' && m.documento ? `${m.documento} · ` : ''}
-                      {m.motivo ?? '-'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {carregando ? (
+        <LoadingState mensagem="Carregando movimentação do ERP…" />
+      ) : dados && movimentosFiltrados.length === 0 ? (
+        <EmptyState
+          titulo="Nenhum movimento no período"
+          descricao={origemFiltro !== 'todos' ? 'Nenhum movimento encontrado para esta origem.' : undefined}
+        />
+      ) : dados ? (
+        <TabelaResponsiva
+          mobileCards={movimentosFiltrados.map((m, i) => {
+            const o = ORIGEM[m.origem];
+            const isEntrada = m.es === 'E';
+            return (
+              <div
+                key={i}
+                className={cn(
+                  'border border-zinc-200 rounded-xl p-3 space-y-1.5 text-xs',
+                  m.origem === 'ajuste' ? 'bg-amber-50/40' : 'bg-white',
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <StatusBadge variante={o.variante}>{o.label}</StatusBadge>
+                    {m.origem === 'ajuste' && (
+                      <span className="text-[11px] text-zinc-500">{m.tipo.replace(/_/g, ' ')}</span>
+                    )}
+                  </div>
+                  <span className="font-mono text-[11px] text-zinc-500">
+                    {dataBr(m.data)} {m.hora}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <strong className={cn('font-mono text-sm', isEntrada ? 'text-emerald-700' : 'text-rose-700')}>
+                    {isEntrada ? '+' : '-'}{fmt(m.qtde)}
+                  </strong>
+                  <span className="font-mono text-[11px] text-zinc-500 truncate">
+                    {m.lote ?? m.loteFornecedor ?? m.documento ?? '—'}
+                  </span>
+                </div>
+                {(m.usuario || m.motivo) && (
+                  <div className="text-[11px] text-zinc-600 border-t border-zinc-100 pt-1">
+                    {m.usuario && <span className="font-semibold mr-2">{m.usuario}</span>}
+                    <span>{m.origem === 'nf' && m.documento ? `${m.documento} · ` : ''}{m.motivo ?? ''}</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        >
+          <thead className="border-b border-zinc-200 bg-zinc-50 font-bold text-zinc-600">
+            <tr>
+              <th className="px-3 py-2">Data/hora</th>
+              <th className="px-3 py-2">Origem</th>
+              <th className="px-3 py-2">E/S</th>
+              <th className="px-3 py-2 text-right">Qtde</th>
+              <th className="px-3 py-2">Lote</th>
+              <th className="px-3 py-2">Usuário</th>
+              <th className="px-3 py-2">Motivo</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100">
+            {movimentosFiltrados.map((m, i) => {
+              const o = ORIGEM[m.origem];
+              return (
+                <tr key={i} className={cn('hover:bg-zinc-50/60', m.origem === 'ajuste' && 'bg-amber-50/40')}>
+                  <td className="whitespace-nowrap px-3 py-2 font-mono text-zinc-700">
+                    {dataBr(m.data)} {m.hora}
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusBadge variante={o.variante}>{o.label}</StatusBadge>
+                    {m.origem === 'ajuste' && (
+                      <span className="ml-1 text-[11px] text-zinc-400">{m.tipo.replace(/_/g, ' ')}</span>
+                    )}
+                  </td>
+                  <td className={cn('px-3 py-2 font-bold', m.es === 'E' ? 'text-emerald-700' : 'text-rose-700')}>{m.es}</td>
+                  <td className="px-3 py-2 text-right font-mono font-semibold text-zinc-900">{fmt(m.qtde)}</td>
+                  <td className="px-3 py-2 font-mono text-zinc-600">{m.lote ?? m.loteFornecedor ?? m.documento ?? '-'}</td>
+                  <td className="px-3 py-2 text-zinc-600">{m.usuario ?? '-'}</td>
+                  <td className="max-w-[220px] truncate px-3 py-2 text-zinc-600" title={m.motivo ?? ''}>
+                    {m.origem === 'nf' && m.documento ? `${m.documento} · ` : ''}
+                    {m.motivo ?? '-'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TabelaResponsiva>
+      ) : null}
       <p className="text-[11px] text-zinc-400">
         Fontes do ERP: acertos/ajustes (ENTDEVINS), reservas por lote e entradas por NF. O Nexus guarda só o estoque
         atual, por isso não há comparação de estoque início/fim.
@@ -180,5 +298,3 @@ export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
     </div>
   );
 }
-
-export default MovimentacaoInsumoTab;
