@@ -8,54 +8,52 @@ Stack: **Rust Axum (Servidor Headless :3001) + React SPA (Vite / Tailwind) + Pos
 
 ## 1. Arquitetura do Sistema
 
-- **Backend Headless (`nexus-server`):** Desenvolvido em Rust com Axum e Tokio. Atende às rotas REST (`/api/...`) e serve diretamente os arquivos estáticos compilados do frontend (`Frontend/dist`).
-- **Frontend SPA:** Desenvolvido em React + TypeScript + Vite + Tailwind CSS.
-- **Acesso Operacional:** 100% via navegador web (`http://nexus.local:3001` ou IP do servidor / Tailscale). Não requer instalação local nos terminais clientes.
-- **Servidor Dedicado (ZimaOS):** Arquitetura com 5 containers independentes:
-  - `nexus-prod` (`:3001`): Produção oficial da fábrica
-  - `nexus-dev` (`:3002`): Homologação para testes de agentes e novos módulos
-  - `postgres-prod` (`:5432`): Banco `natumhub`
-  - `postgres-dev` (`:5433`): Banco `natumhub_dev`
-  - `ai-memory` (`:49374`): Servidor de memória persistente e MCP para agentes de IA
+- **Backend Headless (`nexus-server`):** Rust + Axum + Tokio. Atende às rotas REST (`/api/...`) e serve o frontend compilado (`Frontend/dist`).
+- **Frontend SPA:** React + TypeScript + Vite + Tailwind CSS v4 (design system HSL Zinc em `Frontend/src/index.css` e `Frontend/src/modules/geral/components/ui/`).
+- **Acesso Operacional:** 100% web em navegador (`http://nexus.local:3001`, IP local ou Tailscale).
+- **Containers ZimaOS:** `nexus-prod` (`:3001`), `nexus-dev` (`:3002`), `postgres-prod` (`:5432`), `postgres-dev` (`:5433`) e `ai-memory` (`:49374`).
 
 ---
 
 ## 2. Estrutura do Repositório
 
 ```text
-├── Backend/        # Código Rust do servidor HTTP Axum, módulos de negócio e rotas REST
-├── Frontend/       # Código React + Vite + Tailwind da interface do usuário
+├── Backend/        # Servidor Rust Axum, módulos de negócio, rotas REST e migrações SQL
+├── Frontend/       # Interface React + TypeScript + Vite + Tailwind
+│   ├── src/modules/geral/components/ui/   # Design System padrão (Button, Card, BannerAviso, etc.)
+│   ├── src/modules/geral/lib/             # Utilitários únicos (http, apiError, format, auth)
+│   └── scripts/lint-ui.mjs                # Checagem em catraca de tokens/cores/textos
 ├── docker/         # Dockerfiles e composições ZimaOS
-├── erp-import/     # Scripts SQL para extração e espelhamento do ERP legado
-├── scripts/        # Utilitários de deploy (deploy_zimaos.sh), backups e sincronização
-├── Saves/          # Configurações locais sensíveis (postgres.env, client_config.json)
-├── AGENTS.md       # Diretrizes canônicas para agentes de IA e índice do ai-memory
+├── erp-import/     # Scripts SQL para espelhamento do ERP legado
+├── scripts/        # Scripts de deploy (deploy_zimaos.sh / autodeploy_zimaos.sh) e manutenção
+├── Saves/          # Configurações locais sensíveis (fora do git)
+├── AGENTS.md       # Diretrizes canônicas para agentes e catálogo de memória
 └── CLAUDE.md       # Roteamento padrão (@AGENTS.md)
 ```
 
 ---
 
-## 3. Comandos de Validação e Deploy
+## 3. Como Rodar e Validar Localmente
 
 ```bash
-# Validar compilação do Backend (0 erros):
+# Backend: validar compilação e testes unitários
 cd Backend
 cargo check --bin nexus-server --no-default-features
+cargo test --no-default-features
 
-# Build de produção do Frontend:
+# Frontend: checagem visual em catraca, build de produção e testes unitários
 cd ../Frontend
+npm install
+npm run lint:ui
 npm run build
-
-# Deploy automatizado no ZimaOS via SSH + BuildKit:
-./scripts/deploy_zimaos.sh dev    # Atualiza o container nexus-dev (:3002)
-./scripts/deploy_zimaos.sh prod   # Atualiza o container nexus-prod (:3001)
+npm run test:unit
 ```
+
+Para desenvolvimento com hot reload no Frontend: `npm run dev` em `Frontend/` apontando para `nexus-server` local em `:3001`.
 
 ---
 
 ## 4. Memória de Longo Prazo e Regras para Agentes
 
-Toda a documentação técnica, regras de cálculo (MRP/Estoque), decisões arquiteturais (ADRs), padrões visuais e fluxos de negócio residem no **`ai-memory`** (`http://<IP_ZIMAOS>:49374`).
-
-Consulte o arquivo [`AGENTS.md`](AGENTS.md) para o catálogo completo de tópicos e páginas.
-
+Decisões arquiteturais, regras de cálculo (MRP/Estoque), padrões visuais e fluxos de negócio ficam no **`ai-memory`** (`http://<IP_ZIMAOS>:49374`).
+Consulte [`AGENTS.md`](AGENTS.md) para regras de módulos, workflow e lista completa de páginas.
