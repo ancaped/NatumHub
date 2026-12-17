@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "lint:ui": "node scripts/lint-ui.mjs",
     "test:unit": "node --import ./tests/resolver-ts.mjs --test \"tests/unit/*.test.ts\""
   },
   "dependencies": {

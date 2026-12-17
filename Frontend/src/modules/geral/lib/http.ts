@@ -5,6 +5,7 @@
 
 import { getApiOrigin, loadConnectionConfig } from './connectionConfig';
 import { getAuthToken, clearAuthSession } from './auth';
+import { extrairMensagemCorpoApi, mensagemPorStatusHttp } from './apiError';
 
 export function resolveApiOrigin(): string {
   return getApiOrigin();
@@ -126,7 +127,8 @@ export async function apiJson<T = unknown>(path: string, init?: RequestInit & { 
 
   if (!res.ok) {
     const msg =
-      (body && typeof body === 'object' && 'error' in body && String((body as { error: unknown }).error)) ||
+      extrairMensagemCorpoApi(body) ||
+      mensagemPorStatusHttp(res.status) ||
       `HTTP ${res.status} em ${path}`;
     throw new ApiError(msg, res.status, body);
   }

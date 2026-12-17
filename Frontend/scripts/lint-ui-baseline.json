@@ -1,0 +1,72 @@
+{
+  "administrativo": {
+    "offPaletteTailwind": 16,
+    "hexLiteral": 75,
+    "microText": 300,
+    "nativeDialog": 1,
+    "customOverlay": 0
+  },
+  "compras": {
+    "offPaletteTailwind": 132,
+    "hexLiteral": 69,
+    "microText": 243,
+    "nativeDialog": 49,
+    "customOverlay": 4
+  },
+  "estoque": {
+    "offPaletteTailwind": 111,
+    "hexLiteral": 0,
+    "microText": 224,
+    "nativeDialog": 3,
+    "customOverlay": 6
+  },
+  "expedicao": {
+    "offPaletteTailwind": 1,
+    "hexLiteral": 240,
+    "microText": 62,
+    "nativeDialog": 0,
+    "customOverlay": 0
+  },
+  "ferramentas": {
+    "offPaletteTailwind": 61,
+    "hexLiteral": 1,
+    "microText": 48,
+    "nativeDialog": 15,
+    "customOverlay": 3
+  },
+  "financeiro": {
+    "offPaletteTailwind": 3,
+    "hexLiteral": 0,
+    "microText": 5,
+    "nativeDialog": 0,
+    "customOverlay": 0
+  },
+  "geral": {
+    "offPaletteTailwind": 9,
+    "hexLiteral": 4,
+    "microText": 158,
+    "nativeDialog": 7,
+    "customOverlay": 3
+  },
+  "producao": {
+    "offPaletteTailwind": 72,
+    "hexLiteral": 227,
+    "microText": 632,
+    "nativeDialog": 26,
+    "customOverlay": 4
+  },
+  "qualidade": {
+    "offPaletteTailwind": 26,
+    "hexLiteral": 46,
+    "microText": 134,
+    "nativeDialog": 2,
+    "customOverlay": 2
+  },
+  "vendas": {
+    "offPaletteTailwind": 0,
+    "hexLiteral": 0,
+    "microText": 28,
+    "nativeDialog": 0,
+    "customOverlay": 0
+  }
+}
