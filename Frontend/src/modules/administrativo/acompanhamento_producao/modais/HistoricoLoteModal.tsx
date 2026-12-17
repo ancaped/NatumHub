@@ -51,7 +51,7 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                           {metrics.totalDuration}
                         </span>
                         {metrics.totalIsCompleted && (
-                          <span className="text-[11px] md:text-[10px] text-emerald-600 font-medium">✓ finalizado</span>
+                          <span className="text-[11px] md:text-[11px] text-emerald-600 font-medium">✓ finalizado</span>
                         )}
                       </div>
                     </div>
@@ -77,7 +77,7 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                               {st.label}
                             </span>
                             {st.isActive ? (
-                              <span className="px-1.5 py-0.5 rounded-md text-[11px] md:text-[9px] font-bold bg-zinc-100 text-zinc-800 animate-pulse">
+                              <span className="px-1.5 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-zinc-100 text-zinc-800 animate-pulse">
                                 Ativa
                               </span>
                             ) : st.isCompleted ? (
@@ -86,7 +86,7 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                           </div>
 
                           <div className="mt-2 flex items-baseline justify-between pt-1.5 border-t border-zinc-100">
-                            <span className="text-[11px] md:text-[10px] text-zinc-400 font-medium">Duração:</span>
+                            <span className="text-[11px] md:text-[11px] text-zinc-400 font-medium">Duração:</span>
                             <span className={cn(
                               "font-mono font-bold text-xs",
                               st.isActive ? "text-zinc-700 font-extrabold" : st.isCompleted ? "text-zinc-900" : "text-zinc-400"
@@ -129,17 +129,17 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                           <Droplets className="h-4 w-4 text-zinc-600" />
                           Estimativa de Envase ({linEnvase})
                         </span>
-                        <span className="font-mono text-[11px] md:text-[10px] bg-zinc-100 text-zinc-900 px-2 py-0.5 rounded font-bold">
+                        <span className="font-mono text-[11px] md:text-[11px] bg-zinc-100 text-zinc-900 px-2 py-0.5 rounded font-bold">
                           1.200 un/h nominal
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 font-mono">
                         <div>
-                          <span className="text-[11px] md:text-[10px] text-zinc-400 block font-sans">Tempo Previsto:</span>
+                          <span className="text-[11px] md:text-[11px] text-zinc-400 block font-sans">Tempo Previsto:</span>
                           <span className="font-bold text-zinc-900">{tempoFmtEnvase}</span>
                         </div>
                         <div>
-                          <span className="text-[11px] md:text-[10px] text-zinc-400 block font-sans">Início do Envase:</span>
+                          <span className="text-[11px] md:text-[11px] text-zinc-400 block font-sans">Início do Envase:</span>
                           <span className="text-zinc-800">{historyModalLote.dataEnvase ? formatDateTime(historyModalLote.dataEnvase) : 'Aguardando linha'}</span>
                         </div>
                       </div>
@@ -152,25 +152,25 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                           <CheckSquare className="h-4 w-4 text-emerald-600" />
                           Histórico de Rendimento & Fechamento de Massa
                         </span>
-                        <span className="font-mono text-[11px] md:text-[10px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">
+                        <span className="font-mono text-[11px] md:text-[11px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">
                           {rendPct > 0 ? `${rendPct}% aproveitamento` : 'Em processamento'}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
                         <div className="bg-white p-2 rounded-lg border border-zinc-200">
-                          <span className="text-[11px] md:text-[9px] uppercase font-bold text-zinc-400 block font-sans">Planejado</span>
+                          <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Planejado</span>
                           <span className="font-bold text-zinc-800">{totalMassa} kg</span>
                         </div>
                         <div className="bg-white p-2 rounded-lg border border-zinc-200">
-                          <span className="text-[11px] md:text-[9px] uppercase font-bold text-zinc-600 block font-sans">Apontado</span>
+                          <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-600 block font-sans">Apontado</span>
                           <span className="font-bold text-zinc-700">{massaReal} kg</span>
                         </div>
                         <div className="bg-white p-2 rounded-lg border border-emerald-200">
-                          <span className="text-[11px] md:text-[9px] uppercase font-bold text-emerald-600 block font-sans">Rendimento</span>
+                          <span className="text-[11px] md:text-[11px] uppercase font-bold text-emerald-600 block font-sans">Rendimento</span>
                           <span className="font-bold text-emerald-700">{rendPct > 0 ? `${rendPct}%` : '—'}</span>
                         </div>
                         <div className="bg-white p-2 rounded-lg border border-zinc-200">
-                          <span className="text-[11px] md:text-[9px] uppercase font-bold text-zinc-400 block font-sans">Saldo/Perda</span>
+                          <span className="text-[11px] md:text-[11px] uppercase font-bold text-zinc-400 block font-sans">Saldo/Perda</span>
                           <span className="font-bold text-amber-700">{saldKg} kg</span>
                         </div>
                       </div>
@@ -185,7 +185,7 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
               })()}
 
               <div className="bg-zinc-50 border border-zinc-200/80 rounded-lg p-4 space-y-2">
-                <span className="text-[11px] md:text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                <span className="text-[11px] md:text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
                   Datas Registradas por Etapa
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -228,7 +228,7 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
               </div>
 
               <div className="space-y-2 pt-2">
-                <span className="text-[11px] md:text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                <span className="text-[11px] md:text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
                   Linha do Tempo de Alterações
                 </span>
 
@@ -256,7 +256,7 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                         >
                           <div className="flex items-center gap-2">
                             <span className={cn(
-                              "px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold border",
+                              "px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold border",
                               entry.status === 'Previsão Alterada'
                                 ? "bg-zinc-50 text-zinc-700 border-zinc-200"
                                 : getBadgeClass(entry.status)
@@ -267,14 +267,14 @@ export default function HistoricoLoteModal({ getBadgeClass, historyList, history
                               <span className="font-bold text-zinc-900">{entry.changedBy || 'Operador'}</span>
                               {entry.notes && (
                                 <span className={cn(
-                                  "text-[11px] md:text-[10px] ml-1.5 font-bold",
+                                  "text-[11px] md:text-[11px] ml-1.5 font-bold",
                                   entry.status === 'Previsão Alterada' ? "text-zinc-800" : "text-amber-800"
                                 )}>
                                   • {entry.notes}
                                 </span>
                               )}
                               {durationInStatus && (
-                                <div className="text-[11px] md:text-[10px] text-zinc-400 mt-0.5">
+                                <div className="text-[11px] md:text-[11px] text-zinc-400 mt-0.5">
                                   Permaneceu por: <strong className="font-mono text-zinc-600">{durationInStatus}</strong>
                                 </div>
                               )}

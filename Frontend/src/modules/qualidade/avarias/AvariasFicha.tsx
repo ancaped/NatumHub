@@ -34,9 +34,9 @@ export type AvariaFicha = {
 
 const DESTINOS = [
   { id: 'retorno_estoque', label: 'Retorno ao estoque', tone: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
-  { id: 'reparo', label: 'Reparo de embalagem', tone: 'bg-blue-50 border-blue-200 text-blue-800' },
+  { id: 'reparo', label: 'Reparo de embalagem', tone: 'bg-zinc-50 border-zinc-200 text-zinc-900' },
   { id: 'descarte', label: 'Descarte', tone: 'bg-rose-50 border-rose-200 text-rose-800' },
-  { id: 'devolucao_fornecedor', label: 'Devolução ao fornecedor', tone: 'bg-blue-50 border-blue-200 text-blue-800' },
+  { id: 'devolucao_fornecedor', label: 'Devolução ao fornecedor', tone: 'bg-zinc-50 border-zinc-200 text-zinc-900' },
 ] as const;
 
 function statusLabel(row: AvariaFicha) {
@@ -171,28 +171,28 @@ export default function AvariasFicha({
           </div>
           <div className="grid grid-cols-2 gap-3 content-start">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Código</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Código</div>
               <div className="font-mono text-sm font-semibold mt-1">{row.itemCode}</div>
             </div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Lote</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Lote</div>
               <div className="font-mono text-sm font-semibold mt-1">{row.lote || '—'}</div>
             </div>
             <div className="col-span-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Descrição</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Descrição</div>
               <div className="text-sm font-medium mt-1">{row.description}</div>
             </div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Quantidade</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Quantidade</div>
               <div className="font-mono text-sm mt-1">{fmtQty(row.qty)}</div>
             </div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Local</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Local</div>
               <div className="text-sm mt-1">{row.location || '—'}</div>
             </div>
             {row.tipo && row.tipo !== 'produto_acabado' && (
               <div className="col-span-2 text-sm">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Fornecedor / NF de entrada</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Fornecedor / NF de entrada</span>
                 <div className="mt-1">{row.fornecedor || '—'} · <span className="font-mono">{row.nfEntrada || 'sem NF'}</span></div>
               </div>
             )}
@@ -211,7 +211,7 @@ export default function AvariasFicha({
 
         {row.notes && (
           <div className="rounded-xl border border-zinc-200 px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observação da coleta</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observação da coleta</div>
             <p className="text-sm text-zinc-800 mt-1">{row.notes}</p>
           </div>
         )}
@@ -222,11 +222,11 @@ export default function AvariasFicha({
               <div className="text-sm font-bold text-zinc-900">Análise</div>
             </div>
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Qual é o problema</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Qual é o problema</span>
               <textarea className={cn(fieldCls, 'min-h-20')} value={problema} onChange={(e) => setProblema(e.target.value)} />
             </label>
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">O que fazer</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">O que fazer</span>
               <textarea className={cn(fieldCls, 'min-h-20')} value={encaminhamento} onChange={(e) => setEncaminhamento(e.target.value)} />
             </label>
             <label className="flex items-center gap-2 min-h-11 text-sm text-zinc-800">
@@ -276,7 +276,7 @@ export default function AvariasFicha({
               </button>
             </div>
             <div className="space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Concluir como</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Concluir como</div>
               <div className="flex flex-wrap gap-2">
                 {DESTINOS.filter((d) => d.id !== 'devolucao_fornecedor' || (row.tipo ?? 'produto_acabado') !== 'produto_acabado').map((dest) => (
                   <button
@@ -296,19 +296,19 @@ export default function AvariasFicha({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             {row.problema && (
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Problema</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Problema</div>
                 <p className="mt-1">{row.problema}</p>
               </div>
             )}
             {row.encaminhamento && (
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">O que fazer</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">O que fazer</div>
                 <p className="mt-1">{row.encaminhamento}</p>
               </div>
             )}
             {row.fqNecessaria && (
               <div className="md:col-span-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Físico-química</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Físico-química</div>
                 <p className="mt-1">
                   {row.fqResultado === 'aprovado' ? 'Aprovado' : row.fqResultado === 'reprovado' ? 'Reprovado' : 'Pendente'}
                   {row.fqObservacao ? ` · ${row.fqObservacao}` : ''}

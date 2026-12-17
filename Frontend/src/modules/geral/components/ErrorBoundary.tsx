@@ -57,7 +57,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <div className="w-full mt-6 bg-zinc-900 text-zinc-300 p-4 rounded-xl text-left font-mono text-xs overflow-auto max-h-48 border border-zinc-800 shadow-inner">
               <span className="text-red-400 font-bold">Erro:</span> {this.state.error.message}
               {this.state.error.stack && (
-                <pre className="mt-2 text-[10px] text-zinc-500 leading-relaxed overflow-x-auto whitespace-pre">
+                <pre className="mt-2 text-[11px] text-zinc-500 leading-relaxed overflow-x-auto whitespace-pre">
                   {this.state.error.stack.split('\n').slice(0, 4).join('\n')}
                 </pre>
               )}

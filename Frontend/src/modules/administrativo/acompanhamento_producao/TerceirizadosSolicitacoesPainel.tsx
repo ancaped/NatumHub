@@ -68,7 +68,7 @@ interface Props {
 function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-0.5">{rotulo}</div>
+      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-0.5">{rotulo}</div>
       <div className="text-xs text-zinc-800">{children}</div>
     </div>
   );
@@ -556,21 +556,21 @@ export default function TerceirizadosSolicitacoesPainel({
                 <td className="whitespace-nowrap font-mono font-bold">{s.productCode}</td>
                 <td style={{ minWidth: 220, maxWidth: 360 }}>
                   <div className="font-medium">{s.productDescription}</div>
-                  {s.observacoes && <div className="text-[10px] text-zinc-400 truncate" title={s.observacoes}>{s.observacoes}</div>}
+                  {s.observacoes && <div className="text-[11px] text-zinc-400 truncate" title={s.observacoes}>{s.observacoes}</div>}
                 </td>
                 <td className="whitespace-nowrap font-mono font-bold" style={{ textAlign: 'right' }}>
-                  <div>{s.quantity.toLocaleString('pt-BR')} <span className="text-[10px] text-zinc-500 font-normal">{s.unit}</span></div>
+                  <div>{s.quantity.toLocaleString('pt-BR')} <span className="text-[11px] text-zinc-500 font-normal">{s.unit}</span></div>
                   {Boolean(s.quantityKg && s.unit === 'UN') && (
-                    <div className="text-[10px] text-zinc-400 font-normal">≈ {Number(s.quantityKg).toLocaleString('pt-BR')} kg</div>
+                    <div className="text-[11px] text-zinc-400 font-normal">≈ {Number(s.quantityKg).toLocaleString('pt-BR')} kg</div>
                   )}
                   {Boolean(s.quantityUn && s.unit === 'KG') && (
-                    <div className="text-[10px] text-zinc-400 font-normal">≈ {Number(s.quantityUn).toLocaleString('pt-BR')} un</div>
+                    <div className="text-[11px] text-zinc-400 font-normal">≈ {Number(s.quantityUn).toLocaleString('pt-BR')} un</div>
                   )}
                 </td>
                 <td className="whitespace-nowrap">{s.fornecedor || '—'}</td>
                 <td className="whitespace-nowrap">
                   {prev ? (
-                    <span className={cn('inline-flex items-center text-[10px] px-2 py-0.5 rounded-full border', prev.colorClass)}>{prev.label}</span>
+                    <span className={cn('inline-flex items-center text-[11px] px-2 py-0.5 rounded-full border', prev.colorClass)}>{prev.label}</span>
                   ) : '—'}
                 </td>
                 <td className="whitespace-nowrap">
@@ -651,7 +651,7 @@ export default function TerceirizadosSolicitacoesPainel({
                     )}
                   >
                     <div className="font-bold flex items-center gap-1">{a.ok && <Check className="h-3 w-3" />}{a.nome}: {a.ok ? 'aprovada' : 'pendente'}</div>
-                    {a.ok && <div className="text-[10px] text-zinc-500 mt-0.5">{a.por || 'Operador'}{a.em ? ` · ${formatDateTime(a.em)}` : ''}</div>}
+                    {a.ok && <div className="text-[11px] text-zinc-500 mt-0.5">{a.por || 'Operador'}{a.em ? ` · ${formatDateTime(a.em)}` : ''}</div>}
                   </button>
                 ))}
               </div>
@@ -704,7 +704,7 @@ export default function TerceirizadosSolicitacoesPainel({
                                   {l.quantityKg ? ` (${l.quantityKg.toLocaleString('pt-BR')} kg)` : ''}
                                 </span>
                               </span>
-                              <span className="flex items-center gap-2 shrink-0 text-[10px] text-zinc-500">
+                              <span className="flex items-center gap-2 shrink-0 text-[11px] text-zinc-500">
                                 {l.customStatus || l.erpStatusLabel || l.erpStatus || 'Aguardando'}
                                 {sel && <Check className="h-3.5 w-3.5 text-zinc-900" />}
                               </span>
@@ -788,7 +788,7 @@ export default function TerceirizadosSolicitacoesPainel({
                 <label className="text-xs font-bold text-zinc-700 flex items-center justify-between">
                   <span>Descrição do produto</span>
                   {pesoUn && pesoUn > 0 && (
-                    <span className="text-[10px] font-bold text-zinc-600 bg-zinc-100 px-1.5 py-0.5 rounded border border-zinc-200">
+                    <span className="text-[11px] font-bold text-zinc-600 bg-zinc-100 px-1.5 py-0.5 rounded border border-zinc-200">
                       {pesoUn >= 1 ? `${pesoUn} kg/un` : `${Math.round(pesoUn * 1000)} ml/un`}
                     </span>
                   )}
@@ -814,7 +814,7 @@ export default function TerceirizadosSolicitacoesPainel({
                   Quantidades
                 </span>
                 {pesoUn && pesoUn > 0 && (
-                  <button type="button" onClick={() => setPesoCustom(!pesoCustom)} className="text-[10px] text-zinc-600 hover:text-zinc-900 underline cursor-pointer">
+                  <button type="button" onClick={() => setPesoCustom(!pesoCustom)} className="text-[11px] text-zinc-600 hover:text-zinc-900 underline cursor-pointer">
                     {pesoCustom ? 'Ocultar fator' : 'Ajustar fator de conversão'}
                   </button>
                 )}
@@ -823,7 +823,7 @@ export default function TerceirizadosSolicitacoesPainel({
                 <div className="flex items-center gap-2 text-xs">
                   <span className="text-[11px] font-semibold shrink-0">Peso unitário:</span>
                   <input type="number" step="0.001" value={pesoUn || ''} onChange={e => aoMudarPeso(e.target.value)} placeholder="Ex: 0.5" className={cn(inputCls, 'w-24 font-mono font-bold')} />
-                  <span className="text-[10px] text-zinc-500">kg/un</span>
+                  <span className="text-[11px] text-zinc-500">kg/un</span>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">

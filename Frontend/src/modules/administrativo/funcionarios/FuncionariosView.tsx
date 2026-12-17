@@ -123,7 +123,7 @@ function Field({
 }) {
   return (
     <label className={cn('block space-y-1', className)}>
-      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{label}</span>
+      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">{label}</span>
       <input
         type={type}
         value={value}
@@ -364,7 +364,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
                     </div>
                     <span
                       className={cn(
-                        'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
+                        'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase',
                         f.podeLogar
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-zinc-100 text-zinc-600 border border-zinc-200',
@@ -378,7 +378,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
                       {f.setoresAtuacao.map((sid) => (
                         <span
                           key={sid}
-                          className="rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-700"
+                          className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700"
                         >
                           {nomeSetor(sid)}
                         </span>
@@ -395,7 +395,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
             {/* Desktop Table */}
             <div className="hidden md:block bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm">
               <table className="w-full text-sm">
-                <thead className="bg-zinc-50 text-left text-[10px] uppercase tracking-wide text-zinc-500">
+                <thead className="bg-zinc-50 text-left text-[11px] uppercase tracking-wide text-zinc-500">
                   <tr>
                     <th className="px-4 py-3">Sessão</th>
                     <th className="px-4 py-3">Colaborador</th>
@@ -416,7 +416,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'inline-flex items-center gap-1 text-[10px] font-bold uppercase',
+                            'inline-flex items-center gap-1 text-[11px] font-bold uppercase',
                             f.sessionActive ? 'text-emerald-700' : 'text-zinc-400',
                           )}
                         >
@@ -433,7 +433,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
                               <span
                                 key={sid}
                                 className={cn(
-                                  'rounded px-1.5 py-0.5 text-[10px] font-semibold',
+                                  'rounded px-1.5 py-0.5 text-[11px] font-semibold',
                                   sid === f.setorPrincipalId
                                     ? 'bg-zinc-900 text-white'
                                     : 'bg-zinc-100 text-zinc-700',
@@ -450,7 +450,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                            'rounded-full px-2 py-0.5 text-[11px] font-bold',
                             f.podeLogar
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : 'bg-zinc-100 text-zinc-600 border border-zinc-200',
@@ -535,7 +535,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
                   placeholder="Ex: Maria (Kits)"
                 />
                 <label className="block space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     Setor principal
                   </span>
                   <select
@@ -554,7 +554,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
               </div>
 
               <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
                   Setores em que aparece nos seletores
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -621,7 +621,7 @@ export default function FuncionariosView({ onBackToHub: _ }: Props) {
               <Field label="UF" value={form.addressState} onChange={(v) => setForm((p) => (p ? { ...p, addressState: v } : p))} />
               <Field label="CEP" value={form.addressZip} onChange={(v) => setForm((p) => (p ? { ...p, addressZip: v } : p))} />
               <label className="block space-y-1 sm:col-span-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
                 <textarea
                   value={form.notes}
                   onChange={(e) => setForm((p) => (p ? { ...p, notes: e.target.value } : p))}

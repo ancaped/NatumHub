@@ -599,7 +599,7 @@ export default function ToolbarElements({
               <button
                 type="button"
                 onClick={() => setAbertas((a) => ({ ...a, [s.key]: !a[s.key] }))}
-                className="w-full flex items-center justify-between px-1 py-1 text-[10px] uppercase tracking-wide text-zinc-500 hover:text-zinc-800 cursor-pointer"
+                className="w-full flex items-center justify-between px-1 py-1 text-[11px] uppercase tracking-wide text-zinc-500 hover:text-zinc-800 cursor-pointer"
               >
                 <span>{s.titulo}</span>
                 {aberta ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -629,7 +629,7 @@ export default function ToolbarElements({
                         className="w-full h-11 lg:h-8 flex items-center justify-between gap-2 px-2 rounded-md text-xs text-zinc-700 hover:bg-zinc-50 transition-colors cursor-pointer"
                       >
                         <span className="truncate text-left">{i.label}</span>
-                        {i.hint && <span className="text-[10px] text-zinc-400 shrink-0">{i.hint}</span>}
+                        {i.hint && <span className="text-[11px] text-zinc-400 shrink-0">{i.hint}</span>}
                       </button>
                     ))}
                   </div>

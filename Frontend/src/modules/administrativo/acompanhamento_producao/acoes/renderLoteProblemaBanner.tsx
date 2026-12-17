@@ -54,25 +54,25 @@ export function renderLoteProblemaBannerAcao({ handleOpenPauseModal, handleResum
               {cod ? 'Falta de Insumo / Material' : (motivo || 'Lote em Espera')}
             </span>
           </div>
-          <span className="text-[11px] md:text-[10px] text-zinc-500 underline font-normal shrink-0 hover:text-zinc-800">
+          <span className="text-[11px] md:text-[11px] text-zinc-500 underline font-normal shrink-0 hover:text-zinc-800">
             Editar
           </span>
         </div>
 
         {cod && (
-          <div className="text-[11px] md:text-[10px] font-mono bg-red-100/70 border border-red-200 px-2 py-0.5 rounded text-red-900 font-semibold truncate">
+          <div className="text-[11px] md:text-[11px] font-mono bg-red-100/70 border border-red-200 px-2 py-0.5 rounded text-red-900 font-semibold truncate">
             🚨 Faltante: [{cod}] {desc || ''}
           </div>
         )}
 
         {motivo && motivo !== 'Falta de Insumo / Matéria-Prima' && (
-          <div className="text-[11px] md:text-[10px] text-amber-900/90 italic truncate">
+          <div className="text-[11px] md:text-[11px] text-amber-900/90 italic truncate">
             Motivo: {motivo}
           </div>
         )}
 
         {isEspera && (
-          <div className="pt-1 border-t border-zinc-200/50 flex items-center justify-between text-[11px] md:text-[10px]">
+          <div className="pt-1 border-t border-zinc-200/50 flex items-center justify-between text-[11px] md:text-[11px]">
             <span className="text-zinc-500 font-normal">Fluxo pausado</span>
             <button
               type="button"

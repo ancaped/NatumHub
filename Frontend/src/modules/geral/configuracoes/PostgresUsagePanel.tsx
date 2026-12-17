@@ -81,12 +81,12 @@ export default function PostgresUsagePanel({ setMessage }: PostgresUsagePanelPro
     <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm space-y-5">
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-4">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-teal-50 text-teal-700 rounded-xl">
+          <div className="p-2 bg-emerald-50 text-emerald-700 rounded-xl">
             <HardDrive className="h-5 w-5" />
           </div>
           <div>
             <h3 className="font-black text-sm tracking-tight">Dados no PostgreSQL</h3>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+            <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
               Uso estimado · {providerLabel(data?.provider)}
               {data?.hostMasked ? ` · ${data.hostMasked}` : ''}
             </p>
@@ -136,7 +136,7 @@ export default function PostgresUsagePanel({ setMessage }: PostgresUsagePanelPro
 
           <div className="overflow-hidden rounded-xl border border-zinc-100">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 text-[10px] uppercase tracking-wider text-zinc-500">
+              <thead className="bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500">
                 <tr>
                   <th className="px-3 py-2 font-bold">Tabela</th>
                   <th className="px-3 py-2 font-bold text-right">Linhas*</th>
@@ -157,7 +157,7 @@ export default function PostgresUsagePanel({ setMessage }: PostgresUsagePanelPro
             </table>
           </div>
 
-          <p className="text-[10px] text-zinc-400 leading-relaxed">
+          <p className="text-[11px] text-zinc-400 leading-relaxed">
             {data.note || '*Estimativa (pg_stat).'}
           </p>
         </>

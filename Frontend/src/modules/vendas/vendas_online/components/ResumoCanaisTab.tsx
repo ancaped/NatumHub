@@ -65,7 +65,7 @@ export function ResumoCanaisTab({
         <div className="panel-card p-3 text-xs space-y-2">
           {canais.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              <span className="font-bold uppercase tracking-wider text-zinc-500 text-[10px]">
+              <span className="font-bold uppercase tracking-wider text-zinc-500 text-[11px]">
                 Canais ({dias}d)
               </span>
               {canais.map((c) => (
@@ -90,7 +90,7 @@ export function ResumoCanaisTab({
 
           {meses.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-2 border-t border-zinc-100">
-              <span className="font-bold uppercase tracking-wider text-zinc-500 text-[10px]">
+              <span className="font-bold uppercase tracking-wider text-zinc-500 text-[11px]">
                 Média mensal ({mesesFechadosConsiderados}m fechados)
               </span>
               {meses.map((m) => (

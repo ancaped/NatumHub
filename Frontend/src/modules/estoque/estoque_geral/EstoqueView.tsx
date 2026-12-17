@@ -13,6 +13,7 @@ import { cn } from '../../geral/lib/utils';
 import { StockMovement, FormulationLine, DbDumpResult } from '../../geral/lib/types';
 import AppLayout from '../../geral/components/layout/AppLayout';
 import Drawer from '../../geral/components/ui/Drawer';
+import { Modal, useAviso } from '../../geral/components/ui';
 import { MovimentacaoInsumoTab } from '../components/MovimentacaoInsumoTab';
 import { ListaContagem, type CatalogoContagem } from './components/ListaContagem';
 
@@ -193,6 +194,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
   const [similarItems, setSimilarItems] = useState<any[]>([]);
   const [similarSearch, setSimilarSearch] = useState('');
   const [allItems, setAllItems] = useState<any[]>([]);
+  const { avisar, aviso } = useAviso();
 
   const reloadSimilarItems = async (code: string) => {
     try {
@@ -560,7 +562,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                                   p.status === 'critico' && 'bg-rose-50 text-rose-700 border-rose-200',
                                   p.status === 'ordem' && 'bg-amber-50 text-amber-700 border-amber-200',
                                   p.status === 'saudavel' && 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                                  p.status === 'abundante' && 'bg-blue-50 text-blue-700 border-blue-200',
+                                  p.status === 'abundante' && 'bg-zinc-50 text-zinc-900 border-zinc-200',
                                   (p.status === 'descontinuado' || p.status === 'bases' || !['critico', 'ordem', 'saudavel', 'abundante'].includes(p.status)) && 'bg-zinc-50 text-zinc-600 border-zinc-200',
                                 )}>
                                   {p.status_label}
@@ -703,7 +705,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                                   <tbody className="divide-y divide-zinc-100">
                                     {rawMaterials.map((line, idx) => (
                                       <tr key={`raw-${line.ingredientCode}-${idx}`} className="hover:bg-zinc-50/50 transition-colors">
-                                        <td className="px-4 py-3 font-mono text-[10px] text-zinc-500">{line.ingredientCode}</td>
+                                        <td className="px-4 py-3 font-mono text-[11px] text-zinc-500">{line.ingredientCode}</td>
                                         <td className="px-4 py-3 font-bold text-zinc-800">{line.description || 'Não especificado'}</td>
                                         <td className="px-4 py-3 text-right font-semibold">{line.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</td>
                                         <td className="px-4 py-3 text-right font-medium text-zinc-650">
@@ -735,7 +737,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                                   <tbody className="divide-y divide-zinc-100">
                                     {packaging.map((line, idx) => (
                                       <tr key={`pack-${line.ingredientCode}-${idx}`} className="hover:bg-zinc-50/50 transition-colors">
-                                        <td className="px-4 py-3 font-mono text-[10px] text-zinc-500">{line.ingredientCode}</td>
+                                        <td className="px-4 py-3 font-mono text-[11px] text-zinc-500">{line.ingredientCode}</td>
                                         <td className="px-4 py-3 font-bold text-zinc-800">{line.description || 'Não especificado'}</td>
                                         <td className="px-4 py-3 text-right font-semibold">{line.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</td>
                                         <td className="px-4 py-3 text-right font-medium text-zinc-650">
@@ -765,7 +767,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                         <tbody className="divide-y divide-zinc-100">
                           {formulation.map((line, idx) => (
                             <tr key={`${line.productCode}-${line.ingredientCode}-${idx}`} className="hover:bg-zinc-50/50 transition-colors">
-                              <td className="px-4 py-3 font-mono text-[10px] text-zinc-500">{line.productCode}</td>
+                              <td className="px-4 py-3 font-mono text-[11px] text-zinc-500">{line.productCode}</td>
                               <td className="px-4 py-3 font-bold text-zinc-800">{line.description || 'Não especificado'}</td>
                               <td className="px-4 py-3 text-right font-semibold">{line.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</td>
                               <td className="px-4 py-3 text-right font-medium text-zinc-650">
@@ -792,10 +794,10 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                       {extraInfo.lotes.map((lote) => (
                         <div key={lote.id} className="bg-white border border-zinc-150 p-4 rounded-xl shadow-sm space-y-2 hover:border-zinc-300 transition-colors">
                           <div className="flex items-center justify-between">
-                            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 border border-emerald-200 text-[9px] font-bold uppercase rounded">
+                            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 border border-emerald-200 text-[11px] font-bold uppercase rounded">
                               Lote Produzido
                             </span>
-                            <span className="text-[10px] text-zinc-400 font-medium flex items-center gap-1">
+                            <span className="text-[11px] text-zinc-400 font-medium flex items-center gap-1">
                               <Calendar size={10} />
                               {formatDate(lote.date)}
                             </span>
@@ -839,10 +841,10 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                           title="Clique para ver detalhes desta nota fiscal"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="px-2 py-0.5 bg-blue-50 text-blue-600 border border-blue-200 text-[9px] font-bold uppercase rounded">
+                            <span className="px-2 py-0.5 bg-zinc-50 text-zinc-700 border border-zinc-200 text-[11px] font-bold uppercase rounded">
                               NF #{inv.invoiceNumber}
                             </span>
-                            <span className="text-[10px] text-zinc-400 font-medium flex items-center gap-1">
+                            <span className="text-[11px] text-zinc-400 font-medium flex items-center gap-1">
                               <Calendar size={10} />
                               {formatDate(inv.invoiceDate)}
                             </span>
@@ -881,15 +883,15 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                           return (
                             <div key={`${so.n_pedido}-${index}`} className="bg-white border border-zinc-150 p-4 rounded-xl shadow-sm space-y-3 hover:border-zinc-300 transition-colors">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="px-2 py-0.5 bg-blue-50 text-blue-600 border border-blue-200 text-[9px] font-bold uppercase rounded">
+                                <span className="px-2 py-0.5 bg-zinc-50 text-zinc-700 border border-zinc-200 text-[11px] font-bold uppercase rounded">
                                   Pedido #{so.n_pedido}
                                   {so.n_codigo != null ? ` · Cli ${so.n_codigo}` : ''}
                                 </span>
-                                <span className="text-[10px] text-zinc-500 font-semibold">
+                                <span className="text-[11px] text-zinc-500 font-semibold">
                                   {salesOrderStatusLabel(so.c_status)}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between text-[10px] text-zinc-400 font-medium">
+                              <div className="flex items-center justify-between text-[11px] text-zinc-400 font-medium">
                                 <span className="flex items-center gap-1">
                                   <Calendar size={10} />
                                   {formatDate(so.d_pedido)}
@@ -913,7 +915,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                               <div className="space-y-1">
                                 <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
                                   <div
-                                    className="h-full bg-blue-500 rounded-full transition-all duration-500"
+                                    className="h-full bg-zinc-100 rounded-full transition-all duration-500"
                                     style={{ width: `${Math.min(percent, 100)}%` }}
                                   />
                                 </div>
@@ -945,10 +947,10 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                           return (
                             <div key={`${po.nPedido}-${index}`} className="bg-white border border-zinc-150 p-4 rounded-xl shadow-sm space-y-3 hover:border-zinc-300 transition-colors">
                               <div className="flex items-center justify-between">
-                                <span className="px-2 py-0.5 bg-amber-50 text-amber-600 border border-amber-200 text-[9px] font-bold uppercase rounded">
+                                <span className="px-2 py-0.5 bg-amber-50 text-amber-600 border border-amber-200 text-[11px] font-bold uppercase rounded">
                                   Pedido #{po.nPedido}
                                 </span>
-                                <span className="text-[10px] text-zinc-400 font-medium flex items-center gap-1">
+                                <span className="text-[11px] text-zinc-400 font-medium flex items-center gap-1">
                                   <Calendar size={10} />
                                   {formatDate(po.dPedido)}
                                 </span>
@@ -1036,10 +1038,10 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                                     reloadSimilarItems(selectedItem.code);
                                   } catch (e) {
                                     console.error(e);
-                                    alert("Erro ao associar insumo");
+                                    avisar('Erro ao associar insumo.', 'erro');
                                   }
                                 }}
-                                className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[10px] font-bold cursor-pointer transition-colors"
+                                className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded text-[11px] font-bold cursor-pointer transition-colors"
                               >
                                 Associar
                               </button>
@@ -1062,7 +1064,7 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                           <div key={item.code} className="p-3 flex items-center justify-between text-xs hover:bg-zinc-50/30 transition-colors">
                             <div>
                               <div className="font-semibold text-zinc-900">{item.description}</div>
-                              <div className="text-[10px] text-zinc-450 font-mono mt-0.5 font-bold">REF: {item.code}</div>
+                              <div className="text-[11px] text-zinc-450 font-mono mt-0.5 font-bold">REF: {item.code}</div>
                             </div>
                             <button
                               onClick={() => {
@@ -1109,12 +1111,12 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
                             <div className="bg-white border border-zinc-150 p-4 rounded-xl shadow-sm space-y-2">
                               <div className="flex items-center justify-between">
                                 <span className={cn(
-                                  "px-2 py-0.5 text-[9px] font-bold uppercase rounded",
+                                  "px-2 py-0.5 text-[11px] font-bold uppercase rounded",
                                   isEntrada ? "bg-emerald-50 text-emerald-600 border border-emerald-200" : "bg-rose-50 text-rose-600 border border-rose-200"
                                 )}>
                                   {isEntrada ? 'Entrada' : 'Saída'}
                                 </span>
-                                <span className="text-[10px] text-zinc-400 font-medium flex items-center gap-1">
+                                <span className="text-[11px] text-zinc-400 font-medium flex items-center gap-1">
                                   <Calendar size={10} />
                                   {mov.date}
                                 </span>
@@ -1148,81 +1150,66 @@ export default function EstoqueView({ mode = 'materia_prima', onBackToHub, initi
       </Drawer>
 
       {/* Invoice Detail Modal inside EstoqueView */}
-      {(selectedInvoice || invoiceLoading) && (
-        <div className="fixed inset-0 bg-black/45 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 cursor-pointer" onClick={() => { setSelectedInvoice(null); }} />
-
-          <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200 z-10 border border-zinc-200">
-            {invoiceLoading ? (
-              <div className="p-12 flex items-center justify-center text-zinc-400 font-semibold gap-2">
-                <RefreshCw className="h-5 w-5 animate-spin" />
-                Carregando detalhes da nota fiscal...
-              </div>
-            ) : selectedInvoice ? (
-              <>
-                <div className="px-6 py-5 border-b border-zinc-200 bg-zinc-50/50 flex justify-between items-start shrink-0">
-                  <div>
-                    <span className="px-2 py-0.5 bg-zinc-900 text-white rounded text-[9px] font-bold uppercase tracking-wider">
-                      Nota Fiscal de Compra
-                    </span>
-                    <h3 className="font-bold text-zinc-900 text-base mt-1">NF #{selectedInvoice.invoiceNumber}</h3>
-                    <p className="text-xs text-zinc-500 font-mono mt-0.5">
-                      {selectedInvoice.supplierName || 'Fornecedor não informado'} | {formatDate(selectedInvoice.invoiceDate)}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setSelectedInvoice(null)}
-                    className="p-1.5 hover:bg-zinc-150 rounded-lg text-zinc-400 hover:text-zinc-700 transition-all cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                <div className="px-6 py-3 bg-zinc-50/20 border-b border-zinc-100 flex justify-between text-xs shrink-0">
-                  <div>
-                    <span className="text-[10px] text-zinc-400 font-bold uppercase">Cód. Fornecedor</span>
-                    <p className="font-semibold text-zinc-800">{selectedInvoice.supplierId || '-'}</p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-zinc-400 font-bold uppercase">Valor Total</span>
-                    <p className="font-bold text-zinc-900">{formatCurrency(selectedInvoice.totalValue)}</p>
-                  </div>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-6 space-y-3">
-                  <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">Itens Faturados nesta Nota</h4>
-                  <div className="space-y-2">
-                    {selectedInvoice.items.map((item: any, idx: number) => (
-                      <div key={item.id || idx} className="bg-zinc-50 border border-zinc-150 rounded-xl p-3 shadow-sm space-y-1 hover:border-zinc-350 transition-colors">
-                        <div className="flex justify-between items-start">
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold text-zinc-800 text-xs truncate">{item.description || item.itemCode}</p>
-                            <p className="text-[9px] font-mono text-zinc-400">Cód: {item.itemCode}</p>
-                          </div>
-                        </div>
-                        <div className="flex justify-between items-baseline text-xs pt-1">
-                          <span className="font-semibold text-zinc-750">{item.quantity.toLocaleString('pt-BR')} {item.unit || 'UN'}</span>
-                          <span className="text-zinc-500 text-[10px]">P.U. {formatCurrency(item.unitPrice)}</span>
-                          <span className="font-extrabold text-zinc-900">{formatCurrency(item.totalValue)}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="px-6 py-4 border-t border-zinc-200 bg-zinc-50/50 flex justify-end shrink-0">
-                  <button
-                    onClick={() => setSelectedInvoice(null)}
-                    className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition-all"
-                  >
-                    Fechar
-                  </button>
-                </div>
-              </>
-            ) : null}
+      <Modal
+        isOpen={Boolean(selectedInvoice || invoiceLoading)}
+        onClose={() => setSelectedInvoice(null)}
+        title={selectedInvoice ? `NF #${selectedInvoice.invoiceNumber}` : 'Nota Fiscal de Compra'}
+        subtitle={
+          selectedInvoice
+            ? `${selectedInvoice.supplierName || 'Fornecedor não informado'} · ${formatDate(selectedInvoice.invoiceDate)}`
+            : undefined
+        }
+        size="md"
+      >
+        {invoiceLoading ? (
+          <div className="p-12 flex items-center justify-center text-zinc-400 font-semibold gap-2">
+            <RefreshCw className="h-5 w-5 animate-spin" />
+            Carregando detalhes da nota fiscal...
           </div>
-        </div>
-      )}
+        ) : selectedInvoice ? (
+          <div className="space-y-4">
+            <div className="flex justify-between text-xs border-b border-zinc-100 pb-3">
+              <div>
+                <span className="text-[11px] text-zinc-400 font-bold uppercase">Cód. Fornecedor</span>
+                <p className="font-semibold text-zinc-800">{selectedInvoice.supplierId || '-'}</p>
+              </div>
+              <div className="text-right">
+                <span className="text-[11px] text-zinc-400 font-bold uppercase">Valor Total</span>
+                <p className="font-bold text-zinc-900">{formatCurrency(selectedInvoice.totalValue)}</p>
+              </div>
+            </div>
+
+            <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
+              <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">Itens Faturados nesta Nota</h4>
+              {selectedInvoice.items.map((item: any, idx: number) => (
+                <div key={item.id || idx} className="bg-zinc-50 border border-zinc-150 rounded-xl p-3 shadow-sm space-y-1 hover:border-zinc-350 transition-colors">
+                  <div className="flex justify-between items-start">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-zinc-800 text-xs truncate">{item.description || item.itemCode}</p>
+                      <p className="text-[11px] font-mono text-zinc-400">Cód: {item.itemCode}</p>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-baseline text-xs pt-1">
+                    <span className="font-semibold text-zinc-750">{item.quantity.toLocaleString('pt-BR')} {item.unit || 'UN'}</span>
+                    <span className="text-zinc-500 text-[11px]">P.U. {formatCurrency(item.unitPrice)}</span>
+                    <span className="font-extrabold text-zinc-900">{formatCurrency(item.totalValue)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-3 border-t border-zinc-200 flex justify-end">
+              <button
+                onClick={() => setSelectedInvoice(null)}
+                className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition-all"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+      {aviso}
     </AppLayout>
   );
 }

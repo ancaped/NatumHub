@@ -62,7 +62,7 @@ export default function AuditoriaPanel({ setMessage }: Props) {
         </div>
         <div className="flex-1">
           <h3 className="font-black text-sm tracking-tight">Auditoria</h3>
-          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+          <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
             Trilha app-wide · hub_audit_events
           </p>
         </div>
@@ -101,7 +101,7 @@ export default function AuditoriaPanel({ setMessage }: Props) {
       ) : (
         <div className="max-h-96 overflow-auto rounded-xl border border-zinc-100">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-zinc-50 text-left text-[10px] uppercase tracking-wide text-zinc-500">
+            <thead className="sticky top-0 bg-zinc-50 text-left text-[11px] uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="px-3 py-2">Quando</th>
                 <th className="px-3 py-2">Quem</th>
@@ -121,11 +121,11 @@ export default function AuditoriaPanel({ setMessage }: Props) {
                   </td>
                   <td className="px-3 py-2 text-xs">{ev.actorName || '—'}</td>
                   <td className="px-3 py-2">
-                    <span className="text-[10px] font-bold uppercase text-zinc-600">
+                    <span className="text-[11px] font-bold uppercase text-zinc-600">
                       {ev.action}
                     </span>
                     {ev.moduleKey && (
-                      <div className="text-[10px] text-zinc-400">{ev.moduleKey}</div>
+                      <div className="text-[11px] text-zinc-400">{ev.moduleKey}</div>
                     )}
                   </td>
                   <td className="px-3 py-2 text-xs text-zinc-700 truncate max-w-[280px]">

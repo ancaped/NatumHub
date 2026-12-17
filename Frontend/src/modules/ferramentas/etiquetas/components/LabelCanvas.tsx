@@ -451,8 +451,8 @@ export default function LabelCanvas({
         }}
         className={`group select-none ${
           isSelected
-            ? 'ring-2 ring-blue-600 shadow-xs'
-            : 'hover:ring-1 hover:ring-blue-300'
+            ? 'ring-2 ring-zinc-700 shadow-xs'
+            : 'hover:ring-1 hover:ring-zinc-300'
         }`}
       >
         {/* Content according to type */}
@@ -639,7 +639,7 @@ export default function LabelCanvas({
         {isSelected && selectedIds.length === 1 && (
           <>
             {/* Dimensions badge */}
-            <div className="absolute -top-6 left-0 bg-zinc-900 text-white text-[10px] font-mono px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap z-50 pointer-events-none">
+            <div className="absolute -top-6 left-0 bg-zinc-900 text-white text-[11px] font-mono px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap z-50 pointer-events-none">
               {el.x_mm.toFixed(1)} x {el.y_mm.toFixed(1)} mm ({el.width_mm.toFixed(1)} x {el.height_mm.toFixed(1)}mm)
             </div>
 
@@ -647,34 +647,34 @@ export default function LabelCanvas({
             <div
               onPointerDown={(e) => handleStartResize(e, el, 'nw')}
               onClick={(e) => e.stopPropagation()}
-              className="absolute -top-3 -left-3 w-6 h-6 sm:-top-1.5 sm:-left-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-blue-600 rounded-xs cursor-nwse-resize z-30"
+              className="absolute -top-3 -left-3 w-6 h-6 sm:-top-1.5 sm:-left-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-zinc-700 rounded-xs cursor-nwse-resize z-30"
             />
             <div
               onPointerDown={(e) => handleStartResize(e, el, 'ne')}
               onClick={(e) => e.stopPropagation()}
-              className="absolute -top-3 -right-3 w-6 h-6 sm:-top-1.5 sm:-right-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-blue-600 rounded-xs cursor-nesw-resize z-30"
+              className="absolute -top-3 -right-3 w-6 h-6 sm:-top-1.5 sm:-right-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-zinc-700 rounded-xs cursor-nesw-resize z-30"
             />
             <div
               onPointerDown={(e) => handleStartResize(e, el, 'se')}
               onClick={(e) => e.stopPropagation()}
-              className="absolute -bottom-3 -right-3 w-6 h-6 sm:-bottom-1.5 sm:-right-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-blue-600 rounded-xs cursor-nwse-resize z-30"
+              className="absolute -bottom-3 -right-3 w-6 h-6 sm:-bottom-1.5 sm:-right-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-zinc-700 rounded-xs cursor-nwse-resize z-30"
             />
             <div
               onPointerDown={(e) => handleStartResize(e, el, 'sw')}
               onClick={(e) => e.stopPropagation()}
-              className="absolute -bottom-3 -left-3 w-6 h-6 sm:-bottom-1.5 sm:-left-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-blue-600 rounded-xs cursor-nesw-resize z-30"
+              className="absolute -bottom-3 -left-3 w-6 h-6 sm:-bottom-1.5 sm:-left-1.5 sm:w-3 sm:h-3 touch-none bg-white border-2 border-zinc-700 rounded-xs cursor-nesw-resize z-30"
             />
 
             {/* Side Resize Handles */}
             <div
               onPointerDown={(e) => handleStartResize(e, el, 'e')}
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-1/2 -translate-y-1/2 -right-3 w-5 h-8 sm:-right-1.5 sm:w-2.5 sm:h-4 touch-none bg-white border-2 border-blue-600 rounded-xs cursor-ew-resize z-30"
+              className="absolute top-1/2 -translate-y-1/2 -right-3 w-5 h-8 sm:-right-1.5 sm:w-2.5 sm:h-4 touch-none bg-white border-2 border-zinc-700 rounded-xs cursor-ew-resize z-30"
             />
             <div
               onPointerDown={(e) => handleStartResize(e, el, 's')}
               onClick={(e) => e.stopPropagation()}
-              className="absolute left-1/2 -translate-x-1/2 -bottom-3 w-8 h-5 sm:-bottom-1.5 sm:w-4 sm:h-2.5 touch-none bg-white border-2 border-blue-600 rounded-xs cursor-ns-resize z-30"
+              className="absolute left-1/2 -translate-x-1/2 -bottom-3 w-8 h-5 sm:-bottom-1.5 sm:w-4 sm:h-2.5 touch-none bg-white border-2 border-zinc-700 rounded-xs cursor-ns-resize z-30"
             />
           </>
         )}
@@ -720,7 +720,7 @@ export default function LabelCanvas({
         {/* Horizontal Top Ruler */}
         <div
           style={{ width: `${canvasWidthPx}px`, height: '22px' }}
-          className="ml-6 flex relative border-b border-zinc-400 bg-zinc-100 text-[9px] font-mono text-zinc-500 rounded-t"
+          className="ml-6 flex relative border-b border-zinc-400 bg-zinc-100 text-[11px] font-mono text-zinc-500 rounded-t"
         >
           {Array.from({ length: hMarkersCount + 1 }).map((_, i) => {
             const mm = i * rulerStepMm;
@@ -742,7 +742,7 @@ export default function LabelCanvas({
           {/* Vertical Left Ruler */}
           <div
             style={{ height: `${canvasHeightPx}px`, width: '24px' }}
-            className="flex flex-col relative border-r border-zinc-400 bg-zinc-100 text-[9px] font-mono text-zinc-500 rounded-l"
+            className="flex flex-col relative border-r border-zinc-400 bg-zinc-100 text-[11px] font-mono text-zinc-500 rounded-l"
           >
             {Array.from({ length: vMarkersCount + 1 }).map((_, i) => {
               const mm = i * rulerStepMm;

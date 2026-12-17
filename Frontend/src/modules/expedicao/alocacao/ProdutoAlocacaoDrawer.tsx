@@ -188,29 +188,29 @@ export function ProdutoAlocacaoDrawer({
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg bg-zinc-50 border border-zinc-200 p-2">
-              <div className="text-[10px] text-zinc-500 font-bold uppercase">Varejo</div>
+              <div className="text-[11px] text-zinc-500 font-bold uppercase">Varejo</div>
               <div className="font-mono font-bold text-zinc-900 text-sm">
                 {Math.round(produto.vendasVarejo).toLocaleString('pt-BR')}
               </div>
-              <div className="text-[10px] text-zinc-500">
+              <div className="text-[11px] text-zinc-500">
                 {produto.mediaVarejo.toFixed(1)}/mês · {produto.caixasNecessariasPicking} cx pick.
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 border border-zinc-200 p-2">
-              <div className="text-[10px] text-zinc-500 font-bold uppercase">Atacado</div>
+              <div className="text-[11px] text-zinc-500 font-bold uppercase">Atacado</div>
               <div className="font-mono font-bold text-zinc-900 text-sm">
                 {Math.round(produto.vendasAtacado).toLocaleString('pt-BR')}
               </div>
-              <div className="text-[10px] text-zinc-500">
+              <div className="text-[11px] text-zinc-500">
                 {produto.mediaAtacado.toFixed(1)}/mês · {produto.caixasNecessariasPulmao} cx pulm.
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 border border-zinc-200 p-2">
-              <div className="text-[10px] text-zinc-500 font-bold uppercase">Total</div>
+              <div className="text-[11px] text-zinc-500 font-bold uppercase">Total</div>
               <div className="font-mono font-bold text-zinc-900 text-sm">
                 {Math.round(produto.vendasTotal).toLocaleString('pt-BR')}
               </div>
-              <div className="text-[10px] text-zinc-500">
+              <div className="text-[11px] text-zinc-500">
                 {produto.mediaTotal.toFixed(1)}/mês · {produto.percentualAbc.toFixed(2)}%
               </div>
             </div>

@@ -65,7 +65,7 @@ export function kindStyles(kind: string): { dot: string; bg: string; text: strin
     case 'error':
       return { dot: 'bg-rose-500', bg: 'bg-rose-50', text: 'text-rose-800' };
     default:
-      return { dot: 'bg-blue-500', bg: 'bg-blue-50', text: 'text-blue-800' };
+      return { dot: 'bg-zinc-100', bg: 'bg-zinc-50', text: 'text-zinc-900' };
   }
 }
 

@@ -278,7 +278,7 @@ export default function AgentesPanel({ setMessage }: Props) {
           </div>
           <div>
             <h3 className="font-black text-sm tracking-tight text-zinc-900">Agentes de IA</h3>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+            <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
               Entram só com token · nunca são supervisor · só veem os módulos marcados
             </p>
           </div>
@@ -334,7 +334,7 @@ export default function AgentesPanel({ setMessage }: Props) {
             </button>
           </div>
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nome do agente</label>
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Nome do agente</label>
             <input
               type="text"
               value={novoNome}

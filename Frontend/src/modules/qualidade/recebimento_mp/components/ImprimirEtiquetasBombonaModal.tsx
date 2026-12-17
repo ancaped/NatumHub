@@ -177,7 +177,7 @@ export default function ImprimirEtiquetasBombonaModal({
           <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <span className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
+                <span className="text-[11px] uppercase font-bold text-zinc-500 tracking-wider">
                   Matéria-Prima
                 </span>
                 <h4 className="text-sm font-extrabold text-zinc-900 mt-0.5">
@@ -188,7 +188,7 @@ export default function ImprimirEtiquetasBombonaModal({
                 </p>
               </div>
               <div className="bg-white p-3 rounded-xl border border-zinc-200 text-left md:text-right shrink-0">
-                <span className="text-[10px] uppercase font-bold text-zinc-500 block tracking-wider">
+                <span className="text-[11px] uppercase font-bold text-zinc-500 block tracking-wider">
                   Volume Total Recebido
                 </span>
                 <span className="text-base font-black text-zinc-900 block font-mono mt-0.5">
@@ -279,7 +279,7 @@ export default function ImprimirEtiquetasBombonaModal({
               <div className="space-y-3">
                 <div className="border border-zinc-200 rounded-2xl overflow-hidden bg-white">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[10px] tracking-wider">
+                    <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[11px] tracking-wider">
                       <tr>
                         <th className="px-4 py-2.5">Identificação</th>
                         <th className="px-4 py-2.5">Peso da Bombona ({erpItem.unidade})</th>

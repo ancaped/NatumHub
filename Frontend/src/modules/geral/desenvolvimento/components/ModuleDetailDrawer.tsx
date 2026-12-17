@@ -66,7 +66,7 @@ function Parte({ titulo, total, vazio, children }: { titulo?: string; total?: nu
 
 function Metodo({ m }: { m: string }) {
   return (
-    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border bg-zinc-100 text-zinc-700 border-zinc-200 shrink-0">{m}</span>
+    <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded border bg-zinc-100 text-zinc-700 border-zinc-200 shrink-0">{m}</span>
   );
 }
 
@@ -170,7 +170,7 @@ export default function ModuleDetailDrawer({
       subtitle={module.purpose ? <span className="font-sans whitespace-normal">{module.purpose}</span> : undefined}
       badge={
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider bg-white border border-zinc-200 px-2 py-0.5 rounded-md">
+          <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider bg-white border border-zinc-200 px-2 py-0.5 rounded-md">
             {groupName || 'Módulo'}
           </span>
           <StatusBadge variante={statusModulo(module.status).variante}>{statusModulo(module.status).rotulo}</StatusBadge>
@@ -284,7 +284,7 @@ export default function ModuleDetailDrawer({
                       </button>
                       {aberta && (
                         <div className="mt-1.5 pl-2 border-l-2 border-zinc-200 space-y-0.5">
-                          <code className="font-mono text-[10px] text-zinc-500 block">{a.nome}</code>
+                          <code className="font-mono text-[11px] text-zinc-500 block">{a.nome}</code>
                           {a.parametros.length > 0 ? (
                             a.parametros.map((p) => (
                               <p key={p.nome + p.onde} className="text-[11px] text-zinc-600">
@@ -308,7 +308,7 @@ export default function ModuleDetailDrawer({
                 {(gerado?.telas ?? []).map((t) => (
                   <div key={t.arquivo} className="flex items-baseline justify-between gap-2 py-1 border-t border-zinc-100 first:border-t-0 text-xs">
                     <span className="font-semibold text-zinc-800">{t.nome}</span>
-                    <code className="font-mono text-[10px] text-zinc-400 truncate" title={t.arquivo}>{t.arquivo.replace(/^Frontend\/src\/modules\//, '')}</code>
+                    <code className="font-mono text-[11px] text-zinc-400 truncate" title={t.arquivo}>{t.arquivo.replace(/^Frontend\/src\/modules\//, '')}</code>
                   </div>
                 ))}
               </Parte>
@@ -348,7 +348,7 @@ export default function ModuleDetailDrawer({
                       </span>
                     </span>
                     {l.detalhes.length > 0 && (
-                      <p className="font-mono text-[10px] text-zinc-500 break-all">{l.detalhes.join(' · ')}</p>
+                      <p className="font-mono text-[11px] text-zinc-500 break-all">{l.detalhes.join(' · ')}</p>
                     )}
                   </div>
                 ))}
@@ -446,7 +446,7 @@ export default function ModuleDetailDrawer({
         {activeTab === 'documentacao' && (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block">
                 Notas técnicas
               </label>
               <p className="text-[11px] text-zinc-500 leading-relaxed">

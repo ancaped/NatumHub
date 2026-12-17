@@ -116,7 +116,7 @@ export function ProdutosTab({ onOpenProduct, refreshToken }: ProdutosTabProps) {
               <tr key={p.codigo} onClick={() => onOpenProduct(p.codigo)} style={{ cursor: 'pointer' }}>
                 <td>
                   <span className="font-bold text-zinc-900 block line-clamp-1">{p.descricao}</span>
-                  <span className="font-mono text-[10px] text-zinc-400">{p.codigo}</span>
+                  <span className="font-mono text-[11px] text-zinc-400">{p.codigo}</span>
                   {p.is_lancamento && (
                     <>
                       {' '}

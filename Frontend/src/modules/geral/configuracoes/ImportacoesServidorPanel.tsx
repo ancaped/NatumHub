@@ -7,6 +7,7 @@ import {
 import { apiJson, apiFetch, getSetting, setSetting } from '../lib/http';
 import { cn } from '../lib/utils';
 import SaudeDadosTab from './SaudeDadosTab';
+import { ConfirmDialog } from '../components/ui';
 
 export interface ImportacoesServidorPanelProps {
   sqlHost: string;
@@ -179,6 +180,7 @@ export default function ImportacoesServidorPanel({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [syncLock, setSyncLock] = useState<SyncLockStatus | null>(null);
   const [releasingLock, setReleasingLock] = useState(false);
+  const [confirmReleaseLock, setConfirmReleaseLock] = useState(false);
 
   // Janelas configuráveis
   const [historyFloor, setHistoryFloor] = useState<string>('2024-01-01');
@@ -332,8 +334,12 @@ export default function ImportacoesServidorPanel({
     }
   };
 
-  const handleReleaseLock = async () => {
-    if (!confirm('Liberar o lock só se o sync travou de verdade. Deseja forçar a liberação?')) return;
+  const handleReleaseLock = () => {
+    setConfirmReleaseLock(true);
+  };
+
+  const executarReleaseLock = async () => {
+    setConfirmReleaseLock(false);
     setReleasingLock(true);
     try {
       await apiJson('/import/sync-lock/release', { method: 'POST' });
@@ -379,7 +385,7 @@ export default function ImportacoesServidorPanel({
               <h3 className="font-black text-sm tracking-tight text-zinc-900">
                 Sincronização com o Servidor Original (SQL Server NATUM)
               </h3>
-              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+              <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
                 Integração Direta ERP → PostgreSQL do Nexus
               </p>
             </div>
@@ -463,7 +469,7 @@ export default function ImportacoesServidorPanel({
             </div>
             <span
               className={cn(
-                'text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border',
+                'text-[11px] font-bold uppercase px-2.5 py-1 rounded-full border',
                 ponteConfigurada
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-zinc-100 text-zinc-600 border-zinc-200',
@@ -497,7 +503,7 @@ export default function ImportacoesServidorPanel({
                   </div>
                   <span
                     className={cn(
-                      'shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide border',
+                      'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border',
                       ativo
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-zinc-200 text-zinc-600 border-zinc-300',
@@ -575,12 +581,12 @@ export default function ImportacoesServidorPanel({
         <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-zinc-800">Parâmetros de Conexão com o Servidor Original</span>
-            <span className="text-[10px] font-mono font-semibold text-zinc-500">TDS 7.3 · SQL Server Natum</span>
+            <span className="text-[11px] font-mono font-semibold text-zinc-500">TDS 7.3 · SQL Server Natum</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-left">
             <div className="sm:col-span-2">
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                 IP / Host Servidor PC Qualidade
               </label>
               <input
@@ -593,7 +599,7 @@ export default function ImportacoesServidorPanel({
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                 Porta
               </label>
               <input
@@ -606,7 +612,7 @@ export default function ImportacoesServidorPanel({
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                 Database
               </label>
               <input
@@ -619,7 +625,7 @@ export default function ImportacoesServidorPanel({
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                 Usuário SQL
               </label>
               <input
@@ -632,7 +638,7 @@ export default function ImportacoesServidorPanel({
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">
                 Senha
               </label>
               <input
@@ -663,7 +669,7 @@ export default function ImportacoesServidorPanel({
           <div className="p-4 rounded-xl border border-zinc-200 bg-white space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-zinc-800">Janela de Pedidos de Venda</label>
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">Produção & MRP</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase">Produção & MRP</span>
             </div>
             <p className="text-[11px] text-zinc-500 leading-snug">
               Limita os pedidos em aberto para não inflar o cálculo de estoque com pedidos esquecidos de anos anteriores.
@@ -695,7 +701,7 @@ export default function ImportacoesServidorPanel({
           <div className="p-4 rounded-xl border border-zinc-200 bg-white space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-zinc-800">Janela Histórica do Sync Completo</label>
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">Reprocessamento</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase">Reprocessamento</span>
             </div>
             <p className="text-[11px] text-zinc-500 leading-snug">
               Define a data de corte inicial para reprocessar movimentações, NFs e pedidos durante o sync completo.
@@ -730,7 +736,7 @@ export default function ImportacoesServidorPanel({
           <h3 className="font-black text-sm tracking-tight text-zinc-900">
             Catálogo de Entidades Importadas do Servidor Original
           </h3>
-          <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+          <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
             Documentação técnica das tabelas e scripts de migração do ERP
           </p>
         </div>
@@ -750,7 +756,7 @@ export default function ImportacoesServidorPanel({
                     </div>
                     <span className="text-xs font-extrabold text-zinc-900">{ent.name}</span>
                   </div>
-                  <span className="text-[9px] font-mono font-bold text-zinc-500 bg-zinc-200/70 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-mono font-bold text-zinc-500 bg-zinc-200/70 px-2 py-0.5 rounded-md">
                     {ent.script}
                   </span>
                 </div>
@@ -758,14 +764,14 @@ export default function ImportacoesServidorPanel({
                 <p className="text-[11px] text-zinc-600 leading-relaxed">{ent.description}</p>
 
                 <div className="space-y-1 pt-1 border-t border-zinc-100">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 block">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
                     Campos Importados:
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {ent.fields.map((f, i) => (
                       <span
                         key={i}
-                        className="text-[10px] font-semibold text-zinc-700 bg-white border border-zinc-200 px-2 py-0.5 rounded-md"
+                        className="text-[11px] font-semibold text-zinc-700 bg-white border border-zinc-200 px-2 py-0.5 rounded-md"
                       >
                         {f}
                       </span>
@@ -773,7 +779,7 @@ export default function ImportacoesServidorPanel({
                   </div>
                 </div>
 
-                <p className="text-[10px] text-zinc-700 font-medium bg-zinc-100 p-2 rounded-lg leading-snug border border-zinc-200">
+                <p className="text-[11px] text-zinc-700 font-medium bg-zinc-100 p-2 rounded-lg leading-snug border border-zinc-200">
                   🎯 <strong>Uso:</strong> {ent.purpose}
                 </p>
               </div>
@@ -816,7 +822,7 @@ export default function ImportacoesServidorPanel({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-200 text-zinc-400 text-[10px] font-bold uppercase tracking-wider">
+                <tr className="border-b border-zinc-200 text-zinc-400 text-[11px] font-bold uppercase tracking-wider">
                   <th className="py-2.5 px-3">Data / Hora</th>
                   <th className="py-2.5 px-3">Tipo / Origem</th>
                   <th className="py-2.5 px-3">Arquivo / Rota</th>
@@ -850,7 +856,7 @@ export default function ImportacoesServidorPanel({
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span
                           className={cn(
-                            'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide',
+                            'px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide',
                             isSuccess
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : isWarn
@@ -874,6 +880,16 @@ export default function ImportacoesServidorPanel({
       </div>
     </div>
       )}
+      <ConfirmDialog
+        aberto={confirmReleaseLock}
+        titulo="Forçar liberação de trava"
+        mensagem="Liberar o lock só se o sync travou de verdade. Deseja forçar a liberação?"
+        confirmarTexto="Liberar lock"
+        variante="perigo"
+        carregando={releasingLock}
+        onConfirmar={() => void executarReleaseLock()}
+        onFechar={() => setConfirmReleaseLock(false)}
+      />
     </div>
   );
 }

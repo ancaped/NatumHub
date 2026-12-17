@@ -7,6 +7,8 @@ import Drawer from '../../../geral/components/ui/Drawer';
 import { MovimentacaoInsumoTab } from '../../../estoque/components/MovimentacaoInsumoTab';
 import PreviaAcaoDrawer, { type PreviaAcao } from '../../../producao/gerenciamento/components/PreviaAcaoDrawer';
 import { pedirMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
+import { useAviso } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 
 interface ItemRegistryProps {
@@ -31,6 +33,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsActiveTab, setDetailsActiveTab] = useState<'geral' | 'produtos' | 'compras' | 'movimentacao'>('geral');
+  const { avisar, aviso } = useAviso();
 
   const handleShowDetails = async (code: string) => {
     setDetailsActiveTab('geral');
@@ -43,11 +46,11 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
         const data = await res.json();
         setDetailsItem(data);
       } else {
-        alert("Erro ao buscar detalhes do insumo");
+        avisar('Erro ao buscar detalhes do insumo.', 'erro');
       }
     } catch (e) {
       console.error(e);
-      alert("Falha de conexão com o servidor local");
+      avisar('Falha de conexão com o servidor local.', 'erro');
     } finally {
       setDetailsLoading(false);
     }
@@ -198,7 +201,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
       }
     } catch (e: any) {
       console.error(e);
-      alert(e?.message || 'Erro ao salvar item');
+      avisar(mensagemErroApi(e, 'Erro ao salvar item.'), 'erro');
     } finally {
       setIsSaving(false);
     }
@@ -271,6 +274,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
 
   return (
     <div className="space-y-6">
+      {aviso}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-zinc-900 tracking-tight">
@@ -334,9 +338,9 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-mono text-xs font-bold text-zinc-600">{item.code}</span>
                     {item.origem === 'nexus' && (
-                      <span className="px-1.5 py-0.5 bg-zinc-900 text-white rounded text-[9px] font-bold uppercase">Nexus</span>
+                      <span className="px-1.5 py-0.5 bg-zinc-900 text-white rounded text-[11px] font-bold uppercase">Nexus</span>
                     )}
-                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${controla ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500'}`}>
+                    <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${controla ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500'}`}>
                       {controla ? 'Controla estoque' : 'Sem controle'}
                     </span>
                   </div>
@@ -404,10 +408,10 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                     <div className="flex items-center gap-2 flex-wrap">
                       <span>{item.description}</span>
                       {item.origem === 'nexus' && (
-                        <span className="px-1.5 py-0.5 bg-zinc-900 text-white rounded text-[9px] font-bold uppercase">Nexus</span>
+                        <span className="px-1.5 py-0.5 bg-zinc-900 text-white rounded text-[11px] font-bold uppercase">Nexus</span>
                       )}
                       {item.larguraCm && item.alturaCm && item.comprimentoCm && (
-                        <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-600 border border-zinc-200 rounded font-mono text-[10px]">
+                        <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-600 border border-zinc-200 rounded font-mono text-[11px]">
                           {item.larguraCm}×{item.alturaCm}×{item.comprimentoCm} cm
                         </span>
                       )}
@@ -426,16 +430,16 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                   >
                     {item.isIgnored ? (
                       item.isAutoIgnored ? (
-                        <span title={item.ignoredReason || 'Ignorado automaticamente'} className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[10px] font-bold uppercase cursor-help">
+                        <span title={item.ignoredReason || 'Ignorado automaticamente'} className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[11px] font-bold uppercase cursor-help">
                           Suspenso (Auto)
                         </span>
                       ) : (
-                        <span title="Ignorado manualmente" className="px-2 py-0.5 bg-zinc-100 text-zinc-500 rounded text-[10px] font-bold uppercase">
+                        <span title="Ignorado manualmente" className="px-2 py-0.5 bg-zinc-100 text-zinc-500 rounded text-[11px] font-bold uppercase">
                           Ignorado
                         </span>
                       )
                     ) : (
-                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded text-[10px] font-bold uppercase">Ativo</span>
+                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded text-[11px] font-bold uppercase">Ativo</span>
                     )}
                   </td>
                   <td 
@@ -532,7 +536,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
               </div>
             ) : (
               <div>
-                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Item</p>
+                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Item</p>
                 {editingItem.origem === 'nexus' ? (
                   <input
                     type="text"
@@ -581,11 +585,11 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                     <Box className="w-4 h-4 text-zinc-600" />
                     Medidas Físicas da Embalagem / Caixa
                   </span>
-                  <span className="text-[10px] text-zinc-500">Compartilhado com Expedição</span>
+                  <span className="text-[11px] text-zinc-500">Compartilhado com Expedição</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Largura (cm)</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Largura (cm)</label>
                     <input
                       type="number"
                       step="0.1"
@@ -596,7 +600,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Altura (cm)</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Altura (cm)</label>
                     <input
                       type="number"
                       step="0.1"
@@ -607,7 +611,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Compr. (cm)</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Compr. (cm)</label>
                     <input
                       type="number"
                       step="0.1"
@@ -618,7 +622,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Tara (kg)</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Tara (kg)</label>
                     <input
                       type="number"
                       step="0.001"
@@ -657,7 +661,7 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                   <EyeOff className="w-3.5 h-3.5" /> Item Suspenso por Linha/Produto
                 </div>
                 <p>Este insumo foi suspenso automaticamente pois todos os produtos vinculados a ele estão em status ignorado.</p>
-                <p className="font-mono text-[10px] text-amber-900/80 leading-tight bg-white/50 p-2 rounded border border-amber-100/50 break-words">{editingItem.ignoredReason}</p>
+                <p className="font-mono text-[11px] text-amber-900/80 leading-tight bg-white/50 p-2 rounded border border-amber-100/50 break-words">{editingItem.ignoredReason}</p>
               </div>
             )}
 
@@ -719,22 +723,22 @@ export default function ItemRegistry({ mode = 'all', active = false, showIgnored
                       {/* Top Overview Grid */}
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="bg-zinc-50 border border-zinc-100 p-4 rounded-xl shadow-sm text-left">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase block">Estoque Atual</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase block">Estoque Atual</span>
                           <p className="text-lg font-extrabold text-zinc-900 mt-1">
                             {(detailsItem.currentStock ?? 0).toLocaleString('pt-BR')}{' '}
                             <span className="text-xs font-semibold text-zinc-550">{detailsItem.unit}</span>
                           </p>
                         </div>
                         <div className="bg-zinc-50 border border-zinc-100 p-4 rounded-xl shadow-sm text-left">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase block">Categoria</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase block">Categoria</span>
                           <p className="text-base font-extrabold text-zinc-900 mt-1.5 truncate">
                             {detailsItem.categoryName || '-'}
                           </p>
                         </div>
                         <div className="bg-zinc-50 border border-zinc-100 p-4 rounded-xl shadow-sm text-left">
-                          <span className="text-[10px] text-zinc-400 font-bold uppercase block">Status Interno</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase block">Status Interno</span>
                           <p className="mt-1.5">
-                            <span className="inline-flex px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[10px] font-bold uppercase">
+                            <span className="inline-flex px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[11px] font-bold uppercase">
                               Suspenso
                             </span>
                           </p>

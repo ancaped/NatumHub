@@ -144,11 +144,11 @@ export default function AdicionarLoteModal({ addLoteModalSearch, addLoteModalTar
                           {rotuloLote(candidate.loteNumber)}
                         </span>
                         {candidate.productCode && (
-                          <span className="text-[11px] md:text-[10px] text-zinc-500 font-mono">
+                          <span className="text-[11px] md:text-[11px] text-zinc-500 font-mono">
                             [{candidate.productCode}]
                           </span>
                         )}
-                        <span className="text-[11px] md:text-[10px] px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 font-medium">
+                        <span className="text-[11px] md:text-[11px] px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 font-medium">
                           {getEffectiveStatus(candidate)}
                         </span>
                       </div>

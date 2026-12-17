@@ -39,7 +39,7 @@ export default function DetalhesKitModal({ handleUpdateKitOrder, savingKitOrder,
                   defaultValue={selectedKitOrder.quantityAssembled ?? selectedKitOrder.quantity}
                   className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 font-mono font-bold text-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
                 />
-                <span className="text-[11px] md:text-[10px] text-zinc-400 mt-1 block">
+                <span className="text-[11px] md:text-[11px] text-zinc-400 mt-1 block">
                   Total solicitado na ordem: {selectedKitOrder.quantity} kits.
                 </span>
               </div>

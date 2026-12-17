@@ -401,7 +401,7 @@ export default function OperadoresPanel({
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nome de usuário</label>
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Nome de usuário</label>
             <input
               type="text"
               value={form.displayName}
@@ -411,7 +411,7 @@ export default function OperadoresPanel({
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nível de Segurança</label>
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Nível de Segurança</label>
             {isSup ? (
               <div className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-100 text-zinc-900 font-bold flex items-center justify-between">
                 <span>Supervisor Master</span>
@@ -420,7 +420,7 @@ export default function OperadoresPanel({
             ) : (
               <div className="mt-1 w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-zinc-50 text-zinc-800 font-semibold flex items-center justify-between">
                 <span>Operador</span>
-                <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">Módulos & Setor</span>
+                <span className="text-[11px] uppercase tracking-wider text-zinc-400 font-bold">Módulos & Setor</span>
               </div>
             )}
           </div>
@@ -428,7 +428,7 @@ export default function OperadoresPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1">
               <Building2 className="h-3 w-3" /> Setor Principal
             </label>
             <div className="mt-1 flex gap-2">
@@ -500,7 +500,7 @@ export default function OperadoresPanel({
         </div>
 
         <div>
-          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+          <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
             Setores de Atuação (múltiplos)
           </label>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -541,7 +541,7 @@ export default function OperadoresPanel({
         {(isSup || form.podeLogar) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
                 {formKey === 'new' ? 'Senha inicial' : 'Nova senha (opcional)'}
               </label>
               <input
@@ -557,7 +557,7 @@ export default function OperadoresPanel({
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
                 Confirmar senha
               </label>
               <input
@@ -608,7 +608,7 @@ export default function OperadoresPanel({
           </div>
           <div>
             <h3 className="font-black text-sm tracking-tight text-zinc-900">Gestão de Usuários</h3>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+            <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
               Usuários, setores de atuação e permissões por módulo
             </p>
           </div>
@@ -637,7 +637,7 @@ export default function OperadoresPanel({
         <div className="flex items-center justify-between gap-3 border border-zinc-200 bg-zinc-50 rounded-xl px-3 py-2">
           <div>
             <div className="text-xs font-bold text-zinc-900">Restringir leitura por módulo</div>
-            <p className="text-[10px] text-zinc-500 font-medium">
+            <p className="text-[11px] text-zinc-500 font-medium">
               Desligado: todos os operadores veem todas as telas; só gravam onde têm "editar". Ligado: cada operador só vê os módulos marcados.
             </p>
           </div>
@@ -678,7 +678,7 @@ export default function OperadoresPanel({
                   <p className="text-xs font-black text-zinc-900 uppercase tracking-wider flex items-center gap-1.5">
                     <Building2 className="h-4 w-4 text-zinc-700" /> Setores Operacionais & Módulos Padrão
                   </p>
-                  <p className="text-[10px] text-zinc-500">
+                  <p className="text-[11px] text-zinc-500">
                     Define os módulos padrão aplicados ao criar ou atualizar usuários de cada setor.
                   </p>
                 </div>
@@ -704,14 +704,14 @@ export default function OperadoresPanel({
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-zinc-900">{setor.name}</span>
-                            <span className="text-[10px] font-mono text-zinc-400">{setor.id}</span>
+                            <span className="text-[11px] font-mono text-zinc-400">{setor.id}</span>
                             {!setor.active && (
-                              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                              <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
                                 INATIVO
                               </span>
                             )}
                           </div>
-                          <p className="text-[10px] text-zinc-500">
+                          <p className="text-[11px] text-zinc-500">
                             {setor.modulosPadrao.length} módulo(s) padrão
                           </p>
                         </div>
@@ -721,7 +721,7 @@ export default function OperadoresPanel({
                         <div className="border-t border-zinc-100 p-4 space-y-3 bg-zinc-50/40">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                             <div>
-                              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nome do setor</label>
+                              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Nome do setor</label>
                               <input
                                 type="text"
                                 value={sf.name}
@@ -848,22 +848,22 @@ export default function OperadoresPanel({
                           {op.displayName}
                         </p>
                         {isSelf && (
-                          <span className="text-[10px] font-bold bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-md border border-zinc-200">
+                          <span className="text-[11px] font-bold bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-md border border-zinc-200">
                             Você
                           </span>
                         )}
                         {normalizarNivelSeguranca(op.role) === 'supervisor' && (
-                          <span className="text-[10px] font-bold bg-zinc-100 text-zinc-800 px-1.5 py-0.5 rounded-md border border-zinc-200">
+                          <span className="text-[11px] font-bold bg-zinc-100 text-zinc-800 px-1.5 py-0.5 rounded-md border border-zinc-200">
                             Supervisor
                           </span>
                         )}
                         {principalNome && (
-                          <span className="text-[10px] font-bold bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded-md border border-zinc-200">
+                          <span className="text-[11px] font-bold bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded-md border border-zinc-200">
                             {principalNome}
                           </span>
                         )}
                         {!op.podeLogar && (
-                          <span className="text-[10px] font-bold bg-zinc-100 text-zinc-500 px-1.5 py-0.5 rounded-md border border-zinc-200">
+                          <span className="text-[11px] font-bold bg-zinc-100 text-zinc-500 px-1.5 py-0.5 rounded-md border border-zinc-200">
                             Sem login
                           </span>
                         )}
@@ -874,7 +874,7 @@ export default function OperadoresPanel({
                         <span className="flex items-center gap-1 font-medium">
                           <span>{totalModules} módulo(s)</span>
                           {totalModules > 0 && (
-                            <span className="text-[10px] text-zinc-400">
+                            <span className="text-[11px] text-zinc-400">
                               ({editCount} alterar · {viewCount} ver)
                             </span>
                           )}

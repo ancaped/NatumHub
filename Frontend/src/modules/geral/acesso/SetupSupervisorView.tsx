@@ -107,7 +107,7 @@ export default function SetupSupervisorView({ onComplete }: SetupSupervisorViewP
           <button
             type="submit"
             disabled={submitting}
-            className="w-full bg-violet-700 hover:bg-violet-800 text-white font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full bg-zinc-800 hover:bg-zinc-800 text-white font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
             Criar conta supervisor

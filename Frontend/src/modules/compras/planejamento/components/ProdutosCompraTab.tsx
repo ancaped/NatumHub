@@ -10,6 +10,7 @@ import { api } from '../../../geral/lib/api';
 import type { DemandResult, ActiveRequestedItemSummary } from '../../../geral/lib/types';
 import { getAuthUser, isSupervisor } from '../../../geral/lib/auth';
 import Drawer from '../../../geral/components/ui/Drawer';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
 import { useListaCompra } from '../useListaCompra';
 import { HistoricoPedidosTable, type PedidoCompraHistorico } from './HistoricoPedidosTable';
 import { ultimoRecebimento } from '../ultimoRecebimento';
@@ -156,6 +157,9 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
   // Print list & report options
   const lista = useListaCompra(moduloLista ?? statusFilter);
   const [activeRequests, setActiveRequests] = useState<Record<string, ActiveRequestedItemSummary>>({});
+  const [confirmDuplicateCode, setConfirmDuplicateCode] = useState<{ code: string; msg: string } | null>(null);
+  const [confirmSuspenderProd, setConfirmSuspenderProd] = useState<{ newVisivel: number; descricao: string } | null>(null);
+  const { avisar, aviso } = useAviso();
 
   const loadActiveRequests = async () => {
     try {
@@ -189,10 +193,9 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
       const activeReq = activeRequests[cleanCode] || activeRequests[code];
       if (activeReq && activeReq.status !== 'entregue') {
         const dateStr = activeReq.createdAt ? new Date(activeReq.createdAt).toLocaleDateString('pt-BR') : '';
-        const msg = `⚠️ Atenção: O item "${code}" já foi solicitado no ${activeReq.loteNumero} em ${dateStr} (Qtd: ${activeReq.quantityRequested}).\n\nDeseja adicionar à nova lista mesmo assim?`;
-        if (!window.confirm(msg)) {
-          return;
-        }
+        const msg = `O item "${code}" já foi solicitado no ${activeReq.loteNumero} em ${dateStr} (Qtd: ${activeReq.quantityRequested}). Deseja adicionar à nova lista mesmo assim?`;
+        setConfirmDuplicateCode({ code, msg });
+        return;
       }
       lista.adicionar([code]);
     }
@@ -741,11 +744,11 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
         await loadProducts();
         await loadDetails(selectedProduct.codigo);
       } else {
-        alert("Erro ao salvar observações");
+        avisar('Erro ao salvar observações.', 'erro');
       }
     } catch (e) {
       console.error("Erro ao salvar observações:", e);
-      alert("Erro ao conectar com o servidor");
+      avisar('Erro ao conectar com o servidor.', 'erro');
     }
   };
 
@@ -765,6 +768,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
   return (
     <div className="flex flex-col gap-3 w-full min-h-0 h-[calc(100dvh-9rem)] md:h-[calc(100vh-5.25rem)]">
+      {aviso}
       {/* Filters & Actions Bar */}
       <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col w-full flex-1 min-h-0 min-w-0">
         <div className="px-3 py-1.5 2xl:px-4 2xl:py-2.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between shrink-0 gap-2 flex-wrap">
@@ -843,7 +847,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                 title={canConfig ? undefined : 'Apenas supervisor pode alterar Disp./Obj.'}
                 className="w-12 text-xs border border-zinc-300 rounded-md px-1 py-1 focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm text-center font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" 
               />
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">d</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase">d</span>
             </div>
             <div className="flex items-center gap-1.5 pl-1">
               <span className="text-xs text-zinc-650 font-semibold">Objetivo:</span>
@@ -862,7 +866,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                 title={canConfig ? undefined : 'Apenas supervisor pode alterar Disp./Obj.'}
                 className="w-12 text-xs border border-zinc-300 rounded-md px-1 py-1 focus:ring-1 focus:ring-zinc-900 focus:outline-none shadow-sm text-center font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed" 
               />
-              <span className="text-[10px] text-zinc-400 font-bold uppercase">d</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase">d</span>
             </div>
           </div>
 
@@ -977,7 +981,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                         />
                       </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 max-w-[210px] xl:max-w-[260px] 2xl:max-w-sm truncate">
-                        <div className="font-mono text-[10px] font-bold text-zinc-400">{p.codigo}</div>
+                        <div className="font-mono text-[11px] font-bold text-zinc-400">{p.codigo}</div>
                         <div className="font-bold text-zinc-900 truncate" title={p.descricao}>{p.descricao}</div>
                         {fornecedorDe(p.codigo) && <div className="text-[11px] text-zinc-500 truncate" title="Fornecedor do último pedido">{fornecedorDe(p.codigo)}</div>}
                         {(() => {
@@ -988,14 +992,14 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                             <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                               {activeReq.erpPedidoNumero ? (
                                 <span 
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
                                   title={`Pedido ERP #${activeReq.erpPedidoNumero} em ${activeReq.erpPedidoData || ''} (${activeReq.erpFornecedor || ''}) - Qtd: ${activeReq.erpPedidoQtd || ''}`}
                                 >
                                   <Package className="h-3 w-3" /> Pedido ERP #{activeReq.erpPedidoNumero}
                                 </span>
                               ) : (
                                 <span 
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
                                   title={`Solicitado no ${activeReq.loteNumero} há ${activeReq.daysAgo} dias (Qtd: ${activeReq.quantityRequested})`}
                                 >
                                   <Clock className="h-3 w-3" /> Solicitado ({activeReq.loteNumero} · {activeReq.daysAgo === 0 ? 'hoje' : `há ${activeReq.daysAgo}d`})
@@ -1005,17 +1009,17 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           );
                         })()}
                         {p.nome_linha && (
-                          <span className="inline-block px-1.5 py-0.5 bg-zinc-100 text-zinc-600 rounded text-[9px] font-extrabold uppercase mt-0.5">
+                          <span className="inline-block px-1.5 py-0.5 bg-zinc-100 text-zinc-600 rounded text-[11px] font-extrabold uppercase mt-0.5">
                             {rotuloSeSublinha(linhasCfg, p.linha_prefix, p.nome_linha)}
                           </span>
                         )}
                         {p.observacao && (
-                          <div className="text-[10px] text-zinc-400 italic mt-0.5 truncate max-w-xs">Obs: {p.observacao}</div>
+                          <div className="text-[11px] text-zinc-400 italic mt-0.5 truncate max-w-xs">Obs: {p.observacao}</div>
                         )}
                       </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right">
                         <div className="font-semibold text-zinc-800"><MarcaCalibrado calibracao={p.calibracao} unit="un" />{p.estoque.toLocaleString('pt-BR')} un</div>
-                        <div className="text-[10px] text-zinc-450 font-bold">
+                        <div className="text-[11px] text-zinc-450 font-bold">
                           -{p.faltas_ativas || 0} F / +{p.pedidos_compra_aberto || 0} T
                         </div>
                       </td>
@@ -1025,7 +1029,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           <div className="mt-0.5 flex flex-wrap justify-end gap-1">
                             {p.tendenciaAltaPct != null && (
                               <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
                                 title={`Saídas médias nos últimos 3 meses: ${(p.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} un/mês`}
                               >
                                 ↑ +{Math.round(p.tendenciaAltaPct)}%
@@ -1034,7 +1038,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                             {p.sazonalAltaPct != null && (
                               <span
                                 className={cn(
-                                  "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border",
+                                  "inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold border",
                                   criterioDemanda === 'sazonal'
                                     ? "bg-zinc-100 text-zinc-700 border-zinc-200"
                                     : "bg-white text-zinc-400 border-zinc-200"
@@ -1137,11 +1141,11 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
         subtitle={`Código do Produto: ${selectedProductCode}`}
         badge={
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-zinc-900 text-white rounded text-[9px] font-bold uppercase tracking-wider">
+            <span className="px-2 py-0.5 bg-zinc-900 text-white rounded text-[11px] font-bold uppercase tracking-wider">
               Detalhes do Produto
             </span>
             {selectedProduct?.visivel === 0 && (
-              <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-full text-[9px] font-extrabold uppercase tracking-wider">
+              <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-full text-[11px] font-extrabold uppercase tracking-wider">
                 Suspenso
               </span>
             )}
@@ -1150,47 +1154,9 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
         headerActions={
           selectedProduct ? (
             <button
-              onClick={async () => {
+              onClick={() => {
                 const newVisivel = selectedProduct.visivel === 0 ? 1 : 0;
-                if (confirm(newVisivel === 0 
-                  ? `Tem certeza que deseja suspender o produto "${selectedProduct.descricao}"? Ele será ocultado das demandas e sugestões de compra.`
-                  : `Deseja reativar o produto "${selectedProduct.descricao}"?`
-                )) {
-                  try {
-                    const res = await apiFetch(`/overrides`, {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json'
-                      },
-                      body: JSON.stringify({
-                        codigo: selectedProduct.codigo,
-                        estoque_ideal_manual: selectedProduct.estoque_ideal_manual ?? null,
-                        pedidos_manual: selectedProduct.pedidos_manual ?? null,
-                        media_manual: selectedProduct.media_manual ?? null,
-                        is_lancamento_manual: selectedProduct.is_lancamento_manual ?? null,
-                        visivel: newVisivel,
-                        observacao: selectedProduct.observacao ?? null,
-                        linha_prefix_manual: selectedProduct.linha_prefix_manual ?? null,
-                        status_produto: selectedProduct.status_produto ?? null,
-                        categoria_produto: selectedProduct.categoria_produto ?? null,
-                        produzir_apenas_kit: selectedProduct.produzir_apenas_kit ?? null
-                      })
-                    });
-                    if (res.ok) {
-                      await loadProducts();
-                      if (newVisivel === 0) {
-                        setSelectedItemCodeNull();
-                      } else {
-                        await loadDetails(selectedProduct.codigo);
-                      }
-                    } else {
-                      alert("Erro ao salvar alteração");
-                    }
-                  } catch (e) {
-                    console.error(e);
-                    alert("Erro de conexão com o servidor");
-                  }
-                }
+                setConfirmSuspenderProd({ newVisivel, descricao: selectedProduct.descricao });
               }}
               className={cn(
                 "text-xs px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 cursor-pointer border mr-1",
@@ -1234,26 +1200,26 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                         
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
                           <div className="bg-white border border-zinc-150 p-3 rounded-lg shadow-sm">
-                            <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Estoque Ideal</span>
+                            <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Estoque Ideal</span>
                             <p className="text-sm font-extrabold text-zinc-850 mt-1">
                               {Math.round(selectedProduct.estoque_ideal_qtd_computed).toLocaleString('pt-BR')} un
                             </p>
                           </div>
                           <div className="bg-white border border-zinc-150 p-3 rounded-lg shadow-sm">
-                            <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Faltas Ativas</span>
+                            <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Faltas Ativas</span>
                             <p className="text-sm font-extrabold text-rose-700 mt-1">
                               +{(selectedProduct.faltas_ativas || 0).toLocaleString('pt-BR')} un
                             </p>
                           </div>
                           <div className="bg-white border border-zinc-155 p-3 rounded-lg shadow-sm">
-                            <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Estoque Físico</span>
+                            <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Estoque Físico</span>
                             <p className="text-sm font-extrabold text-zinc-850 mt-1">
                               -{(selectedProduct.estoque || 0).toLocaleString('pt-BR')} un
                             </p>
                           </div>
                           <div className="bg-white border border-zinc-155 p-3 rounded-lg shadow-sm">
-                            <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Em Trânsito</span>
-                            <p className="text-sm font-extrabold text-blue-700 mt-1">
+                            <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Em Trânsito</span>
+                            <p className="text-sm font-extrabold text-zinc-900 mt-1">
                               -{(selectedProduct.pedidos_compra_aberto || 0).toLocaleString('pt-BR')} un
                             </p>
                           </div>
@@ -1261,7 +1227,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
                         {/* Math Formula breakdown */}
                         <div className="bg-zinc-100/70 p-3 rounded-lg border border-zinc-200/50 space-y-2">
-                          <span className="text-[9px] text-zinc-550 font-extrabold uppercase block">Fórmula de Sugestão</span>
+                          <span className="text-[11px] text-zinc-550 font-extrabold uppercase block">Fórmula de Sugestão</span>
                           <div className="text-xs font-mono text-zinc-700 bg-white p-2.5 rounded border border-zinc-200 overflow-x-auto shadow-inner">
                             Sugestão = Estoque Ideal ({Math.round(selectedProduct.estoque_ideal_qtd_computed)}) 
                             + Faltas ({(selectedProduct.faltas_ativas || 0)}) 
@@ -1288,27 +1254,27 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                     {/* Stats summary */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl shadow-sm text-left">
-                        <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Estoque Atual</span>
+                        <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Estoque Atual</span>
                         <p className="text-lg font-extrabold text-zinc-900 mt-1">
                           {details.currentStock.toLocaleString('pt-BR')} <span className="text-xs font-bold text-zinc-500">{details.unit || 'un'}</span>
                         </p>
                       </div>
                       <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl shadow-sm text-left">
-                        <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Média Mensal (lista)</span>
+                        <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Média Mensal (lista)</span>
                         <p className="text-lg font-extrabold text-zinc-900 mt-1">
                           {(selectedProduct?.media_vendas ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}{' '}
                           <span className="text-xs font-bold text-zinc-500">{details.unit || 'un'}/mês</span>
                         </p>
-                        <p className="text-[10px] text-zinc-500 mt-1 font-medium">
+                        <p className="text-[11px] text-zinc-500 mt-1 font-medium">
                           Período: últimos {itemConfig?.periodoMedia ?? globalAvgPeriod ?? 12} meses (config. do item)
                         </p>
                       </div>
                       <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl shadow-sm text-left">
-                        <span className="text-[9px] text-zinc-400 font-extrabold uppercase block tracking-wider">Último recebimento</span>
+                        <span className="text-[11px] text-zinc-400 font-extrabold uppercase block tracking-wider">Último recebimento</span>
                         <p className="text-xs font-bold text-zinc-805 mt-2 truncate">
                           {ultimaNota ? formatDate(ultimaNota.invoiceDate) : '—'}
                         </p>
-                        <span className="text-[9px] text-zinc-400 block mt-0.5">
+                        <span className="text-[11px] text-zinc-400 block mt-0.5">
                           {ultimaNota ? `NF #${ultimaNota.invoiceNumber}` : '—'}
                         </span>
                       </div>
@@ -1324,7 +1290,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => handleSaveNotes(tempNotes)}
-                              className="text-[10px] font-extrabold text-emerald-600 hover:text-emerald-800 transition-colors cursor-pointer"
+                              className="text-[11px] font-extrabold text-emerald-600 hover:text-emerald-800 transition-colors cursor-pointer"
                             >
                               Salvar
                             </button>
@@ -1333,7 +1299,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                                 setTempNotes(selectedProduct?.observacao || '');
                                 setIsEditingNotes(false);
                               }}
-                              className="text-[10px] font-extrabold text-zinc-400 hover:text-zinc-650 transition-colors cursor-pointer"
+                              className="text-[11px] font-extrabold text-zinc-400 hover:text-zinc-650 transition-colors cursor-pointer"
                             >
                               Cancelar
                             </button>
@@ -1344,7 +1310,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                               setTempNotes(selectedProduct?.observacao || '');
                               setIsEditingNotes(true);
                             }}
-                            className="text-[10px] font-extrabold text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
+                            className="text-[11px] font-extrabold text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
                           >
                             Editar
                           </button>
@@ -1418,7 +1384,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                         <TrendingUp className="h-4.5 w-4.5 text-zinc-600" />
                         <h4 className="font-extrabold text-xs text-zinc-800 uppercase tracking-wider">Histórico de Saídas e Vendas (Ano a Ano)</h4>
                       </div>
-                      <p className="text-[10px] text-zinc-500 font-medium">
+                      <p className="text-[11px] text-zinc-500 font-medium">
                         A coluna <strong>Média Mês</strong> da lista usa o critério selecionado ({itemConfig?.periodoMedia ?? globalAvgPeriod ?? 12} meses na média configurada), não a média anual ÷ 12 abaixo.
                       </p>
                       {!details.salesYoy || details.salesYoy.length === 0 ? (
@@ -1528,7 +1494,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                                 <td className="px-4 py-2.5">{formatDate(so.d_pedido)}</td>
                                 <td className="px-4 py-2.5 max-w-[130px] truncate" title={so.c_nome}>{so.c_nome}</td>
                                 <td className="px-4 py-2.5 text-center">
-                                  <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-600 rounded text-[9px] font-bold uppercase">
+                                  <span className="px-1.5 py-0.5 bg-zinc-100 text-zinc-600 rounded text-[11px] font-bold uppercase">
                                     {so.c_status}
                                   </span>
                                 </td>
@@ -1576,7 +1542,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                               <th className="px-4 py-2.5">Fornecedor</th>
                               <th className="px-4 py-2.5 text-right">Qtd Pedida</th>
                               <th className="px-4 py-2.5 text-right">Qtd Entregue</th>
-                              <th className="px-4 py-2.5 text-right text-blue-700 bg-blue-50/50">Saldo Pendente</th>
+                              <th className="px-4 py-2.5 text-right text-zinc-900 bg-zinc-50/50">Saldo Pendente</th>
                               <th className="px-4 py-2.5">Previsão Entrega</th>
                             </tr>
                           </thead>
@@ -1589,7 +1555,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                                 </td>
                                 <td className="px-4 py-2.5 text-right">{po.n_qtde.toLocaleString('pt-BR')}</td>
                                 <td className="px-4 py-2.5 text-right">{po.n_chegou.toLocaleString('pt-BR')}</td>
-                                <td className="px-4 py-2.5 text-right font-extrabold text-blue-700 bg-blue-50/30">
+                                <td className="px-4 py-2.5 text-right font-extrabold text-zinc-900 bg-zinc-50/30">
                                   {po.n_pendente.toLocaleString('pt-BR')}
                                 </td>
                                 <td className="px-4 py-2.5 text-xs text-zinc-500">
@@ -1630,7 +1596,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                     <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex items-center justify-between">
                       <div>
                         <span className="text-xs font-bold text-zinc-700 block">Suspensão de Compra</span>
-                        <span className="text-[10px] text-zinc-500 block">Suspende sugestões de compra automáticas para este item</span>
+                        <span className="text-[11px] text-zinc-500 block">Suspende sugestões de compra automáticas para este item</span>
                       </div>
                       <button
                         onClick={async () => {
@@ -1676,7 +1642,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                     <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-2">
                       <div>
                         <span className="text-xs font-bold text-zinc-700 block">Subcategoria / Linha de Produto</span>
-                        <span className="text-[10px] text-zinc-500 block">Altere a categoria associada a este produto</span>
+                        <span className="text-[11px] text-zinc-500 block">Altere a categoria associada a este produto</span>
                       </div>
                       <select
                         value={selectedProduct.categoria_produto || ''}
@@ -1730,7 +1696,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                       <div className={cn("bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-4", !canConfig && "opacity-70 pointer-events-none")}>
                         <h5 className="text-xs font-bold text-zinc-800">Regras de Reposição Personalizadas</h5>
                         {!canConfig && (
-                          <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1">
+                          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1">
                             Apenas supervisor pode alterar Disp./Obj. e regras do item.
                           </p>
                         )}
@@ -1767,7 +1733,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                                     handleSaveItemConfig(next);
                                   }}
                                   className={cn(
-                                    "py-1.5 px-2 rounded text-[10px] font-bold border transition-all cursor-pointer text-center",
+                                    "py-1.5 px-2 rounded text-[11px] font-bold border transition-all cursor-pointer text-center",
                                     isSelected 
                                       ? "bg-zinc-900 border-zinc-900 text-white"
                                       : "bg-white border-zinc-200 text-zinc-650 hover:bg-zinc-50"
@@ -1782,7 +1748,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           {/* Conditional inputs */}
                           {itemConfig.diasStart !== null && itemConfig.useLeadTime === 0 && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Dias de Cobertura:</span>
+                              <span className="text-[11px] text-zinc-500">Dias de Cobertura:</span>
                               <input
                                 type="number"
                                 value={itemConfig.diasStart}
@@ -1796,7 +1762,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
                           {itemConfig.useLeadTime === 1 && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Segurança (dias):</span>
+                              <span className="text-[11px] text-zinc-500">Segurança (dias):</span>
                               <input
                                 type="number"
                                 value={itemConfig.safetyDays}
@@ -1842,7 +1808,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                                     handleSaveItemConfig(next);
                                   }}
                                   className={cn(
-                                    "py-1.5 px-2 rounded text-[10px] font-bold border transition-all cursor-pointer text-center",
+                                    "py-1.5 px-2 rounded text-[11px] font-bold border transition-all cursor-pointer text-center",
                                     isSelected 
                                       ? "bg-zinc-900 border-zinc-900 text-white"
                                       : "bg-white border-zinc-200 text-zinc-650 hover:bg-zinc-50"
@@ -1857,7 +1823,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                           {/* Conditional inputs */}
                           {itemConfig.objetivoTipo === 'manual' && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Dias Alvo (Meta):</span>
+                              <span className="text-[11px] text-zinc-500">Dias Alvo (Meta):</span>
                               <input
                                 type="number"
                                 value={itemConfig.diasTarget || 90}
@@ -1871,7 +1837,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
                           {itemConfig.objetivoTipo === 'porcentagem' && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Fator de Aumento (%):</span>
+                              <span className="text-[11px] text-zinc-500">Fator de Aumento (%):</span>
                               <input
                                 type="number"
                                 value={itemConfig.objetivoValor}
@@ -1885,7 +1851,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
 
                           {itemConfig.objetivoTipo === 'multiplicador' && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Z * Desvio Padrão:</span>
+                              <span className="text-[11px] text-zinc-500">Z * Desvio Padrão:</span>
                               <input
                                 type="number"
                                 step="0.05"
@@ -1918,7 +1884,7 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
                             <option value={12}>12 meses</option>
                             <option value={24}>24 meses</option>
                           </select>
-                          <span className="text-[9px] text-zinc-400 block mt-0.5">
+                          <span className="text-[11px] text-zinc-400 block mt-0.5">
                             Substitui o período de cálculo de média geral para este produto individual.
                           </span>
                         </div>
@@ -1934,6 +1900,66 @@ export function ProdutosCompraTab({ statusFilter, title, active = false, initial
           </div>
         )}
       </Drawer>
+      <ConfirmDialog
+        aberto={confirmDuplicateCode !== null}
+        titulo="Item já solicitado"
+        mensagem={confirmDuplicateCode?.msg || ''}
+        confirmarTexto="Adicionar mesmo assim"
+        onConfirmar={() => {
+          const item = confirmDuplicateCode;
+          setConfirmDuplicateCode(null);
+          if (item) lista.adicionar([item.code]);
+        }}
+        onFechar={() => setConfirmDuplicateCode(null)}
+      />
+      <ConfirmDialog
+        aberto={confirmSuspenderProd !== null}
+        titulo={confirmSuspenderProd?.newVisivel === 0 ? 'Suspender produto' : 'Reativar produto'}
+        mensagem={
+          confirmSuspenderProd
+            ? confirmSuspenderProd.newVisivel === 0
+              ? `Tem certeza que deseja suspender o produto "${confirmSuspenderProd.descricao}"? Ele será ocultado das demandas e sugestões de compra.`
+              : `Deseja reativar o produto "${confirmSuspenderProd.descricao}"?`
+            : ''
+        }
+        confirmarTexto={confirmSuspenderProd?.newVisivel === 0 ? 'Suspender' : 'Reativar'}
+        variante={confirmSuspenderProd?.newVisivel === 0 ? 'perigo' : 'padrao'}
+        onConfirmar={async () => {
+          const alvo = confirmSuspenderProd;
+          setConfirmSuspenderProd(null);
+          if (!alvo || !selectedProduct) return;
+          try {
+            const res = await apiFetch(`/overrides`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                codigo: selectedProduct.codigo,
+                estoque_ideal_manual: selectedProduct.estoque_ideal_manual ?? null,
+                pedidos_manual: selectedProduct.pedidos_manual ?? null,
+                media_manual: selectedProduct.media_manual ?? null,
+                is_lancamento_manual: selectedProduct.is_lancamento_manual ?? null,
+                visivel: alvo.newVisivel,
+                observacao: selectedProduct.observacao ?? null,
+                linha_prefix_manual: selectedProduct.linha_prefix_manual ?? null,
+                status_produto: selectedProduct.status_produto ?? null,
+                categoria_produto: selectedProduct.categoria_produto ?? null,
+                produzir_apenas_kit: selectedProduct.produzir_apenas_kit ?? null
+              })
+            });
+            if (res.ok) {
+              await loadProducts();
+              if (alvo.newVisivel === 0) setSelectedItemCodeNull();
+              else await loadDetails(selectedProduct.codigo);
+            } else {
+              avisar('Erro ao salvar alteração.', 'erro');
+            }
+          } catch (e) {
+            console.error(e);
+            avisar('Erro de conexão com o servidor.', 'erro');
+          }
+        }}
+        onFechar={() => setConfirmSuspenderProd(null)}
+      />
     </div>
   );
 }

@@ -196,11 +196,11 @@ export default function LinhasKitsTab({ pedirPrevia, avisar, onAbrirKits }: Prop
           <table className="w-full text-left text-xs border-collapse min-w-[760px]">
             <thead className="bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-500">
               <tr>
-                <th className="px-4 py-2.5 w-28 text-[10px] uppercase tracking-wider">Prefixos</th>
-                <th className="px-4 py-2.5 text-[10px] uppercase tracking-wider">Linha de kits</th>
-                <th className="px-4 py-2.5 text-right text-[10px] uppercase tracking-wider">Kits</th>
-                <th className="px-4 py-2.5 text-right text-[10px] uppercase tracking-wider">Sem composição</th>
-                <th className="px-4 py-2.5 text-right text-[10px] uppercase tracking-wider">Ajuste manual</th>
+                <th className="px-4 py-2.5 w-28 text-[11px] uppercase tracking-wider">Prefixos</th>
+                <th className="px-4 py-2.5 text-[11px] uppercase tracking-wider">Linha de kits</th>
+                <th className="px-4 py-2.5 text-right text-[11px] uppercase tracking-wider">Kits</th>
+                <th className="px-4 py-2.5 text-right text-[11px] uppercase tracking-wider">Sem composição</th>
+                <th className="px-4 py-2.5 text-right text-[11px] uppercase tracking-wider">Ajuste manual</th>
                 <th className="px-4 py-2.5 w-8"></th>
               </tr>
             </thead>
@@ -317,7 +317,7 @@ export default function LinhasKitsTab({ pedirPrevia, avisar, onAbrirKits }: Prop
               )}
 
               <div className="border border-zinc-200 rounded-2xl overflow-hidden">
-                <div className="grid grid-cols-[36px_minmax(0,1fr)_150px] gap-3 items-center px-4 py-2 bg-zinc-50 border-b border-zinc-200 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                <div className="grid grid-cols-[36px_minmax(0,1fr)_150px] gap-3 items-center px-4 py-2 bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   <span className="flex justify-center">
                     <input type="checkbox" aria-label="Selecionar todos os kits" checked={todosMarcados} onChange={marcarTodos} className="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 cursor-pointer" />
                   </span>

@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import AppLayout, { type SidebarItem } from '../../geral/components/layout/AppLayout';
 import Drawer from '../../geral/components/ui/Drawer';
+import { useAviso } from '../../geral/components/ui';
+import { mensagemErroApi } from '../../geral/lib/apiError';
 import { FAMILIAS } from '../etiquetas/lib/familias';
 import type { LabelElement, LabelTemplate } from '../etiquetas/lib/types';
 import { DEFAULT_LABEL_TEMPLATES } from '../etiquetas/lib/defaultTemplates';
@@ -81,6 +83,7 @@ export default function EditorEtiquetasView({
   const [snapToGrid, setSnapToGrid] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const { avisar, aviso } = useAviso();
 
   // Real Data Preview Mode
   const [previewMode, setPreviewMode] = useState<boolean>(false);
@@ -644,7 +647,7 @@ export default function EditorEtiquetasView({
       setSaveAsName('');
       setStatusMessage({ text: `Modelo "${saved.name}" salvo com sucesso!`, type: 'success' });
     } catch (err: any) {
-      alert(err.message || 'Erro ao salvar novo modelo.');
+      avisar(mensagemErroApi(err, 'Erro ao salvar novo modelo.'), 'erro');
     } finally {
       setSaving(false);
       setTimeout(() => setStatusMessage(null), 4000);
@@ -895,7 +898,7 @@ export default function EditorEtiquetasView({
 
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-bold text-zinc-700 truncate">{template.name}</span>
-              <span className="text-[10px] font-mono bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md font-semibold">
+              <span className="text-[11px] font-mono bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md font-semibold">
                 {template.width_mm}x{template.height_mm}mm ({template.orientation})
               </span>
             </div>
@@ -1008,7 +1011,7 @@ export default function EditorEtiquetasView({
           try {
             await saveTemplateCopy(tpl, `${tpl.name} (cópia)`);
           } catch (err: any) {
-            alert(err.message || 'Erro ao duplicar modelo.');
+            avisar(mensagemErroApi(err, 'Erro ao duplicar modelo.'), 'erro');
           }
         }}
         onImportTemplate={async (tpl) => {
@@ -1016,7 +1019,7 @@ export default function EditorEtiquetasView({
             setTemplate(await saveTemplateCopy(tpl, tpl.name));
             setIsTemplatesModalOpen(false);
           } catch (err: any) {
-            alert(err.message || 'Erro ao importar modelo.');
+            avisar(mensagemErroApi(err, 'Erro ao importar modelo.'), 'erro');
           }
         }}
       />
@@ -1087,6 +1090,7 @@ export default function EditorEtiquetasView({
           </form>
         </Drawer>
       )}
+      {aviso}
     </AppLayout>
   );
 }

@@ -977,7 +977,7 @@ export function DesenhoPalete3dGiravel({
                     />
                     {multi && (
                       <span
-                        className={`font-mono text-[10px] font-bold ${
+                        className={`font-mono text-[11px] font-bold ${
                           selecionado ? 'text-zinc-300' : 'text-zinc-500'
                         }`}
                       >
@@ -988,7 +988,7 @@ export function DesenhoPalete3dGiravel({
                       {info.item.produtoCodigo}
                     </span>
                     <span
-                      className={`font-mono text-[10px] ${
+                      className={`font-mono text-[11px] ${
                         selecionado ? 'text-zinc-300' : 'text-zinc-500'
                       }`}
                     >
@@ -996,7 +996,7 @@ export function DesenhoPalete3dGiravel({
                     </span>
                     {usarAmarracao && info.amarrado && (
                       <span
-                        className={`px-1 py-0.2 rounded text-[9px] font-semibold ${
+                        className={`px-1 py-0.2 rounded text-[11px] font-semibold ${
                           selecionado
                             ? 'bg-zinc-700 text-zinc-100'
                             : 'bg-zinc-100 text-zinc-700'
@@ -1007,7 +1007,7 @@ export function DesenhoPalete3dGiravel({
                     )}
                     {info.item.empilhadoSobre && (
                       <span
-                        className={`px-1 py-0.2 rounded text-[9px] font-semibold ${
+                        className={`px-1 py-0.2 rounded text-[11px] font-semibold ${
                           selecionado
                             ? 'bg-zinc-700 text-zinc-100'
                             : 'bg-amber-50 border border-amber-200 text-amber-800'
@@ -1018,7 +1018,7 @@ export function DesenhoPalete3dGiravel({
                     )}
                     {info.item.alertaEstabilidade && (
                       <span
-                        className="px-1 py-0.2 rounded text-[9px] font-semibold bg-red-50 border border-red-200 text-red-700"
+                        className="px-1 py-0.2 rounded text-[11px] font-semibold bg-red-50 border border-red-200 text-red-700"
                         title={info.item.alertaEstabilidade}
                       >
                         Alerta
@@ -1029,7 +1029,7 @@ export function DesenhoPalete3dGiravel({
               })
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
             {(posicao.volumeVaoM3 ?? 0) > 0 && (
               <span className="font-mono text-zinc-700">
                 Cubagem {(posicao.volumeOcupadoM3 ?? 0).toFixed(2)}/{(posicao.volumeVaoM3 ?? 0).toFixed(2)} m³ (

@@ -213,7 +213,7 @@ export default function ActiveProductsView({ onBackToHub, standalone = false, on
       {/* Sidebar */}
       <div className={cn('bg-white border-b md:border-b-0 md:border-r border-zinc-200 flex flex-col shrink-0 md:-mt-px md:transition-[width] md:duration-300 md:ease-[cubic-bezier(0.2,0,0,1)] w-full', mini ? 'md:w-16' : 'md:w-64')}>
         <div className={cn('hidden md:flex items-center', mini ? 'justify-center py-3.5' : 'justify-between pl-5 pr-2 py-3.5')}>
-          {!mini && <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest whitespace-nowrap">Painel Ativos</span>}
+          {!mini && <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest whitespace-nowrap">Painel Ativos</span>}
           <button
             type="button"
             onClick={alternarMini}
@@ -258,15 +258,15 @@ export default function ActiveProductsView({ onBackToHub, standalone = false, on
           <div className="hidden md:block flex-1 overflow-y-auto p-3">
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 space-y-1.5">
               <div className="flex justify-between items-center">
-                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">Produtos</span>
+                <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">Produtos</span>
                 <span className="text-sm font-extrabold text-zinc-900 tabular-nums">{products.length}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">Linhas</span>
+                <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">Linhas</span>
                 <span className="text-sm font-extrabold text-zinc-900 tabular-nums">{configs.length}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">Overrides</span>
+                <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">Overrides</span>
                 <span className="text-sm font-extrabold text-zinc-900 tabular-nums">{allOverrides.length}</span>
               </div>
             </div>

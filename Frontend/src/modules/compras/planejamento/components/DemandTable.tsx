@@ -8,6 +8,7 @@ import { cn } from '../../../geral/lib/utils';
 import { getAuthUser, isSupervisor } from '../../../geral/lib/auth';
 import { LoteDetailsDrawer } from '../../../producao/gerenciamento/components/LoteDetailsDrawer';
 import Drawer from '../../../geral/components/ui/Drawer';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
 import { useListaCompra } from '../useListaCompra';
 import { HistoricoPedidosTable } from './HistoricoPedidosTable';
 import { MarcaCalibrado, NotaCalibracao } from './EstoqueCalibrado';
@@ -211,6 +212,8 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
   const lista = useListaCompra(moduloLista ?? mode);
   const [activeRequests, setActiveRequests] = useState<Record<string, ActiveRequestedItemSummary>>({});
   const [loteDetailsNumber, setLoteDetailsNumber] = useState<string | null>(null);
+  const [confirmDuplicateCode, setConfirmDuplicateCode] = useState<{ code: string; msg: string } | null>(null);
+  const { avisar, aviso } = useAviso();
 
   const activeCategoryId = selectedCategory || 
     (activeMainTab !== 'ALL' ? activeMainTab : (mode === 'materia_prima' ? 'cat_mp' : mode === 'embalagens' ? 'cat_emb' : 'cat_mp'));
@@ -347,10 +350,9 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
       const activeReq = activeRequests[clean] || activeRequests[code];
       if (activeReq && activeReq.status !== 'entregue') {
         const dateStr = activeReq.createdAt ? new Date(activeReq.createdAt).toLocaleDateString('pt-BR') : '';
-        const msg = `⚠️ Atenção: O item "${code}" já foi solicitado no ${activeReq.loteNumero} em ${dateStr} (Qtd: ${activeReq.quantityRequested}).\n\nDeseja adicionar à nova lista mesmo assim?`;
-        if (!window.confirm(msg)) {
-          return;
-        }
+        const msg = `O item "${code}" já foi solicitado no ${activeReq.loteNumero} em ${dateStr} (Qtd: ${activeReq.quantityRequested}). Deseja adicionar à nova lista mesmo assim?`;
+        setConfirmDuplicateCode({ code, msg });
+        return;
       }
       lista.adicionar([code]);
     }
@@ -439,7 +441,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
       setDemands(results);
     } catch (e) {
       console.error(e);
-      alert('Erro ao carregar demandas');
+      avisar('Erro ao carregar demandas.', 'erro');
     } finally {
       setLoading(false);
     }
@@ -684,32 +686,33 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
         ? "h-[calc(100dvh-9.5rem)] md:h-[calc(100vh-5.25rem)]"
         : "h-[calc(100dvh-14.5rem)] md:h-[calc(100vh-11.5rem)]"
     )}>
+      {aviso}
       {mode !== 'materia_prima' && mode !== 'embalagens' && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 shrink-0">
           <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm text-left flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-400 font-bold uppercase block tracking-wider">Itens com Demanda</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase block tracking-wider">Itens com Demanda</span>
               <p className="text-2xl font-extrabold text-zinc-900 mt-1">{mainFilteredDemands.filter(d => d.recommendedQty > 0).length} <span className="text-xs font-semibold text-zinc-500">de {mainFilteredDemands.length}</span></p>
             </div>
             <div className="p-2.5 bg-zinc-50 border border-zinc-100 rounded-lg text-zinc-650"><Package size={20} /></div>
           </div>
           <div className="bg-red-50/40 border border-red-100 p-4 rounded-xl shadow-sm text-left flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-red-500 font-bold uppercase block tracking-wider">Demanda Crítica</span>
+              <span className="text-[11px] text-red-500 font-bold uppercase block tracking-wider">Demanda Crítica</span>
               <p className="text-2xl font-extrabold text-red-700 mt-1">{mainFilteredDemands.filter(d => d.urgency === 'critical').length} <span className="text-xs font-semibold text-zinc-500">itens</span></p>
             </div>
             <div className="p-2.5 bg-red-100/50 border border-red-200/50 rounded-lg text-red-650"><AlertCircle size={20} /></div>
           </div>
           <div className="bg-amber-50/40 border border-amber-100 p-4 rounded-xl shadow-sm text-left flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-amber-600 font-bold uppercase block tracking-wider">Demanda em Atenção</span>
+              <span className="text-[11px] text-amber-600 font-bold uppercase block tracking-wider">Demanda em Atenção</span>
               <p className="text-2xl font-extrabold text-amber-700 mt-1">{mainFilteredDemands.filter(d => d.urgency === 'warning').length} <span className="text-xs font-semibold text-zinc-500">itens</span></p>
             </div>
             <div className="p-2.5 bg-amber-100/50 border border-amber-200/50 rounded-lg text-zinc-650"><AlertCircle size={20} /></div>
           </div>
           <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl shadow-sm text-left flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-400 font-bold uppercase block tracking-wider">Cobertura Alvo</span>
+              <span className="text-[11px] text-zinc-400 font-bold uppercase block tracking-wider">Cobertura Alvo</span>
               <p className="text-2xl font-extrabold text-zinc-900 mt-1">{targetDaysInput} <span className="text-xs font-semibold text-zinc-500">dias</span></p>
             </div>
             <div className="p-2.5 bg-white border border-zinc-200 rounded-lg text-zinc-650"><ArrowDownToLine size={20} /></div>
@@ -728,7 +731,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
               ] as const).map(tab => (
                 <button key={tab.id} onClick={() => { setActiveMainTab(tab.id); setSelectedCategory(null); }} className={cn("px-4 py-2 text-xs font-bold border-b-2 -mb-px transition-colors cursor-pointer flex items-center gap-2", activeMainTab === tab.id ? "border-zinc-900 text-zinc-900 font-extrabold" : "border-transparent text-zinc-500 hover:text-zinc-800")}>
                   {tab.name}
-                  <span className={cn("px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono", activeMainTab === tab.id ? "bg-zinc-900 text-white" : "bg-zinc-200 text-zinc-650")}>{tab.count}</span>
+                  <span className={cn("px-1.5 py-0.5 rounded-full text-[11px] font-bold font-mono", activeMainTab === tab.id ? "bg-zinc-900 text-white" : "bg-zinc-200 text-zinc-650")}>{tab.count}</span>
                 </button>
               ))}
             </div>
@@ -807,7 +810,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                   title={canConfig ? 'Objetivo (dias)' : 'Apenas supervisor pode alterar Disp./Obj.'}
                   className="w-12 text-xs border border-zinc-300 rounded-md px-1 py-0.5 focus:ring-1 focus:ring-zinc-900 focus:outline-none text-center tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed"
                 />
-                <span className="text-[10px] text-zinc-400">d</span>
+                <span className="text-[11px] text-zinc-400">d</span>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -855,7 +858,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                     <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 border-b border-zinc-200 cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('description')}><span className="flex items-center gap-1">Ref / Item <SortIcon col="description" /></span></th>
                     <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 border-b border-zinc-200 text-right cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('currentStock')}><span className="flex items-center justify-end gap-1">Estoque <SortIcon col="currentStock" /></span></th>
                     <th className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 border-b border-zinc-200 text-right cursor-pointer hover:text-zinc-900" onClick={() => toggleSort('overallAvg')}><span className="flex items-center justify-end gap-1">Média Mês <SortIcon col="overallAvg" /></span></th>
-                    <th className="hidden 2xl:table-cell px-4 py-3 font-semibold text-zinc-500 border-b border-zinc-200 text-center text-[10px] uppercase tracking-wider">Médias (24 | 25 | 26)</th>
+                    <th className="hidden 2xl:table-cell px-4 py-3 font-semibold text-zinc-500 border-b border-zinc-200 text-center text-[11px] uppercase tracking-wider">Médias (24 | 25 | 26)</th>
                     <th
                       className="px-2.5 py-2 2xl:px-4 2xl:py-3 font-semibold text-zinc-700 border-b border-zinc-200 text-right"
                       title="Consumo previsto pela Produção Prevista (ordens do quadro sem lote, fila manual e sugestão automática)"
@@ -874,7 +877,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                     {agruparFornecedor && (idx === 0 || nomeFornecedor(paginatedDemands[idx - 1].fornecedor) !== nomeFornecedor(demand.fornecedor)) && (
                       <LinhaGrupoFornecedor nome={nomeFornecedor(demand.fornecedor)} colSpan={20} />
                     )}
-                    <tr onClick={() => setSelectedItemCode(demand.itemCode)} className={cn("hover:bg-zinc-50 transition-colors cursor-pointer", selectedItemCode === demand.itemCode && "bg-zinc-100", selectedItems.has(demand.itemCode) && "bg-blue-50/50")}>
+                    <tr onClick={() => setSelectedItemCode(demand.itemCode)} className={cn("hover:bg-zinc-50 transition-colors cursor-pointer", selectedItemCode === demand.itemCode && "bg-zinc-100", selectedItems.has(demand.itemCode) && "bg-zinc-50/50")}>
                       {mode !== 'materia_prima' && mode !== 'embalagens' && (
                         <td className="px-2.5 py-2 2xl:px-4 2xl:py-3" onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" checked={selectedItems.has(demand.itemCode)} onChange={() => toggleSelection(demand.itemCode)} className="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900" />
@@ -886,7 +889,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         {demand.fornecedor && <div className="text-[11px] text-zinc-500 truncate" title={`Fornecedor do último pedido: ${demand.fornecedor}`}>{demand.fornecedor}</div>}
                         {demand.classificacao && (
                           <span
-                            className="inline-flex mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-zinc-100 text-zinc-600 border border-zinc-200"
+                            className="inline-flex mt-1 px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-600 border border-zinc-200"
                             title={
                               demand.classificacao === 'trocado'
                                 ? 'Classificado pelo Edson como trocado: o consumo vai para o substituto'
@@ -904,14 +907,14 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                             <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                               {activeReq.erpPedidoNumero ? (
                                 <span 
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
                                   title={`Pedido ERP #${activeReq.erpPedidoNumero} em ${activeReq.erpPedidoData || ''} (${activeReq.erpFornecedor || ''}) - Qtd: ${activeReq.erpPedidoQtd || ''}`}
                                 >
                                   <Package className="h-3 w-3" /> Pedido ERP #{activeReq.erpPedidoNumero}
                                 </span>
                               ) : (
                                 <span 
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
                                   title={`Solicitado no ${activeReq.loteNumero} há ${activeReq.daysAgo} dias (Qtd: ${activeReq.quantityRequested})`}
                                 >
                                   <Clock className="h-3 w-3" /> Solicitado ({activeReq.loteNumero} · {activeReq.daysAgo === 0 ? 'hoje' : `há ${activeReq.daysAgo}d`})
@@ -920,7 +923,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                             </div>
                           );
                         })()}
-                        {demand.notes && <div className="text-[10px] text-zinc-400 italic mt-0.5 truncate max-w-xs">Obs: {demand.notes}</div>}
+                        {demand.notes && <div className="text-[11px] text-zinc-400 italic mt-0.5 truncate max-w-xs">Obs: {demand.notes}</div>}
                       </td>
                       <td className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right">
                         <div
@@ -957,7 +960,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           <div className="mt-0.5 flex flex-wrap justify-end gap-1">
                             {demand.tendenciaAltaPct != null && (
                               <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
                                 title={`Consumo médio nos últimos 3 meses: ${(demand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${demand.unit}/mês`}
                               >
                                 ↑ +{Math.round(demand.tendenciaAltaPct)}%
@@ -966,7 +969,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                             {demand.sazonalAltaPct != null && (
                               <span
                                 className={cn(
-                                  "inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border",
+                                  "inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold border",
                                   criterioDemanda === 'sazonal'
                                     ? "bg-zinc-100 text-zinc-700 border-zinc-200"
                                     : "bg-white text-zinc-400 border-zinc-200"
@@ -986,14 +989,14 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         )}
                       </td>
                       <td className="hidden 2xl:table-cell px-4 py-3 text-center">
-                        <div className="text-[10px] text-zinc-400 bg-zinc-50 py-1 rounded">{demand.avg2024.toFixed(0)} | {demand.avg2025.toFixed(0)} | {demand.avg2026.toFixed(0)}</div>
+                        <div className="text-[11px] text-zinc-400 bg-zinc-50 py-1 rounded">{demand.avg2024.toFixed(0)} | {demand.avg2025.toFixed(0)} | {demand.avg2026.toFixed(0)}</div>
                       </td>
                       <td
                         className="px-2.5 py-2 2xl:px-4 2xl:py-3 text-right font-medium"
                         title="Consumo previsto pela Produção Prevista (ordens do quadro sem lote, fila manual e sugestão automática)"
                       >
                         {(demand.simProducao ?? 0) > 0 ? (
-                          <span className="text-violet-700">
+                          <span className="text-zinc-900">
                             −{(demand.simProducao ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {demand.unit}
                           </span>
                         ) : (
@@ -1073,7 +1076,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
           {totalPages > 1 && (
             <div className="px-3 sm:px-4 py-2 border-t border-zinc-200 bg-zinc-50 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shrink-0">
-              <span className="text-[10px] sm:text-xs text-zinc-500">Mostrando {Math.min(filteredDemands.length, (currentPage - 1) * itemsPerPage + 1)} a {Math.min(filteredDemands.length, currentPage * itemsPerPage)} de {filteredDemands.length} itens</span>
+              <span className="text-[11px] sm:text-xs text-zinc-500">Mostrando {Math.min(filteredDemands.length, (currentPage - 1) * itemsPerPage + 1)} a {Math.min(filteredDemands.length, currentPage * itemsPerPage)} de {filteredDemands.length} itens</span>
               <div className="flex items-center gap-2">
                 <button disabled={currentPage === 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-zinc-200 text-xs font-bold bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 disabled:cursor-not-allowed">Anterior</button>
                 <span className="text-xs text-zinc-500">Pág {currentPage} de {totalPages}</span>
@@ -1115,7 +1118,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                       <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left relative group">
                         <div className="flex items-center justify-between">
-                          <span className="text-[9px] text-zinc-400 font-bold uppercase block tracking-wider">Estoque Atual</span>
+                          <span className="text-[11px] text-zinc-400 font-bold uppercase block tracking-wider">Estoque Atual</span>
                           <button
                             onClick={() => handleSyncDrawerStockLive(details.code)}
                             disabled={syncingDrawerStock}
@@ -1140,20 +1143,20 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       </div>
 
                       <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left">
-                        <span className="text-[9px] text-zinc-400 font-bold uppercase block tracking-wider">Último Recebimento</span>
+                        <span className="text-[11px] text-zinc-400 font-bold uppercase block tracking-wider">Último Recebimento</span>
                         <p className="text-xs font-bold text-zinc-805 mt-2 truncate" title={details.lastReceivedDoc ? `NF #${details.lastReceivedDoc}` : undefined}>
                           {formatDate(details.lastReceivedDate)}
                         </p>
-                        <span className="text-[9px] text-zinc-400 block mt-0.5">
+                        <span className="text-[11px] text-zinc-400 block mt-0.5">
                           {details.lastReceivedDoc ? `NF #${details.lastReceivedDoc}` : '-'}
                         </span>
                       </div>
                       <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left">
-                        <span className="text-[9px] text-zinc-400 font-bold uppercase block tracking-wider">Último Uso Produção</span>
+                        <span className="text-[11px] text-zinc-400 font-bold uppercase block tracking-wider">Último Uso Produção</span>
                         <p className="text-xs font-bold text-zinc-805 mt-2 truncate" title={details.lastUsedLote ? `Lote #${details.lastUsedLote}` : undefined}>
                           {formatDate(details.lastUsedDate)}
                         </p>
-                        <span className="text-[9px] text-zinc-400 block mt-0.5">
+                        <span className="text-[11px] text-zinc-400 block mt-0.5">
                           {details.lastUsedLote ? `Lote: ${details.lastUsedLote}` : '-'}
                         </span>
                       </div>
@@ -1162,7 +1165,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                     {selectedDemand && selectedDemand.origemDemanda === 'vendas_produtos' ? (
                       <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                          <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">
                             Demanda pelos produtos
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1180,13 +1183,13 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                           <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
-                            <span className="text-[10px] text-zinc-400 font-semibold block">Venda dos produtos</span>
+                            <span className="text-[11px] text-zinc-400 font-semibold block">Venda dos produtos</span>
                             <span className="font-bold text-zinc-900 tabular-nums">
                               {selectedDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/mês
                             </span>
                           </div>
                           <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
-                            <span className="text-[10px] text-zinc-400 font-semibold block">Baixa no estoque (12m)</span>
+                            <span className="text-[11px] text-zinc-400 font-semibold block">Baixa no estoque (12m)</span>
                             <span className="font-bold text-zinc-800 tabular-nums">
                               {(selectedDemand.mediaBaixaHistorica ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/mês
                             </span>
@@ -1210,7 +1213,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       selectedDemand && (selectedDemand.consumo3m != null || selectedDemand.tendenciaAltaPct != null) && (
                         <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl text-left space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+                            <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">
                               Consumo recente
                             </span>
                             {selectedDemand.tendenciaAltaPct != null && (
@@ -1221,13 +1224,13 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           </div>
                           <div className="grid grid-cols-2 gap-3 text-xs">
                             <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
-                              <span className="text-[10px] text-zinc-400 font-semibold block">Média Geral</span>
+                              <span className="text-[11px] text-zinc-400 font-semibold block">Média Geral</span>
                               <span className="font-bold text-zinc-800 tabular-nums">
                                 {selectedDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
                               </span>
                             </div>
                             <div className="bg-white border border-zinc-200 rounded-lg px-3 py-2">
-                              <span className="text-[10px] text-zinc-400 font-semibold block">Últimos 3 Meses</span>
+                              <span className="text-[11px] text-zinc-400 font-semibold block">Últimos 3 Meses</span>
                               <span className="font-bold text-zinc-900 tabular-nums">
                                 {(selectedDemand.consumo3m ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {details.unit}/m
                               </span>
@@ -1244,24 +1247,24 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
                     {details.lastReceivedDate && (
                       <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm space-y-2.5 text-left">
-                        <span className="text-[10px] text-zinc-500 font-extrabold uppercase tracking-wider block">
+                        <span className="text-[11px] text-zinc-500 font-extrabold uppercase tracking-wider block">
                           Uso Desde o Último Recebimento ({formatDate(details.lastReceivedDate)})
                         </span>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-1">
                           <div>
-                            <span className="text-[9px] text-zinc-400 font-bold block">Consumo Total</span>
+                            <span className="text-[11px] text-zinc-400 font-bold block">Consumo Total</span>
                             <span className="text-sm font-bold text-zinc-800">
                               {details.consumedSinceLastReceived?.toLocaleString('pt-BR') || 0} {details.unit}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[9px] text-zinc-400 font-bold block">Tempo Decorrido</span>
+                            <span className="text-[11px] text-zinc-400 font-bold block">Tempo Decorrido</span>
                             <span className="text-sm font-bold text-zinc-800">
                               {details.daysSinceLastReceived || 0} dias
                             </span>
                           </div>
                           <div>
-                            <span className="text-[9px] text-zinc-400 font-bold block">Média Projetada</span>
+                            <span className="text-[11px] text-zinc-400 font-bold block">Média Projetada</span>
                             <span className="text-sm font-bold text-emerald-700">
                               {details.avgMonthlySinceLastReceived?.toLocaleString('pt-BR') || 0} {details.unit}/mês
                             </span>
@@ -1286,10 +1289,10 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                   loadDetails(details.code);
                                 } catch (e) {
                                   console.error(e);
-                                  alert("Erro ao salvar observações");
+                                  avisar('Erro ao salvar observações.', 'erro');
                                 }
                               }}
-                              className="text-[10px] font-bold text-emerald-600 hover:text-emerald-800 transition-colors cursor-pointer"
+                              className="text-[11px] font-bold text-emerald-600 hover:text-emerald-800 transition-colors cursor-pointer"
                             >
                               Salvar
                             </button>
@@ -1298,7 +1301,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                 setTempNotes(details.notes || '');
                                 setIsEditingNotes(false);
                               }}
-                              className="text-[10px] font-bold text-zinc-400 hover:text-zinc-650 transition-colors cursor-pointer"
+                              className="text-[11px] font-bold text-zinc-400 hover:text-zinc-650 transition-colors cursor-pointer"
                             >
                               Cancelar
                             </button>
@@ -1309,7 +1312,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                               setTempNotes(details.notes || '');
                               setIsEditingNotes(true);
                             }}
-                            className="text-[10px] font-bold text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
+                            className="text-[11px] font-bold text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
                           >
                             Editar
                           </button>
@@ -1638,12 +1641,12 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       ) : (
                         <>
                           <div className="grid grid-cols-2 gap-3 mb-4">
-                            <div className="bg-blue-50/50 border border-blue-100 p-3 rounded-xl text-left">
-                              <span className="text-[9px] text-blue-500 font-bold uppercase tracking-wider">Pedidos Abertos</span>
-                              <p className="text-xl font-extrabold text-blue-700 mt-0.5">{details.pendingOrders.length}</p>
+                            <div className="bg-zinc-50/50 border border-zinc-200 p-3 rounded-xl text-left">
+                              <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">Pedidos Abertos</span>
+                              <p className="text-xl font-extrabold text-zinc-900 mt-0.5">{details.pendingOrders.length}</p>
                             </div>
                             <div className="bg-amber-50/50 border border-amber-100 p-3 rounded-xl text-left">
-                              <span className="text-[9px] text-amber-600 font-bold uppercase tracking-wider">Qtd Total Pendente</span>
+                              <span className="text-[11px] text-amber-600 font-bold uppercase tracking-wider">Qtd Total Pendente</span>
                               <p className="text-xl font-extrabold text-amber-700 mt-0.5">
                                 {details.pendingOrders.reduce((sum, po) => sum + (po.nQtde - po.nChegou), 0).toLocaleString('pt-BR')}
                                 <span className="text-xs font-semibold text-zinc-500 ml-1">{details.unit}</span>
@@ -1714,15 +1717,15 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       ) : (
                         <>
                           <div className="grid grid-cols-2 gap-2.5 mb-3">
-                            <div className="bg-indigo-50/40 border border-indigo-100 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-indigo-500 font-bold uppercase tracking-wider block">Ordens</span>
-                              <p className="text-lg font-extrabold text-indigo-700 mt-0.5">{details.openProductionOrders.length}</p>
+                            <div className="bg-zinc-50/40 border border-zinc-200 p-2.5 rounded-xl text-left">
+                              <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider block">Ordens</span>
+                              <p className="text-lg font-extrabold text-zinc-900 mt-0.5">{details.openProductionOrders.length}</p>
                             </div>
                             <div className="bg-amber-50/40 border border-amber-100 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-amber-600 font-bold uppercase tracking-wider block">Total Esperado</span>
+                              <span className="text-[11px] text-amber-600 font-bold uppercase tracking-wider block">Total Esperado</span>
                               <p className="text-lg font-extrabold text-amber-700 mt-0.5">
                                 {details.openProductionOrders.reduce((sum, op) => sum + op.insumoQtyNeeded, 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
-                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                                <span className="text-[11px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
                               </p>
                             </div>
                           </div>
@@ -1742,15 +1745,15 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                 {details.openProductionOrders.map((op, idx) => {
                                   const getStatusBadge = (status, label) => {
                                     const s = (status || '').toUpperCase();
-                                    if (s === 'EA') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-zinc-100 text-zinc-650 uppercase">EA</span>;
-                                    if (s === 'CF') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-100 text-emerald-800 uppercase">CF</span>;
-                                    if (s === 'PG') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-100 text-amber-800 uppercase">PG</span>;
-                                    if (s === 'PP') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-blue-100 text-blue-800 uppercase">PP</span>;
-                                    if (s === 'PR') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-indigo-100 text-indigo-800 uppercase">PR</span>;
-                                    if (s === 'EN') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-purple-100 text-purple-800 uppercase">EN</span>;
-                                    if (s === 'CA') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-red-100 text-red-800 uppercase">CA</span>;
-                                    if (s === 'FP') return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-zinc-200 text-zinc-800 uppercase">FP</span>;
-                                    return <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-zinc-100 text-zinc-600 uppercase">{label || status}</span>;
+                                    if (s === 'EA') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-650 uppercase">EA</span>;
+                                    if (s === 'CF') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 uppercase">CF</span>;
+                                    if (s === 'PG') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 uppercase">PG</span>;
+                                    if (s === 'PP') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-900 uppercase">PP</span>;
+                                    if (s === 'PR') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-900 uppercase">PR</span>;
+                                    if (s === 'EN') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-900 uppercase">EN</span>;
+                                    if (s === 'CA') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-red-100 text-red-800 uppercase">CA</span>;
+                                    if (s === 'FP') return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-200 text-zinc-800 uppercase">FP</span>;
+                                    return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-600 uppercase">{label || status}</span>;
                                   };
 
                                   return (
@@ -1763,11 +1766,11 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                       onClick={() => op.loteNumber && setLoteDetailsNumber(op.loteNumber)}
                                       title={op.loteNumber ? 'Clique para ver análise detalhada do lote' : undefined}
                                     >
-                                      <td className="px-3 py-2 font-bold text-indigo-700 font-mono text-[10px] hover:underline">
+                                      <td className="px-3 py-2 font-bold text-zinc-900 font-mono text-[11px] hover:underline">
                                         {op.loteNumber || 'S/L'}
                                       </td>
                                       <td className="px-3 py-2">
-                                        <div className="font-mono text-[9px] text-zinc-400">{op.productCode}</div>
+                                        <div className="font-mono text-[11px] text-zinc-400">{op.productCode}</div>
                                         <div className="font-semibold text-zinc-850 truncate max-w-[150px]" title={op.productDescription}>
                                           {op.productDescription}
                                         </div>
@@ -1779,7 +1782,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                       <td className="px-3 py-2 text-right font-medium text-zinc-700">
                                         {op.quantityProduced.toLocaleString('pt-BR')}
                                       </td>
-                                      <td className="px-3 py-2 text-right font-bold text-indigo-700">
+                                      <td className="px-3 py-2 text-right font-bold text-zinc-900">
                                         {op.insumoQtyNeeded.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
                                       </td>
                                     </tr>
@@ -1804,7 +1807,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       {(details.simulation?.trocas ?? []).map((t) => (
                         <p
                           key={t.insumoPara}
-                          className="mb-2 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5"
+                          className="mb-2 text-[11px] font-semibold text-zinc-900 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5"
                           title="Troca decidida em Produção > Insumos da Semana. Não altera o ERP nem a fórmula."
                         >
                           {t.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {details.unit} trocados para{' '}
@@ -1822,31 +1825,31 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                         <>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
                             <div className="bg-amber-50/40 border border-amber-100 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-amber-600 font-bold uppercase tracking-wider block">Total Insumo</span>
+                              <span className="text-[11px] text-amber-600 font-bold uppercase tracking-wider block">Total Insumo</span>
                               <p className="text-base font-extrabold text-amber-700 mt-0.5">
                                 {details.simulation.totalInsumoQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                                <span className="text-[11px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
                               </p>
                             </div>
                             <div className="bg-zinc-50 border border-zinc-150 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Ordens Quadro</span>
+                              <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider block">Ordens Quadro</span>
                               <p className="text-base font-extrabold text-zinc-800 mt-0.5">
                                 {(details.simulation.totalOrdemQty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                                <span className="text-[11px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
                               </p>
                             </div>
                             <div className="bg-zinc-50 border border-zinc-150 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Fila Manual</span>
+                              <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider block">Fila Manual</span>
                               <p className="text-base font-extrabold text-zinc-800 mt-0.5">
                                 {(details.simulation.totalFilaManualQty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                                <span className="text-[11px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
                               </p>
                             </div>
                             <div className="bg-zinc-50 border border-zinc-150 p-2.5 rounded-xl text-left">
-                              <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider block">Sugestão ({details.simulation.productCount} itens)</span>
+                              <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider block">Sugestão ({details.simulation.productCount} itens)</span>
                               <p className="text-base font-extrabold text-zinc-800 mt-0.5">
                                 {(details.simulation.totalSugestaoQty ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-                                <span className="text-[10px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
+                                <span className="text-[11px] font-semibold text-zinc-500 ml-1">{details.unit}</span>
                               </p>
                             </div>
                           </div>
@@ -1864,13 +1867,13 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="font-mono font-bold text-xs text-zinc-800">{p.productCode}</span>
                                         <span className={cn(
-                                          "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide",
+                                          "px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide",
                                           p.status === 'ordem_aprovada' && "bg-emerald-50 text-emerald-700",
-                                          p.status === 'ordem_planejada' && "bg-sky-50 text-sky-700",
-                                          p.status === 'fila_manual' && "bg-violet-50 text-violet-700",
+                                          p.status === 'ordem_planejada' && "bg-zinc-50 text-zinc-900",
+                                          p.status === 'fila_manual' && "bg-zinc-50 text-zinc-900",
                                           p.status === 'critico' && "bg-red-50 text-red-700",
                                           p.status === 'ordem' && "bg-amber-50 text-amber-700",
-                                          p.status === 'saindo_de_linha' && "bg-orange-50 text-orange-700",
+                                          p.status === 'saindo_de_linha' && "bg-amber-50 text-amber-700",
                                           !['ordem_aprovada', 'ordem_planejada', 'fila_manual', 'critico', 'ordem', 'saindo_de_linha'].includes(p.status) && "bg-zinc-100 text-zinc-600",
                                         )}>
                                           {p.statusLabel || p.status}{diaFmt ? ` · ${diaFmt}` : ''}
@@ -1879,7 +1882,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                       <p className="text-xs font-semibold text-zinc-800 truncate mt-0.5">{p.description || '-'}</p>
                                     </div>
                                     <div className="text-right shrink-0">
-                                      <span className="text-[9px] text-zinc-400 font-bold uppercase block">Total</span>
+                                      <span className="text-[11px] text-zinc-400 font-bold uppercase block">Total</span>
                                       <span className="text-xs font-extrabold text-zinc-900">
                                         {p.insumoQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {details.unit}
                                       </span>
@@ -1920,13 +1923,13 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                     </td>
                                     <td className="px-2 py-2 text-center whitespace-nowrap">
                                       <span className={cn(
-                                        "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide",
+                                        "px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide",
                                         p.status === 'ordem_aprovada' && "bg-emerald-50 text-emerald-700",
-                                        p.status === 'ordem_planejada' && "bg-sky-50 text-sky-700",
-                                        p.status === 'fila_manual' && "bg-violet-50 text-violet-700",
+                                        p.status === 'ordem_planejada' && "bg-zinc-50 text-zinc-900",
+                                        p.status === 'fila_manual' && "bg-zinc-50 text-zinc-900",
                                         p.status === 'critico' && "bg-red-50 text-red-700",
                                         p.status === 'ordem' && "bg-amber-50 text-amber-700",
-                                        p.status === 'saindo_de_linha' && "bg-orange-50 text-orange-700",
+                                        p.status === 'saindo_de_linha' && "bg-amber-50 text-amber-700",
                                         !['ordem_aprovada', 'ordem_planejada', 'fila_manual', 'critico', 'ordem', 'saindo_de_linha'].includes(p.status) && "bg-zinc-100 text-zinc-600",
                                       )}>
                                         {p.statusLabel || p.status}{diaFmt ? ` · ${diaFmt}` : ''}
@@ -1942,7 +1945,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                         const r = Math.round(inv);
                                         if (Math.abs(r - inv) < 0.05 && r >= 2) {
                                           return (
-                                            <span className="text-[9px] text-zinc-400 block leading-none mt-0.5" title={`1 ${details.unit || 'un'} a cada ${r} unidades do produto`}>
+                                            <span className="text-[11px] text-zinc-400 block leading-none mt-0.5" title={`1 ${details.unit || 'un'} a cada ${r} unidades do produto`}>
                                               1 {details.unit || 'cx'} / {r} un
                                             </span>
                                           );
@@ -2020,16 +2023,16 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                   <td className="px-4 py-3">
                                     <div className="font-mono text-zinc-500">{currentDemand.itemCode}</div>
                                     <div className="font-bold text-zinc-800 truncate max-w-[220px]" title={currentDemand.description}>{currentDemand.description}</div>
-                                    <span className="px-1.5 py-0.2 bg-zinc-900 text-white rounded text-[8px] font-bold uppercase mt-1 inline-block">Principal</span>
+                                    <span className="px-1.5 py-0.2 bg-zinc-900 text-white rounded text-[11px] font-bold uppercase mt-1 inline-block">Principal</span>
                                   </td>
                                   <td className="px-4 py-3 text-right font-medium">{currentDemand.currentStock.toLocaleString('pt-BR')} {currentDemand.unit}</td>
                                   <td className="px-4 py-3 text-right font-medium">{currentDemand.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {currentDemand.unit}</td>
                                   <td className="px-4 py-3 text-right text-zinc-500">+{currentDemand.inOrders.toLocaleString('pt-BR')}</td>
-                                  <td className="px-4 py-3 text-right text-violet-700">{(currentDemand.simProducao ?? 0) > 0 ? `−${(currentDemand.simProducao ?? 0).toLocaleString('pt-BR')}` : '-'}</td>
+                                  <td className="px-4 py-3 text-right text-zinc-900">{(currentDemand.simProducao ?? 0) > 0 ? `−${(currentDemand.simProducao ?? 0).toLocaleString('pt-BR')}` : '-'}</td>
                                   <td className="px-4 py-3 text-right font-bold text-zinc-900">{currentDemand.futureStockForecast.toLocaleString('pt-BR')}</td>
                                   <td className="px-4 py-3 text-center">
                                     <span className={cn(
-                                      "px-2 py-0.5 rounded text-[10px] font-bold",
+                                      "px-2 py-0.5 rounded text-[11px] font-bold",
                                       currentDemand.urgency === 'critical' ? "bg-red-100 text-red-800" :
                                       currentDemand.urgency === 'warning' ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"
                                     )}>
@@ -2048,11 +2051,11 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                     <td className="px-4 py-3 text-right text-zinc-650">{sim.currentStock.toLocaleString('pt-BR')} {sim.unit}</td>
                                     <td className="px-4 py-3 text-right text-zinc-650">{sim.overallAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {sim.unit}</td>
                                     <td className="px-4 py-3 text-right text-zinc-500">+{sim.inOrders.toLocaleString('pt-BR')}</td>
-                                    <td className="px-4 py-3 text-right text-violet-700">{(sim.simProducao ?? 0) > 0 ? `−${(sim.simProducao ?? 0).toLocaleString('pt-BR')}` : '-'}</td>
+                                    <td className="px-4 py-3 text-right text-zinc-900">{(sim.simProducao ?? 0) > 0 ? `−${(sim.simProducao ?? 0).toLocaleString('pt-BR')}` : '-'}</td>
                                     <td className="px-4 py-3 text-right font-semibold text-zinc-800">{sim.futureStockForecast.toLocaleString('pt-BR')}</td>
                                     <td className="px-4 py-3 text-center">
                                       <span className={cn(
-                                        "px-2 py-0.5 rounded text-[10px] font-bold",
+                                        "px-2 py-0.5 rounded text-[11px] font-bold",
                                         sim.urgency === 'critical' ? "bg-red-100/60 text-red-800/80" :
                                         sim.urgency === 'warning' ? "bg-amber-100/60 text-amber-800/80" : "bg-emerald-100/60 text-emerald-800/80"
                                       )}>
@@ -2064,11 +2067,11 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
                                 {/* Total Combinado */}
                                 <tr className="bg-zinc-900 text-white font-bold border-t border-zinc-800 text-sm">
-                                  <td className="px-4 py-4 uppercase tracking-wider text-[10px]">Total Combinado</td>
+                                  <td className="px-4 py-4 uppercase tracking-wider text-[11px]">Total Combinado</td>
                                   <td className="px-4 py-4 text-right">{totalEstoque.toLocaleString('pt-BR')} {currentDemand.unit}</td>
                                   <td className="px-4 py-4 text-right">{totalMedia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {currentDemand.unit}</td>
                                   <td className="px-4 py-4 text-right text-zinc-400">+{totalPedidos.toLocaleString('pt-BR')}</td>
-                                  <td className="px-4 py-4 text-right text-violet-300">{totalSim > 0 ? `−${totalSim.toLocaleString('pt-BR')}` : '-'}</td>
+                                  <td className="px-4 py-4 text-right text-zinc-300">{totalSim > 0 ? `−${totalSim.toLocaleString('pt-BR')}` : '-'}</td>
                                   <td className="px-4 py-4 text-right text-emerald-400">{totalFuturo.toLocaleString('pt-BR')}</td>
                                   <td className="px-4 py-4 text-center">
                                     <span className={cn(
@@ -2087,14 +2090,14 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-5 space-y-4 shadow-sm text-xs">
                             <div className="grid grid-cols-2 gap-4">
                               <div className="space-y-1">
-                                <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider block">Estoque Físico Conjunto</span>
+                                <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider block">Estoque Físico Conjunto</span>
                                 <p className="text-base font-extrabold text-zinc-900">{totalEstoque.toLocaleString('pt-BR')} {currentDemand.unit}</p>
-                                <p className="text-[10px] text-zinc-450">({totalReservado} reservado para ordens de produção)</p>
+                                <p className="text-[11px] text-zinc-450">({totalReservado} reservado para ordens de produção)</p>
                               </div>
                               <div className="space-y-1">
-                                <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider block">Média de Consumo Conjunta</span>
+                                <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider block">Média de Consumo Conjunta</span>
                                 <p className="text-base font-extrabold text-zinc-900">{(mediaDiariaCombinada * 30.0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} {currentDemand.unit} / mês</p>
-                                <p className="text-[10px] text-zinc-450">({mediaDiariaCombinada.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} diários)</p>
+                                <p className="text-[11px] text-zinc-450">({mediaDiariaCombinada.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} diários)</p>
                               </div>
                             </div>
                           </div>
@@ -2118,7 +2121,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                     <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex items-center justify-between">
                       <div>
                         <span className="text-xs font-bold text-zinc-700 block">Suspensão de Compra</span>
-                        <span className="text-[10px] text-zinc-500 block">Suspende sugestões de compra automáticas para este item</span>
+                        <span className="text-[11px] text-zinc-500 block">Suspende sugestões de compra automáticas para este item</span>
                       </div>
                       <button
                         onClick={async () => {
@@ -2145,7 +2148,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                     <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-2">
                       <div>
                         <span className="text-xs font-bold text-zinc-700 block">Subcategoria / Grupo</span>
-                        <span className="text-[10px] text-zinc-500 block">Altere a subcategoria associada a este insumo</span>
+                        <span className="text-[11px] text-zinc-500 block">Altere a subcategoria associada a este insumo</span>
                       </div>
                       <select
                         value={details.categoryId || ''}
@@ -2180,7 +2183,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                       <div className={cn("bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-4", !canConfig && "opacity-70 pointer-events-none")}>
                         <h5 className="text-xs font-bold text-zinc-800">Regras de Reposição Personalizadas</h5>
                         {!canConfig && (
-                          <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1">
+                          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-md px-2 py-1">
                             Apenas supervisor pode alterar Disp./Obj. e regras do item.
                           </p>
                         )}
@@ -2216,7 +2219,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                     handleSaveItemConfig(next);
                                   }}
                                   className={cn(
-                                    "py-1.5 px-2 rounded text-[10px] font-bold border transition-all cursor-pointer text-center",
+                                    "py-1.5 px-2 rounded text-[11px] font-bold border transition-all cursor-pointer text-center",
                                     isSelected 
                                       ? "bg-zinc-900 border-zinc-900 text-white"
                                       : "bg-white border-zinc-200 text-zinc-650 hover:bg-zinc-50"
@@ -2231,7 +2234,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           {/* Conditional inputs */}
                           {itemConfig.diasStart !== null && itemConfig.useLeadTime === 0 && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Dias de Cobertura:</span>
+                              <span className="text-[11px] text-zinc-500">Dias de Cobertura:</span>
                               <input
                                 type="number"
                                 value={itemConfig.diasStart}
@@ -2245,7 +2248,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
                           {itemConfig.useLeadTime === 1 && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Segurança (dias):</span>
+                              <span className="text-[11px] text-zinc-500">Segurança (dias):</span>
                               <input
                                 type="number"
                                 value={itemConfig.safetyDays}
@@ -2291,7 +2294,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                     handleSaveItemConfig(next);
                                   }}
                                   className={cn(
-                                    "py-1.5 px-2 rounded text-[10px] font-bold border transition-all cursor-pointer text-center",
+                                    "py-1.5 px-2 rounded text-[11px] font-bold border transition-all cursor-pointer text-center",
                                     isSelected 
                                       ? "bg-zinc-900 border-zinc-900 text-white"
                                       : "bg-white border-zinc-200 text-zinc-650 hover:bg-zinc-50"
@@ -2306,7 +2309,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                           {/* Conditional inputs */}
                           {itemConfig.objetivoTipo === 'manual' && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Dias Alvo (Meta):</span>
+                              <span className="text-[11px] text-zinc-500">Dias Alvo (Meta):</span>
                               <input
                                 type="number"
                                 value={itemConfig.diasTarget || 90}
@@ -2320,7 +2323,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
                           {itemConfig.objetivoTipo === 'porcentagem' && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Fator de Aumento (%):</span>
+                              <span className="text-[11px] text-zinc-500">Fator de Aumento (%):</span>
                               <input
                                 type="number"
                                 value={itemConfig.objetivoValor}
@@ -2334,7 +2337,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
 
                           {itemConfig.objetivoTipo === 'multiplicador' && (
                             <div className="flex items-center gap-2 mt-2">
-                              <span className="text-[10px] text-zinc-500">Z * Desvio Padrão:</span>
+                              <span className="text-[11px] text-zinc-500">Z * Desvio Padrão:</span>
                               <input
                                 type="number"
                                 step="0.05"
@@ -2367,7 +2370,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                             <option value={12}>12 meses</option>
                             <option value={24}>24 meses</option>
                           </select>
-                          <span className="text-[9px] text-zinc-400 block mt-0.5">
+                          <span className="text-[11px] text-zinc-400 block mt-0.5">
                             Substitui o período de cálculo de média geral para este item individual.
                           </span>
                         </div>
@@ -2423,10 +2426,10 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                                         loadSimilarItems();
                                       } catch (e) {
                                         console.error(e);
-                                        alert("Erro ao associar insumo");
+                                        avisar('Erro ao associar insumo.', 'erro');
                                       }
                                     }}
-                                    className="text-[10px] font-bold bg-zinc-900 text-white px-2 py-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+                                    className="text-[11px] font-bold bg-zinc-900 text-white px-2 py-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
                                   >
                                     Adicionar
                                   </button>
@@ -2460,7 +2463,7 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
                               <div key={item.code} className="p-2.5 flex items-center justify-between hover:bg-zinc-50/50 transition-colors">
                                 <div className="flex-1 min-w-0 pr-4">
                                   <div className="flex items-center gap-2">
-                                    <span className="text-[9px] font-bold font-mono text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
+                                    <span className="text-[11px] font-bold font-mono text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
                                       {item.code}
                                     </span>
                                     <span className="text-xs font-semibold text-zinc-800 truncate" title={item.description}>
@@ -2516,6 +2519,18 @@ export function DemandTable({ mode = 'all', initialCategoryFilter = null, active
         onClose={() => setLoteDetailsNumber(null)}
         readOnly
         highlightInsumoCode={selectedItemCode}
+      />
+      <ConfirmDialog
+        aberto={confirmDuplicateCode !== null}
+        titulo="Item já solicitado"
+        mensagem={confirmDuplicateCode?.msg || ''}
+        confirmarTexto="Adicionar mesmo assim"
+        onConfirmar={() => {
+          const item = confirmDuplicateCode;
+          setConfirmDuplicateCode(null);
+          if (item) lista.adicionar([item.code]);
+        }}
+        onFechar={() => setConfirmDuplicateCode(null)}
       />
       </div>
     </div>

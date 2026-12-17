@@ -134,7 +134,7 @@ export default function DemandaDetailDrawer({
             <button
               type="button"
               onClick={handleCopyId}
-              className="flex items-center gap-1 text-[10px] font-mono text-zinc-600 bg-zinc-100 hover:bg-zinc-200 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+              className="flex items-center gap-1 text-[11px] font-mono text-zinc-600 bg-zinc-100 hover:bg-zinc-200 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
               title="Copiar ID completo"
             >
               <span>{feedback.id.slice(0, 8)}</span>

@@ -354,15 +354,15 @@ export default function LabelsCalendarTab({
                   <div className="space-y-1 mt-1 w-full">
                     {hasPrints ? (
                       <div className="space-y-0.5">
-                        <span className="block text-[10px] font-mono font-bold bg-zinc-100 text-zinc-800 px-1.5 py-0.2 rounded truncate">
+                        <span className="block text-[11px] font-mono font-bold bg-zinc-100 text-zinc-800 px-1.5 py-0.2 rounded truncate">
                           🏷️ {day.totalPrints} {day.totalPrints === 1 ? 'lote' : 'lotes'}
                         </span>
-                        <span className="block text-[9px] text-zinc-500 font-mono truncate">
+                        <span className="block text-[11px] text-zinc-500 font-mono truncate">
                           {day.totalCopies} {day.totalCopies === 1 ? 'etiqueta' : 'etiquetas'}
                         </span>
                       </div>
                     ) : (
-                      <span className="text-[10px] text-transparent select-none">-</span>
+                      <span className="text-[11px] text-transparent select-none">-</span>
                     )}
                   </div>
                 </button>
@@ -399,7 +399,7 @@ export default function LabelsCalendarTab({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="text-[10px] font-mono font-bold text-zinc-600 bg-zinc-50 px-1.5 py-0.5 rounded border border-zinc-200">
+                      <span className="text-[11px] font-mono font-bold text-zinc-600 bg-zinc-50 px-1.5 py-0.5 rounded border border-zinc-200">
                         {item.product_code || 'Etiqueta'}
                       </span>
                       <h4 className="text-xs font-bold text-zinc-900 mt-1 line-clamp-1">

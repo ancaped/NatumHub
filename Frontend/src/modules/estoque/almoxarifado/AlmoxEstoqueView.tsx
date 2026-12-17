@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../../geral/lib/http';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
+import { ConfirmDialog, Modal } from '../../geral/components/ui';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
 import { useMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import AppLayout from '../../geral/components/layout/AppLayout';
@@ -678,7 +679,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                               <p className="font-mono text-[11px] text-zinc-400">{m.itemCode}</p>
                             </div>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border shrink-0 ${
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border shrink-0 ${
                                 isEntrada
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                   : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -714,7 +715,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                 <div className="hidden md:block bg-white border border-zinc-200 rounded-2xl shadow-xs overflow-hidden">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
+                      <tr className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
                         <th className="px-4 py-3">Data</th>
                         <th className="px-4 py-3">Item / Código</th>
                         <th className="px-4 py-3">Tipo</th>
@@ -750,7 +751,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                               </td>
                               <td className="px-4 py-3">
                                 <span
-                                  className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                  className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${
                                     isEntrada
                                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                       : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -823,7 +824,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                               title="Adicionar foto do item"
                             >
                               <Camera className="w-4 h-4" />
-                              <span className="text-[9px] font-bold mt-0.5">+ Foto</span>
+                              <span className="text-[11px] font-bold mt-0.5">+ Foto</span>
                             </button>
                           )}
 
@@ -832,13 +833,13 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                             <div className="flex items-center gap-2 mt-0.5">
                               <span className="font-mono text-xs text-zinc-400">{it.code}</span>
                               {it.defaultPackQty && it.defaultPackQty > 1 ? (
-                                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md">
+                                <span className="text-[11px] font-bold text-zinc-900 bg-zinc-50 border border-zinc-200 px-1.5 py-0.5 rounded-md">
                                   {it.defaultPackName || 'Fardo'} c/ {it.defaultPackQty}
                                 </span>
                               ) : null}
                             </div>
                             {it.photoData && (
-                              <p className={`text-[10px] font-medium mt-1 ${photoAge.isOld ? 'text-amber-600' : 'text-zinc-400'}`}>
+                              <p className={`text-[11px] font-medium mt-1 ${photoAge.isOld ? 'text-amber-600' : 'text-zinc-400'}`}>
                                 📷 {photoAge.text}
                               </p>
                             )}
@@ -846,15 +847,15 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
 
                           <div className="shrink-0">
                             {it.belowMin ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
                                 Abaixo Mín.
                               </span>
                             ) : isZero ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border bg-rose-50 text-rose-700 border-rose-200">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border bg-rose-50 text-rose-700 border-rose-200">
                                 Zerado
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border bg-emerald-50 text-emerald-700 border-emerald-200">
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border bg-emerald-50 text-emerald-700 border-emerald-200">
                                 OK
                               </span>
                             )}
@@ -863,13 +864,13 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
 
                         <div className="grid grid-cols-2 gap-2 bg-zinc-50 rounded-xl p-2.5 text-xs">
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Saldo em Estoque</span>
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Saldo em Estoque</span>
                             <span className={`text-base font-black ${isZero ? 'text-rose-600' : 'text-zinc-900'}`}>
                               {it.qtyOnHand} <span className="text-xs font-semibold text-zinc-500">{it.unit}</span>
                             </span>
                           </div>
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Metas (Mín / Ideal)</span>
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Metas (Mín / Ideal)</span>
                             <span className="text-sm font-bold text-zinc-700">
                               {it.minQty} / {it.idealQty} {it.unit}
                             </span>
@@ -929,7 +930,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                 <div className="hidden md:block bg-white border border-zinc-200 rounded-2xl shadow-xs overflow-hidden">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
+                      <tr className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
                         <th className="px-4 py-3">Item / Código</th>
                         <th className="px-4 py-3">Localização</th>
                         <th className="px-4 py-3">Último Setor</th>
@@ -989,7 +990,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                                   <div className="flex items-center gap-2">
                                     <p className="font-bold text-zinc-900">{it.description}</p>
                                     {it.defaultPackQty && it.defaultPackQty > 1 ? (
-                                      <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md">
+                                      <span className="text-[11px] font-bold text-zinc-900 bg-zinc-50 border border-zinc-200 px-1.5 py-0.5 rounded-md">
                                         {it.defaultPackName || 'Fardo'} c/ {it.defaultPackQty}
                                       </span>
                                     ) : null}
@@ -997,7 +998,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                                   <div className="flex items-center gap-2 mt-0.5">
                                     <p className="font-mono text-[11px] text-zinc-400">{it.code}</p>
                                     {it.photoData && (
-                                      <span className={`text-[10px] ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-400'}`}>
+                                      <span className={`text-[11px] ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-400'}`}>
                                         · 📷 {photoAge.text}
                                       </span>
                                     )}
@@ -1023,7 +1024,7 @@ export default function AlmoxEstoqueView({ onBackToHub, initialFamily = 'todas' 
                             <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                               <div className="flex items-center justify-end gap-2">
                                 {it.belowMin && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
+                                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200">
                                     Abaixo do Mínimo
                                   </span>
                                 )}
@@ -1279,11 +1280,11 @@ function WeeklyCount({
             <ClipboardCheck className={`h-4 w-4 ${status?.due ? 'text-amber-700' : 'text-emerald-600'}`} />
             <h4 className="font-bold text-sm">Contagem Programada (Apuração de Saídas e Consumo Real)</h4>
             {status?.due ? (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-200 text-amber-900">
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase bg-amber-200 text-amber-900">
                 Pendente
               </span>
             ) : (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase bg-emerald-100 text-emerald-800">
                 Em Dia
               </span>
             )}
@@ -1313,7 +1314,7 @@ function WeeklyCount({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Progresso */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-zinc-200 shadow-xs space-y-2">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-zinc-400">
             <span>Progresso da Contagem</span>
             <span>{progresso}%</span>
           </div>
@@ -1330,7 +1331,7 @@ function WeeklyCount({
 
         {/* Total de Saídas / Consumo */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-zinc-200 shadow-xs space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Saídas Apuradas (Consumo)</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Saídas Apuradas (Consumo)</span>
           <div className="flex items-baseline gap-1.5">
             <span className="text-xl sm:text-2xl font-black text-amber-700">
               {totalUnidadesSaidas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
@@ -1344,7 +1345,7 @@ function WeeklyCount({
 
         {/* Ritmo Médio de Consumo */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-zinc-200 shadow-xs space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Média de Saída</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Média de Saída</span>
           <div className="flex items-baseline gap-1.5">
             <span className="text-xl sm:text-2xl font-black text-zinc-900">~{mediaSaidaPorItem}</span>
             <span className="text-xs text-zinc-500 font-bold">un / item ativo</span>
@@ -1354,7 +1355,7 @@ function WeeklyCount({
 
         {/* Situação do Estoque / Reposição */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-zinc-200 shadow-xs space-y-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Abaixo do Estoque Mínimo</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Abaixo do Estoque Mínimo</span>
           <span className={`text-xl sm:text-2xl font-black ${itensAbaixoMinimo > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
             {itensAbaixoMinimo} {itensAbaixoMinimo === 1 ? 'item' : 'itens'}
           </span>
@@ -1578,7 +1579,7 @@ function WeeklyCount({
                         title="Adicionar foto do item"
                       >
                         <Camera className="w-4 h-4" />
-                        <span className="text-[9px] font-bold mt-0.5">+ Foto</span>
+                        <span className="text-[11px] font-bold mt-0.5">+ Foto</span>
                       </button>
                     )}
 
@@ -1586,13 +1587,13 @@ function WeeklyCount({
                       <h4 className="font-bold text-sm text-zinc-900 leading-snug truncate">{it.description}</h4>
                       <div className="flex items-center gap-2 mt-0.5">
                         <span className="font-mono text-xs text-zinc-400">{it.code}</span>
-                        <span className="text-[10px] font-bold text-zinc-500 px-2 py-0.5 rounded-md bg-zinc-100">
+                        <span className="text-[11px] font-bold text-zinc-500 px-2 py-0.5 rounded-md bg-zinc-100">
                           {familyLabelMap[it.section] || it.section}
                         </span>
                         {it.location && <span className="text-[11px] text-zinc-500">📍 {it.location}</span>}
                       </div>
                       {it.photoData && (
-                        <p className={`text-[10px] font-medium mt-1 ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-400'}`}>
+                        <p className={`text-[11px] font-medium mt-1 ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-400'}`}>
                           📷 {photoAge.text}
                         </p>
                       )}
@@ -1605,8 +1606,8 @@ function WeeklyCount({
                         Saíram {saidas} {it.unit}
                       </span>
                     ) : saidas < 0 ? (
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 bg-blue-50 text-blue-700 border-blue-200 inline-flex items-center gap-1">
-                        <TrendingUp className="h-3 w-3 text-blue-600" />
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 bg-zinc-50 text-zinc-900 border-zinc-200 inline-flex items-center gap-1">
+                        <TrendingUp className="h-3 w-3 text-zinc-700" />
                         +{Math.abs(saidas)} {it.unit} (Entrada)
                       </span>
                     ) : (
@@ -1619,13 +1620,13 @@ function WeeklyCount({
                   {/* Informações de Saldo Anterior e Metas */}
                   <div className="grid grid-cols-2 gap-2 bg-zinc-50 rounded-xl p-2.5 text-xs">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Saldo Anterior</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Saldo Anterior</span>
                       <span className="text-sm font-bold text-zinc-800">
                         {it.qtyOnHand} <span className="text-zinc-500 font-normal">{it.unit}</span>
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Objetivo (Mín / Ideal)</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Objetivo (Mín / Ideal)</span>
                       <span className="text-sm font-bold text-zinc-800">
                         {it.minQty} / {it.idealQty} <span className="text-zinc-500 font-normal">{it.unit}</span>
                       </span>
@@ -1653,7 +1654,7 @@ function WeeklyCount({
 
                   {/* Toggle do Modo de Contagem */}
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                       Como deseja contar este item?
                     </span>
                     <button
@@ -1663,7 +1664,7 @@ function WeeklyCount({
                     >
                       {entry.mode === 'pack' ? (
                         <>
-                          <Boxes className="h-3 w-3 text-indigo-600" />
+                          <Boxes className="h-3 w-3 text-zinc-700" />
                           <span>Embalagem + Fracionado</span>
                         </>
                       ) : (
@@ -1677,25 +1678,25 @@ function WeeklyCount({
 
                   {/* Painel Tátil no Modo Embalagem + Fracionado */}
                   {entry.mode === 'pack' ? (
-                    <div className="space-y-2.5 bg-indigo-50/40 border border-indigo-100 rounded-xl p-3">
+                    <div className="space-y-2.5 bg-zinc-50/40 border border-zinc-200 rounded-xl p-3">
                       {/* Embalagens Fechadas */}
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-indigo-950 flex items-center gap-1">
-                            <Boxes className="h-3.5 w-3.5 text-indigo-600" />
+                          <span className="text-[11px] font-bold text-zinc-900 flex items-center gap-1">
+                            <Boxes className="h-3.5 w-3.5 text-zinc-700" />
                             Embalagens Fechadas ({entry.packName})
                           </span>
 
                           {/* Pack Factor Pill with Quick Edit */}
                           {editingFactorItem === it.code ? (
                             <div className="flex items-center gap-1">
-                              <span className="text-[10px] font-bold text-zinc-500">c/</span>
+                              <span className="text-[11px] font-bold text-zinc-500">c/</span>
                               <input
                                 type="number"
                                 min="1"
                                 value={customFactorVal}
                                 onChange={(e) => setCustomFactorVal(e.target.value)}
-                                className="w-12 text-center text-xs font-bold border border-indigo-300 rounded px-1 py-0.5 bg-white"
+                                className="w-12 text-center text-xs font-bold border border-zinc-300 rounded px-1 py-0.5 bg-white"
                               />
                               <button
                                 type="button"
@@ -1708,7 +1709,7 @@ function WeeklyCount({
                                   }));
                                   setEditingFactorItem(null);
                                 }}
-                                className="text-[10px] font-bold px-1.5 py-0.5 bg-indigo-600 text-white rounded"
+                                className="text-[11px] font-bold px-1.5 py-0.5 bg-zinc-900 text-white rounded"
                               >
                                 OK
                               </button>
@@ -1720,7 +1721,7 @@ function WeeklyCount({
                                 setCustomFactorVal(String(entry.packFactor));
                                 setEditingFactorItem(it.code);
                               }}
-                              className="text-[10px] font-bold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded-md hover:bg-indigo-50 cursor-pointer flex items-center gap-1"
+                              className="text-[11px] font-bold text-zinc-900 bg-white border border-zinc-200 px-2 py-0.5 rounded-md hover:bg-zinc-50 cursor-pointer flex items-center gap-1"
                               title="Alterar quantas unidades vêm em cada embalagem fechada"
                             >
                               <span>c/ {entry.packFactor} {it.unit}</span>
@@ -1733,7 +1734,7 @@ function WeeklyCount({
                           <button
                             type="button"
                             onClick={() => stepPacks(-1)}
-                            className="h-10 w-10 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-900 font-bold flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+                            className="h-10 w-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-900 font-bold flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
@@ -1749,12 +1750,12 @@ function WeeklyCount({
                                 totalQty: p * cur.packFactor + cur.loose,
                               }));
                             }}
-                            className="flex-1 h-10 text-center font-bold text-base text-zinc-900 border border-indigo-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="flex-1 h-10 text-center font-bold text-base text-zinc-900 border border-zinc-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-zinc-700"
                           />
                           <button
                             type="button"
                             onClick={() => stepPacks(1)}
-                            className="h-10 w-10 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-900 font-bold flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+                            className="h-10 w-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-900 font-bold flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -1800,15 +1801,15 @@ function WeeklyCount({
                       </div>
 
                       {/* Fórmula de Cálculo em Tempo Real e Botão Sem Saída */}
-                      <div className="flex items-center justify-between pt-1 border-t border-indigo-100">
-                        <div className="text-xs font-bold text-indigo-950">
+                      <div className="flex items-center justify-between pt-1 border-t border-zinc-200">
+                        <div className="text-xs font-bold text-zinc-900">
                           {entry.packs} {entry.packName}s × {entry.packFactor} + {entry.loose} ={' '}
-                          <span className="text-sm font-black text-indigo-700">{entry.totalQty} {it.unit}</span>
+                          <span className="text-sm font-black text-zinc-900">{entry.totalQty} {it.unit}</span>
                         </div>
                         <button
                           type="button"
                           onClick={applySemSaida}
-                          className="px-2.5 py-1 rounded-lg border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-900 text-xs font-bold cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-900 text-xs font-bold cursor-pointer"
                           title="Preencher com o saldo anterior"
                         >
                           Sem Saída ({it.qtyOnHand})
@@ -1819,10 +1820,10 @@ function WeeklyCount({
                     /* Painel Tátil no Modo Direto */
                     <div className="space-y-1.5 pt-1">
                       <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                           Saldo Físico Atual (Contado em {it.unit}) *
                         </label>
-                        <span className="text-[10px] font-bold text-emerald-700">✓ Contado</span>
+                        <span className="text-[11px] font-bold text-emerald-700">✓ Contado</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
@@ -1890,7 +1891,7 @@ function WeeklyCount({
           <div className="hidden md:block bg-white border border-zinc-200 rounded-2xl shadow-xs overflow-hidden">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
+                <tr className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
                   <th className="px-4 py-3">Item / Código</th>
                   <th className="px-4 py-3">Família</th>
                   <th className="px-4 py-3 text-right">Saldo Anterior</th>
@@ -1965,7 +1966,7 @@ function WeeklyCount({
                               <span className="font-mono text-[11px] text-zinc-400">{it.code}</span>
                               {it.location && <span className="text-[11px] text-zinc-500">📍 {it.location}</span>}
                               {it.photoData && (
-                                <span className={`text-[10px] ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-400'}`}>
+                                <span className={`text-[11px] ${photoAge.isOld ? 'text-amber-600 font-bold' : 'text-zinc-400'}`}>
                                   · 📷 {photoAge.text}
                                 </span>
                               )}
@@ -1986,7 +1987,7 @@ function WeeklyCount({
                       </td>
                       <td className="px-4 py-2">
                         {entry.mode === 'pack' ? (
-                          <div className="flex flex-col items-center gap-1.5 bg-indigo-50/50 p-2 rounded-xl border border-indigo-100">
+                          <div className="flex flex-col items-center gap-1.5 bg-zinc-50/50 p-2 rounded-xl border border-zinc-200">
                             <div className="flex items-center gap-1.5 text-xs">
                               <input
                                 type="number"
@@ -2000,10 +2001,10 @@ function WeeklyCount({
                                     totalQty: p * cur.packFactor + cur.loose,
                                   }));
                                 }}
-                                className="w-14 text-center font-bold text-xs rounded-lg border border-indigo-200 px-1 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600"
+                                className="w-14 text-center font-bold text-xs rounded-lg border border-zinc-200 px-1 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
                                 placeholder="Pcts"
                               />
-                              <span className="text-[11px] text-indigo-900 font-bold">× {entry.packFactor} +</span>
+                              <span className="text-[11px] text-zinc-900 font-bold">× {entry.packFactor} +</span>
                               <input
                                 type="number"
                                 min="0"
@@ -2017,10 +2018,10 @@ function WeeklyCount({
                                     totalQty: cur.packs * cur.packFactor + l,
                                   }));
                                 }}
-                                className="w-14 text-center font-bold text-xs rounded-lg border border-indigo-200 px-1 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600"
+                                className="w-14 text-center font-bold text-xs rounded-lg border border-zinc-200 px-1 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-zinc-700"
                                 placeholder="Solto"
                               />
-                              <span className="text-[11px] text-indigo-900 font-black">= {entry.totalQty}</span>
+                              <span className="text-[11px] text-zinc-900 font-black">= {entry.totalQty}</span>
                             </div>
                             <div className="flex items-center gap-1">
                               <button
@@ -2037,14 +2038,14 @@ function WeeklyCount({
                                     directQty: String(it.qtyOnHand),
                                   }));
                                 }}
-                                className="text-[10px] font-bold text-indigo-800 bg-white border border-indigo-200 px-2 py-0.5 rounded hover:bg-indigo-50 cursor-pointer"
+                                className="text-[11px] font-bold text-zinc-900 bg-white border border-zinc-200 px-2 py-0.5 rounded hover:bg-zinc-50 cursor-pointer"
                               >
                                 Sem Saída
                               </button>
                               <button
                                 type="button"
                                 onClick={toggleMode}
-                                className="text-[10px] font-bold text-zinc-500 hover:text-zinc-800 cursor-pointer"
+                                className="text-[11px] font-bold text-zinc-500 hover:text-zinc-800 cursor-pointer"
                                 title="Mudar para contagem direta de unidades"
                               >
                                 Modo Direto
@@ -2089,7 +2090,7 @@ function WeeklyCount({
                               className="p-1 rounded-lg border border-zinc-200 text-zinc-400 hover:text-zinc-700 cursor-pointer"
                               title="Contar por fardo / embalagem fechada"
                             >
-                              <Boxes className="h-3.5 w-3.5 text-indigo-600" />
+                              <Boxes className="h-3.5 w-3.5 text-zinc-700" />
                             </button>
                           </div>
                         )}
@@ -2101,8 +2102,8 @@ function WeeklyCount({
                             Saíram {saidas} {it.unit}
                           </span>
                         ) : saidas < 0 ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-blue-50 text-blue-700 border-blue-200">
-                            <TrendingUp className="h-3 w-3 text-blue-600" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-zinc-50 text-zinc-900 border-zinc-200">
+                            <TrendingUp className="h-3 w-3 text-zinc-700" />
                             +{Math.abs(saidas)} {it.unit}
                           </span>
                         ) : (
@@ -2217,25 +2218,21 @@ function AddItem({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Cadastrar Item no Estoque"
+      subtitle="Gestão autônoma no aplicativo (independente de ERP)"
+      size="md"
+    >
       <form
         onSubmit={(e) => void saveLocal(e)}
-        className="bg-white border border-zinc-200 rounded-2xl shadow-xl w-full max-w-lg p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+        className="space-y-4"
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-          <div>
-            <h3 className="font-black text-base text-zinc-900 tracking-tight">Cadastrar Item no Estoque</h3>
-            <p className="text-xs text-zinc-500 mt-0.5">Gestão autônoma no aplicativo (independente de ERP)</p>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700">
-            ✕
-          </button>
-        </div>
-
         <div className="space-y-3">
           {/* Código Opcional */}
           <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
               Código do Item (Ref. ERP / Código Interno)
             </span>
             <input
@@ -2248,7 +2245,7 @@ function AddItem({
 
           {/* Descrição Obrigatória */}
           <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
               Descrição do Item *
             </span>
             <input
@@ -2263,7 +2260,7 @@ function AddItem({
           {/* Família e Unidade */}
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                 Família / Categoria
               </span>
               <select
@@ -2280,7 +2277,7 @@ function AddItem({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                 Unidade
               </span>
               <input
@@ -2295,7 +2292,7 @@ function AddItem({
           {/* Metas Mínimo e Ideal */}
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                 Estoque Mínimo
               </span>
               <input
@@ -2308,7 +2305,7 @@ function AddItem({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                 Estoque Ideal
               </span>
               <input
@@ -2323,7 +2320,7 @@ function AddItem({
 
           {/* Localização */}
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
               Localização / Prateleira
             </span>
             <input
@@ -2351,7 +2348,7 @@ function AddItem({
             {hasPack && (
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     Nome da Embalagem
                   </span>
                   <input
@@ -2362,7 +2359,7 @@ function AddItem({
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                     Unidades por Embalagem (Fator)
                   </span>
                   <input
@@ -2392,7 +2389,7 @@ function AddItem({
                     setPhotoData(null);
                     setPhotoDate(null);
                   }}
-                  className="text-[10px] font-bold text-rose-600 hover:text-rose-800"
+                  className="text-[11px] font-bold text-rose-600 hover:text-rose-800"
                 >
                   Remover
                 </button>
@@ -2449,7 +2446,7 @@ function AddItem({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -2470,9 +2467,9 @@ function GerenciarFamiliasModal({
 
   const colors = [
     { id: 'emerald', label: 'Verde', bg: 'bg-emerald-500' },
-    { id: 'blue', label: 'Azul', bg: 'bg-blue-500' },
+    { id: 'blue', label: 'Azul', bg: 'bg-zinc-100' },
     { id: 'amber', label: 'Âmbar', bg: 'bg-amber-500' },
-    { id: 'purple', label: 'Roxo', bg: 'bg-purple-500' },
+    { id: 'purple', label: 'Roxo', bg: 'bg-zinc-100' },
     { id: 'rose', label: 'Rosa', bg: 'bg-rose-500' },
     { id: 'zinc', label: 'Cinza', bg: 'bg-zinc-500' },
   ];
@@ -2517,18 +2514,8 @@ function GerenciarFamiliasModal({
 
   return (
     <>
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-white border border-zinc-200 rounded-2xl shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-          <div className="flex items-center gap-2">
-            <Tag className="h-5 w-5 text-zinc-700" />
-            <h3 className="font-black text-base text-zinc-900 tracking-tight">Famílias de Produtos</h3>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 cursor-pointer">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <Modal isOpen onClose={onClose} title="Famílias de Produtos" size="sm">
+      <div className="space-y-4">
         {/* Lista de Famílias Atuais */}
         <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
           {familias.map((f) => {
@@ -2542,7 +2529,7 @@ function GerenciarFamiliasModal({
                   <div className={`w-3 h-3 rounded-full ${colors.find((c) => c.id === f.color)?.bg || 'bg-zinc-400'}`} />
                   <div>
                     <p className="text-xs font-bold text-zinc-900">{f.label}</p>
-                    <p className="text-[10px] font-mono text-zinc-400">{f.id}</p>
+                    <p className="text-[11px] font-mono text-zinc-400">{f.id}</p>
                   </div>
                 </div>
 
@@ -2564,7 +2551,7 @@ function GerenciarFamiliasModal({
 
         {/* Form para Adicionar Nova Família */}
         <form onSubmit={(e) => void handleCreate(e)} className="border-t border-zinc-100 pt-3 space-y-3">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Adicionar Nova Família</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Adicionar Nova Família</p>
           <div className="space-y-2">
             <input
               required
@@ -2574,7 +2561,7 @@ function GerenciarFamiliasModal({
               className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-zinc-900 min-h-10"
             />
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-zinc-400">Cor:</span>
+              <span className="text-[11px] font-bold text-zinc-400">Cor:</span>
               <div className="flex items-center gap-1.5">
                 {colors.map((c) => (
                   <button
@@ -2612,7 +2599,7 @@ function GerenciarFamiliasModal({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
     {motivoElemento}
     </>
   );
@@ -2629,6 +2616,7 @@ function PhotoLightboxModal({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmRemoverFoto, setConfirmRemoverFoto] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const photoAge = formatPhotoAge(item.photoDate);
 
@@ -2655,8 +2643,12 @@ function PhotoLightboxModal({
     }
   };
 
-  const handleRemovePhoto = async () => {
-    if (!confirm('Deseja realmente remover a foto deste item?')) return;
+  const handleRemovePhoto = () => {
+    setConfirmRemoverFoto(true);
+  };
+
+  const executarRemoverFoto = async () => {
+    setConfirmRemoverFoto(false);
     setBusy(true);
     setError(null);
     try {
@@ -2677,17 +2669,8 @@ function PhotoLightboxModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-4 animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-start justify-between border-b border-zinc-100 pb-3">
-          <div>
-            <h3 className="font-bold text-base text-zinc-900 leading-snug">{item.description}</h3>
-            <p className="font-mono text-xs text-zinc-400 mt-0.5">{item.code}</p>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 cursor-pointer">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+    <Modal isOpen onClose={onClose} title={item.description} subtitle={item.code} size="md">
+      <div className="space-y-4">
 
         {/* Imagem Ampliada */}
         <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-zinc-900 flex items-center justify-center border border-zinc-200">
@@ -2766,6 +2749,16 @@ function PhotoLightboxModal({
           </div>
         </div>
       </div>
-    </div>
+      <ConfirmDialog
+        aberto={confirmRemoverFoto}
+        titulo="Remover foto"
+        mensagem="Deseja realmente remover a foto deste item?"
+        confirmarTexto="Remover"
+        variante="perigo"
+        carregando={busy}
+        onConfirmar={() => void executarRemoverFoto()}
+        onFechar={() => setConfirmRemoverFoto(false)}
+      />
+    </Modal>
   );
 }

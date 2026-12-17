@@ -21,7 +21,7 @@ interface OrganogramaMapCanvasProps {
 
 const STATUS_STYLE: Record<string, { rotulo: string; classe: string }> = {
   live: { rotulo: 'No ar', classe: 'bg-emerald-50 text-emerald-800 border border-emerald-200' },
-  stub: { rotulo: 'Rascunho', classe: 'bg-sky-50 text-sky-800 border border-sky-200' },
+  stub: { rotulo: 'Rascunho', classe: 'bg-zinc-50 text-zinc-900 border border-zinc-200' },
   planned: { rotulo: 'Planejado', classe: 'bg-amber-50 text-amber-800 border border-amber-200' },
   descontinuado: { rotulo: 'Descontinuado', classe: 'bg-zinc-100 text-zinc-500 border border-zinc-200' },
 };
@@ -157,17 +157,17 @@ export default function OrganogramaMapCanvas({
                 style={{ left: p.x, top: p.y }}
               >
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className={cn('rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide', status.classe)}>
+                  <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide', status.classe)}>
                     {status.rotulo}
                   </span>
                   {bugCount > 0 && (
-                    <span className="flex items-center gap-0.5 text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded-full" title={`${bugCount} chamado(s) aberto(s)`}>
+                    <span className="flex items-center gap-0.5 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded-full" title={`${bugCount} chamado(s) aberto(s)`}>
                       <Bug className="h-2.5 w-2.5" /> {bugCount}
                     </span>
                   )}
                 </div>
                 <div className="truncate text-xs font-semibold text-zinc-900 leading-tight">{m.label}</div>
-                <div className="mt-0.5 truncate text-[10px] text-zinc-500">{ficha}</div>
+                <div className="mt-0.5 truncate text-[11px] text-zinc-500">{ficha}</div>
               </button>
             );
           })}

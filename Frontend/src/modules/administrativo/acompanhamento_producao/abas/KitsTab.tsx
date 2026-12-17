@@ -248,17 +248,17 @@ export default function KitsTab({ filteredKitOrders, handleClearAllKitsFilters, 
                           {/* Quantidade Solicitada vs Montada */}
                           <td className="py-2.5 px-4 text-right whitespace-nowrap">
                             <div className="font-mono font-bold text-xs text-zinc-900">
-                              {order.quantity} <span className="text-[11px] md:text-[10px] text-zinc-500">solicitado</span>
+                              {order.quantity} <span className="text-[11px] md:text-[11px] text-zinc-500">solicitado</span>
                             </div>
                             <div className="text-[11px] font-mono text-emerald-700 font-semibold">
-                              {order.quantityAssembled ?? 0} <span className="text-[11px] md:text-[10px] text-zinc-400">montado</span>
+                              {order.quantityAssembled ?? 0} <span className="text-[11px] md:text-[11px] text-zinc-400">montado</span>
                             </div>
                           </td>
 
                           {/* Status Montagem */}
                           <td className="py-2.5 px-4 text-center whitespace-nowrap">
                             <span className={cn(
-                              "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] md:text-[10px] font-bold border",
+                              "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] md:text-[11px] font-bold border",
                               isCompleted
                                 ? "bg-emerald-100 text-emerald-900 border-emerald-300"
                                 : isProgress
@@ -279,7 +279,7 @@ export default function KitsTab({ filteredKitOrders, handleClearAllKitsFilters, 
                             )}>
                               {formatDurationBetween(order.createdAt, order.completedAt)}
                             </div>
-                            <div className="text-[11px] md:text-[10px] text-zinc-400 font-medium">
+                            <div className="text-[11px] md:text-[11px] text-zinc-400 font-medium">
                               {isCompleted ? 'tempo total' : isProgress ? 'em montagem' : 'aguardando'}
                             </div>
                           </td>

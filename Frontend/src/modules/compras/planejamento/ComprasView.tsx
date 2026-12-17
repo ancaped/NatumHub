@@ -17,7 +17,8 @@ import { Category } from '../../geral/lib/types';
 import AppLayout from '../../geral/components/layout/AppLayout';
 import { COMPRAS_MODE_VIEW, syncCurrentPageForView } from '../../geral/lib/viewLabels';
 import { getAuthUser, isSupervisor } from '../../geral/lib/auth';
-import { useListaCompra } from './useListaCompra';
+import { useListaCompra, EVENTO_LISTA_COMPRA_ERRO } from './useListaCompra';
+import { useAviso } from '../../geral/components/ui';
 
 interface ComprasViewProps {
   onBackToHub: () => void;
@@ -29,6 +30,15 @@ export default function ComprasView({ onBackToHub, mode = 'all' }: ComprasViewPr
   const [categories, setCategories] = useState<Category[]>([]);
   const [pinnedSubs, setPinnedSubs] = useState<string[]>([]);
   const totalLista = useListaCompra(mode).codigos.length;
+  const { avisar, aviso } = useAviso();
+  useEffect(() => {
+    const onErro = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail;
+      if (detail) avisar(detail, 'erro');
+    };
+    window.addEventListener(EVENTO_LISTA_COMPRA_ERRO, onErro);
+    return () => window.removeEventListener(EVENTO_LISTA_COMPRA_ERRO, onErro);
+  }, [avisar]);
   const [loteDestaque, setLoteDestaque] = useState<string | null>(null);
   const [propostasPendentes, setPropostasPendentes] = useState(0);
   const carregarPropostas = () => {
@@ -334,6 +344,7 @@ export default function ComprasView({ onBackToHub, mode = 'all' }: ComprasViewPr
           );
         })}
       </div>
+      {aviso}
     </AppLayout>
   );
 }

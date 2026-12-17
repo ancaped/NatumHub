@@ -86,7 +86,7 @@ function getEtiquetaQuadroClass(status: string): string {
     case 'em_andamento':
       return 'bg-amber-50 text-amber-800 border-amber-200';
     default:
-      return 'bg-sky-50 text-sky-800 border-sky-200';
+      return 'bg-zinc-50 text-zinc-900 border-zinc-200';
   }
 }
 
@@ -854,7 +854,7 @@ export default function QuadroOrdens({
                               <span
                                 key={`${tag.etapa}-${tidx}`}
                                 className={cn(
-                                  'text-[10px] font-bold px-1.5 py-0.5 rounded border',
+                                  'text-[11px] font-bold px-1.5 py-0.5 rounded border',
                                   getEtiquetaQuadroClass(tag.status)
                                 )}
                               >

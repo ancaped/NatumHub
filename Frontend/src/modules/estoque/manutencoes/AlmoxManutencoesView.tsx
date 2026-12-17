@@ -24,6 +24,7 @@ import {
 import { apiJson } from '../../geral/lib/http';
 import AppLayout from '../../geral/components/layout/AppLayout';
 import { ReportTabs } from '../../geral/components/ui/ReportKit';
+import Modal from '../../geral/components/ui/Modal';
 import type { AlmoxOpsItem, Equipment, Maintenance } from '../ops/types';
 import { detectEquipmentFamily, EQUIPMENT_FAMILIES } from '../equipamentos/EquipamentosView';
 
@@ -62,9 +63,9 @@ function kindClass(kind?: string) {
   const k = (kind || '').toLowerCase();
   if (k === 'corretiva') return 'bg-rose-50 text-rose-700 border-rose-200';
   if (k === 'avulsa') return 'bg-amber-50 text-amber-800 border-amber-300 font-bold';
-  if (k === 'calibracao' || k === 'calibração') return 'bg-blue-50 text-blue-700 border-blue-200';
+  if (k === 'calibracao' || k === 'calibração') return 'bg-zinc-50 text-zinc-900 border-zinc-200';
   if (k === 'inspecao' || k === 'inspeção') return 'bg-zinc-100 text-zinc-700 border-zinc-200';
-  if (k === 'preditiva') return 'bg-purple-50 text-purple-700 border-purple-200';
+  if (k === 'preditiva') return 'bg-zinc-50 text-zinc-900 border-zinc-200';
   return 'bg-emerald-50 text-emerald-700 border-emerald-200';
 }
 
@@ -381,18 +382,18 @@ export default function AlmoxManutencoesView({ onBackToHub, initialEquipmentId, 
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${statusClass(m.status)}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${statusClass(m.status)}`}>
                           {statusLabel(m.status)}
                         </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${kindClass(m.kind)}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${kindClass(m.kind)}`}>
                           {kindLabel(m.kind)}
                         </span>
                         {faixa && (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${
                               faixa === 'atrasada'
                                 ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-zinc-50 text-zinc-900 border-zinc-200'
                             }`}
                           >
                             {faixaLabel(faixa)}
@@ -427,7 +428,7 @@ export default function AlmoxManutencoesView({ onBackToHub, initialEquipmentId, 
                         </span>
                         {eq?.sector && <span>· Setor: {eq.sector}</span>}
                         {m.storeName && !eq && (
-                          <span className="text-amber-800 font-semibold bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded text-[10px]">
+                          <span className="text-amber-800 font-semibold bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded text-[11px]">
                             Loja: {m.storeName}
                           </span>
                         )}
@@ -487,7 +488,7 @@ export default function AlmoxManutencoesView({ onBackToHub, initialEquipmentId, 
             <div className="hidden md:block bg-white border border-zinc-200 rounded-2xl shadow-xs overflow-hidden">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
+                  <tr className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-left border-b border-zinc-100 bg-zinc-50/50">
                     <th className="px-4 py-3">Data / Prazo</th>
                     <th className="px-4 py-3">Equipamento</th>
                     <th className="px-4 py-3">Tipo & Status</th>
@@ -514,10 +515,10 @@ export default function AlmoxManutencoesView({ onBackToHub, initialEquipmentId, 
                           <p className="font-bold text-zinc-900">{dataBr(m.scheduledAt || m.occurredAt)}</p>
                           {faixa && (
                             <span
-                              className={`inline-block mt-1 px-2 py-0.2 rounded-full text-[10px] font-bold uppercase border ${
+                              className={`inline-block mt-1 px-2 py-0.2 rounded-full text-[11px] font-bold uppercase border ${
                                 faixa === 'atrasada'
                                   ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                                  : 'bg-zinc-50 text-zinc-900 border-zinc-200'
                               }`}
                             >
                               {faixaLabel(faixa)}
@@ -544,16 +545,16 @@ export default function AlmoxManutencoesView({ onBackToHub, initialEquipmentId, 
                           <p className="font-mono text-[11px] text-zinc-400">
                             {m.equipmentCode || eq?.code || (m.storeName ? `Loja: ${m.storeName}` : 'Avulsa')}
                           </p>
-                          <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.2 rounded mt-0.5 inline-block">
+                          <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.2 rounded mt-0.5 inline-block">
                             {m.equipmentId ? famObj?.label : (m.avulsaTipo || 'Avulsa')}
                           </span>
                         </td>
                         <td className="px-4 py-3 space-y-1">
-                          <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${kindClass(m.kind)}`}>
+                          <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${kindClass(m.kind)}`}>
                             {kindLabel(m.kind)}
                           </span>
                           <div>
-                            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${statusClass(m.status)}`}>
+                            <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${statusClass(m.status)}`}>
                               {statusLabel(m.status)}
                             </span>
                           </div>
@@ -707,20 +708,11 @@ function MaintForm({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+    <Modal isOpen onClose={onClose} title="Registrar Ordem de Manutenção" size="md">
       <form
         onSubmit={(e) => void save(e)}
-        className="bg-white border border-zinc-200 rounded-2xl shadow-xl w-full max-w-lg p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200"
+        className="space-y-4"
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-          <h3 className="font-black text-base text-zinc-900 tracking-tight">
-            Registrar Ordem de Manutenção
-          </h3>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700">
-            ✕
-          </button>
-        </div>
-
         {/* Alternador Máquina vs Avulsa */}
         <div className="flex items-center gap-2 bg-zinc-100 p-1 rounded-xl">
           <button
@@ -745,7 +737,7 @@ function MaintForm({
 
         {!isAvulsa ? (
           <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
               Equipamento / Máquina *
             </span>
             <select
@@ -765,7 +757,7 @@ function MaintForm({
         ) : (
           <div className="space-y-3 p-3 bg-amber-50/60 rounded-xl border border-amber-200">
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
                 Tipo da Manutenção Avulsa *
               </span>
               <select
@@ -785,7 +777,7 @@ function MaintForm({
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
                 Loja / Fornecedor dos Materiais (Opcional)
               </span>
               <input
@@ -800,7 +792,7 @@ function MaintForm({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Tipo de Intervenção</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Tipo de Intervenção</span>
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value)}
@@ -813,7 +805,7 @@ function MaintForm({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Status Inicial</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Status Inicial</span>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
@@ -828,7 +820,7 @@ function MaintForm({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Data de Execução</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data de Execução</span>
             <input
               type="date"
               value={occurredAt}
@@ -838,7 +830,7 @@ function MaintForm({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Custo Total (R$)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Custo Total (R$)</span>
             <input
               type="number"
               min="0"
@@ -853,7 +845,7 @@ function MaintForm({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Próxima Revisão Programada</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Próxima Revisão Programada</span>
             <input
               type="date"
               value={scheduledAt}
@@ -863,7 +855,7 @@ function MaintForm({
           </label>
 
           <label className="space-y-1 block">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Repetir a cada (dias)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Repetir a cada (dias)</span>
             <input
               type="number"
               min="0"
@@ -876,7 +868,7 @@ function MaintForm({
         </div>
 
         <label className="space-y-1 block">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Técnico / Responsável</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Técnico / Responsável</span>
           <input
             value={technician}
             onChange={(e) => setTechnician(e.target.value)}
@@ -886,7 +878,7 @@ function MaintForm({
         </label>
 
         <label className="space-y-1 block">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Descrição do Serviço Realizado</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Descrição do Serviço Realizado</span>
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -898,7 +890,7 @@ function MaintForm({
 
         {/* Peças e Componentes Substituídos */}
         <div className="space-y-2 bg-zinc-50 p-3.5 rounded-xl border border-zinc-200">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block">
             Peças do Almoxarifado Utilizadas
           </span>
           <div className="grid grid-cols-[1fr_5rem_auto] gap-2 items-end">
@@ -980,6 +972,6 @@ function MaintForm({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

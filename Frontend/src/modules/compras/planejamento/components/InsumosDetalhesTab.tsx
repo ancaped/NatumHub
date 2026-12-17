@@ -263,13 +263,13 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-bold text-zinc-500">{item.code}</span>
                     {item.isIgnored && (
-                      <span className="px-1.5 py-0.5 bg-zinc-150 text-zinc-500 rounded text-[9px] font-bold uppercase">
+                      <span className="px-1.5 py-0.5 bg-zinc-150 text-zinc-500 rounded text-[11px] font-bold uppercase">
                         Ignorado
                       </span>
                     )}
                   </div>
                   <h4 className="font-bold text-zinc-800 text-sm truncate mt-0.5">{item.description}</h4>
-                  <span className="text-[10px] text-zinc-400 font-medium mt-1 inline-block">
+                  <span className="text-[11px] text-zinc-400 font-medium mt-1 inline-block">
                     Unidade: {item.unit} | Categoria: {categories.find(c => c.id === item.categoryId)?.name || 'Outros'}
                   </span>
                 </div>
@@ -286,7 +286,7 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
           {/* Detail Header */}
           <div className="px-6 py-4 border-b border-zinc-150 flex justify-between items-start bg-zinc-50/50 shrink-0">
             <div className="min-w-0 flex-1">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Detalhes do Insumo</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Detalhes do Insumo</span>
               <h3 className="font-extrabold text-zinc-900 text-base mt-0.5 truncate">
                 {details?.description || 'Carregando...'}
               </h3>
@@ -312,7 +312,7 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
               <div className="grid grid-cols-3 gap-4">
                 <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left relative group">
                   <div className="flex items-center justify-between">
-                    <span className="text-[9px] text-zinc-400 font-bold uppercase block">Estoque Atual</span>
+                    <span className="text-[11px] text-zinc-400 font-bold uppercase block">Estoque Atual</span>
                     <button
                       onClick={() => handleSyncStockLive(details.code)}
                       disabled={syncingStock}
@@ -328,20 +328,20 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
                 </div>
 
                 <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left">
-                  <span className="text-[9px] text-zinc-400 font-bold uppercase block">Último Recebimento</span>
+                  <span className="text-[11px] text-zinc-400 font-bold uppercase block">Último Recebimento</span>
                   <p className="text-xs font-bold text-zinc-800 mt-2 truncate" title={details.lastReceivedDoc ? `NF #${details.lastReceivedDoc}` : undefined}>
                     {formatDate(details.lastReceivedDate)}
                   </p>
-                  <span className="text-[9px] text-zinc-400 block mt-0.5">
+                  <span className="text-[11px] text-zinc-400 block mt-0.5">
                     {details.lastReceivedDoc ? `NF #${details.lastReceivedDoc}` : '-'}
                   </span>
                 </div>
                 <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left">
-                  <span className="text-[9px] text-zinc-400 font-bold uppercase block">Último Uso Produção</span>
+                  <span className="text-[11px] text-zinc-400 font-bold uppercase block">Último Uso Produção</span>
                   <p className="text-xs font-bold text-zinc-800 mt-2 truncate" title={details.lastUsedLote ? `Lote #${details.lastUsedLote}` : undefined}>
                     {formatDate(details.lastUsedDate)}
                   </p>
-                  <span className="text-[9px] text-zinc-400 block mt-0.5">
+                  <span className="text-[11px] text-zinc-400 block mt-0.5">
                     {details.lastUsedLote ? `Lote: ${details.lastUsedLote}` : '-'}
                   </span>
                 </div>
@@ -349,24 +349,24 @@ export function InsumosDetalhesTab({ parentCategoryFilter = null, active = false
 
               {details.lastReceivedDate && (
                 <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm space-y-2.5 text-left">
-                  <span className="text-[10px] text-zinc-500 font-extrabold uppercase tracking-wider block">
+                  <span className="text-[11px] text-zinc-500 font-extrabold uppercase tracking-wider block">
                     Uso Desde o Último Recebimento ({formatDate(details.lastReceivedDate)})
                   </span>
                   <div className="grid grid-cols-3 gap-4 pt-1">
                     <div>
-                      <span className="text-[9px] text-zinc-400 font-bold block">Consumo Total</span>
+                      <span className="text-[11px] text-zinc-400 font-bold block">Consumo Total</span>
                       <span className="text-sm font-bold text-zinc-800">
                         {details.consumedSinceLastReceived?.toLocaleString('pt-BR') || 0} {details.unit}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] text-zinc-400 font-bold block">Tempo Decorrido</span>
+                      <span className="text-[11px] text-zinc-400 font-bold block">Tempo Decorrido</span>
                       <span className="text-sm font-bold text-zinc-800">
                         {details.daysSinceLastReceived || 0} dias
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] text-zinc-400 font-bold block">Média Projetada</span>
+                      <span className="text-[11px] text-zinc-400 font-bold block">Média Projetada</span>
                       <span className="text-sm font-bold text-emerald-700">
                         {details.avgMonthlySinceLastReceived?.toLocaleString('pt-BR') || 0} {details.unit}/mês
                       </span>

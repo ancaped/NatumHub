@@ -73,7 +73,7 @@ export default function GradePermissoes({ value, onChange, descricao }: GradePro
           <p className="text-[11px] font-black text-zinc-800 uppercase tracking-wider">
             Permissões de Acesso por Módulo
           </p>
-          <p className="text-[10px] text-zinc-500">
+          <p className="text-[11px] text-zinc-500">
             {descricao ?? 'Defina se o usuário não acessa, apenas visualiza (leitura) ou pode alterar dados.'}
           </p>
         </div>
@@ -109,21 +109,21 @@ export default function GradePermissoes({ value, onChange, descricao }: GradePro
                   <button
                     type="button"
                     onClick={() => onChange(aplicarGrupo(value, group, 'none'))}
-                    className="text-[10px] font-bold text-zinc-400 hover:text-zinc-700 px-1.5 py-0.5 rounded hover:bg-zinc-100 transition-colors cursor-pointer"
+                    className="text-[11px] font-bold text-zinc-400 hover:text-zinc-700 px-1.5 py-0.5 rounded hover:bg-zinc-100 transition-colors cursor-pointer"
                   >
                     Nenhum
                   </button>
                   <button
                     type="button"
                     onClick={() => onChange(aplicarGrupo(value, group, 'view'))}
-                    className="text-[10px] font-bold text-sky-600 hover:text-sky-800 px-1.5 py-0.5 rounded hover:bg-sky-50 transition-colors cursor-pointer flex items-center gap-0.5"
+                    className="text-[11px] font-bold text-zinc-700 hover:text-zinc-900 px-1.5 py-0.5 rounded hover:bg-zinc-50 transition-colors cursor-pointer flex items-center gap-0.5"
                   >
                     <Eye className="h-3 w-3" /> Ver Todos
                   </button>
                   <button
                     type="button"
                     onClick={() => onChange(aplicarGrupo(value, group, 'edit'))}
-                    className="text-[10px] font-bold text-emerald-600 hover:text-emerald-800 px-1.5 py-0.5 rounded hover:bg-emerald-50 transition-colors cursor-pointer flex items-center gap-0.5"
+                    className="text-[11px] font-bold text-emerald-600 hover:text-emerald-800 px-1.5 py-0.5 rounded hover:bg-emerald-50 transition-colors cursor-pointer flex items-center gap-0.5"
                   >
                     <Edit3 className="h-3 w-3" /> Alterar Todos
                   </button>
@@ -146,7 +146,7 @@ export default function GradePermissoes({ value, onChange, descricao }: GradePro
                         currentLevel === 'edit'
                           ? 'bg-emerald-50/40 border-emerald-200/80 text-emerald-950'
                           : currentLevel === 'view'
-                          ? 'bg-sky-50/40 border-sky-200/80 text-sky-950'
+                          ? 'bg-zinc-50/40 border-zinc-200/80 text-zinc-900'
                           : 'bg-zinc-50 border-zinc-200 text-zinc-500 opacity-80 hover:opacity-100'
                       }`}
                     >
@@ -159,7 +159,7 @@ export default function GradePermissoes({ value, onChange, descricao }: GradePro
                           type="button"
                           onClick={() => onChange(aplicarModulo(value, leaf.key, 'none'))}
                           title="Sem acesso (bloqueado)"
-                          className={`px-1.5 py-0.5 text-[10px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer ${
+                          className={`px-1.5 py-0.5 text-[11px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer ${
                             currentLevel === 'none'
                               ? 'bg-zinc-200 text-zinc-800 shadow-2xs'
                               : 'text-zinc-400 hover:text-zinc-700'
@@ -172,10 +172,10 @@ export default function GradePermissoes({ value, onChange, descricao }: GradePro
                           type="button"
                           onClick={() => onChange(aplicarModulo(value, leaf.key, 'view'))}
                           title="Apenas Visualizar (leitura)"
-                          className={`px-1.5 py-0.5 text-[10px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer ${
+                          className={`px-1.5 py-0.5 text-[11px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer ${
                             currentLevel === 'view'
-                              ? 'bg-sky-500 text-white shadow-2xs'
-                              : 'text-zinc-500 hover:text-sky-700'
+                              ? 'bg-zinc-100 text-white shadow-2xs'
+                              : 'text-zinc-500 hover:text-zinc-900'
                           }`}
                         >
                           <Eye className="h-2.5 w-2.5" />
@@ -185,7 +185,7 @@ export default function GradePermissoes({ value, onChange, descricao }: GradePro
                           type="button"
                           onClick={() => onChange(aplicarModulo(value, leaf.key, 'edit'))}
                           title="Visualizar e Alterar (completo)"
-                          className={`px-1.5 py-0.5 text-[10px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer ${
+                          className={`px-1.5 py-0.5 text-[11px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer ${
                             currentLevel === 'edit'
                               ? 'bg-emerald-600 text-white shadow-2xs'
                               : 'text-zinc-500 hover:text-emerald-700'

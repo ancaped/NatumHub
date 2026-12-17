@@ -22,6 +22,7 @@ import {
   type SystemVariable,
 } from '../lib/systemVariables';
 import Drawer from '../../../geral/components/ui/Drawer';
+import { ConfirmDialog } from '../../../geral/components/ui';
 
 interface SystemVariablesModalProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ export default function SystemVariablesModal({
   hasActiveElement,
 }: SystemVariablesModalProps) {
   const [activeCategory, setActiveCategory] = useState<string>('all');
+  const [confirmToken, setConfirmToken] = useState<string | null>(null);
   const [search, setSearch] = useState<string>('');
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
@@ -117,8 +119,13 @@ export default function SystemVariablesModal({
   };
 
   const handleDeleteCustom = (token: string) => {
-    if (!confirm(`Remover a variável ${token}?`)) return;
-    deleteCustomVariable(token);
+    setConfirmToken(token);
+  };
+
+  const executarDeleteCustom = () => {
+    if (!confirmToken) return;
+    deleteCustomVariable(confirmToken);
+    setConfirmToken(null);
     reloadVariables();
   };
 
@@ -270,7 +277,7 @@ export default function SystemVariablesModal({
                           {v.token}
                         </span>
                         {v.isCustom && (
-                          <span className="text-[10px] font-medium text-zinc-600 bg-white border border-zinc-200 px-1.5 py-0.5 rounded">
+                          <span className="text-[11px] font-medium text-zinc-600 bg-white border border-zinc-200 px-1.5 py-0.5 rounded">
                             Personalizado
                           </span>
                         )}
@@ -359,6 +366,15 @@ export default function SystemVariablesModal({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        aberto={confirmToken !== null}
+        titulo="Remover variável"
+        mensagem={confirmToken ? `Remover a variável ${confirmToken}?` : ''}
+        confirmarTexto="Remover"
+        variante="perigo"
+        onConfirmar={executarDeleteCustom}
+        onFechar={() => setConfirmToken(null)}
+      />
     </Drawer>
   );
 }

@@ -154,12 +154,12 @@ export function FaltasTab({
                           className="text-left cursor-pointer hover:underline"
                         >
                           <span className="font-bold text-zinc-900 block">{g.c_nome_prod}</span>
-                          <span className="font-mono text-[10px] text-zinc-400">
+                          <span className="font-mono text-[11px] text-zinc-400">
                             {g.c_cod_prod} · {rotuloDaLinha(g.c_nome_linha)}
                           </span>
                         </button>
                         {(g.lotes_abertos ?? []).map((l) => (
-                          <span key={l.lote} className="block text-[10px] text-zinc-500">
+                          <span key={l.lote} className="block text-[11px] text-zinc-500">
                             Em produção: lote {l.lote}
                             {l.data ? ` · ${formatSalesDate(l.data)}` : ''} · {Math.round(l.unidades).toLocaleString('pt-BR')} un
                           </span>
@@ -227,7 +227,7 @@ export function FaltasTab({
                           )}
                           <table className="w-full text-[11px]">
                             <thead>
-                              <tr className="text-[9px] uppercase text-zinc-400">
+                              <tr className="text-[11px] uppercase text-zinc-400">
                                 <th className="py-1 text-left">Pedido</th>
                                 <th className="py-1 text-left">Cliente</th>
                                 <th className="py-1 text-right">Falta</th>

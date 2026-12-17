@@ -59,7 +59,7 @@ function SidebarNav({
           <React.Fragment key={item.id}>
           {novoGrupo && (collapsed
             ? <div className="mx-auto my-2 h-px w-6 bg-zinc-200" aria-hidden />
-            : <p className={cn('px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400', idx > 0 ? 'pt-4' : 'pt-1')}>{item.grupo}</p>)}
+            : <p className={cn('px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400', idx > 0 ? 'pt-4' : 'pt-1')}>{item.grupo}</p>)}
           <button
             type="button"
             onClick={() => {
@@ -87,7 +87,7 @@ function SidebarNav({
               {item.badge !== undefined && item.badge !== 0 && (
                 <span
                   className={cn(
-                    'ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0',
+                    'ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0',
                     badgeClass(isActive, item.badgeTone)
                   )}
                 >
@@ -102,7 +102,7 @@ function SidebarNav({
                 {item.label}
                 {item.badge !== undefined && item.badge !== 0 && (
                   <span className={cn(
-                    'ml-1.5 px-1.5 py-0.2 text-[10px] font-mono rounded',
+                    'ml-1.5 px-1.5 py-0.2 text-[11px] font-mono rounded',
                     item.badgeTone === 'amber' ? 'bg-amber-400 text-zinc-950' : 'bg-zinc-800 text-zinc-300'
                   )}>
                     {item.badge}
@@ -164,7 +164,7 @@ export default function AppLayout({
           ) : (
             <>
               <div className="flex items-center gap-2 min-w-0 pr-1">
-                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest truncate pl-0.5">
+                <span className="text-[11px] font-black text-zinc-400 uppercase tracking-widest truncate pl-0.5">
                   {moduleTitle}
                 </span>
               </div>
@@ -270,7 +270,7 @@ export default function AppLayout({
                     {item.badge !== undefined && item.badge !== 0 && (
                       <span
                         className={cn(
-                          'text-[10px] font-black px-1.5 py-0.2 rounded-full border',
+                          'text-[11px] font-black px-1.5 py-0.2 rounded-full border',
                           badgeClass(isActive, item.badgeTone)
                         )}
                       >

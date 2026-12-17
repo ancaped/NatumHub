@@ -61,7 +61,7 @@ export default function PrinterSelector({
           <span>Impressora de Destino:</span>
         </span>
         {selectedPrinter && (
-          <span className="flex items-center gap-1 text-[10px] font-mono text-zinc-500 font-normal">
+          <span className="flex items-center gap-1 text-[11px] font-mono text-zinc-500 font-normal">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 selectedPrinter.status === 'online' ? 'bg-emerald-500' : 'bg-zinc-400'
@@ -91,7 +91,7 @@ export default function PrinterSelector({
             <div className="font-bold text-zinc-900 truncate">
               {selectedPrinter ? selectedPrinter.name : 'Impressora Padrão do Windows'}
             </div>
-            <div className="text-[10px] text-zinc-500 font-mono truncate">
+            <div className="text-[11px] text-zinc-500 font-mono truncate">
               {selectedPrinter
                 ? `${selectedPrinter.system_printer_name || selectedPrinter.ip_address || 'Spooler Local'} · ${selectedPrinter.default_width_mm}x${selectedPrinter.default_height_mm}mm`
                 : 'Diálogo nativo do navegador'}
@@ -105,7 +105,7 @@ export default function PrinterSelector({
       {/* Dropdown Menu */}
       {isOpen && (
         <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-zinc-200 rounded-2xl shadow-xl z-50 p-1.5 max-h-60 overflow-y-auto space-y-1 animate-in fade-in duration-100">
-          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-100 flex items-center justify-between">
+          <div className="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-100 flex items-center justify-between">
             <span>Impressoras Disponíveis</span>
             <button
               type="button"
@@ -143,7 +143,7 @@ export default function PrinterSelector({
                       <span className="font-bold text-xs truncate">{p.name}</span>
                       {p.is_default && (
                         <span
-                          className={`text-[9px] px-1 py-0.2 rounded font-mono ${
+                          className={`text-[11px] px-1 py-0.2 rounded font-mono ${
                             isSelected ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-100 text-zinc-600'
                           }`}
                         >
@@ -152,7 +152,7 @@ export default function PrinterSelector({
                       )}
                     </div>
                     <div
-                      className={`text-[10px] font-mono truncate ${
+                      className={`text-[11px] font-mono truncate ${
                         isSelected ? 'text-zinc-300' : 'text-zinc-400'
                       }`}
                     >

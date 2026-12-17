@@ -16,7 +16,7 @@ export function renderQuadrosOcultosBadgesAcao({ handleRestaurarLoteNoQuadro }: 
       envase: 'Envase'
     };
     return (
-      <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-zinc-100 text-[11px] md:text-[10px]">
+      <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-zinc-100 text-[11px] md:text-[11px]">
         <span className="text-zinc-500 font-semibold flex items-center gap-1">
           <EyeOff className="h-3 w-3 text-red-500 shrink-0" />
           <span>Fora de:</span>
@@ -38,7 +38,7 @@ export function renderQuadrosOcultosBadgesAcao({ handleRestaurarLoteNoQuadro }: 
           <button
             type="button"
             onClick={() => handleRestaurarLoteNoQuadro(lote.loteNumber, 'todos')}
-            className="text-zinc-600 hover:text-zinc-800 underline font-semibold ml-0.5 cursor-pointer text-[11px] md:text-[10px]"
+            className="text-zinc-600 hover:text-zinc-800 underline font-semibold ml-0.5 cursor-pointer text-[11px] md:text-[11px]"
             title="Restaurar visualização em todos os quadros operacionais"
           >
             Restaurar todos

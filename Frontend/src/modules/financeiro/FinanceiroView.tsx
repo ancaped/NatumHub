@@ -20,7 +20,7 @@ type Tab = 'dashboard' | 'receber' | 'pagar' | 'config';
 const SITUACAO_LABEL: Record<string, { label: string; color: string }> = {
   aberto:    { label: 'Em Aberto', color: 'text-amber-600 bg-amber-50 border-amber-200' },
   pago:      { label: 'Pago',       color: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
-  parcial:   { label: 'Parcial',   color: 'text-blue-600 bg-blue-50 border-blue-200' },
+  parcial:   { label: 'Parcial',   color: 'text-zinc-700 bg-zinc-50 border-zinc-200' },
   cancelado: { label: 'Cancelado', color: 'text-zinc-500 bg-zinc-100 border-zinc-200' },
 };
 
@@ -64,18 +64,18 @@ function FlowBar({ entrada, saida }: { entrada: number; saida: number }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
-        <span className="text-[10px] text-zinc-500 w-14 text-right">Entrada</span>
+        <span className="text-[11px] text-zinc-500 w-14 text-right">Entrada</span>
         <div className="flex-1 bg-emerald-100 rounded-full h-2 overflow-hidden">
           <div className="bg-emerald-500 h-2 rounded-full transition-all" style={{ width: `${(entrada / max) * 100}%` }} />
         </div>
-        <span className="text-[10px] font-medium text-emerald-700 w-24 text-right">{fmt(entrada)}</span>
+        <span className="text-[11px] font-medium text-emerald-700 w-24 text-right">{fmt(entrada)}</span>
       </div>
       <div className="flex items-center gap-2">
-        <span className="text-[10px] text-zinc-500 w-14 text-right">Saída</span>
+        <span className="text-[11px] text-zinc-500 w-14 text-right">Saída</span>
         <div className="flex-1 bg-rose-100 rounded-full h-2 overflow-hidden">
           <div className="bg-rose-500 h-2 rounded-full transition-all" style={{ width: `${(saida / max) * 100}%` }} />
         </div>
-        <span className="text-[10px] font-medium text-rose-700 w-24 text-right">{fmt(saida)}</span>
+        <span className="text-[11px] font-medium text-rose-700 w-24 text-right">{fmt(saida)}</span>
       </div>
     </div>
   );
@@ -99,7 +99,7 @@ function AgingList({ title, buckets }: { title: string; buckets: AgingBucket[] }
               </div>
               <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${b.label.startsWith('Atrasado') ? 'bg-red-400' : 'bg-sky-400'}`}
+                  className={`h-full rounded-full ${b.label.startsWith('Atrasado') ? 'bg-red-400' : 'bg-zinc-100'}`}
                   style={{ width: `${Math.min(100, (b.saldo / max) * 100)}%` }}
                 />
               </div>
@@ -558,7 +558,7 @@ export default function FinanceiroView({ onBackToHub }: Props) {
                             <span className="text-xs font-semibold text-zinc-500 w-16 shrink-0">{label}</span>
                             <div className="flex-1">
                               <FlowBar entrada={f.entradaTotal} saida={f.saidaTotal} />
-                              <div className="flex gap-4 mt-1 pl-[3.75rem] text-[10px] text-zinc-400">
+                              <div className="flex gap-4 mt-1 pl-[3.75rem] text-[11px] text-zinc-400">
                                 <span>Pago in: {fmt(f.entradaPaga)}</span>
                                 <span>Pago out: {fmt(f.saidaPaga)}</span>
                               </div>

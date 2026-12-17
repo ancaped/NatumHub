@@ -92,7 +92,7 @@ export default function NotificationsPanel({ currentUser }: NotificationsPanelPr
       >
         <Bell className="h-4 w-4 text-zinc-600" />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-rose-500 text-white text-[10px] font-black leading-none">
+          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-rose-500 text-white text-[11px] font-black leading-none">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -103,7 +103,7 @@ export default function NotificationsPanel({ currentUser }: NotificationsPanelPr
           <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
             <div>
               <p className="text-sm font-black text-zinc-900">Notificações</p>
-              <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+              <p className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">
                 {currentUser.displayName}
               </p>
             </div>
@@ -111,7 +111,7 @@ export default function NotificationsPanel({ currentUser }: NotificationsPanelPr
               <button
                 type="button"
                 onClick={handleMarkAll}
-                className="flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-zinc-800"
+                className="flex items-center gap-1 text-[11px] font-bold text-zinc-500 hover:text-zinc-800"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
                 Marcar todas
@@ -135,7 +135,7 @@ export default function NotificationsPanel({ currentUser }: NotificationsPanelPr
             )}
             <div className="min-w-0">
               <p className="font-bold">{connectionLabel}</p>
-              <p className="text-[10px] opacity-80">
+              <p className="text-[11px] opacity-80">
                 {serverOnline === null
                   ? 'Verificando...'
                   : serverOnline
@@ -176,15 +176,15 @@ export default function NotificationsPanel({ currentUser }: NotificationsPanelPr
                                 {n.title}
                               </p>
                               {!n.read && (
-                                <span className="text-[9px] font-bold uppercase text-zinc-400 shrink-0">Nova</span>
+                                <span className="text-[11px] font-bold uppercase text-zinc-400 shrink-0">Nova</span>
                               )}
                             </div>
                             <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug whitespace-pre-line">{n.message}</p>
                             <div className="flex items-center gap-2 mt-1.5">
-                              <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                                 {moduleLabelForNotification(n.moduleKey)}
                               </span>
-                              <span className="text-[9px] text-zinc-400 font-mono">
+                              <span className="text-[11px] text-zinc-400 font-mono">
                                 {formatNotificationTime(n.createdAt)}
                               </span>
                             </div>

@@ -88,7 +88,7 @@ export function GraficoMensalBarras({
               title={`${m.label}/${year}: ${tooltipTexto}`}
               className="group relative flex flex-col justify-end h-full focus:outline-none"
             >
-              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 bg-zinc-900 text-white text-[10px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none shadow-md">
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 bg-zinc-900 text-white text-[11px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none shadow-md">
                 {tooltipTexto}
               </div>
               <div
@@ -109,7 +109,7 @@ export function GraficoMensalBarras({
       <div className="grid grid-cols-12 gap-1 sm:gap-1.5 px-1 sm:px-2">
         {meses.items.map((m) => (
           <div key={m.monthKey} className="text-center">
-            <span className="text-[8px] sm:text-[9px] text-zinc-500 font-bold uppercase block">
+            <span className="text-[11px] sm:text-[11px] text-zinc-500 font-bold uppercase block">
               {m.label}
             </span>
           </div>

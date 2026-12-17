@@ -33,6 +33,9 @@ import {
 } from 'lucide-react';
 import { cn, randomId } from '../../../geral/lib/utils';
 import { getAuthUser, isSupervisor } from '../../../geral/lib/auth';
+import Modal from '../../../geral/components/ui/Modal';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 
 export function SettingsPanel({ mode = 'all', active = false }: { mode?: string; active?: boolean }) {
   const canConfig = isSupervisor(getAuthUser());
@@ -74,6 +77,8 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [confirmDesassociar, setConfirmDesassociar] = useState(false);
+  const { avisar, aviso } = useAviso();
 
   useEffect(() => {
     if (mode === 'materia_prima') {
@@ -271,7 +276,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       });
     } catch (e) {
       console.error(e);
-      alert('Erro ao salvar parâmetros da categoria');
+      avisar(mensagemErroApi(e, 'Erro ao salvar parâmetros da categoria.'), 'erro');
     } finally {
       setSavingTargetId(null);
     }
@@ -313,7 +318,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
       console.error(e);
-      alert('Erro ao salvar configurações gerais');
+      avisar(mensagemErroApi(e, 'Erro ao salvar configurações gerais.'), 'erro');
     } finally {
       setSaving(false);
     }
@@ -325,7 +330,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
     const rules = config.autoSubcategories || [];
     const prefixClean = newRulePrefix.trim();
     if (rules.some(r => r.prefix.toLowerCase() === prefixClean.toLowerCase() && (r.type || 'description') === newRuleType)) {
-      alert('Já existe uma regra ativa com este valor para esse mesmo tipo!');
+      avisar('Já existe uma regra ativa com este valor para esse mesmo tipo.', 'erro');
       return;
     }
     const updatedRules = [...rules, { subcategoryId: newRuleSubcategoryId, prefix: prefixClean, type: newRuleType }];
@@ -339,7 +344,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       await loadItems();
     } catch (e) {
       console.error(e);
-      alert('Regra adicionada na tela, mas falhou ao salvar no servidor.');
+      avisar('Regra adicionada na tela, mas falhou ao salvar no servidor.', 'erro');
     }
   };
 
@@ -356,7 +361,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       await loadItems();
     } catch (e) {
       console.error(e);
-      alert('Falha ao remover regra no servidor.');
+      avisar('Falha ao remover regra no servidor.', 'erro');
     }
   };
 
@@ -378,7 +383,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       window.dispatchEvent(new CustomEvent('compras_config_updated'));
     } catch (e: any) { 
       console.error(e); 
-      alert(e?.message ? `Erro ao criar categoria: ${e.message}` : 'Erro ao criar categoria'); 
+      avisar(mensagemErroApi(e, 'Erro ao criar categoria.'), 'erro'); 
     }
   };
 
@@ -400,11 +405,15 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
     });
   };
 
-  const handleBatchRemoveFromCategory = async () => {
+  const handleBatchRemoveFromCategory = () => {
     if (!canConfig) return;
     if (subSelectedItems.size === 0 || !selectedSubcategory) return;
-    if (!confirm(`Desassociar os ${subSelectedItems.size} insumos selecionados de "${selectedSubcategory.name}"?`)) return;
-    
+    setConfirmDesassociar(true);
+  };
+
+  const executarBatchRemoveFromCategory = async () => {
+    if (!selectedSubcategory) return;
+    setConfirmDesassociar(false);
     try {
       await api.updateItemsCategory(Array.from(subSelectedItems), null);
       setSubSelectedItems(new Set());
@@ -412,7 +421,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       window.dispatchEvent(new CustomEvent('compras_config_updated'));
     } catch (e) {
       console.error(e);
-      alert('Erro ao desassociar insumos');
+      avisar(mensagemErroApi(e, 'Erro ao desassociar insumos.'), 'erro');
     }
   };
 
@@ -428,7 +437,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       window.dispatchEvent(new CustomEvent('compras_config_updated'));
     } catch (e) {
       console.error(e);
-      alert('Erro ao associar insumos');
+      avisar(mensagemErroApi(e, 'Erro ao associar insumos.'), 'erro');
     }
   };
 
@@ -465,6 +474,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
 
   return (
     <div className="space-y-6 pb-12">
+      {aviso}
       {/* Header & Tabs */}
       <div className="flex items-center justify-between border-b border-zinc-200 pb-4 flex-wrap gap-4">
         <div>
@@ -507,7 +517,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
             <div className="px-6 py-4 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between flex-wrap gap-4">
               <div>
                 <h3 className="font-black text-zinc-900 flex items-center gap-2 text-base">
-                  <Sliders className="h-5 w-5 text-blue-600" />
+                  <Sliders className="h-5 w-5 text-zinc-700" />
                   Parâmetros de Estoque por Categoria e Subcategoria
                 </h3>
                 <p className="text-xs text-zinc-500 mt-0.5">
@@ -544,7 +554,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-zinc-100/70 border-b border-zinc-200 text-zinc-600 uppercase font-bold text-[10px] tracking-wider">
+                <thead className="bg-zinc-100/70 border-b border-zinc-200 text-zinc-600 uppercase font-bold text-[11px] tracking-wider">
                   <tr>
                     <th className="py-3.5 px-4">Categoria / Subcategoria</th>
                     <th className="py-3.5 px-3 w-32 text-center">Disparo (Dias)</th>
@@ -571,7 +581,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                           <td className="py-3.5 px-4 flex items-center gap-2.5">
                             <span className="p-1.5 rounded-lg bg-zinc-200 text-zinc-800 shadow-2xs"><FolderTree className="h-4 w-4" /></span>
                             <span className="font-black text-sm text-zinc-950">{root.name}</span>
-                            <span className="text-[10px] text-zinc-500 font-mono bg-white px-2 py-0.5 rounded-full border border-zinc-200 font-bold">
+                            <span className="text-[11px] text-zinc-500 font-mono bg-white px-2 py-0.5 rounded-full border border-zinc-200 font-bold">
                               Padrão do Módulo
                             </span>
                           </td>
@@ -645,15 +655,15 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                                 <div className="flex items-center gap-2">
                                   <span className="text-zinc-400 font-mono">↳</span>
                                   <span className="font-bold text-zinc-900 text-xs">{sub.name}</span>
-                                  <span className="text-[10px] text-zinc-500 font-mono bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
+                                  <span className="text-[11px] text-zinc-500 font-mono bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
                                     {itemsCount} insumos
                                   </span>
                                   {isInherited ? (
-                                    <span className="text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-bold">
+                                    <span className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-bold">
                                       Herdado ({rootDisparo}d / {rootObjetivo}d)
                                     </span>
                                   ) : (
-                                    <span className="text-[10px] text-blue-800 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 font-black">
+                                    <span className="text-[11px] text-zinc-900 bg-zinc-50 px-2 py-0.5 rounded-full border border-zinc-200 font-black">
                                       Personalizado
                                     </span>
                                   )}
@@ -847,7 +857,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                 <button
                   onClick={handleAddCategory}
                   disabled={!newCatName.trim()}
-                  className="text-xs bg-blue-600 text-white px-4 py-2 rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors h-[36px]"
+                  className="text-xs bg-zinc-900 text-white px-4 py-2 rounded-xl font-bold hover:bg-zinc-800 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors h-[36px]"
                 >
                   <Plus className="h-4 w-4" /> Criar Subcategoria
                 </button>
@@ -892,7 +902,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                           key={sub.id}
                           className={cn(
                             "flex items-center justify-between py-2 px-3 pl-4 text-xs hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer",
-                            selectedSubcategory?.id === sub.id && "bg-blue-50 border border-blue-200 font-bold shadow-2xs"
+                            selectedSubcategory?.id === sub.id && "bg-zinc-50 border border-zinc-200 font-bold shadow-2xs"
                           )}
                           onClick={() => {
                             setSelectedSubcategory(sub);
@@ -902,7 +912,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                           <div className="flex items-center gap-2 flex-1">
                             <span className="text-zinc-400 font-mono">↳</span>
                             <span className="text-zinc-800 font-semibold">{sub.name}</span>
-                            <span className="text-[10px] text-zinc-500 font-mono font-normal bg-zinc-200/70 px-2 py-0.5 rounded-full">
+                            <span className="text-[11px] text-zinc-500 font-mono font-normal bg-zinc-200/70 px-2 py-0.5 rounded-full">
                               {getSubcategoryItemsCount(sub.id)} insumos
                             </span>
                           </div>
@@ -997,7 +1007,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                             }}
                             className={cn(
                               "flex items-center gap-3 p-3 hover:bg-zinc-50 cursor-pointer transition-colors text-xs",
-                              subSelectedItems.has(item.code) && "bg-blue-50/60"
+                              subSelectedItems.has(item.code) && "bg-zinc-50/60"
                             )}
                           >
                             <input 
@@ -1052,7 +1062,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 space-y-6">
             <div>
               <h3 className="font-black text-zinc-900 text-base flex items-center gap-2">
-                <Link className="h-5 w-5 text-blue-600" />
+                <Link className="h-5 w-5 text-zinc-700" />
                 Regras de Subcategorias Automáticas
               </h3>
               <p className="text-xs text-zinc-500 mt-1">
@@ -1150,9 +1160,9 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
 
                 {/* Pré-visualização da Família de CNPJs do Fornecedor Selecionado */}
                 {newRuleType === 'supplier' && currentSelectedSupplierForNewRule && (
-                  <div className="bg-white border border-blue-200 rounded-xl p-3.5 text-xs text-zinc-800 space-y-2 shadow-2xs animate-in fade-in duration-150">
-                    <div className="flex items-center gap-2 text-blue-900 font-bold">
-                      <Building2 className="h-4 w-4 text-blue-600" />
+                  <div className="bg-white border border-zinc-200 rounded-xl p-3.5 text-xs text-zinc-800 space-y-2 shadow-2xs animate-in fade-in duration-150">
+                    <div className="flex items-center gap-2 text-zinc-900 font-bold">
+                      <Building2 className="h-4 w-4 text-zinc-700" />
                       <span>Grupo do Fornecedor: <strong>{currentSelectedSupplierForNewRule.name}</strong></span>
                       {currentSelectedSupplierForNewRule.cnpj && (
                         <span className="font-mono text-[11px] bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">
@@ -1167,9 +1177,9 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                         </span>
                         <div className="flex flex-wrap gap-2">
                           {currentSelectedSupplierForNewRule.linkedSuppliers.map((child, cIdx) => (
-                            <span key={cIdx} className="inline-flex items-center gap-1.5 bg-blue-50/80 border border-blue-200 text-blue-900 px-2.5 py-1 rounded-lg text-xs font-medium">
+                            <span key={cIdx} className="inline-flex items-center gap-1.5 bg-zinc-50/80 border border-zinc-200 text-zinc-900 px-2.5 py-1 rounded-lg text-xs font-medium">
                               <span className="font-bold">{child.name}</span>
-                              {child.cnpj && <span className="font-mono text-[10px] text-blue-700 bg-white px-1.5 py-0.5 rounded border border-blue-100">{child.cnpj}</span>}
+                              {child.cnpj && <span className="font-mono text-[11px] text-zinc-900 bg-white px-1.5 py-0.5 rounded border border-zinc-200">{child.cnpj}</span>}
                             </span>
                           ))}
                         </div>
@@ -1234,8 +1244,8 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                           <div className="flex items-center justify-between gap-3 flex-wrap">
                             <div className="flex items-center gap-2.5 flex-wrap">
                               {rType === 'supplier' ? (
-                                <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-bold">
-                                  <Building2 className="h-3.5 w-3.5 text-blue-600" />
+                                <span className="inline-flex items-center gap-1.5 bg-zinc-50 text-zinc-900 border border-zinc-200 px-2.5 py-1 rounded-lg text-xs font-bold">
+                                  <Building2 className="h-3.5 w-3.5 text-zinc-700" />
                                   Fornecedor: <strong>"{rule.prefix}"</strong>
                                 </span>
                               ) : (
@@ -1263,9 +1273,9 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                                       return next;
                                     });
                                   }}
-                                  className="text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-lg border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 cursor-pointer transition-colors"
+                                  className="text-[11px] font-bold bg-zinc-50 text-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-200 hover:bg-zinc-100 flex items-center gap-1 cursor-pointer transition-colors"
                                 >
-                                  <Layers className="h-3 w-3 text-indigo-600" />
+                                  <Layers className="h-3 w-3 text-zinc-700" />
                                   {linkedCount} CNPJs vinculados
                                   {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                                 </button>
@@ -1292,15 +1302,15 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                                 <div className="bg-white border border-zinc-200 p-2 rounded-lg text-[11px]">
-                                  <span className="text-[10px] text-zinc-400 uppercase font-bold block">Matriz</span>
+                                  <span className="text-[11px] text-zinc-400 uppercase font-bold block">Matriz</span>
                                   <strong className="text-zinc-900 block truncate">{matchedSupplier.name}</strong>
-                                  <span className="font-mono text-zinc-500 text-[10px] block">{matchedSupplier.cnpj || 'CNPJ não informado'}</span>
+                                  <span className="font-mono text-zinc-500 text-[11px] block">{matchedSupplier.cnpj || 'CNPJ não informado'}</span>
                                 </div>
                                 {linkedChildren.map((child, cIdx) => (
                                   <div key={cIdx} className="bg-white border border-zinc-200 p-2 rounded-lg text-[11px]">
-                                    <span className="text-[10px] text-blue-600 uppercase font-bold block">Filial Vinculada</span>
+                                    <span className="text-[11px] text-zinc-700 uppercase font-bold block">Filial Vinculada</span>
                                     <strong className="text-zinc-900 block truncate">{child.name}</strong>
-                                    <span className="font-mono text-zinc-500 text-[10px] block">{child.cnpj || 'CNPJ não informado'}</span>
+                                    <span className="font-mono text-zinc-500 text-[11px] block">{child.cnpj || 'CNPJ não informado'}</span>
                                   </div>
                                 ))}
                               </div>
@@ -1318,22 +1328,18 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
       )}
 
       {/* Modal de Associação em Lote de Insumos */}
-      {showAssignModal && selectedSubcategory && (
-        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-200">
-            <div className="px-6 py-4 border-b border-zinc-100 flex justify-between items-center bg-zinc-50 shrink-0">
-              <div>
-                <h3 className="font-black text-zinc-900 text-base">Associar Insumos a: {selectedSubcategory.name}</h3>
-                <p className="text-xs text-zinc-500 font-medium">Selecione os insumos para vincular a esta subcategoria</p>
-              </div>
-              <button onClick={() => setShowAssignModal(false)} className="text-zinc-400 hover:text-zinc-600 cursor-pointer p-1">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
+      {selectedSubcategory && (
+        <Modal
+          isOpen={showAssignModal}
+          onClose={() => setShowAssignModal(false)}
+          title={`Associar Insumos a: ${selectedSubcategory.name}`}
+          subtitle="Selecione os insumos para vincular a esta subcategoria"
+          size="md"
+        >
+          <div className="space-y-4">
             {/* Search and Filters */}
-            <div className="px-6 py-3 border-b border-zinc-100 bg-zinc-50/50 flex items-center justify-between gap-4 shrink-0">
-              <div className="relative flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
                 <input 
                   type="text"
@@ -1372,7 +1378,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
             </div>
 
             {/* Scrollable list */}
-            <div className="flex-1 overflow-y-auto p-6 divide-y divide-zinc-100">
+            <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-xl p-2">
               {(() => {
                 const filtered = items.filter(item => {
                   if (item.categoryId === selectedSubcategory.id) return false;
@@ -1404,7 +1410,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                       }}
                       className={cn(
                         "flex items-center gap-3 py-2.5 px-2 hover:bg-zinc-50 cursor-pointer rounded-lg transition-colors",
-                        modalSelectedItems.has(item.code) && "bg-blue-50/60"
+                        modalSelectedItems.has(item.code) && "bg-zinc-100"
                       )}
                     >
                       <input 
@@ -1417,7 +1423,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
                         <div className="flex justify-between items-center mb-0.5">
                           <span className="font-mono text-xs text-zinc-400 font-bold">{item.code}</span>
                           <span className={cn(
-                            "px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider",
+                            "px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider",
                             item.categoryId ? "bg-zinc-100 text-zinc-650" : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                           )}>
                             {catLabel}
@@ -1434,7 +1440,7 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 bg-zinc-50 border-t border-zinc-100 flex justify-end gap-3 shrink-0">
+            <div className="pt-3 border-t border-zinc-100 flex justify-end gap-3">
               <button 
                 onClick={() => setShowAssignModal(false)}
                 className="px-4 py-2 text-xs font-bold text-zinc-500 hover:text-zinc-700 cursor-pointer"
@@ -1451,8 +1457,22 @@ export function SettingsPanel({ mode = 'all', active = false }: { mode?: string;
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
+
+      <ConfirmDialog
+        aberto={confirmDesassociar}
+        titulo="Desassociar insumos"
+        mensagem={
+          selectedSubcategory
+            ? `Desassociar os ${subSelectedItems.size} insumos selecionados de "${selectedSubcategory.name}"?`
+            : ''
+        }
+        confirmarTexto="Desassociar"
+        variante="perigo"
+        onConfirmar={executarBatchRemoveFromCategory}
+        onFechar={() => setConfirmDesassociar(false)}
+      />
     </div>
   );
 }

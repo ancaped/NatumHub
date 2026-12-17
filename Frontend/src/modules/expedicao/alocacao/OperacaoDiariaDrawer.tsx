@@ -702,7 +702,7 @@ export function OperacaoDiariaDrawer({
                     <button
                       type="button"
                       onClick={() => onAbrirPosicaoId(l.posicaoId)}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 font-mono text-[10px] font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 font-mono text-[11px] font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
                     >
                       <MapPin className="h-2.5 w-2.5" />
                       {l.posicaoCodigo} ({l.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
@@ -719,7 +719,7 @@ export function OperacaoDiariaDrawer({
                 </div>
                 <div className="text-right font-mono shrink-0">
                   <div className="font-bold text-zinc-900">{l.caixas} cx</div>
-                  <div className="text-[10px] text-zinc-500">
+                  <div className="text-[11px] text-zinc-500">
                     Val. {formatarDataBr(l.dataValidade)}
                   </div>
                 </div>

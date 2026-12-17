@@ -460,7 +460,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                               {renderLoteNumberBadge(lote.loteNumber)}
                               {multiProductLoteNumbers.has(lote.loteNumber) && (
                                 <span
-                                  className="px-1.5 py-0.5 rounded text-[11px] md:text-[9px] font-bold bg-zinc-50 text-zinc-700 border border-zinc-200"
+                                  className="px-1.5 py-0.5 rounded text-[11px] md:text-[11px] font-bold bg-zinc-50 text-zinc-700 border border-zinc-200"
                                   title="OP Conjunta com múltiplos produtos"
                                 >
                                   MULTI
@@ -492,10 +492,10 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                           {/* Quantidade (Unidades E Kg do lote completo) */}
                           <td className="py-2.5 px-4 text-right whitespace-nowrap">
                             <div className="font-mono font-bold text-xs text-zinc-900">
-                              {formatarUnidadesLote(lote, "text-[11px] md:text-[10px] text-zinc-500")}
+                              {formatarUnidadesLote(lote, "text-[11px] md:text-[11px] text-zinc-500")}
                             </div>
                             <div className="text-[11px] font-mono text-zinc-500 font-semibold">
-                              {Number(lote.quantityKg || 0).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[10px] text-zinc-400">kg total</span>
+                              {Number(lote.quantityKg || 0).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[11px] text-zinc-400">kg total</span>
                             </div>
                           </td>
 
@@ -525,13 +525,13 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                                     const isEspera = !isOrdensFin && !!lote.motivoEspera;
 
                                     const badges = [];
-                                    if (isPesando) badges.push(<span key="pes" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs">⚖️ Pesagem</span>);
-                                    if (isProducao) badges.push(<span key="prod" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-zinc-100 text-zinc-900 border border-zinc-200 shadow-2xs">🧪 Produção</span>);
-                                    if (isCaldeira) badges.push(<span key="cald" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs">🔥 Caldeira</span>);
-                                    if (isEnvase) badges.push(<span key="env" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-zinc-100 text-zinc-800 border border-zinc-200 shadow-2xs">📦 Envase</span>);
-                                    if (isRotulagem) badges.push(<span key="rot" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">🏷️ Rotulagem</span>);
-                                    if (isOrdensFin) badges.push(<span key="ord" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-zinc-200 text-zinc-900 border border-zinc-300 shadow-2xs">🏁 Concluído</span>);
-                                    if (isEspera) badges.push(<span key="esp" className="px-2 py-0.5 rounded-md text-[11px] md:text-[10px] font-bold bg-red-50 text-red-900 border border-red-200 truncate max-w-[140px] shadow-2xs" title={lote.motivoEspera || ''}>⏸️ {lote.motivoEspera}</span>);
+                                    if (isPesando) badges.push(<span key="pes" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs">⚖️ Pesagem</span>);
+                                    if (isProducao) badges.push(<span key="prod" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-zinc-100 text-zinc-900 border border-zinc-200 shadow-2xs">🧪 Produção</span>);
+                                    if (isCaldeira) badges.push(<span key="cald" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs">🔥 Caldeira</span>);
+                                    if (isEnvase) badges.push(<span key="env" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-zinc-100 text-zinc-800 border border-zinc-200 shadow-2xs">📦 Envase</span>);
+                                    if (isRotulagem) badges.push(<span key="rot" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">🏷️ Rotulagem</span>);
+                                    if (isOrdensFin) badges.push(<span key="ord" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-zinc-200 text-zinc-900 border border-zinc-300 shadow-2xs">🏁 Concluído</span>);
+                                    if (isEspera) badges.push(<span key="esp" className="px-2 py-0.5 rounded-md text-[11px] md:text-[11px] font-bold bg-red-50 text-red-900 border border-red-200 truncate max-w-[140px] shadow-2xs" title={lote.motivoEspera || ''}>⏸️ {lote.motivoEspera}</span>);
 
                                     if (badges.length === 0) {
                                       return <span className="text-[11px] text-zinc-400 font-medium italic">Aguardando início</span>;
@@ -543,7 +543,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                                   <button
                                     type="button"
                                     onClick={() => setTirarEsperaLote(lote.loteNumber)}
-                                    className="inline-flex items-center text-[11px] md:text-[10px] font-bold px-2 py-0.5 rounded-md border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 cursor-pointer"
+                                    className="inline-flex items-center text-[11px] md:text-[11px] font-bold px-2 py-0.5 rounded-md border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 cursor-pointer"
                                     title="Tirar a marca de Em Espera deste lote (mostra a prévia antes de gravar)"
                                   >
                                     Tirar Em Espera
@@ -552,7 +552,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                                 {lote.motivoEspera && (
                                   <div
                                     onClick={() => handleOpenPauseModal(lote)}
-                                    className="inline-flex items-center gap-1 text-[11px] md:text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 cursor-pointer hover:bg-amber-100 transition-colors line-clamp-1 max-w-[240px]"
+                                    className="inline-flex items-center gap-1 text-[11px] md:text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 cursor-pointer hover:bg-amber-100 transition-colors line-clamp-1 max-w-[240px]"
                                     title="Clique para editar motivo ou insumo faltante"
                                   >
                                     <span>⏸️</span>
@@ -606,7 +606,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                                   <button
                                     type="button"
                                     onClick={() => setTirarEsperaLote(lote.loteNumber)}
-                                    className="inline-flex items-center text-[11px] md:text-[10px] font-bold px-2 py-0.5 rounded-md border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 cursor-pointer whitespace-nowrap"
+                                    className="inline-flex items-center text-[11px] md:text-[11px] font-bold px-2 py-0.5 rounded-md border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50 cursor-pointer whitespace-nowrap"
                                     title="Tirar a marca de Em Espera deste lote (mostra a prévia antes de gravar)"
                                   >
                                     Tirar Em Espera
@@ -680,7 +680,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                                   }
                                   return (
                                     <span className={cn(
-                                      "inline-flex items-center gap-1 text-[11px] md:text-[10px] px-2 py-0.5 rounded-full border shadow-2xs transition-all group-hover:ring-2 group-hover:ring-zinc-300",
+                                      "inline-flex items-center gap-1 text-[11px] md:text-[11px] px-2 py-0.5 rounded-full border shadow-2xs transition-all group-hover:ring-2 group-hover:ring-zinc-300",
                                       badge.colorClass
                                     )}>
                                       <Calendar className="h-2.5 w-2.5" />
@@ -693,7 +693,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                           </td>
 
                           {/* Etapas & Datas Registradas */}
-                          <td className="py-2 px-4 text-[11px] md:text-[10px] font-medium text-zinc-600 whitespace-nowrap">
+                          <td className="py-2 px-4 text-[11px] md:text-[11px] font-medium text-zinc-600 whitespace-nowrap">
                             <div className="flex flex-col gap-0.5">
                               {lote.dataPrevisao && currentTab !== 'terceirizados' && (
                                 <div className="flex items-center gap-1 text-zinc-900 font-semibold">
@@ -735,7 +735,7 @@ export default function LotesTerceirizadosTab({ baseTabLotes, batchStatusValue, 
                                 <div className="flex items-center gap-1 text-amber-900 font-semibold">
                                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                                   <span className="font-bold">Espera:</span> {formatDateShort(lote.dataEmEspera)}
-                                  {lote.motivoEspera && <span className="opacity-75 text-[11px] md:text-[9px]">({lote.motivoEspera})</span>}
+                                  {lote.motivoEspera && <span className="opacity-75 text-[11px] md:text-[11px]">({lote.motivoEspera})</span>}
                                 </div>
                               )}
                               {lote.dataFinalizada && (

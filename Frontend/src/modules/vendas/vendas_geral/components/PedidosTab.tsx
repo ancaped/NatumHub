@@ -197,7 +197,7 @@ export function PedidosTab({
                   >
                     <td>
                       <strong>#{o.n_pedido}</strong>
-                      <span className="block text-[10px] text-zinc-400">{formatSalesDate(o.d_pedido)}</span>
+                      <span className="block text-[11px] text-zinc-400">{formatSalesDate(o.d_pedido)}</span>
                     </td>
                     <td>
                       <StatusBadge variante={o.origem === 'nexus' ? 'abundante' : 'apoio'}>
@@ -207,7 +207,7 @@ export function PedidosTab({
                     <td>
                       <span className="line-clamp-1 max-w-[240px]">{o.c_nome || 'Consumidor final'}</span>
                       {(o.cliente_codigo || o.n_codigo != null) && (
-                        <span className="block font-mono text-[10px] text-zinc-400">
+                        <span className="block font-mono text-[11px] text-zinc-400">
                           {o.cliente_codigo ?? o.n_codigo}
                         </span>
                       )}

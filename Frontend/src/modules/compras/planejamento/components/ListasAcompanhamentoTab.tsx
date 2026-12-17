@@ -7,6 +7,8 @@ import { imprimirRelatorioCompra } from '../imprimirRelatorioCompra';
 import type { ItemRelatorio } from '../relatorioCompra';
 import { ReportHeader, BotaoAcao, ReportTabs, FilterBar, FiltroSelect, StatusBadge, TabelaPainel, type VarianteBadge } from '../../../geral/components/ui/ReportKit';
 import Drawer from '../../../geral/components/ui/Drawer';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 import { SimulacaoLoteDrawer } from './SimulacaoLoteDrawer';
 
 interface ListasAcompanhamentoTabProps {
@@ -49,6 +51,8 @@ export function ListasAcompanhamentoTab({ active = true, mode = 'all', destaqueL
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [moduleFilter, setModuleFilter] = useState<string>(mode === 'all' ? 'ALL' : mode);
+  const [confirmCancelarId, setConfirmCancelarId] = useState<string | null>(null);
+  const { avisar, aviso } = useAviso();
 
   // Column customization for print
   const [showColumnConfig, setShowColumnConfig] = useState(false);
@@ -178,9 +182,14 @@ export function ListasAcompanhamentoTab({ active = true, mode = 'all', destaqueL
   };
 
   const handleUpdateStatus = async (id: string, newStatus: string) => {
-    if (newStatus === 'cancelado' && !confirm('Deseja realmente cancelar este lote de solicitação?')) {
+    if (newStatus === 'cancelado') {
+      setConfirmCancelarId(id);
       return;
     }
+    await executarUpdateStatus(id, newStatus);
+  };
+
+  const executarUpdateStatus = async (id: string, newStatus: string) => {
     try {
       await api.updatePurchaseList(id, { status: newStatus });
       await loadBatches();
@@ -191,7 +200,7 @@ export function ListasAcompanhamentoTab({ active = true, mode = 'all', destaqueL
       window.dispatchEvent(new Event('compras_solicitacoes_updated'));
     } catch (e) {
       console.error('Erro ao atualizar status do lote:', e);
-      alert('Erro ao atualizar status do lote.');
+      avisar(mensagemErroApi(e, 'Erro ao atualizar status do lote.'), 'erro');
     }
   };
 
@@ -216,14 +225,14 @@ export function ListasAcompanhamentoTab({ active = true, mode = 'all', destaqueL
         detail = await api.getPurchaseListDetail(batch.id);
         setBatchDetails(prev => ({ ...prev, [batch.id]: detail }));
       } catch (e) {
-        alert('Não foi possível carregar os itens do lote para impressão.');
+        avisar('Não foi possível carregar os itens do lote para impressão.', 'erro');
         return;
       }
     }
 
     const items = detail.items || [];
     if (items.length === 0) {
-      alert('Este lote não possui itens.');
+      avisar('Este lote não possui itens.', 'erro');
       return;
     }
 
@@ -312,6 +321,7 @@ export function ListasAcompanhamentoTab({ active = true, mode = 'all', destaqueL
 
   return (
     <div className="animate-in fade-in duration-200">
+      {aviso}
       <ReportHeader
         titulo="Solicitações"
         subtitulo="Lotes enviados para compra e o que já virou pedido no ERP."
@@ -563,6 +573,19 @@ export function ListasAcompanhamentoTab({ active = true, mode = 'all', destaqueL
       </Drawer>
 
       {simulacaoLoteId && <SimulacaoLoteDrawer loteId={simulacaoLoteId} onClose={() => setSimulacaoLoteId(null)} />}
+      <ConfirmDialog
+        aberto={confirmCancelarId !== null}
+        titulo="Cancelar solicitação"
+        mensagem="Deseja realmente cancelar este lote de solicitação?"
+        confirmarTexto="Cancelar lote"
+        variante="perigo"
+        onConfirmar={() => {
+          const id = confirmCancelarId;
+          setConfirmCancelarId(null);
+          if (id) void executarUpdateStatus(id, 'cancelado');
+        }}
+        onFechar={() => setConfirmCancelarId(null)}
+      />
     </div>
   );
 }

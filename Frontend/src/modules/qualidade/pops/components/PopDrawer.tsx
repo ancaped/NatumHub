@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, Save, Sparkles, X } from 'lucide-react';
+import { Printer, Save, Sparkles } from 'lucide-react';
 import { apiJson } from '../../../geral/lib/http';
 import { usePreviaServidor } from '../../../producao/lib/usePreviaServidor';
+import Drawer from '../../../geral/components/ui/Drawer';
 import PopFolhasImpressao from './PopFolhasImpressao';
 import TrilhaEventos from './formularios/TrilhaEventos';
 import type { EventoPop } from './formularios/tipos';
@@ -275,49 +276,104 @@ export default function PopDrawer({
 
   return (
     <>
-      {open && (
-        <div className="fixed inset-0 z-40 bg-black/30" onClick={onClose} />
-      )}
-      {open && (
-        <aside className="fixed inset-y-0 right-0 z-50 w-full max-w-3xl bg-zinc-100 shadow-xl flex flex-col border-l border-zinc-200">
-          <header className="flex items-start justify-between gap-3 px-4 py-3 border-b border-zinc-200 bg-white">
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wide text-zinc-500">POP</p>
-              <p className="font-semibold text-zinc-900 truncate">
-                {isNew ? 'Novo procedimento' : popDoc?.code}
-              </p>
-              {!isNew && <p className="text-sm text-zinc-600 truncate">{popDoc?.title}</p>}
-            </div>
-            <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-zinc-100">
-              <X className="w-5 h-5" />
+      <Drawer
+        isOpen={open}
+        onClose={onClose}
+        badge="POP"
+        title={isNew ? 'Novo procedimento' : popDoc?.code || 'POP'}
+        subtitle={!isNew ? popDoc?.title : undefined}
+        size="xl"
+        tabs={
+          !isNew
+            ? [
+                { id: 'documento', label: 'Documento' },
+                { id: 'historico', label: 'Histórico' },
+                { id: 'trilha', label: 'Trilha' },
+              ]
+            : undefined
+        }
+        activeTab={tab}
+        onTabChange={(id) => setTab(id as typeof tab)}
+        footer={
+          <div className="flex flex-wrap gap-2 justify-end">
+            {!isNew && (
+              <button
+                type="button"
+                onClick={() => openPrint(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-sm hover:bg-zinc-50 transition-colors"
+              >
+                <Printer className="w-4 h-4 text-zinc-700" />
+                Imprimir PDF
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!title.trim() || (isNew && !code.trim())}
+              onClick={saveDraft}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-sm hover:bg-zinc-50 transition-colors disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              Salvar
             </button>
-          </header>
-
-          {!isNew && (
-            <div className="flex gap-1 px-4 pt-3 bg-white">
-              {(
-                [
-                  ['documento', 'Documento'],
-                  ['historico', 'Histórico'],
-                  ['trilha', 'Trilha'],
-                ] as const
-              ).map(([id, label]) => (
+            {isDraft && (
+              <button
+                type="button"
+                onClick={() => mover('in_review')}
+                className="px-3 py-2 rounded-lg bg-zinc-900 text-white text-sm hover:bg-zinc-800 transition-colors disabled:opacity-50"
+              >
+                Enviar para aprovação
+              </button>
+            )}
+            {isReview && (
+              <>
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => setTab(id)}
-                  className={`px-3 py-1.5 text-sm rounded-lg ${
-                    tab === id ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700'
-                  }`}
+                  onClick={() => mover('draft')}
+                  className="px-3 py-2 rounded-lg border border-zinc-300 text-sm hover:bg-zinc-50 transition-colors disabled:opacity-50"
                 >
-                  {label}
+                  Devolver ao rascunho
                 </button>
-              ))}
-            </div>
-          )}
-
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-            {error && (
+                <button
+                  type="button"
+                  onClick={publish}
+                  className="px-3 py-2 rounded-lg bg-zinc-900 text-white text-sm hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                >
+                  Aprovar
+                </button>
+              </>
+            )}
+            {isPublished && (
+              <button
+                type="button"
+                onClick={publish}
+                className="px-3 py-2 rounded-lg bg-zinc-900 text-white text-sm hover:bg-zinc-800 transition-colors disabled:opacity-50"
+              >
+                Publicar revisão
+              </button>
+            )}
+            {(isPublished || isReview) && (
+              <button
+                type="button"
+                onClick={() => mover('obsolete')}
+                className="px-3 py-2 rounded-lg border border-zinc-300 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors disabled:opacity-50"
+              >
+                Tornar obsoleto
+              </button>
+            )}
+            {isPublished && (
+              <button
+                type="button"
+                onClick={revalidate}
+                className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-sm hover:bg-emerald-800 transition-colors disabled:opacity-50"
+              >
+                Revalidar
+              </button>
+            )}
+          </div>
+        }
+      >
+        <div className="px-4 py-4 space-y-3 bg-zinc-100/60 min-h-full">
+          {error && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 {error}
               </div>
@@ -435,7 +491,7 @@ export default function PopDrawer({
                           }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
                           setContent((c) => ({ ...(c ?? emptyContent()), body: s }));
                         }}
-                        className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-sans text-[10px] flex items-center gap-1"
+                        className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-sans text-[11px] flex items-center gap-1"
                         title="Remove assinaturas e cabeçalhos colados no meio do texto"
                       >
                         <Sparkles className="w-3 h-3 text-amber-600" />
@@ -449,7 +505,7 @@ export default function PopDrawer({
                       placeholder="Corpo do procedimento (Objetivo, condições, responsabilidades, atividades…)"
                     />
                     {isPublished && (
-                      <p className="text-[10px] text-amber-700 mt-1">
+                      <p className="text-[11px] text-amber-700 mt-1">
                         POP publicado: edite o corpo e use «Publicar revisão» para gravar no histórico.
                       </p>
                     )}
@@ -468,7 +524,7 @@ export default function PopDrawer({
                       </tr>
                     </tbody>
                   </table>
-                  <p className="text-[10px] text-zinc-500">Assinaturas à caneta, na folha impressa.</p>
+                  <p className="text-[11px] text-zinc-500">Assinaturas à caneta, na folha impressa.</p>
                   {formsDoPop.length > 0 && (
                     <div className="text-[11px] text-zinc-600">
                       <p className="font-semibold text-zinc-800 mb-1">Formulários deste POP</p>
@@ -529,85 +585,8 @@ export default function PopDrawer({
             )}
 
             {tab === 'trilha' && <TrilhaEventos eventos={eventos} />}
-          </div>
-
-          <footer className="border-t border-zinc-200 px-4 py-3 flex flex-wrap gap-2 justify-end bg-white">
-            {!isNew && (
-              <button
-                type="button"
-                onClick={() => openPrint(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-sm hover:bg-zinc-50 transition-colors"
-              >
-                <Printer className="w-4 h-4 text-zinc-700" />
-                Imprimir PDF
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={!title.trim() || (isNew && !code.trim())}
-              onClick={saveDraft}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-sm hover:bg-zinc-50 transition-colors disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              Salvar
-            </button>
-            {isDraft && (
-              <button
-                type="button"
-                onClick={() => mover('in_review')}
-                className="px-3 py-2 rounded-lg bg-zinc-900 text-white text-sm hover:bg-zinc-800 transition-colors disabled:opacity-50"
-              >
-                Enviar para aprovação
-              </button>
-            )}
-            {isReview && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => mover('draft')}
-                  className="px-3 py-2 rounded-lg border border-zinc-300 text-sm hover:bg-zinc-50 transition-colors disabled:opacity-50"
-                >
-                  Devolver ao rascunho
-                </button>
-                <button
-                  type="button"
-                  onClick={publish}
-                  className="px-3 py-2 rounded-lg bg-zinc-900 text-white text-sm hover:bg-zinc-800 transition-colors disabled:opacity-50"
-                >
-                  Aprovar
-                </button>
-              </>
-            )}
-            {isPublished && (
-              <button
-                type="button"
-                onClick={publish}
-                className="px-3 py-2 rounded-lg bg-zinc-900 text-white text-sm hover:bg-zinc-800 transition-colors disabled:opacity-50"
-              >
-                Publicar revisão
-              </button>
-            )}
-            {(isPublished || isReview) && (
-              <button
-                type="button"
-                onClick={() => mover('obsolete')}
-                className="px-3 py-2 rounded-lg border border-zinc-300 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors disabled:opacity-50"
-              >
-                Tornar obsoleto
-              </button>
-            )}
-            {isPublished && (
-              <button
-                type="button"
-                onClick={revalidate}
-                className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-sm hover:bg-emerald-800 transition-colors disabled:opacity-50"
-              >
-                Revalidar
-              </button>
-            )}
-          </footer>
-        </aside>
-      )}
+        </div>
+      </Drawer>
       {previaElemento}
 
       {portalTarget && printVersion &&

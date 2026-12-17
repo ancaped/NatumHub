@@ -153,9 +153,9 @@ export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
                       {dataBr(m.data)} {m.hora}
                     </td>
                     <td className="px-3 py-2">
-                      <span className={cn('rounded-md border px-1.5 py-0.5 text-[10px] font-bold', o.cls)}>{o.label}</span>
+                      <span className={cn('rounded-md border px-1.5 py-0.5 text-[11px] font-bold', o.cls)}>{o.label}</span>
                       {m.origem === 'ajuste' && (
-                        <span className="ml-1 text-[10px] text-zinc-400">{m.tipo.replace(/_/g, ' ')}</span>
+                        <span className="ml-1 text-[11px] text-zinc-400">{m.tipo.replace(/_/g, ' ')}</span>
                       )}
                     </td>
                     <td className={cn('px-3 py-2 font-bold', m.es === 'E' ? 'text-emerald-700' : 'text-rose-700')}>{m.es}</td>
@@ -173,7 +173,7 @@ export function MovimentacaoInsumoTab({ codigo }: { codigo: string }) {
           </table>
         </div>
       )}
-      <p className="text-[10px] text-zinc-400">
+      <p className="text-[11px] text-zinc-400">
         Fontes do ERP: acertos/ajustes (ENTDEVINS), reservas por lote e entradas por NF. O Nexus guarda só o estoque
         atual, por isso não há comparação de estoque início/fim.
       </p>

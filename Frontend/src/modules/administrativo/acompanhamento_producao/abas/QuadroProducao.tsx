@@ -256,7 +256,7 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -265,7 +265,7 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(lote.loteNumber, adiadoInfo.dataOriginal, 'producao', lote.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -274,17 +274,17 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                               </div>
                             )}
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isLoteParcial(lote) && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
                                 Parcial
                               </span>
                             )}
                             {isSearched && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
                             )}
                           </div>
 
@@ -517,28 +517,28 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                               <span>{idx + 1}º Caldeira</span>
                             </span>
                             {isCaldeiraConcluida ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 font-mono">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1 font-mono">
                                 <Check className="h-3 w-3 text-emerald-700" />
                                 Concluído
                               </span>
                             ) : caldeiraAtiva ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-red-100 text-red-900 border border-red-300 animate-pulse flex items-center gap-1">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-red-100 text-red-900 border border-red-300 animate-pulse flex items-center gap-1">
                                 <Flame className="h-3 w-3 fill-red-600 text-red-600" />
                                 Aquecendo
                               </span>
                             ) : etapaProducao.isAtrasado ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
                                 Pendente / Atrasado
                               </span>
                             ) : (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
                                 Processo Térmico
                               </span>
                             )}
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -547,7 +547,7 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(lote.loteNumber, adiadoInfo.dataOriginal, 'producao', lote.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -556,17 +556,17 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                               </div>
                             )}
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isLoteParcial(lote) && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
                                 Parcial
                               </span>
                             )}
                             {isSearched && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
                             )}
                           </div>
 
@@ -721,7 +721,7 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                       )}
                     >
                       <span>Todos na Fila</span>
-                      <span className="font-mono text-[11px] md:text-[10px] opacity-80">({baseLotesFilaProducao.length})</span>
+                      <span className="font-mono text-[11px] md:text-[11px] opacity-80">({baseLotesFilaProducao.length})</span>
                     </button>
                   </div>
 
@@ -816,21 +816,21 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 font-mono text-xs font-extrabold text-zinc-900 flex-wrap">
                             {renderLoteNumberBadge(lote.loteNumber)}
-                            {!isMulti && lote.productCode && <span className="text-[11px] md:text-[10px] text-zinc-400 font-normal">({lote.productCode})</span>}
+                            {!isMulti && lote.productCode && <span className="text-[11px] md:text-[11px] text-zinc-400 font-normal">({lote.productCode})</span>}
                             {isEspera ? (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 flex items-center gap-1 font-sans">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 flex items-center gap-1 font-sans">
                                 <PauseCircle className="h-3 w-3 text-amber-600" />
                                 {esperaDetails.etapaLabel || 'Pausado'}
                               </span>
                             ) : (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-mono">
                                 Fila
                               </span>
                             )}
                             {isAdiadoOriginal && (
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                  className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                   title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                 >
                                   <FastForward className="h-3 w-3 text-red-600" />
@@ -839,7 +839,7 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                                 <button
                                   type="button"
                                   onClick={() => handleCancelAdiarLote(lote.loteNumber, adiadoInfo.dataOriginal, 'producao', lote.productCode)}
-                                  className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                  className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                   title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                 >
                                   <Undo2 className="h-2.5 w-2.5" />
@@ -848,17 +848,17 @@ export default function QuadroProducao({ baseLotesFilaProducao, caldeiraAtiva, c
                               </div>
                             )}
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isLoteParcial(lote) && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
                                 Parcial
                               </span>
                             )}
                             {isSearched && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">Buscado</span>
                             )}
                           </div>
                           <div className="flex items-center gap-1">

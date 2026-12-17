@@ -33,24 +33,24 @@ export function renderLoteEsperaBadgeAcao({ handleOpenPauseModal, handleResumeLo
               ⏸️ Em Espera: <span className="font-extrabold underline decoration-current">{espera.etapaLabel}</span>
             </span>
           </div>
-          <span className="text-[11px] md:text-[10px] opacity-75 underline font-normal shrink-0 hover:opacity-100">
+          <span className="text-[11px] md:text-[11px] opacity-75 underline font-normal shrink-0 hover:opacity-100">
             Editar
           </span>
         </div>
 
         {espera.insumoCodigo ? (
-          <div className="text-[11px] md:text-[10px] font-mono bg-red-100/70 border border-red-200 px-2 py-0.5 rounded text-red-900 font-semibold truncate">
+          <div className="text-[11px] md:text-[11px] font-mono bg-red-100/70 border border-red-200 px-2 py-0.5 rounded text-red-900 font-semibold truncate">
             🚨 Faltante: [{espera.insumoCodigo}] {espera.insumoDescricao || ''}
           </div>
         ) : null}
 
         {espera.motivo && espera.motivo !== 'Falta de Insumo / Matéria-Prima' && (
-          <div className="text-[11px] md:text-[10px] italic truncate pl-5">
+          <div className="text-[11px] md:text-[11px] italic truncate pl-5">
             Motivo: {espera.motivo}
           </div>
         )}
 
-        <div className="pt-1 border-t border-current/15 flex items-center justify-between text-[11px] md:text-[10px]">
+        <div className="pt-1 border-t border-current/15 flex items-center justify-between text-[11px] md:text-[11px]">
           <span className="opacity-75 font-normal">Fluxo pausado ({espera.etapaLabel})</span>
           <button
             type="button"

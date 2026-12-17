@@ -387,12 +387,11 @@ export function printLabelBatch(template: LabelTemplate, config: PrintConfig) {
 /**
  * Open print in clean new window
  */
-export function openPrintWindow(template: LabelTemplate, config: PrintConfig) {
+export function openPrintWindow(template: LabelTemplate, config: PrintConfig): boolean {
   const html = buildPrintHtml(template, config);
   const popup = window.open('', '_blank', 'width=800,height=600');
   if (!popup) {
-    alert('Permita popups no navegador para abrir a impressão.');
-    return;
+    return false;
   }
 
   popup.document.write(html);
@@ -402,4 +401,5 @@ export function openPrintWindow(template: LabelTemplate, config: PrintConfig) {
     popup.focus();
     popup.print();
   }, 300);
+  return true;
 }

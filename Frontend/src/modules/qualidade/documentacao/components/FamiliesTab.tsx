@@ -216,7 +216,7 @@ export default function FamiliesTab({ families, types, onChanged }: Props) {
                       <div className="font-semibold text-zinc-900">
                         {f.name}
                         {!f.active && (
-                          <span className="ml-2 text-[10px] uppercase text-zinc-400">inativa</span>
+                          <span className="ml-2 text-[11px] uppercase text-zinc-400">inativa</span>
                         )}
                       </div>
                       <div className="text-xs text-zinc-500">

@@ -314,7 +314,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
     if (!p) return null;
     if (p === 'APROVADO') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CheckCircle2 className="w-3 h-3" />
           {p}
         </span>
@@ -322,14 +322,14 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
     }
     if (p === 'QUARENTENA') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
           <Clock className="w-3 h-3" />
           {p}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200">
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200">
         <AlertTriangle className="w-3 h-3" />
         {p}
       </span>
@@ -588,7 +588,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[10px] tracking-wider">
+                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[11px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3 w-12 text-center">Status</th>
                     <th className="px-4 py-3">Registro / Entrada</th>
@@ -620,7 +620,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                     erpItems.map((item) => (
                       <tr key={item.registro} className="hover:bg-zinc-50/70 transition-colors">
                         <td className="px-4 py-3 text-center">
-                          <span className="inline-block px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
+                          <span className="inline-block px-2 py-0.5 text-[11px] font-extrabold uppercase rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
                             {item.status_erp || 'AP'}
                           </span>
                         </td>
@@ -637,21 +637,21 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                             {item.insumo_desc}
                           </span>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] text-zinc-500 font-mono">
+                            <span className="text-[11px] text-zinc-500 font-mono">
                               Ref: {item.codigo_ref}
                             </span>
                             {item.classificacao === 'MATERIA_PRIMA' && (
-                              <span className="px-1.5 py-0.2 text-[8px] font-black uppercase rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="px-1.5 py-0.2 text-[11px] font-black uppercase rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 MP
                               </span>
                             )}
                             {item.classificacao === 'EMBALAGENS' && (
-                              <span className="px-1.5 py-0.2 text-[8px] font-black uppercase rounded bg-blue-50 text-blue-700 border border-blue-200">
+                              <span className="px-1.5 py-0.2 text-[11px] font-black uppercase rounded bg-zinc-50 text-zinc-900 border border-zinc-200">
                                 EMB
                               </span>
                             )}
                             {item.classificacao === 'ROTULOS' && (
-                              <span className="px-1.5 py-0.2 text-[8px] font-black uppercase rounded bg-purple-50 text-purple-700 border border-purple-200">
+                              <span className="px-1.5 py-0.2 text-[11px] font-black uppercase rounded bg-zinc-50 text-zinc-900 border border-zinc-200">
                                 RÓT
                               </span>
                             )}
@@ -662,7 +662,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                           <span className="text-zinc-800 block truncate" title={item.fornecedor}>
                             {item.fornecedor}
                           </span>
-                          <span className="text-[10px] text-zinc-500">
+                          <span className="text-[11px] text-zinc-500">
                             NF: <strong className="font-mono text-zinc-700">{item.nota}</strong>
                           </span>
                         </td>
@@ -679,7 +679,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
 
                         <td className="px-4 py-3 text-right whitespace-nowrap font-mono font-bold text-zinc-900">
                           {item.quantidade.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}{' '}
-                          <span className="text-[10px] text-zinc-500 font-sans">{item.unidade}</span>
+                          <span className="text-[11px] text-zinc-500 font-sans">{item.unidade}</span>
                         </td>
 
                         <td className="px-4 py-3 text-center whitespace-nowrap">
@@ -702,13 +702,13 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                                   );
                                 }
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition shadow-xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition shadow-xs"
                             >
                               <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                               <span className="font-mono">{item.codigo_laudo || 'Ver Laudo'}</span>
                             </button>
                           ) : (
-                            <span className="text-[10px] text-zinc-400 font-semibold italic">
+                            <span className="text-[11px] text-zinc-400 font-semibold italic">
                               Pendente
                             </span>
                           )}
@@ -795,7 +795,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[10px] tracking-wider">
+                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[11px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Código Laudo</th>
                     <th className="px-4 py-3">Data Análise</th>
@@ -829,7 +829,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                           <span className="font-mono font-bold text-zinc-900 block">
                             {laudo.codigo_laudo}
                           </span>
-                          <span className="text-[10px] text-zinc-400 font-mono">Entrada #{laudo.registro_erp}</span>
+                          <span className="text-[11px] text-zinc-400 font-mono">Entrada #{laudo.registro_erp}</span>
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap text-zinc-700 font-mono">
@@ -840,7 +840,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                           <span className="font-bold text-zinc-900 block truncate">
                             {laudo.insumo_nome}
                           </span>
-                          <span className="text-[10px] text-zinc-500 font-mono">
+                          <span className="text-[11px] text-zinc-500 font-mono">
                             Ref: {laudo.codigo_ref}
                           </span>
                         </td>
@@ -849,7 +849,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                           <span className="text-zinc-800 block truncate">
                             {laudo.fornecedor_nome}
                           </span>
-                          <span className="text-[10px] text-zinc-500">NF: <strong className="font-mono">{laudo.nota_fiscal}</strong></span>
+                          <span className="text-[11px] text-zinc-500">NF: <strong className="font-mono">{laudo.nota_fiscal}</strong></span>
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap font-mono font-bold text-zinc-900">
@@ -904,7 +904,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[10px] tracking-wider">
+                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[11px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Código Amostra</th>
                     <th className="px-4 py-3">Insumo / Matéria-Prima</th>
@@ -939,7 +939,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                           <span className="font-mono font-bold text-zinc-900 block">
                             {amostra.codigo_amostra}
                           </span>
-                          <span className="text-[10px] text-zinc-400 font-mono">{amostra.codigo_receb}</span>
+                          <span className="text-[11px] text-zinc-400 font-mono">{amostra.codigo_receb}</span>
                         </td>
 
                         <td className="px-4 py-3 max-w-[260px]">
@@ -976,11 +976,11 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
 
                         <td className="px-4 py-3 text-center whitespace-nowrap">
                           <span
-                            className={`inline-block px-2.5 py-0.5 text-[10px] font-bold rounded-lg border ${
+                            className={`inline-block px-2.5 py-0.5 text-[11px] font-bold rounded-lg border ${
                               amostra.status === 'RETIDA'
                                 ? 'bg-zinc-100 text-zinc-800 border-zinc-200'
                                 : amostra.status === 'EM_ANALISE'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                ? 'bg-zinc-50 text-zinc-900 border-zinc-200'
                                 : 'bg-rose-50 text-rose-700 border-rose-200'
                             }`}
                           >

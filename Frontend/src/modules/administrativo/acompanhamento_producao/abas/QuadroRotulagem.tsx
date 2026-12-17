@@ -267,7 +267,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                               {isAdiadoOriginal && (
                                 <div className="flex items-center gap-1 shrink-0">
                                   <span
-                                    className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                    className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                     title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                   >
                                     <FastForward className="h-3 w-3 text-red-600" />
@@ -276,7 +276,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                                   <button
                                     type="button"
                                     onClick={() => handleCancelAdiarLote(item.loteNumber, adiadoInfo.dataOriginal, 'rotulagem', item.productCode)}
-                                    className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                    className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                     title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                   >
                                     <Undo2 className="h-2.5 w-2.5" />
@@ -347,7 +347,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
 
                           <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                             <span className="font-bold text-zinc-900">
-                              {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[10px] text-zinc-500 font-normal">un</span>
+                              {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[11px] text-zinc-500 font-normal">un</span>
                             </span>
                             <span className="text-[11px] text-zinc-500">
                               {Number(item.quantityKg).toLocaleString('pt-BR')} kg
@@ -362,7 +362,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                             <button
                               type="button"
                               onClick={() => handleMoveTipoRotulagem(item, 'MANUAL')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
                               title="Mover para Rotulagem Manual"
                             >
                               Man
@@ -490,7 +490,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                               {isAdiadoOriginal && (
                                 <div className="flex items-center gap-1 shrink-0">
                                   <span
-                                    className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
+                                    className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 font-mono flex items-center gap-1"
                                     title={`Lote originalmente previsto para esta data e transferido para ${formatDateOnly(adiadoInfo.dataAdiadoPara)}`}
                                   >
                                     <FastForward className="h-3 w-3 text-red-600" />
@@ -499,7 +499,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                                   <button
                                     type="button"
                                     onClick={() => handleCancelAdiarLote(item.loteNumber, adiadoInfo.dataOriginal, 'rotulagem', item.productCode)}
-                                    className="px-1.5 py-0.5 text-[11px] md:text-[10px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
+                                    className="px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold text-red-700 hover:text-white bg-red-50 hover:bg-red-600 border border-red-300 rounded flex items-center gap-0.5 transition-colors cursor-pointer shadow-2xs"
                                     title={`Cancelar adiamento e retornar lote para ${formatDateOnly(adiadoInfo.dataOriginal)}`}
                                   >
                                     <Undo2 className="h-2.5 w-2.5" />
@@ -570,7 +570,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
 
                           <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                             <span className="font-bold text-zinc-900">
-                              {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[10px] text-zinc-500 font-normal">un</span>
+                              {Number(item.quantity).toLocaleString('pt-BR')} <span className="text-[11px] md:text-[11px] text-zinc-500 font-normal">un</span>
                             </span>
                             <span className="text-[11px] text-zinc-500">
                               {Number(item.quantityKg).toLocaleString('pt-BR')} kg
@@ -585,7 +585,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                             <button
                               type="button"
                               onClick={() => handleMoveTipoRotulagem(item, 'MAQUINA')}
-                              className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
+                              className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded cursor-pointer transition-colors"
                               title="Mover para Rotulagem Máquina"
                             >
                               Máq
@@ -739,14 +739,14 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 font-mono text-xs font-extrabold text-zinc-900 flex-wrap">
                             {renderLoteNumberBadge(lote.loteNumber)}
-                            <span className="text-[11px] md:text-[10px] text-zinc-400 font-normal">({lote.productCode})</span>
+                            <span className="text-[11px] md:text-[11px] text-zinc-400 font-normal">({lote.productCode})</span>
                             {isMulti && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono" title="Ordem conjunta com múltiplos produtos">
                                 Multi-Produto
                               </span>
                             )}
                             {isLoteParcial(lote) && (
-                              <span className="text-[11px] md:text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
+                              <span className="text-[11px] md:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono" title="Ordem com apontamento parcial pendente">
                                 Parcial
                               </span>
                             )}
@@ -789,7 +789,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
-                            <span className="text-[11px] md:text-[10px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-800 border border-zinc-200 font-mono">
+                            <span className="text-[11px] md:text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-800 border border-zinc-200 font-mono">
                               {getEffectiveStatus(lote)}
                             </span>
                           </div>
@@ -799,7 +799,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
 
                         <div className="flex items-center justify-between text-xs font-mono pt-1 border-t border-zinc-100">
                           <span className="font-bold text-zinc-900">
-                            {formatarUnidadesLote(lote, "text-[11px] md:text-[10px] text-zinc-500 font-normal")}
+                            {formatarUnidadesLote(lote, "text-[11px] md:text-[11px] text-zinc-500 font-normal")}
                           </span>
                           <span className="text-[11px] text-zinc-500">
                             {Number(lote.quantityKg || 0).toLocaleString('pt-BR')} kg
@@ -813,7 +813,7 @@ export default function QuadroRotulagem({ dragOverTarget, fetchLotes, fetchProgr
 
                         <div className="pt-2 border-t border-zinc-100 space-y-1.5">
                           {(scheduledMaq || scheduledMan) && (
-                            <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[10px] font-bold">
+                            <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[11px] font-bold">
                               {scheduledMaq && (
                                 <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
                                   ✓ Na Máquina ({scheduledMaq.ordem}º)

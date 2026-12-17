@@ -536,7 +536,7 @@ export default function AppTopBar({
           </span>
           {servidorTeste && (
             <span
-              className="sm:hidden px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-amber-500/10 text-amber-700 border border-amber-500/25 select-none"
+              className="sm:hidden px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold bg-amber-500/10 text-amber-700 border border-amber-500/25 select-none"
               title={`Nexus em ambiente de teste${nomeServidor ? ` (${nomeServidor})` : ''}`}
             >
               {nomeSelo || 'TESTE'}
@@ -556,7 +556,7 @@ export default function AppTopBar({
                 <RefreshCw className={cn('h-4 w-4', quickSyncing && 'animate-spin')} />
               </button>
               {quickSyncHint && (
-                <div className="absolute right-0 top-full mt-1 z-50 max-w-[220px] rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-zinc-700 shadow-md">
+                <div className="absolute right-0 top-full mt-1 z-50 max-w-[220px] rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 shadow-md">
                   {quickSyncHint}
                 </div>
               )}
@@ -605,7 +605,7 @@ export default function AppTopBar({
                       <p className="text-xs font-black text-zinc-900 truncate leading-none mb-1">
                         {currentUser.displayName}
                       </p>
-                      <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
+                      <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
                         {currentUser.role || 'operador'}
                       </span>
                     </div>
@@ -782,7 +782,7 @@ export default function AppTopBar({
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <label className="col-span-2 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nome completo</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nome completo</span>
                   <input
                     value={profileForm.fullName}
                     onChange={(e) => setPF('fullName', e.target.value)}
@@ -791,55 +791,55 @@ export default function AppTopBar({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">CPF</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">CPF</span>
                   <input value={profileForm.cpf} onChange={(e) => setPF('cpf', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Telefone</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Telefone</span>
                   <input value={profileForm.phone} onChange={(e) => setPF('phone', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="col-span-2 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">E-mail</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">E-mail</span>
                   <input type="email" value={profileForm.email} onChange={(e) => setPF('email', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nascimento</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nascimento</span>
                   <input type="date" value={profileForm.birthDate} onChange={(e) => setPF('birthDate', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Admissão</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Admissão</span>
                   <input type="date" value={profileForm.hireDate} onChange={(e) => setPF('hireDate', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="col-span-2 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Rua</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Rua</span>
                   <input value={profileForm.addressStreet} onChange={(e) => setPF('addressStreet', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Número</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Número</span>
                   <input value={profileForm.addressNumber} onChange={(e) => setPF('addressNumber', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Complemento</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Complemento</span>
                   <input value={profileForm.addressComplement} onChange={(e) => setPF('addressComplement', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Bairro</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Bairro</span>
                   <input value={profileForm.addressNeighborhood} onChange={(e) => setPF('addressNeighborhood', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Cidade</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Cidade</span>
                   <input value={profileForm.addressCity} onChange={(e) => setPF('addressCity', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">UF</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">UF</span>
                   <input value={profileForm.addressState} onChange={(e) => setPF('addressState', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">CEP</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">CEP</span>
                   <input value={profileForm.addressZip} onChange={(e) => setPF('addressZip', e.target.value)} className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm" />
                 </label>
                 <label className="col-span-2 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
                   <textarea
                     value={profileForm.notes}
                     onChange={(e) => setPF('notes', e.target.value)}

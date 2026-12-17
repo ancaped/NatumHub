@@ -1199,7 +1199,7 @@ export function DesenhoPrateleira3dSvg({
                             />
                             {it.produtoCodigo}
                             {itL.amarrado && (
-                              <span className="font-sans text-[10px] font-normal text-zinc-400">
+                              <span className="font-sans text-[11px] font-normal text-zinc-400">
                                 · Amarração
                               </span>
                             )}
@@ -1214,12 +1214,12 @@ export function DesenhoPrateleira3dSvg({
                   });
                 })()}
                 {hoveredSlot.pos.itens.length > 4 && (
-                  <div className="text-[10px] text-zinc-400">
+                  <div className="text-[11px] text-zinc-400">
                     +{hoveredSlot.pos.itens.length - 4} itens neste vão
                   </div>
                 )}
                 {(hoveredSlot.pos.lotes?.length ?? 0) > 0 && (
-                  <div className="border-t border-zinc-700/80 pt-1 text-[10px] font-mono text-amber-200 space-y-0.5">
+                  <div className="border-t border-zinc-700/80 pt-1 text-[11px] font-mono text-amber-200 space-y-0.5">
                     {(hoveredSlot.pos.lotes ?? []).slice(0, 2).map((l) => (
                       <div key={`tip-lote-${l.id}`} className="flex justify-between gap-2">
                         <span>FEFO #{l.lote}</span>
@@ -1231,7 +1231,7 @@ export function DesenhoPrateleira3dSvg({
                     ))}
                   </div>
                 )}
-                <div className="border-t border-zinc-700/80 pt-1 text-[10px] font-mono text-zinc-300 flex flex-wrap items-center justify-between gap-2">
+                <div className="border-t border-zinc-700/80 pt-1 text-[11px] font-mono text-zinc-300 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {hoveredSlot.pos.larguraOcupadaCm.toFixed(0)}/{hoveredSlot.pos.larguraCm}cm
                     {(hoveredSlot.pos.volumeVaoM3 ?? 0) > 0
@@ -1245,7 +1245,7 @@ export function DesenhoPrateleira3dSvg({
                 {hoveredSlot.pos.estabilidadeResumo &&
                   hoveredSlot.pos.estabilidadeStatus !== 'vazio' && (
                     <div
-                      className={`text-[10px] font-semibold ${
+                      className={`text-[11px] font-semibold ${
                         hoveredSlot.pos.estabilidadeStatus === 'alerta'
                           ? 'text-red-300'
                           : 'text-emerald-300'

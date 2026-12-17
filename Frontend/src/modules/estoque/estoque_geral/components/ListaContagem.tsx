@@ -481,37 +481,37 @@ export function ListaContagem({
 
                       <div className="grid grid-cols-3 gap-2 bg-zinc-50 rounded-xl p-2.5 text-xs">
                         <div>
-                          <span className="text-[10px] font-bold uppercase text-zinc-400 block">Saldo ERP</span>
+                          <span className="text-[11px] font-bold uppercase text-zinc-400 block">Saldo ERP</span>
                           <span className={cn('font-bold font-mono', item.saldo < 0 ? 'text-rose-700' : 'text-zinc-800')}>
                             {textoQtd(item.saldo)} {item.unit}
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] font-bold uppercase text-zinc-400 block">{papel.reservado}</span>
+                          <span className="text-[11px] font-bold uppercase text-zinc-400 block">{papel.reservado}</span>
                           <span className="font-mono text-zinc-600">{textoQtd(item.reservado) || '0'}</span>
                         </div>
                         <div>
-                          <span className="text-[10px] font-bold uppercase text-zinc-400 block">{papel.emPedido}</span>
+                          <span className="text-[11px] font-bold uppercase text-zinc-400 block">{papel.emPedido}</span>
                           <span className="font-mono text-zinc-600">{textoQtd(item.emPedido) || '0'}</span>
                         </div>
                       </div>
 
                       {/* Campos de Contagem 1, 2 e 3 */}
                       <div className="space-y-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block">
                           Contagens Físicas (Locais 1, 2 e 3)
                         </span>
                         <div className="grid grid-cols-3 gap-2">
                           <div>
-                            <span className="text-[10px] text-zinc-400 block mb-0.5">Local 1</span>
+                            <span className="text-[11px] text-zinc-400 block mb-0.5">Local 1</span>
                             <Campo valor={item.contagem1} disabled={!aberta} onCommit={(n) => void salvarItem(item, { contagem1: n })} />
                           </div>
                           <div>
-                            <span className="text-[10px] text-zinc-400 block mb-0.5">Local 2</span>
+                            <span className="text-[11px] text-zinc-400 block mb-0.5">Local 2</span>
                             <Campo valor={item.contagem2} disabled={!aberta} onCommit={(n) => void salvarItem(item, { contagem2: n })} />
                           </div>
                           <div>
-                            <span className="text-[10px] text-zinc-400 block mb-0.5">Local 3</span>
+                            <span className="text-[11px] text-zinc-400 block mb-0.5">Local 3</span>
                             <Campo valor={item.contagem3} disabled={!aberta} onCommit={(n) => void salvarItem(item, { contagem3: n })} />
                           </div>
                         </div>

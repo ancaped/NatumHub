@@ -3,6 +3,7 @@ import { Check, Copy, Trash2, Download, Upload, Plus } from 'lucide-react';
 import type { LabelTemplate } from '../lib/types';
 import { DEFAULT_LABEL_TEMPLATES } from '../lib/defaultTemplates';
 import Drawer from '../../../geral/components/ui/Drawer';
+import { useAviso, ConfirmDialog } from '../../../geral/components/ui';
 
 interface TemplatesManagerModalProps {
   isOpen: boolean;
@@ -34,6 +35,8 @@ export default function TemplatesManagerModal({
 }: TemplatesManagerModalProps) {
   const [tab, setTab] = useState<'defaults' | 'custom'>('defaults');
   const importFileRef = useRef<HTMLInputElement>(null);
+  const [confirmDelete, setConfirmDelete] = useState<LabelTemplate | null>(null);
+  const { avisar, aviso } = useAviso();
 
   if (!isOpen) return null;
 
@@ -58,10 +61,10 @@ export default function TemplatesManagerModal({
         if (parsed && parsed.name && Array.isArray(parsed.elements_json)) {
           onImportTemplate(parsed);
         } else {
-          alert('Arquivo JSON inválido para modelo de etiqueta.');
+          avisar('Arquivo JSON inválido para modelo de etiqueta.', 'erro');
         }
       } catch (err) {
-        alert('Erro ao processar arquivo JSON.');
+        avisar('Erro ao processar arquivo JSON.', 'erro');
       }
     };
     reader.readAsText(file);
@@ -131,17 +134,17 @@ export default function TemplatesManagerModal({
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="text-xs font-semibold text-zinc-900">{t.name}</h4>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-100 text-zinc-600 border border-zinc-200">
+                      <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-zinc-100 text-zinc-600 border border-zinc-200">
                         {t.width_mm} x {t.height_mm} mm
                       </span>
                       {isActive && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-900 text-white">
+                        <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-zinc-900 text-white">
                           No editor
                         </span>
                       )}
                     </div>
                     {t.description && <p className="text-xs text-zinc-500">{t.description}</p>}
-                    <p className="text-[10px] text-zinc-400 font-mono">
+                    <p className="text-[11px] text-zinc-400 font-mono">
                       {t.elements_json.length} elementos configurados
                     </p>
                   </div>
@@ -168,11 +171,7 @@ export default function TemplatesManagerModal({
                     {!t.is_default && tab === 'custom' && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Deseja realmente excluir o modelo "${t.name}"?`)) {
-                            onDeleteTemplate(t.id);
-                          }
-                        }}
+                        onClick={() => setConfirmDelete(t)}
                         title="Excluir modelo"
                         className={BTN_SECUNDARIO}
                       >
@@ -198,6 +197,20 @@ export default function TemplatesManagerModal({
           </div>
         )}
       </div>
+      {aviso}
+      <ConfirmDialog
+        aberto={confirmDelete !== null}
+        titulo="Excluir modelo"
+        mensagem={confirmDelete ? `Deseja realmente excluir o modelo "${confirmDelete.name}"?` : ''}
+        confirmarTexto="Excluir"
+        variante="perigo"
+        onConfirmar={() => {
+          const id = confirmDelete?.id;
+          setConfirmDelete(null);
+          if (id) onDeleteTemplate(id);
+        }}
+        onFechar={() => setConfirmDelete(null)}
+      />
     </Drawer>
   );
 }

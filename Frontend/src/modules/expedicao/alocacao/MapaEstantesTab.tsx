@@ -197,7 +197,7 @@ export function MapaEstantesTab({
         >
           <Layers className="h-3.5 w-3.5" />
           <span>Visão Geral</span>
-          <span className={`font-mono text-[10px] ${emVisaoGeral ? 'text-zinc-300' : 'text-zinc-400'}`}>
+          <span className={`font-mono text-[11px] ${emVisaoGeral ? 'text-zinc-300' : 'text-zinc-400'}`}>
             ({resumoGlobal.ocupPos}/{resumoGlobal.totalPos} · {Math.round(resumoGlobal.ocupMedia)}%)
           </span>
         </button>
@@ -224,7 +224,7 @@ export function MapaEstantesTab({
                     }`}
                   >
                     {est.nome}{' '}
-                    <span className={`font-mono text-[10px] ${ativa ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                    <span className={`font-mono text-[11px] ${ativa ? 'text-zinc-300' : 'text-zinc-400'}`}>
                       ({est.posicoesOcupadas}/{est.totalPosicoes} · {Math.round(est.ocupacaoMediaPct ?? 0)}%)
                     </span>
                   </button>

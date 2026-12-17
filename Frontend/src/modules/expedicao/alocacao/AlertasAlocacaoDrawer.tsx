@@ -273,17 +273,17 @@ export function AlertasAlocacaoDrawer({
                         {ROTULOS_TIPO[it.tipo] ?? it.tipo}
                       </StatusBadge>
                       {it.estruturaNome && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
                           {it.estruturaNome}
                         </span>
                       )}
                       {it.posicaoCodigo && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 font-mono font-bold text-zinc-800 text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 font-mono font-bold text-zinc-800 text-[11px]">
                           {it.posicaoCodigo}
                         </span>
                       )}
                       {it.lote && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 font-mono text-zinc-700 text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 font-mono text-zinc-700 text-[11px]">
                           OP/Lote #{it.lote}
                         </span>
                       )}

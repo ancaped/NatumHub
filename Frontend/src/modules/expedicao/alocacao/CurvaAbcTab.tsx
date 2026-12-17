@@ -501,7 +501,7 @@ export function CurvaAbcTab({
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono font-bold text-zinc-900">{p.codigo}</span>
                           {p.situacao === 'saindo_de_linha' && (
-                            <span className="px-1.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
+                            <span className="px-1.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold">
                               Saindo
                             </span>
                           )}
@@ -517,7 +517,7 @@ export function CurvaAbcTab({
                     <td className="text-center whitespace-nowrap">
                       <StatusBadge variante={abcVariante(p.curvaAbc)}>{p.curvaAbc}</StatusBadge>
                       {p.incluirAbcEfetivo && (
-                        <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
+                        <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
                           {p.percentualAbc.toFixed(1)}%
                         </div>
                       )}
@@ -525,7 +525,7 @@ export function CurvaAbcTab({
                     <td className="text-right font-mono whitespace-nowrap">
                       <div className="font-bold text-zinc-900">{p.mediaTotal.toFixed(1)}</div>
                       <div
-                        className="text-[10px] text-zinc-500"
+                        className="text-[11px] text-zinc-500"
                         title="V = Varejo (andares manuais) · A = Atacado (pulmão)"
                       >
                         {p.mediaVarejo.toFixed(0)} Var · {p.mediaAtacado.toFixed(0)} Atac
@@ -536,13 +536,13 @@ export function CurvaAbcTab({
                         {p.caixaCodigo ? `CX ${p.caixaCodigo}` : '—'} ·{' '}
                         {p.qtdeCxEfetiva ?? '—'}
                       </div>
-                      <div className="text-[10px] text-zinc-500">
+                      <div className="text-[11px] text-zinc-500">
                         Est: {p.estoqueCaixas ?? Math.round(p.estoqueAtual)}
                         {p.estoqueCaixas != null ? 'cx' : 'un'}
                       </div>
                       {(p.opPendenteCaixas ?? 0) > 0 && (
                         <div
-                          className="text-[10px] text-amber-800 font-semibold"
+                          className="text-[11px] text-amber-800 font-semibold"
                           title={`${p.opPendenteLotes ?? 1} lote(s) em ${p.opProximaEtapa ?? 'OP'}`}
                         >
                           +{p.opPendenteCaixas}cx OP
@@ -557,7 +557,7 @@ export function CurvaAbcTab({
                           {p.enderecosPicking.map((e) => (
                             <span
                               key={`pk-${e}`}
-                              className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[10px] font-bold"
+                              className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold"
                             >
                               {e}
                             </span>
@@ -565,7 +565,7 @@ export function CurvaAbcTab({
                           {p.enderecosPulmao.map((e) => (
                             <span
                               key={`pl-${e}`}
-                              className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[10px] font-bold"
+                              className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] font-bold"
                             >
                               {e}
                             </span>
@@ -600,7 +600,7 @@ export function CurvaAbcTab({
                               : 'Fora'}
                       </button>
                       {p.motivoForaAbc && !p.incluirAbcEfetivo && (
-                        <div className="text-[10px] text-zinc-400 truncate max-w-[110px] mx-auto mt-0.5">
+                        <div className="text-[11px] text-zinc-400 truncate max-w-[110px] mx-auto mt-0.5">
                           {p.motivoForaAbc}
                         </div>
                       )}

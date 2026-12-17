@@ -548,12 +548,12 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
           className="w-full px-3 py-1.5 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-zinc-900 text-xs font-medium disabled:bg-zinc-100 disabled:text-zinc-500"
         />
         {eSublinhaEditada && (herda ? (
-          <span className="block text-[10px] font-semibold text-zinc-500">
+          <span className="block text-[11px] font-semibold text-zinc-500">
             Da principal{configPrincipalEditada ? ` (${configPrincipalEditada.nome_linha})` : ''} ·{' '}
             <button type="button" className={BTN_LINK} onClick={() => void handleParametro(chave, 'proprio')}>mudar</button>
           </span>
         ) : (
-          <span className="block text-[10px] font-semibold text-zinc-500">
+          <span className="block text-[11px] font-semibold text-zinc-500">
             Próprio ·{' '}
             <button type="button" className={BTN_LINK} onClick={() => void handleParametro(chave, 'herdar')}>
               voltar para o valor da principal{valorPrincipal !== undefined ? ` (${fmt(valorPrincipal)})` : ''}
@@ -651,14 +651,14 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
                 <table className="w-full min-w-[760px] text-left text-xs border-collapse">
                   <thead className="bg-zinc-50 border-b border-zinc-155 font-bold text-zinc-500">
                     <tr>
-                      <th className="px-6 py-3 w-28 text-[10px] uppercase tracking-wider">Prefixo</th>
-                      <th className="px-6 py-3 text-[10px] uppercase tracking-wider">Linha</th>
-                      <th className="px-6 py-3 text-right text-[10px] uppercase tracking-wider">Produtos</th>
-                      <th className="px-6 py-3 text-right text-[10px] uppercase tracking-wider">Estoque ideal</th>
-                      <th className="px-6 py-3 text-right text-[10px] uppercase tracking-wider">Abrir ordem</th>
-                      <th className="px-6 py-3 text-right text-[10px] uppercase tracking-wider">Abrir produção</th>
-                      <th className="px-6 py-3 text-right text-[10px] uppercase tracking-wider">Fator Z</th>
-                      <th className="px-6 py-3 text-center text-[10px] uppercase tracking-wider">Situação</th>
+                      <th className="px-6 py-3 w-28 text-[11px] uppercase tracking-wider">Prefixo</th>
+                      <th className="px-6 py-3 text-[11px] uppercase tracking-wider">Linha</th>
+                      <th className="px-6 py-3 text-right text-[11px] uppercase tracking-wider">Produtos</th>
+                      <th className="px-6 py-3 text-right text-[11px] uppercase tracking-wider">Estoque ideal</th>
+                      <th className="px-6 py-3 text-right text-[11px] uppercase tracking-wider">Abrir ordem</th>
+                      <th className="px-6 py-3 text-right text-[11px] uppercase tracking-wider">Abrir produção</th>
+                      <th className="px-6 py-3 text-right text-[11px] uppercase tracking-wider">Fator Z</th>
+                      <th className="px-6 py-3 text-center text-[11px] uppercase tracking-wider">Situação</th>
                       <th className="px-6 py-3 w-24"></th>
                     </tr>
                   </thead>
@@ -676,7 +676,7 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
                         const nTotal = totalComSublinhas(cfg.linha_prefix);
                         // Em sublinha, cada parâmetro diz se é próprio ou da principal.
                         const marca = (p: ParametroLinha) => sub ? (
-                          <span className={cn('block text-[10px] font-semibold leading-tight whitespace-nowrap', h?.herda[p] ? 'text-zinc-400' : 'text-zinc-600')}>{h?.herda[p] ? 'da principal' : 'próprio'}</span>
+                          <span className={cn('block text-[11px] font-semibold leading-tight whitespace-nowrap', h?.herda[p] ? 'text-zinc-400' : 'text-zinc-600')}>{h?.herda[p] ? 'da principal' : 'próprio'}</span>
                         ) : null;
                         return (
                         <tr
@@ -702,19 +702,19 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
                               </button>
                             )}
                             {cfg.nome_linha}
-                            {sub && <span className="ml-2 align-middle inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-600 text-[10px] font-bold">sublinha</span>}
+                            {sub && <span className="ml-2 align-middle inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-600 text-[11px] font-bold">sublinha</span>}
                             {atendimentoDaLinha(cfg.linha_prefix) !== 'estoque' && (
-                              <span className="ml-2 align-middle inline-flex items-center px-2 py-0.5 border border-zinc-300 bg-white text-zinc-600 text-[10px] font-bold rounded-full whitespace-nowrap">
+                              <span className="ml-2 align-middle inline-flex items-center px-2 py-0.5 border border-zinc-300 bg-white text-zinc-600 text-[11px] font-bold rounded-full whitespace-nowrap">
                                 Terceirizada
                               </span>
                             )}
                             {sub && marca('atendimento') && atendimentoDaLinha(cfg.linha_prefix) !== 'estoque' && (
-                              <span className="ml-1 align-middle text-[10px] font-semibold text-zinc-400">({h?.herda.atendimento ? 'da principal' : 'próprio'})</span>
+                              <span className="ml-1 align-middle text-[11px] font-semibold text-zinc-400">({h?.herda.atendimento ? 'da principal' : 'próprio'})</span>
                             )}
                           </td>
                           <td className="px-6 py-2.5 text-right tabular-nums text-zinc-700">
                             {nProprios}
-                            {temFilhas && <span className="block text-[10px] font-semibold text-zinc-400">{nTotal} no total</span>}
+                            {temFilhas && <span className="block text-[11px] font-semibold text-zinc-400">{nTotal} no total</span>}
                           </td>
                           <td className="px-6 py-2.5 text-right tabular-nums text-zinc-700">{cfg.estoque_ideal_mult.toLocaleString('pt-BR', { minimumFractionDigits: 1 })} meses{marca('estoque_ideal')}</td>
                           <td className="px-6 py-2.5 text-right tabular-nums text-zinc-600">{cfg.abrir_ordem_mult.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}x{marca('abrir_ordem')}</td>
@@ -858,7 +858,7 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
               )}
 
               <div className="border border-zinc-200 rounded-2xl overflow-hidden">
-                <div className="grid grid-cols-[36px_minmax(0,1fr)_130px] gap-3 items-center px-4 py-2 bg-zinc-50 border-b border-zinc-200 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                <div className="grid grid-cols-[36px_minmax(0,1fr)_130px] gap-3 items-center px-4 py-2 bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   <span className="flex justify-center">
                     <input
                       type="checkbox"
@@ -962,7 +962,7 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
                       .map(c => <option key={c.linha_prefix} value={c.linha_prefix}>{c.nome_linha} ({c.linha_prefix})</option>)}
                   </select>
                 </div>
-                <span className="text-[10px] text-zinc-400 font-semibold block leading-tight">
+                <span className="text-[11px] text-zinc-400 font-semibold block leading-tight">
                   {filhasDaEditada.length > 0
                     ? `Esta linha tem ${filhasDaEditada.length} sublinha(s) (${filhasDaEditada.map(f => f.nome_linha).join(', ')}); uma linha com sublinhas não pode virar sublinha.`
                     : 'Sublinha herda da principal o que não tiver valor próprio e some junto quando a principal é inativada. Só um nível. Vale ao clicar em Salvar.'}
@@ -971,7 +971,7 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
             )}
 
             <div className="border-t border-zinc-150 pt-3 mt-3">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-3">Multiplicadores & Segurança</span>
+              <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block mb-3">Multiplicadores & Segurança</span>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {campoParam('estoque_ideal', 'Estoque Ideal (Meses)', 'Calcula o estoque ideal em meses de venda média', idealMultForm, setIdealMultForm, 'Ex: 3.0', configPrincipalEditada?.estoque_ideal_mult)}
@@ -991,7 +991,7 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
                   <option value="0">Inativa: esconde a linha e os produtos dela em todos os módulos</option>
                 </select>
                 {eSublinhaEditada && editingLineConfig && editingLineConfig.visivel === 0 && herdaEditada?.ativaPropria && (
-                  <span className="block text-[10px] font-semibold text-zinc-500">Escondida porque a principal está inativa.</span>
+                  <span className="block text-[11px] font-semibold text-zinc-500">Escondida porque a principal está inativa.</span>
                 )}
               </div>
 
@@ -1009,17 +1009,17 @@ export default function LinhasTab({ products, configs, pedirBulk, pedirPrevia, a
                     </select>
                   </div>
                   {eSublinhaEditada && (herdaEditada?.herda.atendimento ? (
-                    <span className="block text-[10px] font-semibold text-zinc-500">
+                    <span className="block text-[11px] font-semibold text-zinc-500">
                       Da principal{configPrincipalEditada ? ` (${configPrincipalEditada.nome_linha})` : ''} ·{' '}
                       <button type="button" className={BTN_LINK} onClick={() => void handleParametro('atendimento', 'proprio')}>mudar</button>
                     </span>
                   ) : (
-                    <span className="block text-[10px] font-semibold text-zinc-500">
+                    <span className="block text-[11px] font-semibold text-zinc-500">
                       Próprio ·{' '}
                       <button type="button" className={BTN_LINK} onClick={() => void handleParametro('atendimento', 'herdar')}>voltar para o valor da principal</button>
                     </span>
                   ))}
-                  <span className="text-[10px] text-zinc-400 font-semibold block leading-tight">
+                  <span className="text-[11px] text-zinc-400 font-semibold block leading-tight">
                     {ATENDIMENTOS_UI.find(a => a.value === atendimentoForm)?.description} Cada produto pode ter exceção própria.
                   </span>
                 </div>

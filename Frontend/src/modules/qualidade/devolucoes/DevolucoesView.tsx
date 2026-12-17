@@ -1052,7 +1052,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                     filtro === id ? 'ring-2 border-transparent' : 'border-zinc-200',
                     tone === 'rose' && (filtro === id ? 'ring-rose-500' : 'hover:border-rose-300'),
                     tone === 'amber' && (filtro === id ? 'ring-amber-500' : 'hover:border-amber-300'),
-                    tone === 'blue' && (filtro === id ? 'ring-blue-500' : 'hover:border-blue-300'),
+                    tone === 'blue' && (filtro === id ? 'ring-zinc-700' : 'hover:border-zinc-300'),
                     tone === 'emerald' && (filtro === id ? 'ring-emerald-500' : 'hover:border-emerald-300'),
                   )}
                 >
@@ -1062,7 +1062,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                       'text-xl font-bold',
                       tone === 'rose' && 'text-rose-600',
                       tone === 'amber' && 'text-amber-600',
-                      tone === 'blue' && 'text-blue-600',
+                      tone === 'blue' && 'text-zinc-700',
                       tone === 'emerald' && 'text-emerald-600',
                     )}>{value}</div>
                   </div>
@@ -1090,7 +1090,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                   <div className="py-16 text-center text-sm text-zinc-500">Nenhuma devolução neste filtro.</div>
                 ) : (
                   <table className="w-full text-xs">
-                    <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px] sticky top-0">
+                    <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px] sticky top-0">
                       <tr>
                         <th className="text-left px-3 py-2.5 font-bold">Nº</th>
                         <th className="text-left px-3 py-2.5 font-bold">Origem</th>
@@ -1109,7 +1109,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                           <td className="px-3 py-2.5 font-mono font-bold text-zinc-900">{d.registerNumber}</td>
                           <td className="px-3 py-2.5">
                             <div className="font-semibold text-zinc-800">{d.clientName || '—'}</div>
-                            {d.clientCode && <div className="font-mono text-[10px] text-zinc-400">{d.clientCode}</div>}
+                            {d.clientCode && <div className="font-mono text-[11px] text-zinc-400">{d.clientCode}</div>}
                           </td>
                           <td className="px-3 py-2.5 font-mono text-zinc-700">{d.nfNumber || '—'}</td>
                           <td className="px-3 py-2.5 text-right font-mono">{d.volumeCount || 1}</td>
@@ -1200,7 +1200,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
               </div>
               <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <label className="space-y-1 sm:col-span-2 relative">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Origem (cliente / fornecedor)</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Origem (cliente / fornecedor)</span>
                   <div className="flex gap-2">
                     <input className={cn(inputCls, 'w-28 font-mono text-xs')} placeholder="Código" value={clientCode} disabled={!canEdit} onChange={(e) => setClientCode(e.target.value)} />
                     <input
@@ -1228,29 +1228,29 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                   )}
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Data</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Data</span>
                   <input type="date" className={inputCls} value={returnDate} disabled={!canEdit} onChange={(e) => setReturnDate(e.target.value)} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nº NF</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nº NF</span>
                   <input className={cn(inputCls, 'font-mono')} placeholder="Ex.: 12450" value={nfNumber} disabled={!canEdit} onChange={(e) => setNfNumber(e.target.value)} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Transportadora</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Transportadora</span>
                   <input className={inputCls} value={carrierName} disabled={!canEdit} onChange={(e) => setCarrierName(e.target.value)} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Recebedor</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Recebedor</span>
                   <input className={inputCls} value={receiverName} disabled={!canEdit} onChange={(e) => setReceiverName(e.target.value)} />
                 </label>
                 <label className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Volumes</span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Volumes</span>
                     {isDraft && itensPreenchidos.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setVolumes(String(suggestedVolumes))}
-                        className="text-[10px] font-bold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
+                        className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
                         title="Calcular volumes automaticamente: cada caixa fechada conta 1 volume + 1 volume para itens avulsos"
                       >
                         Sugerir ({suggestedVolumes})
@@ -1260,7 +1260,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                   <input className={cn(inputCls, 'font-mono')} inputMode="numeric" placeholder="Ex.: 1" value={volumes} disabled={!canEdit} onChange={(e) => setVolumes(e.target.value.replace(/\D/g, '').slice(0, 2))} />
                 </label>
                 <label className="space-y-1 sm:col-span-2 lg:col-span-3">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
                   <input className={inputCls} value={notes} disabled={!canEdit} onChange={(e) => setNotes(e.target.value)} />
                 </label>
               </div>
@@ -1269,7 +1269,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
             <div className="bg-white border border-zinc-200 rounded-2xl shadow-sm">
               <div className="px-4 py-3 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Itens da devolução</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Itens da devolução</span>
                   <span className="text-xs font-mono font-bold text-zinc-600">({itensPreenchidos.length})</span>
                 </div>
                 {isDraft && (
@@ -1290,7 +1290,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                 <div className="px-4 py-3 border-b border-zinc-100 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-end">
                     <label className="space-y-1 relative">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Código, nome ou lote</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Código, nome ou lote</span>
                       <input
                         className={inputCls}
                         placeholder="Digite o código, nome ou lote (Enter seleciona)"
@@ -1323,7 +1323,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                                 <span className="ml-2 text-zinc-600 truncate">{h.description}</span>
                               </div>
                               {h.unidadesPorCaixa ? (
-                                <span className="ml-2 shrink-0 font-mono text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                <span className="ml-2 shrink-0 font-mono text-[11px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                   {h.unidadesPorCaixa} un/cx
                                 </span>
                               ) : null}
@@ -1334,7 +1334,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                     </label>
 
                     <div className="space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Embalagem</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Embalagem</span>
                       <div className="flex rounded-lg border border-zinc-200 p-0.5 bg-zinc-50 h-9 w-48">
                         <button
                           type="button"
@@ -1374,7 +1374,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                     {pendingCaixaFechada ? (
                       <div className="flex items-center gap-2 flex-wrap">
                         <label className="space-y-1 w-24">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Qtd / Caixa</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Qtd / Caixa</span>
                           <input
                             className={cn(inputCls, 'text-center font-mono')}
                             inputMode="numeric"
@@ -1401,7 +1401,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                         </label>
                         <span className="text-zinc-400 font-bold mb-2">×</span>
                         <label className="space-y-1 w-24">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Nº Caixas</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Nº Caixas</span>
                           <input
                             className={cn(inputCls, 'text-center font-mono')}
                             inputMode="numeric"
@@ -1426,7 +1426,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                         </label>
                         <span className="text-zinc-400 font-bold mb-2">=</span>
                         <label className="space-y-1 w-28">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Unidades</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Total Unidades</span>
                           <input
                             className={cn(inputCls, 'text-right font-mono font-bold bg-emerald-50/50 border-emerald-300')}
                             inputMode="decimal"
@@ -1451,7 +1451,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                       </div>
                     ) : (
                       <label className="space-y-1 w-32">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Quantidade (un)</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Quantidade (un)</span>
                         <input
                           className={cn(inputCls, 'text-right font-mono')}
                           inputMode="decimal"
@@ -1471,7 +1471,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                     {conferirNaColeta ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <label className="space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Destino do item</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Destino do item</span>
                           <select
                             className={cn(inputCls, 'font-medium')}
                             value={pendingDisposicao}
@@ -1483,7 +1483,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                           </select>
                         </label>
                         <label className="space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Obs / Ação (opcional)</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Obs / Ação (opcional)</span>
                           <input
                             className={inputCls}
                             placeholder="Ex: trocar válvula, avaria..."
@@ -1504,7 +1504,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
               )}
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[10px]">
+                  <thead className="bg-zinc-50 text-zinc-500 uppercase tracking-wider text-[11px]">
                     <tr>
                       <th className="text-left px-3 py-2 font-bold">Código</th>
                       <th className="text-left px-3 py-2 font-bold">Descrição</th>
@@ -1530,7 +1530,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                               disabled={!isDraft}
                               onClick={() => setLines((p) => p.map((l, i) => i === idx ? { ...l, caixaFechada: !l.caixaFechada } : l))}
                               className={cn(
-                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-all',
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold transition-all',
                                 line.caixaFechada
                                   ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                                   : 'bg-zinc-100 text-zinc-600 border border-zinc-200',
@@ -1545,7 +1545,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                               editingUpcIdx === idx ? (
                                 <div className="flex items-center gap-1 mt-0.5">
                                   <input
-                                    className="w-14 h-5 px-1 text-center font-mono text-[10px] border border-zinc-300 rounded bg-white"
+                                    className="w-14 h-5 px-1 text-center font-mono text-[11px] border border-zinc-300 rounded bg-white"
                                     autoFocus
                                     value={tempUpc}
                                     placeholder="Un/cx"
@@ -1562,7 +1562,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                                   />
                                   <button
                                     type="button"
-                                    className="h-5 px-1 text-[10px] bg-emerald-600 text-white rounded font-bold cursor-pointer"
+                                    className="h-5 px-1 text-[11px] bg-emerald-600 text-white rounded font-bold cursor-pointer"
                                     onClick={() => {
                                       const val = parseInt(tempUpc, 10);
                                       setLines((p) => p.map((l, i) => i === idx ? { ...l, unidadesPorCaixa: val > 0 ? String(val) : '' } : l));
@@ -1583,7 +1583,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                                     }
                                   }}
                                   className={cn(
-                                    'text-[10px] text-zinc-500 font-mono flex items-center gap-0.5',
+                                    'text-[11px] text-zinc-500 font-mono flex items-center gap-0.5',
                                     isDraft ? 'underline hover:text-zinc-800 cursor-pointer' : 'cursor-default'
                                   )}
                                   title={isDraft ? 'Clique para editar unidades por caixa' : undefined}
@@ -1626,7 +1626,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                               <button
                                 type="button"
                                 className={cn(
-                                  'inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer',
+                                  'inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer',
                                   current?.items[idx]?.erpStatus === 'lancado'
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                     : 'bg-amber-50 text-amber-800 border-amber-200',
@@ -1772,7 +1772,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                       </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Conferido</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Conferido</div>
                       <div className="text-lg font-bold font-mono">{conferidos}/{confLines.length}</div>
                     </div>
                   </div>
@@ -1808,7 +1808,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                               setConfLines((p) => p.map((l, i) => i === idx ? { ...l, caixaFechada: nextVal } : l));
                             }}
                             className={cn(
-                              'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-all',
+                              'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-all',
                               line.caixaFechada
                                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                                 : 'bg-zinc-100 text-zinc-600 border border-zinc-200 hover:bg-zinc-200'
@@ -1821,7 +1821,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                             editingUpcIdx === idx ? (
                               <div className="flex items-center gap-1">
                                 <input
-                                  className="w-12 h-6 px-1 text-center font-mono text-[10px] border border-zinc-300 rounded bg-white"
+                                  className="w-12 h-6 px-1 text-center font-mono text-[11px] border border-zinc-300 rounded bg-white"
                                   autoFocus
                                   value={tempUpc}
                                   placeholder="Un/cx"
@@ -1838,7 +1838,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                                 />
                                 <button
                                   type="button"
-                                  className="h-6 px-1.5 text-[10px] bg-emerald-600 text-white rounded font-bold cursor-pointer"
+                                  className="h-6 px-1.5 text-[11px] bg-emerald-600 text-white rounded font-bold cursor-pointer"
                                   onClick={() => {
                                     const val = parseInt(tempUpc, 10);
                                     setConfLines((p) => p.map((l, i) => i === idx ? { ...l, unidadesPorCaixa: val > 0 ? String(val) : '' } : l));
@@ -1855,7 +1855,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                                   setEditingUpcIdx(idx);
                                   setTempUpc(line.unidadesPorCaixa || '');
                                 }}
-                                className="text-[10px] text-zinc-500 hover:text-zinc-800 font-mono underline cursor-pointer"
+                                className="text-[11px] text-zinc-500 hover:text-zinc-800 font-mono underline cursor-pointer"
                                 title="Editar quantidade por caixa"
                               >
                                 {upcNum > 0
@@ -1871,7 +1871,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                       <div className="grid grid-cols-1 sm:grid-cols-[130px_65px_75px_1fr_auto] gap-2 items-center">
                         {/* Lote */}
                         <div>
-                          <span className="block text-[9px] font-bold uppercase tracking-wider text-zinc-400 sm:hidden">Lote</span>
+                          <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 sm:hidden">Lote</span>
                           <input
                             className={cn(inputCls, 'h-8 text-xs font-mono')}
                             placeholder="Lote físico"
@@ -1882,7 +1882,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
 
                         {/* Prevista */}
                         <div>
-                          <span className="block text-[9px] font-bold uppercase tracking-wider text-zinc-400 sm:hidden">Prevista</span>
+                          <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 sm:hidden">Prevista</span>
                           <div className="h-8 px-1.5 rounded-lg border border-zinc-200 bg-zinc-50 font-mono text-xs flex items-center justify-center text-zinc-600" title="Quantidade prevista">
                             {prevista} un
                           </div>
@@ -1890,7 +1890,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
 
                         {/* Conferida */}
                         <div>
-                          <span className="block text-[9px] font-bold uppercase tracking-wider text-zinc-400 sm:hidden">Conferida</span>
+                          <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 sm:hidden">Conferida</span>
                           <input
                             className={cn(inputCls, 'h-8 text-xs font-mono text-center', diverge && 'border-amber-300 bg-amber-50')}
                             inputMode="decimal"
@@ -1958,7 +1958,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                       {isExtraOpen && (
                         <div className="pt-2 border-t border-zinc-100 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-zinc-50/70 p-2.5 rounded-lg">
                           <label className="block space-y-1 sm:col-span-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                               Observação / Ação específica (ex.: trocar válvula, tampa quebrada)
                             </span>
                             <input
@@ -1997,7 +1997,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                             <div className="flex items-center">
                               <button
                                 type="button"
-                                className="text-xs font-bold text-sky-800 hover:text-sky-950 underline cursor-pointer"
+                                className="text-xs font-bold text-zinc-900 hover:text-zinc-900 underline cursor-pointer"
                                 onClick={() => void openFq({ ...item, lotes: line.lotes })}
                               >
                                 Análise FQ {item.fqResultado ? `· ${item.fqResultado}` : '· pendente'}
@@ -2046,7 +2046,7 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
                     ['Descarte', confCurrent.items.filter((i) => i.disposicao === 'descartar').length],
                   ].map(([label, n]) => (
                     <div key={String(label)} className="bg-white border border-zinc-200 rounded-xl px-3 py-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
                       <div className="text-lg font-bold font-mono text-zinc-900">{n}</div>
                     </div>
                   ))}
@@ -2065,39 +2065,39 @@ export default function DevolucoesView({ onBackToHub }: { onBackToHub: () => voi
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <div className="border border-zinc-200 rounded-xl p-3 space-y-2 bg-zinc-50">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Lote original</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Lote original</p>
               <p className="flex justify-between"><span>pH</span><span className="font-mono">{fmtMeasure(fqSpecs?.ph ?? fqItem?.fqPhOriginal)}</span></p>
               <p className="flex justify-between"><span>Viscosidade</span><span className="font-mono">{fmtMeasure(fqSpecs?.viscosidade ?? fqItem?.fqViscosidadeOriginal, ' cP')}</span></p>
               <p className="flex justify-between"><span>Densidade</span><span className="font-mono">{fmtMeasure(fqSpecs?.densidade ?? fqItem?.fqDensidadeOriginal, ' g/cm³')}</span></p>
             </div>
             <div className="border border-zinc-200 rounded-xl p-3 space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Amostra devolvida</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Amostra devolvida</p>
               <label className="block space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">pH medido</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">pH medido</span>
                 <input className={cn(inputCls, 'font-mono')} value={fqPh} onChange={(e) => setFqPh(e.target.value)} />
-                <span className="text-[10px] text-zinc-500">{deltaLabel(fqSpecs?.ph ?? fqItem?.fqPhOriginal, fqPh, false)}</span>
+                <span className="text-[11px] text-zinc-500">{deltaLabel(fqSpecs?.ph ?? fqItem?.fqPhOriginal, fqPh, false)}</span>
               </label>
               <label className="block space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Viscosidade (cP)</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Viscosidade (cP)</span>
                 <input className={cn(inputCls, 'font-mono')} value={fqVisc} onChange={(e) => setFqVisc(e.target.value)} />
-                <span className="text-[10px] text-zinc-500">{deltaLabel(fqSpecs?.viscosidade ?? fqItem?.fqViscosidadeOriginal, fqVisc, true)}</span>
+                <span className="text-[11px] text-zinc-500">{deltaLabel(fqSpecs?.viscosidade ?? fqItem?.fqViscosidadeOriginal, fqVisc, true)}</span>
               </label>
               <label className="block space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Densidade (g/cm³)</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Densidade (g/cm³)</span>
                 <input className={cn(inputCls, 'font-mono')} value={fqDens} onChange={(e) => setFqDens(e.target.value)} />
-                <span className="text-[10px] text-zinc-500">{deltaLabel(fqSpecs?.densidade ?? fqItem?.fqDensidadeOriginal, fqDens, true)}</span>
+                <span className="text-[11px] text-zinc-500">{deltaLabel(fqSpecs?.densidade ?? fqItem?.fqDensidadeOriginal, fqDens, true)}</span>
               </label>
             </div>
           </div>
           <label className="block space-y-1 text-sm mt-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Se aprovar</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Se aprovar</span>
             <select className={inputCls} value={fqAp} onChange={(e) => setFqAp(e.target.value as 'retornar_estoque' | 'trocar_embalagem')}>
               <option value="retornar_estoque">Retorno de estoque</option>
               <option value="trocar_embalagem">Trocar embalagem</option>
             </select>
           </label>
           <label className="block space-y-1 text-sm mt-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Observações</span>
             <textarea className="w-full border border-zinc-200 rounded-lg px-2.5 py-2 min-h-[72px] text-sm" value={fqObs} onChange={(e) => setFqObs(e.target.value)} />
           </label>
           <p className="text-[11px] text-zinc-500 mt-2">Responsável: {getAuthUser()?.displayName || 'Operador'}</p>

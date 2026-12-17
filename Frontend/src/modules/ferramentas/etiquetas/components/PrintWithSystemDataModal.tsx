@@ -18,6 +18,7 @@ import type { LabelTemplate } from '../lib/types';
 import { labelsApi, type CatalogProduct } from '../lib/labelsApi';
 import PrintModal from './PrintModal';
 import { hidratarModelo } from '../lib/hidratar';
+import Modal from '../../../geral/components/ui/Modal';
 
 interface PrintWithSystemDataModalProps {
   template: LabelTemplate;
@@ -134,38 +135,14 @@ export default function PrintWithSystemDataModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[90dvh]">
-        {/* Top Header */}
-        <div className="p-5 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/70 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-blue-600 text-white rounded-xl shadow-xs">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-zinc-900">
-                  Impressão com Auto-Preenchimento do Sistema
-                </h2>
-                <span className="text-[10px] font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-mono">
-                  {template.width_mm}x{template.height_mm}mm
-                </span>
-              </div>
-              <p className="text-xs text-zinc-500">
-                Modelo: <strong>{template.name}</strong> · Os dados do produto e lote são carregados automaticamente
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded-lg cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Impressão com Auto-Preenchimento do Sistema"
+      subtitle={`Modelo: ${template.name} (${template.width_mm}×${template.height_mm}mm) · Os dados do produto e lote são carregados automaticamente`}
+      size="xl"
+    >
+      <div>
         {/* Content Columns: Product Selector (Left) & Lot/Quantity Fields (Right) */}
         <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
           {/* Left Column: Product Search & List */}
@@ -212,14 +189,14 @@ export default function PrintWithSystemDataModal({
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`font-mono text-[11px] font-bold ${
-                              isSelected ? 'text-blue-300' : 'text-blue-600'
+                              isSelected ? 'text-zinc-300' : 'text-zinc-700'
                             }`}
                           >
                             {p.codigo}
                           </span>
                           {p.codigo_barras && (
                             <span
-                              className={`text-[9px] font-mono px-1 py-0.2 rounded ${
+                              className={`text-[11px] font-mono px-1 py-0.2 rounded ${
                                 isSelected ? 'bg-zinc-800 text-zinc-300' : 'bg-zinc-100 text-zinc-500'
                               }`}
                             >
@@ -242,30 +219,30 @@ export default function PrintWithSystemDataModal({
           <div className="md:col-span-7 p-5 overflow-y-auto space-y-4 text-xs text-zinc-700">
             {/* Selected Product Summary Box */}
             {selectedProduct && (
-              <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2">
+              <div className="p-3.5 bg-zinc-50/70 border border-zinc-200 rounded-2xl space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="text-[10px] uppercase tracking-wider font-bold text-blue-700">
+                    <span className="text-[11px] uppercase tracking-wider font-bold text-zinc-900">
                       Produto Selecionado
                     </span>
-                    <h4 className="text-xs font-black text-blue-950 mt-0.5">{selectedProduct.descricao}</h4>
+                    <h4 className="text-xs font-black text-zinc-900 mt-0.5">{selectedProduct.descricao}</h4>
                   </div>
-                  <span className="font-mono text-xs font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded-md">
+                  <span className="font-mono text-xs font-bold text-zinc-900 bg-zinc-100 px-2 py-0.5 rounded-md">
                     Cód: {selectedProduct.codigo}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-1 text-blue-900 font-mono">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-1 text-zinc-900 font-mono">
                   <div>
-                    <span className="text-[10px] text-blue-600 block">EAN-13 (Produto):</span>
+                    <span className="text-[11px] text-zinc-700 block">EAN-13 (Produto):</span>
                     <strong>{selectedProduct.codigo_barras || 'N/A'}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-blue-600 block">DUN-14 (Caixa):</span>
+                    <span className="text-[11px] text-zinc-700 block">DUN-14 (Caixa):</span>
                     <strong>{selectedProduct.codigo_barras_caixa || 'N/A'}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-blue-600 block">Padrão Caixa:</span>
+                    <span className="text-[11px] text-zinc-700 block">Padrão Caixa:</span>
                     <strong>{boxQuantity} un.</strong>
                   </div>
                 </div>
@@ -440,6 +417,6 @@ export default function PrintWithSystemDataModal({
           }}
         />
       )}
-    </div>
+    </Modal>
   );
 }

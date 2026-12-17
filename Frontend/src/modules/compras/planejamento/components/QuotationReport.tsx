@@ -141,7 +141,7 @@ export function QuotationReport({ id, onBack }: QuotationReportProps) {
                   <button
                     onClick={() => handleMoveColumn(idx, 'up')}
                     disabled={idx === 0}
-                    className="p-0.5 hover:bg-zinc-100 rounded disabled:opacity-30 text-[10px]"
+                    className="p-0.5 hover:bg-zinc-100 rounded disabled:opacity-30 text-[11px]"
                     title="Mover esquerda"
                   >
                     ◀
@@ -149,7 +149,7 @@ export function QuotationReport({ id, onBack }: QuotationReportProps) {
                   <button
                     onClick={() => handleMoveColumn(idx, 'down')}
                     disabled={idx === columnOrder.length - 1}
-                    className="p-0.5 hover:bg-zinc-100 rounded disabled:opacity-30 text-[10px]"
+                    className="p-0.5 hover:bg-zinc-100 rounded disabled:opacity-30 text-[11px]"
                     title="Mover direita"
                   >
                     ▶
@@ -280,11 +280,11 @@ export function QuotationReport({ id, onBack }: QuotationReportProps) {
                                 <td key={sid} className={cn(
                                   "px-3 py-2 text-right",
                                   isSelected && "font-bold text-emerald-700",
-                                  isMin && !isSelected && "text-blue-600"
+                                  isMin && !isSelected && "text-zinc-700"
                                 )}>
                                   {fmt(price.unitPrice)}
                                   {price.paymentTerms && (
-                                    <div className="text-[10px] text-zinc-400">{price.paymentTerms}</div>
+                                    <div className="text-[11px] text-zinc-400">{price.paymentTerms}</div>
                                   )}
                                 </td>
                               );

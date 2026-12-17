@@ -214,7 +214,7 @@ export default function ExpedicaoAlocacaoView({
                 <CalendarClock className="h-3.5 w-3.5" />
                 FEFO ({painel.resumo.lotesAlocadosCount ?? 0})
                 {(painel.resumo.alertasFefoCount ?? 0) > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[10px] font-bold">
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
                     {painel.resumo.alertasFefoCount}
                   </span>
                 )}
@@ -228,7 +228,7 @@ export default function ExpedicaoAlocacaoView({
                 <Factory className="h-3.5 w-3.5" />
                 OPs ({painel.resumo.opsChegandoCount ?? 0})
                 {(painel.resumo.opsComAlertaEspaco ?? 0) > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[10px] font-bold">
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
                     {painel.resumo.opsComAlertaEspaco} alerta
                     {(painel.resumo.opsComAlertaEspaco ?? 0) > 1 ? 's' : ''}
                   </span>
@@ -243,7 +243,7 @@ export default function ExpedicaoAlocacaoView({
                 <AlertTriangle className="h-3.5 w-3.5" />
                 Alertas
                 {totalAlertasHeader > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[10px] font-bold">
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
                     {totalAlertasHeader}
                   </span>
                 )}
