@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Edit2,
+  ExternalLink,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -19,18 +20,18 @@ import {
   Plus,
   RefreshCw,
   Save,
-  ShoppingCart,
   Tag,
   Trash2,
   TrendingDown,
   TrendingUp,
   Warehouse,
+  Wrench,
   X,
 } from 'lucide-react';
 import { apiJson } from '../../../geral/lib/http';
 import { usePreviaServidor } from '../../../producao/lib/usePreviaServidor';
 import { useMotivoExclusao } from '../../../producao/lib/useMotivoExclusao';
-import type { AlmoxFamilia, AlmoxMovement, AlmoxOpsItem } from '../types';
+import type { AlmoxFamilia, AlmoxMovement, AlmoxOpsItem, Equipment } from '../types';
 import { SECTION_LABELS } from '../types';
 import Drawer from '../../../geral/components/ui/Drawer';
 
@@ -56,13 +57,16 @@ interface Props {
   item: AlmoxOpsItem;
   movements: AlmoxMovement[];
   familias?: AlmoxFamilia[];
+  linkedEquipments?: Equipment[];
+  maintMap?: Record<string, { equipamento?: string; tipo?: string }>;
   onClose: () => void;
   onSaveConfig: (payload: ItemConfigPayload) => Promise<void>;
   onDeleteItem?: (code: string, motivo: string) => Promise<void>;
   onCountSaved?: () => Promise<void>;
-  onRequestBuy?: (item: AlmoxOpsItem) => Promise<void>;
   onQuickMove?: (item: AlmoxOpsItem, tipo: 'saida' | 'entrada') => void;
   onMoveCategory?: (code: string, newSection: string) => Promise<void>;
+  onOpenEquipment?: (equipmentId: string) => void;
+  onOpenMaintenance?: (equipmentId?: string) => void;
   busy?: boolean;
 }
 
@@ -156,13 +160,16 @@ export default function ItemDrawer({
   item,
   movements,
   familias = [],
+  linkedEquipments = [],
+  maintMap = {},
   onClose,
   onSaveConfig,
   onDeleteItem,
   onCountSaved,
-  onRequestBuy,
   onQuickMove,
   onMoveCategory,
+  onOpenEquipment,
+  onOpenMaintenance,
   busy = false,
 }: Props) {
   const [tab, setTab] = useState<DrawerTab>('visao');
@@ -669,17 +676,60 @@ export default function ItemDrawer({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (onRequestBuy) void onRequestBuy(item);
-                    }}
-                    disabled={busy || savingAction}
+                    onClick={() => setTab('config')}
                     className="inline-flex items-center justify-center gap-1.5 p-3 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-bold text-xs transition-all cursor-pointer"
                   >
-                    <ShoppingCart className="h-4 w-4 text-zinc-600" />
-                    Pedir Compra
+                    <Edit2 className="h-4 w-4 text-zinc-600" />
+                    Editar
                   </button>
                 </div>
               </div>
+
+              {linkedEquipments.length > 0 && (
+                <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5 shadow-xs">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Equipamentos Vinculados ({linkedEquipments.length})
+                  </span>
+                  <div className="space-y-2">
+                    {linkedEquipments.map((eq) => (
+                      <div
+                        key={eq.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-zinc-900 truncate">{eq.name}</p>
+                          <p className="text-[11px] font-mono text-zinc-500">
+                            {eq.code}
+                            {eq.sector ? ` · ${eq.sector}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {onOpenEquipment && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenEquipment(eq.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-xs font-semibold text-zinc-800 cursor-pointer"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              Abrir máquina
+                            </button>
+                          )}
+                          {onOpenMaintenance && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMaintenance(eq.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-xs font-semibold text-zinc-800 cursor-pointer"
+                            >
+                              <Wrench className="h-3 w-3" />
+                              Manutenções
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Quick Category Move Dropdown */}
               <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -941,7 +991,11 @@ export default function ItemDrawer({
                             >
                               {isSaida ? 'Consumo Apurado' : 'Entrada'}
                             </span>
-                            <span className="font-bold text-zinc-800">{m.reason || 'Contagem semanal'}</span>
+                            <span className="font-bold text-zinc-800">
+                              {(m.documentRef && maintMap[m.documentRef]
+                                ? `${maintMap[m.documentRef].tipo ? `Manutenção (${maintMap[m.documentRef].tipo})` : 'Manutenção'}${maintMap[m.documentRef].equipamento ? ` · ${maintMap[m.documentRef].equipamento}` : ''}`
+                                : m.reason) || 'Contagem semanal'}
+                            </span>
                           </div>
                           <p className="text-[11px] text-zinc-400 font-mono">{dataBr(m.occurredAt)}</p>
                         </div>

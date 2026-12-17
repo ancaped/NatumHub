@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownRight,
   ArrowLeft,
+  ArrowUpRight,
   Calendar,
   CalendarClock,
   Camera,
@@ -26,7 +28,6 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  ShoppingCart,
   Trash2,
   Truck,
   Wrench,
@@ -36,9 +37,10 @@ import { apiJson } from '../../geral/lib/http';
 import { SeletorSetor } from '../../geral/components/ui/SeletorColaborador';
 import { useMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import AppLayout from '../../geral/components/layout/AppLayout';
-import { FilterToolbar } from '../../geral/components/ui';
+import { FilterToolbar, useAviso } from '../../geral/components/ui';
 import Modal from '../../geral/components/ui/Modal';
-import type { AlmoxOpsItem, Demand, Equipment, EquipmentPecaStat, Maintenance, MaintenancePart } from '../ops/types';
+import { MovimentoRapidoModal } from '../almoxarifado/components/MovimentoRapidoModal';
+import type { AlmoxOpsItem, Equipment, EquipmentPecaStat, Maintenance, MaintenancePart } from '../ops/types';
 
 interface Props {
   onBackToHub: () => void;
@@ -46,6 +48,7 @@ interface Props {
   initialEquipmentId?: string | null;
   focusTicket?: number;
   onOpenMaintenance?: (equipmentId: string) => void;
+  onOpenStockItem?: (itemCode: string) => void;
 }
 
 type DetailTab = 'dados' | 'manutencoes' | 'pecas' | 'fotos';
@@ -276,8 +279,10 @@ export default function EquipamentosView({
   initialEquipmentId,
   focusTicket = 0,
   onOpenMaintenance,
+  onOpenStockItem,
 }: Props) {
   const { pedirMotivo, elemento: motivoElemento } = useMotivoExclusao();
+  const { avisar, aviso: avisoElemento } = useAviso();
   const [statusFiltro, setStatusFiltro] = useState<'todos' | 'ativos' | 'manutencao' | 'baixados'>('todos');
   const [selectedFamily, setSelectedFamily] = useState<string>('todas');
   const [equipments, setEquipments] = useState<Equipment[]>([]);
@@ -312,38 +317,13 @@ export default function EquipamentosView({
   });
   const [mtParts, setMtParts] = useState<{ itemCode: string; quantity: string; replaced: boolean }[]>([]);
 
-  const [eqDemands, setEqDemands] = useState<Demand[]>([]);
-  const [pecaDemandModal, setPecaDemandModal] = useState<{
-    open: boolean;
-    itemCode?: string;
-    description?: string;
-  } | null>(null);
-  const [pecaDemandForm, setPecaDemandForm] = useState({
-    itemCode: '',
-    description: '',
-    qty: '1',
-    urgency: 'normal',
-    requestedBy: '',
-    notes: '',
-  });
-
-  const loadDemandsForEq = useCallback(async (eqId: string, eqCode?: string) => {
-    try {
-      const res = await apiJson<{ demands: Demand[] }>('/almox/demands');
-      const filtered = (res.demands ?? []).filter(
-        (d) => d.equipmentId === eqId || (eqCode && d.equipmentName && d.equipmentName.includes(eqCode))
-      );
-      setEqDemands(filtered);
-    } catch {
-      setEqDemands([]);
-    }
-  }, []);
+  const [quickMove, setQuickMove] = useState<{ item: AlmoxOpsItem; tipo: 'saida' | 'entrada' } | null>(null);
 
   const loadPark = useCallback(async () => {
     const [eq, mt, pecas] = await Promise.all([
       apiJson<{ equipments: Equipment[] }>('/almox/equipments'),
       apiJson<{ maintenances: Maintenance[] }>('/almox/maintenances'),
-      apiJson<{ items: AlmoxOpsItem[] }>('/almox/items?section=pecas&onlyActive=false').catch(() => ({ items: [] })),
+      apiJson<{ items: AlmoxOpsItem[] }>('/almox/items?onlyActive=false').catch(() => ({ items: [] })),
     ]);
     setEquipments(eq.equipments ?? []);
     setMaintenances(mt.maintenances ?? []);
@@ -380,72 +360,35 @@ export default function EquipamentosView({
       ]);
       setDetail(eqRes.equipment);
       setFotos(fotoRes.fotos ?? []);
-      void loadDemandsForEq(id, eqRes.equipment.code);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Erro ao abrir o equipamento');
     } finally {
       setDetailLoading(false);
     }
-  }, [loadDemandsForEq]);
+  }, []);
 
-  const openPecaDemand = (itemCode?: string, description?: string) => {
-    setPecaDemandForm({
-      itemCode: itemCode || '',
-      description: description || '',
-      qty: '1',
-      urgency: 'normal',
-      requestedBy: '',
-      notes: '',
-    });
-    setPecaDemandModal({ open: true, itemCode, description });
-  };
-
-  const submitPecaDemand = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!detail) return;
-    if (!pecaDemandForm.description.trim()) {
-      setError('Informe o item ou peça a ser solicitada.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const body = {
-        title: pecaDemandForm.description.trim(),
-        qty: Number(pecaDemandForm.qty) || 1,
-        requestedBy: pecaDemandForm.requestedBy.trim() || 'Manutenção',
-        notes: pecaDemandForm.notes ? `[Equipamento: ${detail.code} - ${detail.name}] ${pecaDemandForm.notes}` : `[Equipamento: ${detail.code} - ${detail.name}]`,
-        origin: 'manutencao',
-        urgency: pecaDemandForm.urgency,
-        sector: detail.sector || null,
-        equipmentId: detail.id,
-        equipmentName: `${detail.code} - ${detail.name}`,
-        items: pecaDemandForm.itemCode
-          ? [{
-              itemCode: pecaDemandForm.itemCode,
-              description: pecaDemandForm.description.trim(),
-              qtyRequested: Number(pecaDemandForm.qty) || 1,
-            }]
-          : [],
-      };
-      await apiJson('/almox/demands?confirmar=true', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
-      setPecaDemandModal(null);
-      await loadDemandsForEq(detail.id, detail.code);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erro ao solicitar compra de peça');
-    } finally {
-      setBusy(false);
-    }
+  const openQuickPecaMove = (p: EquipmentPecaStat, tipo: 'saida' | 'entrada') => {
+    const found = pecasCatalog.find((x) => x.code === p.itemCode);
+    const fallbackItem: AlmoxOpsItem = found || {
+      code: p.itemCode,
+      description: p.description || p.itemCode,
+      unit: 'UN',
+      active: true,
+      minQty: 0,
+      idealQty: 0,
+      qtyOnHand: p.qtyOnHand,
+      avgUnitCost: 0,
+      belowMin: false,
+      section: 'pecas',
+      source: 'local',
+    };
+    setQuickMove({ item: fallbackItem, tipo });
   };
 
   const closeDetail = () => {
     setSelectedId(null);
     setDetail(null);
     setFotos([]);
-    setEqDemands([]);
   };
 
   const filtered = useMemo(() => {
@@ -813,6 +756,7 @@ export default function EquipamentosView({
       }
     >
       {motivoElemento}
+      {avisoElemento}
       <div className="space-y-4">
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold px-4 py-3 flex items-center gap-2">
@@ -831,7 +775,6 @@ export default function EquipamentosView({
             setEqForm={setEqForm}
             pecasCatalog={pecasCatalog}
             maintenances={eqMaints}
-            eqDemands={eqDemands}
             detailTab={detailTab}
             setDetailTab={setDetailTab}
             onBack={closeDetail}
@@ -841,7 +784,8 @@ export default function EquipamentosView({
             onTogglePeca={togglePecaAssoc}
             onNewOs={() => abrirManutencao(selectedId)}
             onUpdateMaint={updateMaintStatus}
-            onOpenPecaDemand={openPecaDemand}
+            onQuickPecaMove={openQuickPecaMove}
+            onOpenStockItem={onOpenStockItem}
           />
         ) : (
           <>
@@ -1262,105 +1206,19 @@ export default function EquipamentosView({
           </Modal>
         )}
 
-        {/* Modal de Solicitação de Peça para Compras */}
-        {pecaDemandModal?.open && detail && (
-          <Modal
-            isOpen={pecaDemandModal.open}
-            onClose={() => setPecaDemandModal(null)}
-            title="Solicitar Peça de Reposição para Compras"
-          >
-            <form onSubmit={(e) => void submitPecaDemand(e)} className="space-y-4">
-              <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-200">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">Equipamento de Destino</span>
-                <p className="font-bold text-sm text-zinc-900">{detail.code} — {detail.name}</p>
-                {detail.sector && <p className="text-xs text-zinc-500">Setor: {detail.sector}</p>}
-              </div>
-
-              <label className="block space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  Item / Peça de Reposição *
-                </span>
-                <input
-                  required
-                  value={pecaDemandForm.description}
-                  onChange={(e) => setPecaDemandForm((f) => ({ ...f, description: e.target.value }))}
-                  placeholder="Ex: Rolamento 6204 DDU, Mangueira PU 8mm, Sensor Óptico..."
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm bg-white min-h-11 focus:outline-none focus:ring-2 focus:ring-zinc-900 font-semibold"
-                />
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1 block">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Quantidade *</span>
-                  <input
-                    type="number"
-                    min="0.1"
-                    step="any"
-                    required
-                    value={pecaDemandForm.qty}
-                    onChange={(e) => setPecaDemandForm((f) => ({ ...f, qty: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm bg-white min-h-11 focus:outline-none focus:ring-2 focus:ring-zinc-900 font-bold"
-                  />
-                </label>
-
-                <label className="space-y-1 block">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Urgência</span>
-                  <select
-                    value={pecaDemandForm.urgency}
-                    onChange={(e) => setPecaDemandForm((f) => ({ ...f, urgency: e.target.value }))}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm bg-white min-h-11 focus:outline-none focus:ring-2 focus:ring-zinc-900 font-semibold"
-                  >
-                    <option value="baixa">🟢 Baixa (Estoque)</option>
-                    <option value="normal">🟡 Normal (Reposição)</option>
-                    <option value="alta">🟠 Alta (Máquina em risco)</option>
-                    <option value="critica">🔴 Crítica (MÁQUINA PARADA)</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="space-y-1 block">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Solicitante *</span>
-                <input
-                  required
-                  value={pecaDemandForm.requestedBy}
-                  onChange={(e) => setPecaDemandForm((f) => ({ ...f, requestedBy: e.target.value }))}
-                  placeholder="Nome do técnico ou operador solicitante"
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm bg-white min-h-11 focus:outline-none focus:ring-2 focus:ring-zinc-900"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  Motivo / Justificativa / Especificações
-                </span>
-                <textarea
-                  value={pecaDemandForm.notes}
-                  onChange={(e) => setPecaDemandForm((f) => ({ ...f, notes: e.target.value }))}
-                  rows={2}
-                  placeholder="Descreva por que a peça é necessária, se quebrou ou é preventiva..."
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900"
-                />
-              </label>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100">
-                <button
-                  type="button"
-                  onClick={() => setPecaDemandModal(null)}
-                  className="px-4 py-2.5 text-xs font-bold rounded-xl border border-zinc-200 hover:bg-zinc-50 cursor-pointer min-h-11"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50 min-h-11 shadow-xs"
-                >
-                  <ShoppingCart className="h-4 w-4" />
-                  Enviar para a Fila de Compras
-                </button>
-              </div>
-            </form>
-          </Modal>
+        {quickMove && detail && (
+          <MovimentoRapidoModal
+            item={quickMove.item}
+            tipoInicial={quickMove.tipo}
+            setorInicial={detail.sector || 'Manutenção'}
+            motivoInicial={`Peça para ${detail.code} - ${detail.name}`}
+            onClose={() => setQuickMove(null)}
+            onConcluido={async (msg) => {
+              avisar(msg, 'sucesso');
+              await loadPark();
+              if (selectedId) await openDetail(selectedId);
+            }}
+          />
         )}
       </div>
     </AppLayout>
@@ -1851,7 +1709,6 @@ function EquipmentDetail({
   setEqForm,
   pecasCatalog,
   maintenances,
-  eqDemands,
   detailTab,
   setDetailTab,
   onBack,
@@ -1861,7 +1718,8 @@ function EquipmentDetail({
   onTogglePeca,
   onNewOs,
   onUpdateMaint,
-  onOpenPecaDemand,
+  onQuickPecaMove,
+  onOpenStockItem,
 }: {
   detail: Equipment | null;
   loading: boolean;
@@ -1871,7 +1729,6 @@ function EquipmentDetail({
   setEqForm: React.Dispatch<React.SetStateAction<ReturnType<typeof emptyEqForm>>>;
   pecasCatalog: AlmoxOpsItem[];
   maintenances: Maintenance[];
-  eqDemands: Demand[];
   detailTab: DetailTab;
   setDetailTab: (t: DetailTab) => void;
   onBack: () => void;
@@ -1881,7 +1738,8 @@ function EquipmentDetail({
   onTogglePeca: (code: string) => void;
   onNewOs: () => void;
   onUpdateMaint: (id: string, status: string) => void;
-  onOpenPecaDemand: (itemCode?: string, description?: string) => void;
+  onQuickPecaMove: (p: EquipmentPecaStat, tipo: 'saida' | 'entrada') => void;
+  onOpenStockItem?: (itemCode: string) => void;
 }) {
   const st = statusMeta(detail?.status);
   const famKey = detail ? detectEquipmentFamily(detail) : 'envase_producao';
@@ -2127,22 +1985,22 @@ function EquipmentDetail({
             <div className="p-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/50">
               <div>
                 <h4 className="font-bold text-sm text-zinc-900">Peças de Reposição e Consumíveis Vinculados</h4>
-                <p className="text-xs text-zinc-500">Saldo em tempo real no almoxarifado para reposições desta máquina.</p>
+                <p className="text-xs text-zinc-500">Saldo em tempo real no almoxarifado para reposições e trocas desta máquina.</p>
               </div>
               <button
                 type="button"
-                onClick={() => onOpenPecaDemand()}
+                onClick={onNewOs}
                 className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white cursor-pointer shadow-xs shrink-0"
               >
-                <ShoppingCart className="h-3.5 w-3.5" />
-                + Solicitar Peça para Compras
+                <Wrench className="h-3.5 w-3.5" />
+                Registrar Manutenção
               </button>
             </div>
 
             {(detail?.pecas || []).length === 0 ? (
               <div className="p-8 text-center space-y-2">
                 <p className="text-sm text-zinc-500">Nenhuma peça vinculada previamente a este equipamento.</p>
-                <p className="text-xs text-zinc-400">Você pode solicitar peças novas pelo botão acima ou vinculá-las na aba "Ficha Técnica".</p>
+                <p className="text-xs text-zinc-400">Vincule peças do almoxarifado na aba "Ficha Técnica" para acompanhar trocas e saldo por aqui.</p>
               </div>
             ) : (
               <div className="divide-y divide-zinc-100">
@@ -2158,9 +2016,9 @@ function EquipmentDetail({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        <p className="text-base font-black text-zinc-900">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="text-right mr-1">
+                        <p className={`text-base font-black ${p.qtyOnHand <= 0 ? 'text-red-700' : 'text-zinc-900'}`}>
                           {p.qtyOnHand.toLocaleString('pt-BR')}
                         </p>
                         <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">em estoque</p>
@@ -2178,72 +2036,35 @@ function EquipmentDetail({
 
                       <button
                         type="button"
-                        onClick={() => onOpenPecaDemand(p.itemCode, p.description || p.itemCode)}
-                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-800 cursor-pointer shadow-xs"
-                        title="Pedir reposição desta peça para compras"
+                        onClick={() => onQuickPecaMove(p, 'saida')}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white cursor-pointer"
+                        title="Registrar retirada de peça para esta máquina"
                       >
-                        <ShoppingCart className="h-3.5 w-3.5 text-zinc-500" />
-                        Pedir Peça
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        Retirar
                       </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
 
-          {/* Fila de Compras e Reposições Solicitadas para esta Máquina */}
-          <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-xs">
-            <div className="p-4 border-b border-zinc-100 flex items-center justify-between">
-              <div>
-                <h4 className="font-bold text-sm text-zinc-900 flex items-center gap-1.5">
-                  <ShoppingCart className="h-4 w-4 text-zinc-700" /> Fila de Compras desta Máquina ({eqDemands.length})
-                </h4>
-                <p className="text-xs text-zinc-500">Rastreabilidade de pedidos de peças e suprimentos para este equipamento.</p>
-              </div>
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => onQuickPecaMove(p, 'entrada')}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 cursor-pointer"
+                        title="Registrar entrada desta peça"
+                      >
+                        <ArrowDownRight className="h-3.5 w-3.5 text-emerald-700" />
+                        Entrada
+                      </button>
 
-            {eqDemands.length === 0 ? (
-              <p className="text-sm text-zinc-400 p-8 text-center italic">
-                Nenhuma solicitação de compra aberta ou registrada para esta máquina.
-              </p>
-            ) : (
-              <div className="divide-y divide-zinc-100">
-                {eqDemands.map((d) => (
-                  <div key={d.id} className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-zinc-50/50">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-zinc-700 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded">
-                          {d.trackingCode || 'SOL'}
-                        </span>
-                        <h5 className="font-bold text-sm text-zinc-900 truncate">{d.title}</h5>
-                        <span className="text-xs font-bold text-zinc-500 bg-zinc-50 px-2 py-0.5 rounded border border-zinc-200">
-                          Qtd: {d.qty ?? 1}
-                        </span>
-                      </div>
-                      <p className="text-xs text-zinc-500">
-                        Solicitado por <strong className="text-zinc-700">{d.requestedBy || 'Operador'}</strong> em {formatDate(d.createdAt)}
-                        {d.urgency && d.urgency !== 'normal' && (
-                          <span className={`ml-2 text-[11px] font-bold uppercase px-1.5 py-0.5 rounded ${
-                            d.urgency === 'critica' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            Urgência {d.urgency}
-                          </span>
-                        )}
-                      </p>
-                      {d.notes && <p className="text-xs text-zinc-500 italic mt-0.5">Obs: {d.notes}</p>}
-                    </div>
-
-                    <div className="shrink-0 flex items-center gap-2">
-                      <span className={`text-[11px] font-bold uppercase px-2.5 py-1 rounded-full border ${
-                        d.status === 'recebida'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : d.status === 'comprada'
-                          ? 'bg-zinc-50 text-zinc-900 border-zinc-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
-                      }`}>
-                        {d.status === 'recebida' ? '✓ Recebido no Almox.' : d.status === 'comprada' ? '🛒 Comprado (Trânsito)' : '⏳ Pendente de Compra'}
-                      </span>
+                      {onOpenStockItem && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStockItem(p.itemCode)}
+                          className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700 cursor-pointer"
+                          title="Abrir item no Almoxarifado"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
+                          Ver no Estoque
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

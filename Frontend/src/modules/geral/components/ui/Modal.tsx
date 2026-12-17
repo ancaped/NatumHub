@@ -55,7 +55,9 @@ export default function Modal({
       <div className="absolute inset-0 cursor-default" onClick={onClose} />
       
       {/* Modal Box */}
-      <div 
+      <div
+        role="dialog"
+        aria-modal="true"
         className={cn(
           "bg-white rounded-2xl shadow-2xl w-full overflow-hidden flex flex-col max-h-[90dvh] text-left relative z-10 animate-in fade-in zoom-in-95 duration-200 border border-zinc-200",
           sizeClasses[size]

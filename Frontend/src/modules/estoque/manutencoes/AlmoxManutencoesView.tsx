@@ -958,7 +958,7 @@ function MaintForm({
           </button>
           <button
             type="submit"
-            disabled={busy || !equipmentId}
+            disabled={busy || (!isAvulsa && !equipmentId) || (isAvulsa && !avulsaTipo.trim())}
             className="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50 min-h-11 shadow-xs"
           >
             Salvar Ordem
