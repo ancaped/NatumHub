@@ -15,7 +15,7 @@ function DuracaoEstoque({ dias }: { dias: number }) {
       <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
         <div className={`h-full rounded-full ${cor}`} style={{ width: `${largura}%` }} />
       </div>
-      <div className="text-[10px] text-zinc-500 mt-1">{semConsumo ? 'Sem consumo' : `${Math.round(dias)} dias`}</div>
+      <div className="text-[11px] text-zinc-500 mt-1">{semConsumo ? 'Sem consumo' : `${Math.round(dias)} dias`}</div>
     </div>
   );
 }
@@ -110,7 +110,7 @@ export function ProgramadasTab({
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <div className="bg-white rounded-xl border border-zinc-200 p-3.5 shadow-sm flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-blue-50 text-blue-600 shrink-0">
+          <div className="p-2.5 rounded-lg bg-zinc-100 text-zinc-800 shrink-0">
             <CalendarClock size={20} />
           </div>
           <div>
@@ -204,7 +204,7 @@ export function ProgramadasTab({
           </div>
         ) : programadasList.length === 0 ? (
           <div className="p-12 text-center text-zinc-500 flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-full bg-zinc-100 text-zinc-700 flex items-center justify-center">
               <CalendarClock size={24} />
             </div>
             <div className="text-base font-bold text-zinc-800">
@@ -226,7 +226,7 @@ export function ProgramadasTab({
                   <th 
                     style={{ width: '10%', cursor: 'pointer' }}
                     onClick={() => toggleSort('codigo', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       REF
@@ -236,7 +236,7 @@ export function ProgramadasTab({
                   <th 
                     style={{ width: '32%', cursor: 'pointer' }}
                     onClick={() => toggleSort('descricao', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       Descrição / Linha
@@ -246,7 +246,7 @@ export function ProgramadasTab({
                   <th 
                     style={{ width: '12%', cursor: 'pointer' }}
                     onClick={() => toggleSort('estoque_futuro_com_producao', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right"
                     title="EFP = Estoque + Produção − Pedidos (disponível projetado)"
                   >
                     <div className="flex items-center gap-1 justify-end">
@@ -254,13 +254,13 @@ export function ProgramadasTab({
                       <SortIcon field="estoque_futuro_com_producao" activeField={sortField} activeDir={sortDir} />
                     </div>
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px]">
+                  <th className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px]">
                     Duração
                   </th>
                   <th 
                     style={{ width: '12%', cursor: 'pointer' }}
                     onClick={() => toggleSort('producao_programada_disparo', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right"
                     title="Gatilho: quando EFP for menor ou igual a este valor, dispara a ordem de produção"
                   >
                     <div className="flex items-center gap-1 justify-end">
@@ -271,7 +271,7 @@ export function ProgramadasTab({
                   <th 
                     style={{ width: '12%', cursor: 'pointer' }}
                     onClick={() => toggleSort('producao_programada_objetivo', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right"
                     title="Lote padrão a produzir a cada ciclo de disparo"
                   >
                     <div className="flex items-center gap-1 justify-end">
@@ -282,7 +282,7 @@ export function ProgramadasTab({
                   <th 
                     style={{ width: '12%', cursor: 'pointer' }}
                     onClick={() => toggleSort('status', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors"
                   >
                     <div className="flex items-center gap-1">
                       Status Disparo
@@ -292,7 +292,7 @@ export function ProgramadasTab({
                   <th 
                     style={{ width: '10%', cursor: 'pointer' }}
                     onClick={() => toggleSort('producao_recomendada', sortField, setSortField, sortDir, setSortDir)}
-                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right"
+                    className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right"
                     title="Sugestão de lote quando o gatilho de disparo é atingido"
                   >
                     <div className="flex items-center gap-1 justify-end">
@@ -300,7 +300,7 @@ export function ProgramadasTab({
                       <SortIcon field="producao_recomendada" activeField={sortField} activeDir={sortDir} />
                     </div>
                   </th>
-                  <th style={{ width: '10%', textAlign: 'center' }} className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[10px]">
+                  <th style={{ width: '10%', textAlign: 'center' }} className="px-4 py-3 font-bold text-zinc-655 uppercase tracking-wider text-[11px]">
                     Ações
                   </th>
                 </tr>
@@ -334,24 +334,24 @@ export function ProgramadasTab({
                           </button>
                         </div>
                         <div className="product-subinfo flex flex-wrap gap-1.5 mt-1 items-center">
-                          <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {rotuloLinhaProducao(configs, p.linha_prefix, p.nome_linha)}</span>
-                          <span className="text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded flex items-center gap-1">
+                          <span className="text-[11px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {rotuloLinhaProducao(configs, p.linha_prefix, p.nome_linha)}</span>
+                          <span className="text-[11px] font-semibold bg-zinc-100 text-zinc-800 border border-zinc-200 px-1.5 py-0.5 rounded flex items-center gap-1">
                             <CalendarClock size={10} /> Programada
                           </span>
                           {p.base && <span className="base-badge">Base: {p.base}</span>}
                           {!p.has_formulation && (
-                            <span className="hidden-badge" style={{ backgroundColor: 'rgb(244 63 94)', color: '#fff', fontWeight: 'bold' }} title="Produto sem receita cadastrada no sistema">
+                            <span className="hidden-badge bg-red-600 text-white font-bold" title="Produto sem receita cadastrada no sistema">
                               Sem Fórmula
                             </span>
                           )}
                           {p.missing_ingredients && p.missing_ingredients.length > 0 && (
-                            <span className="overrides-indicator" style={{ backgroundColor: 'rgb(245 158 11)', color: '#fff', fontWeight: 'bold' }} title={`Itens faltando para a sugestão de produção: ${p.missing_ingredients.join(', ')}`}>
+                            <span className="overrides-indicator bg-amber-600 text-white font-bold" title={`Itens faltando para a sugestão de produção: ${p.missing_ingredients.join(', ')}`}>
                               Falta Insumos ({p.missing_ingredients.length})
                             </span>
                           )}
                         </div>
                         {p.observacao && (
-                          <div className="observation-text flex items-center gap-1 mt-1 text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-100 w-fit" title="Restrição de produção">
+                          <div className="observation-text flex items-center gap-1 mt-1 text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 w-fit" title="Restrição de produção">
                             <AlertTriangle size={11} className="shrink-0" />
                             <span>Obs: {p.observacao}</span>
                           </div>
@@ -361,7 +361,7 @@ export function ProgramadasTab({
                         <span className={isDisparado ? 'text-red-600 font-extrabold text-sm' : 'text-zinc-900 font-bold'}>
                           {efp.toLocaleString('pt-BR')} un
                         </span>
-                        <div className="text-[10px] text-zinc-400 font-semibold mt-0.5">
+                        <div className="text-[11px] text-zinc-400 font-semibold mt-0.5">
                           <span>Est: {p.estoque}</span>
                           {' | '}
                           <span>Prod: {p.producao}</span>
@@ -376,13 +376,13 @@ export function ProgramadasTab({
                         <div className="inline-flex items-center gap-1 bg-zinc-100 px-2 py-0.5 rounded text-zinc-800 font-mono font-bold">
                           ≤ {disparo.toLocaleString('pt-BR')} un
                         </div>
-                        <div className="text-[10px] text-zinc-400 mt-0.5">Ponto de Disparo</div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5">Ponto de Disparo</div>
                       </td>
                       <td className="px-4 py-2.5 border-b border-zinc-150 align-middle text-right font-semibold text-zinc-700">
-                        <div className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 px-2 py-0.5 rounded font-mono font-bold">
+                        <div className="inline-flex items-center gap-1 bg-zinc-100 text-zinc-900 px-2 py-0.5 rounded font-mono font-bold">
                           {objetivo.toLocaleString('pt-BR')} un
                         </div>
-                        <div className="text-[10px] text-zinc-400 mt-0.5">Lote Padrão</div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5">Lote Padrão</div>
                       </td>
                       <td className="px-4 py-2.5 border-b border-zinc-150 align-middle">
                         {isDisparado ? (

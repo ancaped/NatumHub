@@ -99,7 +99,7 @@ export default function LimparFilaDrawer({
             {previa.itens.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-2 px-2.5 py-2">
                 <span className="font-semibold text-zinc-900 truncate">{i.descricao}</span>
-                <span className="font-mono text-[10px] text-zinc-600 shrink-0">
+                <span className="font-mono text-[11px] text-zinc-600 shrink-0">
                   {i.codigo_produto}
                   {i.quantidade_kg ? ` • ${Number(i.quantidade_kg).toLocaleString('pt-BR')} kg` : ''}
                 </span>
@@ -126,7 +126,7 @@ export default function LimparFilaDrawer({
               placeholder="Ex.: recomeçar a fila da semana"
               className="px-2 py-1.5 max-md:min-h-11 border border-zinc-200 rounded-lg"
             />
-            <span className="text-[10px] text-zinc-500">Limpar não marca os produtos como descartados no estoque/MRP; só esvazia a fila e fica na auditoria.</span>
+            <span className="text-[11px] text-zinc-500">Limpar não marca os produtos como descartados no estoque/MRP; só esvazia a fila e fica na auditoria.</span>
           </div>
         )}
       </div>

@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { api } from '../../../geral/lib/api';
 import SeletorColaborador from '../../../geral/components/ui/SeletorColaborador';
+import { useAviso } from '../../../geral/components/ui';
+import { ConfirmDialog } from '../../../geral/components/ui/ConfirmDialog';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 import {
   FiscoQuimicaPattern,
   FiscoQuimicaAgent,
@@ -236,7 +239,7 @@ function CatalogSelect({
 
   return (
     <div className="space-y-1">
-      <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">{label}</span>
+      <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">{label}</span>
       <div className="flex gap-2">
         <select
           value={value}
@@ -377,6 +380,8 @@ export function AnalysisCreationFlow({
   onCancelEdit,
 }: AnalysisCreationFlowProps) {
   const isEditingInCorrecao = isAnalysisInCorrection(editingAnalysis);
+  const { avisar, aviso } = useAviso();
+  const [confirmLimpar, setConfirmLimpar] = useState(false);
 
   // Lote / Identificação
   const [formBatch, setFormBatch] = useState(initialBatch || '');
@@ -808,8 +813,7 @@ export function AnalysisCreationFlow({
     adjPhBatchSize
   ]);
 
-  const handleClearDraft = () => {
-    if (!confirm('Deseja limpar todos os campos preenchidos e iniciar um novo laudo?')) return;
+  const resetDraft = () => {
     try {
       localStorage.removeItem('natum_hub_fq_draft');
     } catch (_) {}
@@ -845,6 +849,10 @@ export function AnalysisCreationFlow({
     setAdditionSteps([
       { id: '1', stepNumber: 1, addedGrams: 1, cumulativeGrams: 1, measuredViscosity: null, notes: '' }
     ]);
+  };
+
+  const handleClearDraft = () => {
+    setConfirmLimpar(true);
   };
 
   const normalizeCode = (code: string) => code.replace(/\./g, '').trim().toLowerCase();
@@ -883,7 +891,7 @@ export function AnalysisCreationFlow({
       onAgentsChanged?.();
     } catch (err) {
       console.error(err);
-      alert('Não foi possível cadastrar o agente.');
+      avisar('Não foi possível cadastrar o agente.', 'erro');
     }
   };
 
@@ -1356,11 +1364,11 @@ export function AnalysisCreationFlow({
 
   const handleSaveAnalysis = async (andPrint: boolean = false, isEmCorrecao: boolean = false) => {
     if (!formBatch.trim()) {
-      alert('Informe o número do lote.');
+      avisar('Informe o número do lote.', 'erro');
       return;
     }
     if (formBatchLoading) {
-      alert('Aguarde a consulta do lote terminar antes de salvar.');
+      avisar('Aguarde a consulta do lote terminar antes de salvar.', 'info');
       return;
     }
     // Confere no servidor (a lista da tela só tem os laudos recentes).
@@ -1370,16 +1378,16 @@ export function AnalysisCreationFlow({
         const doLote = await api.getFiscoQuimicaAnalyses({ lote: formBatch.trim(), limite: 20 });
         laudoDoLote = doLote.find((a) => a.id !== editingAnalysis?.id) || null;
       } catch (err) {
-        alert(`Não foi possível conferir se o lote ${formBatch.trim()} já tem laudo: ${err instanceof Error ? err.message : String(err)}`);
+        avisar(`Não foi possível conferir se o lote ${formBatch.trim()} já tem laudo: ${mensagemErroApi(err)}`, 'erro');
         return;
       }
     }
     if (laudoDoLote) {
-      alert(`Não é permitido cadastrar mais de um laudo para o mesmo lote (Lote ${formBatch.trim()}).\n\nEste lote já possui uma análise registrada para "${laudoDoLote.productName}".\nPara fazer alterações ou correções, localize o lote na aba "Histórico de Laudos" e clique em "Editar".`);
+      avisar(`Não é permitido cadastrar mais de um laudo para o mesmo lote (Lote ${formBatch.trim()}). Já existe análise para "${laudoDoLote.productName}". Para alterar, localize o lote no Histórico de Laudos e clique em Editar.`, 'erro');
       return;
     }
     if (!formProductCode) {
-      alert('Selecione ou identifique um produto válido para este lote.');
+      avisar('Selecione ou identifique um produto válido para este lote.', 'erro');
       return;
     }
 
@@ -1391,7 +1399,7 @@ export function AnalysisCreationFlow({
     const lastDoseVisc = [...additionSteps].reverse().find((step) => Number(step.measuredViscosity) > 0);
     const doseSum = additionSteps.reduce((sum, step) => sum + (Number(step.addedGrams) || 0), 0);
     if (!isEmCorrecao && (phClean === '' || (viscClean === '' && !lastDoseVisc) || (fracClean === '' && densClean === ''))) {
-      alert('Preencha os valores medidos de pH, Viscosidade e Densidade para finalizar o laudo.');
+      avisar('Preencha os valores medidos de pH, Viscosidade e Densidade para finalizar o laudo.', 'erro');
       return;
     }
 
@@ -1406,7 +1414,7 @@ export function AnalysisCreationFlow({
       : (densClean !== '' ? Number((parseInputNumber(densClean, false) * DENSITY_CUP_VOLUME).toFixed(3)) : 51.645);
 
     if (isNaN(phNum) || isNaN(viscNum) || isNaN(fracNum)) {
-      alert('Os valores inseridos devem ser numéricos.');
+      avisar('Os valores inseridos devem ser numéricos.', 'erro');
       return;
     }
 
@@ -1538,10 +1546,11 @@ export function AnalysisCreationFlow({
       if (falha) {
         if (createdAnalyses.length > 0) onSaved(createdAnalyses, false);
         const salvos = createdAnalyses.map((a) => a.productCode).join(', ');
-        alert(
-          `O laudo do lote ${formBatch.trim()} NÃO foi salvo por completo.\n` +
-          (salvos ? `Já salvos (veja no Histórico): ${salvos}.\n` : '') +
-          `Falhou em ${falha.produto}: ${falha.motivo}`
+        avisar(
+          `O laudo do lote ${formBatch.trim()} NÃO foi salvo por completo. ` +
+          (salvos ? `Já salvos no Histórico: ${salvos}. ` : '') +
+          `Falhou em ${falha.produto}: ${falha.motivo}`,
+          'erro'
         );
         return;
       }
@@ -1609,7 +1618,7 @@ export function AnalysisCreationFlow({
       onSaved(createdAnalyses, true);
     } catch (err) {
       console.error(err);
-      alert(`Erro ao salvar o laudo do lote ${formBatch.trim()}: ${err instanceof Error ? err.message : String(err)}`);
+      avisar(`Erro ao salvar o laudo do lote ${formBatch.trim()}: ${mensagemErroApi(err)}`, 'erro');
     } finally {
       setSaving(false);
     }
@@ -1617,6 +1626,7 @@ export function AnalysisCreationFlow({
 
   return (
     <div className="view-container animate-in fade-in duration-150">
+      {aviso}
       
       {/* Banner de Edição / Conclusão de Lote em Correção */}
       {editingAnalysis && (
@@ -1736,7 +1746,7 @@ export function AnalysisCreationFlow({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               Lote de Produção *
             </label>
             <div className="relative">
@@ -1768,7 +1778,7 @@ export function AnalysisCreationFlow({
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block flex items-center gap-1">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block flex items-center gap-1">
               <Calendar className="w-3 h-3 text-zinc-400" /> Data do Lote (ERP)
             </label>
             <div className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm font-bold text-zinc-700 bg-zinc-50 min-h-[38px] flex items-center">
@@ -1781,7 +1791,7 @@ export function AnalysisCreationFlow({
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               Código do Produto
             </label>
             <div className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm font-mono font-bold text-zinc-700 bg-zinc-50 min-h-[38px] flex items-center">
@@ -1790,7 +1800,7 @@ export function AnalysisCreationFlow({
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               {formLoteProducts.length > 1 ? 'Escopo / Apresentação' : 'Produto Acabado'}
             </label>
             {formLoteProducts.length > 1 ? (
@@ -1814,7 +1824,7 @@ export function AnalysisCreationFlow({
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               Data da Análise *
             </label>
             <div className="relative">
@@ -1831,7 +1841,7 @@ export function AnalysisCreationFlow({
 
           {/* Quem Produziu / Fabricador */}
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               Fabricado Por (Operador)
             </label>
             <input
@@ -1845,7 +1855,7 @@ export function AnalysisCreationFlow({
 
           {/* Autorizado Por / Responsável Produção */}
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               Autorizado Por (Responsável)
             </label>
             <input
@@ -1859,7 +1869,7 @@ export function AnalysisCreationFlow({
 
           {/* Técnico Analista */}
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
               Técnico Analista *
             </label>
             <SeletorColaborador
@@ -1895,7 +1905,7 @@ export function AnalysisCreationFlow({
             <FlaskConical className="w-4 h-4 text-zinc-400" /> 2. Parâmetros Físico-Químicos
           </span>
           {activePattern && (
-            <span className="text-[10px] font-mono text-zinc-400">
+            <span className="text-[11px] font-mono text-zinc-400">
               Picnômetro: {DENSITY_CUP_VOLUME} mL
             </span>
           )}
@@ -1975,7 +1985,7 @@ export function AnalysisCreationFlow({
           {/* Card pH */}
           <div className="p-3.5 rounded-2xl border border-zinc-200 bg-zinc-50/50 flex flex-col justify-between space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">pH (25°C)</span>
+              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">pH (25°C)</span>
             </div>
 
             <div className="flex items-baseline gap-2">
@@ -2000,7 +2010,7 @@ export function AnalysisCreationFlow({
           {/* Card Viscosidade */}
           <div className="p-3.5 rounded-2xl border border-zinc-200 bg-zinc-50/50 flex flex-col justify-between space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Viscosidade (cps)</span>
+              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Viscosidade (cps)</span>
               <button
                 type="button"
                 onClick={() => {
@@ -2044,12 +2054,12 @@ export function AnalysisCreationFlow({
           {/* Card Densidade */}
           <div className="p-3.5 rounded-2xl border border-zinc-200 bg-zinc-50/50 flex flex-col justify-between space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Densidade (g/mL)</span>
+              <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Densidade (g/mL)</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <span className="text-[9px] text-zinc-400 font-bold uppercase block truncate" title="Fração no picnômetro / balança">
+                <span className="text-[11px] text-zinc-400 font-bold uppercase block truncate" title="Fração no picnômetro / balança">
                   Fração Balança (g)
                 </span>
                 <input
@@ -2064,7 +2074,7 @@ export function AnalysisCreationFlow({
               </div>
 
               <div className="space-y-1">
-                <span className="text-[9px] text-zinc-400 font-bold uppercase block truncate" title="Valor final direto da densidade">
+                <span className="text-[11px] text-zinc-400 font-bold uppercase block truncate" title="Valor final direto da densidade">
                   Valor Final (g/mL)
                 </span>
                 <input
@@ -2079,14 +2089,14 @@ export function AnalysisCreationFlow({
               </div>
             </div>
 
-            <div className="text-[10px] text-zinc-500 truncate flex items-center justify-between">
+            <div className="text-[11px] text-zinc-500 truncate flex items-center justify-between">
               <span>
                 {lastSameProduct && lastSameProduct.densityMeasured > 0
                   ? <>Último lote {lastSameProduct.batch}: <strong className="text-zinc-800">{lastSameProduct.densityMeasured.toFixed(3)}</strong></>
                   : <span className="text-zinc-400">Sem lote anterior</span>}
               </span>
               {calculatedDensity > 0 && (
-                <span className="text-[10px] font-mono font-bold text-zinc-700">
+                <span className="text-[11px] font-mono font-bold text-zinc-700">
                   = {calculatedDensity.toFixed(3)} g/mL
                 </span>
               )}
@@ -2096,7 +2106,7 @@ export function AnalysisCreationFlow({
 
         <div className="space-y-3 rounded-2xl border border-zinc-200 p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Como mediu a viscosidade</span>
+            <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Como mediu a viscosidade</span>
             <span className="text-xs font-bold text-zinc-800">
               {aspectDesc ? `${aspectDesc} · ` : ''}{viscSpindle} · {formatRpm(viscRpm)} rpm · {formatHold(viscSeconds)}
             </span>
@@ -2197,7 +2207,7 @@ export function AnalysisCreationFlow({
             <div className="flex items-center gap-3">
               <Calculator className="w-6 h-6 text-zinc-400 shrink-0" />
               <div>
-                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Calibração de Envase para Produção</p>
+                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Calibração de Envase para Produção</p>
                 <p className="text-xs text-zinc-300 font-medium">
                   Embalagem: <strong>{activePattern.packageVolume} {activePattern.packageUnit}</strong> · Densidade: <strong>{calculatedDensity.toFixed(3)} g/mL</strong>
                 </p>
@@ -2206,15 +2216,15 @@ export function AnalysisCreationFlow({
 
             <div className="flex items-center justify-around sm:justify-end gap-6 border-t sm:border-t-0 border-zinc-800 pt-3 sm:pt-0">
               <div>
-                <span className="text-[9px] text-zinc-400 font-bold uppercase block">Peso na Balança</span>
+                <span className="text-[11px] text-zinc-400 font-bold uppercase block">Peso na Balança</span>
                 <strong className="text-xl sm:text-2xl font-black text-emerald-400">
                   {fillingTargets.weight.value.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 3 })} {fillingTargets.weight.unit}
                 </strong>
               </div>
               <div className="w-[1px] h-7 bg-zinc-800" />
               <div>
-                <span className="text-[9px] text-zinc-400 font-bold uppercase block">Volume Real</span>
-                <strong className="text-xl sm:text-2xl font-black text-blue-400">
+                <span className="text-[11px] text-zinc-400 font-bold uppercase block">Volume Real</span>
+                <strong className="text-xl sm:text-2xl font-black text-zinc-200">
                   {fillingTargets.volume.value.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 3 })} {fillingTargets.volume.unit}
                 </strong>
               </div>
@@ -2252,7 +2262,7 @@ export function AnalysisCreationFlow({
         {(hasAdjustment || hasPhAdjustment) && (
           <div className="space-y-4">
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-zinc-500 uppercase">Tamanho do lote (L ou kg)</label>
+              <label className="text-[11px] font-bold text-zinc-500 uppercase">Tamanho do lote (L ou kg)</label>
               <input
                 type="text"
                 inputMode="decimal"
@@ -2280,7 +2290,7 @@ export function AnalysisCreationFlow({
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Antes (cps)</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Antes (cps)</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2291,7 +2301,7 @@ export function AnalysisCreationFlow({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Alvo (cps)</label>
+                    <label className="text-[11px] font-bold text-zinc-500 uppercase">Alvo (cps)</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2306,7 +2316,7 @@ export function AnalysisCreationFlow({
                   {additionSteps.map((step, index) => (
                     <div key={step.id} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
                       <div className="space-y-1">
-                        {index === 0 && <label className="text-[10px] font-bold text-zinc-500 uppercase">Dose g/L</label>}
+                        {index === 0 && <label className="text-[11px] font-bold text-zinc-500 uppercase">Dose g/L</label>}
                         <input
                           type="text"
                           inputMode="decimal"
@@ -2322,7 +2332,7 @@ export function AnalysisCreationFlow({
                         />
                       </div>
                       <div className="space-y-1">
-                        {index === 0 && <label className="text-[10px] font-bold text-zinc-500 uppercase">Viscosidade</label>}
+                        {index === 0 && <label className="text-[11px] font-bold text-zinc-500 uppercase">Viscosidade</label>}
                         <input
                           type="text"
                           inputMode="decimal"
@@ -2398,7 +2408,7 @@ export function AnalysisCreationFlow({
                   inputMode="text"
                 />
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Dose usada (g/L)</label>
+                  <label className="text-[11px] font-bold text-zinc-500 uppercase">Dose usada (g/L)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -2426,7 +2436,7 @@ export function AnalysisCreationFlow({
       {/* 4. Observações, Mídia e Ações */}
       <div className="bg-white rounded-2xl p-4 sm:p-6 border border-zinc-200 shadow-sm space-y-5">
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
+          <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">
             Observações
           </label>
           <textarea
@@ -2441,7 +2451,7 @@ export function AnalysisCreationFlow({
         {/* Anexo de Foto/Vídeo/Mídia da Amostra */}
         <div className="border-t border-zinc-100 pt-4 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+            <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
               <ImageIcon className="w-3.5 h-3.5 text-zinc-400" /> Foto da amostra
             </span>
             {formMediaUrl && (
@@ -2611,6 +2621,19 @@ export function AnalysisCreationFlow({
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        aberto={confirmLimpar}
+        titulo="Iniciar novo laudo"
+        mensagem="Deseja limpar todos os campos preenchidos e iniciar um novo laudo?"
+        confirmarTexto="Limpar campos"
+        variante="perigo"
+        onConfirmar={() => {
+          setConfirmLimpar(false);
+          resetDraft();
+        }}
+        onFechar={() => setConfirmLimpar(false)}
+      />
 
     </div>
   );

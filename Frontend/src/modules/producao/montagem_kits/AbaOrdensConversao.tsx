@@ -54,19 +54,19 @@ export default function AbaOrdensConversao({ ctx }: { ctx: any }) {
                         <div className="text-right shrink-0">
                           <span className="font-extrabold text-zinc-900 block">{o.status === 'COMPLETED' ? `${o.quantityAssembled !== null && o.quantityAssembled !== undefined ? o.quantityAssembled : o.quantity} un` : `${o.quantity} un`}</span>
                           {o.status === 'COMPLETED' && o.quantityAssembled !== null && o.quantityAssembled !== undefined && o.quantityAssembled !== o.quantity && (
-                            <span className="text-[10px] font-bold text-zinc-500">Prog.: {o.quantity} un</span>
+                            <span className="text-[11px] font-bold text-zinc-500">Prog.: {o.quantity} un</span>
                           )}
                         </div>
                       </div>
                       <div className="text-xs space-y-0.5">
-                        <div className="text-zinc-800 font-bold break-words"><span className="text-[10px] text-zinc-400 font-mono">DE </span>{o.deProdutoDescricao} <span className="text-[10px] text-zinc-500">({o.deProdutoCodigo})</span></div>
-                        <div className="text-zinc-900 font-extrabold break-words"><span className="text-[10px] text-zinc-500 font-mono">PARA </span>{o.paraProdutoDescricao} <span className="text-[10px] text-zinc-500">({o.paraProdutoCodigo})</span></div>
+                        <div className="text-zinc-800 font-bold break-words"><span className="text-[11px] text-zinc-400 font-mono">DE </span>{o.deProdutoDescricao} <span className="text-[11px] text-zinc-500">({o.deProdutoCodigo})</span></div>
+                        <div className="text-zinc-900 font-extrabold break-words"><span className="text-[11px] text-zinc-500 font-mono">PARA </span>{o.paraProdutoDescricao} <span className="text-[11px] text-zinc-500">({o.paraProdutoCodigo})</span></div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge variante={o.status === 'COMPLETED' ? 'saudavel' : 'ordem'}>{o.status === 'COMPLETED' ? 'Concluída' : 'Em montagem'}</StatusBadge>
                         <SeloOrdemParada ordem={o} />
                         <StatusBadge variante={o.erpLaunched === 1 ? 'saudavel' : 'descontinuado'} title="Lançado no ERP">ERP: {o.erpLaunched === 1 ? 'Sim' : 'Não'}</StatusBadge>
-                        <span className="text-[10px] text-zinc-500 ml-auto">{o.completedAt ? `Concluída ${o.completedAt}${o.assembledBy ? ` por ${o.assembledBy}` : ''}` : `Emitida ${o.createdAt}`}</span>
+                        <span className="text-[11px] text-zinc-500 ml-auto">{o.completedAt ? `Concluída ${o.completedAt}${o.assembledBy ? ` por ${o.assembledBy}` : ''}` : `Emitida ${o.createdAt}`}</span>
                       </div>
                       <div className="flex gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
                         <button onClick={() => { setPrintingOrder(buildViraPrintPayload(o)); setTimeout(() => window.print(), 100); }} className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl border border-zinc-200 text-zinc-700 cursor-pointer" aria-label="Imprimir folha">
@@ -126,14 +126,14 @@ export default function AbaOrdensConversao({ ctx }: { ctx: any }) {
                             <td className="font-extrabold text-zinc-955">{o.orderNumber}</td>
                             <td className="space-y-1">
                               <div className="flex items-center gap-1.5 text-zinc-800 font-bold">
-                                <span className="text-[10px] text-zinc-400 font-mono">DE:</span>
+                                <span className="text-[11px] text-zinc-400 font-mono">DE:</span>
                                 <span>{o.deProdutoDescricao}</span>
-                                <span className="text-[9px] text-zinc-500">({o.deProdutoCodigo})</span>
+                                <span className="text-[11px] text-zinc-500">({o.deProdutoCodigo})</span>
                               </div>
                               <div className="flex items-center gap-1.5 text-zinc-900 font-extrabold">
-                                <span className="text-[10px] text-zinc-500 font-mono">PARA:</span>
+                                <span className="text-[11px] text-zinc-500 font-mono">PARA:</span>
                                 <span>{o.paraProdutoDescricao}</span>
-                                <span className="text-[9px] text-zinc-500">({o.paraProdutoCodigo})</span>
+                                <span className="text-[11px] text-zinc-500">({o.paraProdutoCodigo})</span>
                               </div>
                             </td>
                             <td className="text-right font-extrabold text-zinc-650">{o.quantity} un</td>
@@ -145,10 +145,10 @@ export default function AbaOrdensConversao({ ctx }: { ctx: any }) {
                               {o.completedAt ? (
                                 <div>
                                   <span className="block font-bold text-zinc-700">{o.completedAt}</span>
-                                  <span className="text-[10px] text-zinc-400">Por: {o.assembledBy || '-'}</span>
+                                  <span className="text-[11px] text-zinc-400">Por: {o.assembledBy || '-'}</span>
                                 </div>
                               ) : (
-                                <span className="text-[10px] italic text-zinc-400">Pendente de Produção</span>
+                                <span className="text-[11px] italic text-zinc-400">Pendente de Produção</span>
                               )}
                             </td>
                             <td className="text-center">

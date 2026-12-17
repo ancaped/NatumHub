@@ -82,7 +82,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
             <Package size={16} className="text-zinc-700" />
             <h3 className="font-bold text-zinc-900 text-xs">Fila</h3>
           </div>
-          <span className="px-2 py-0.5 bg-zinc-900 text-white font-bold text-[11px] md:text-[10px] rounded-full">
+          <span className="px-2 py-0.5 bg-zinc-900 text-white font-bold text-[11px] rounded-full">
             {demandCandidates.length} itens na fila
           </span>
         </div>
@@ -201,12 +201,12 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                     <button
                       type="button"
                       onClick={() => handleShowProductDetails(code)}
-                      className="font-mono text-[11px] md:text-[10px] text-zinc-600 font-semibold bg-zinc-100 hover:bg-zinc-200 px-1 py-0.5 rounded shrink-0 cursor-pointer"
+                      className="font-mono text-[11px] md:text-[11px] text-zinc-600 font-semibold bg-zinc-100 hover:bg-zinc-200 px-1 py-0.5 rounded shrink-0 cursor-pointer"
                     >
                       {code}
                     </button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[10px]">
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[11px]">
                     <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-800 border border-zinc-200 font-bold">
                       #{sol.id} · {sol.status || 'SOLICITADO'}
                     </span>
@@ -234,7 +234,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                     {sol.fornecedor && <span className="truncate max-w-[180px]" title={sol.fornecedor}>{sol.fornecedor}</span>}
                   </div>
                   {(sol.previsaoEntrega || sol.observacoes) && (
-                    <div className="text-[10px] text-zinc-500 truncate">
+                    <div className="text-[11px] text-zinc-500 truncate">
                       {[sol.previsaoEntrega ? `Prev.: ${sol.previsaoEntrega}` : '', sol.observacoes || ''].filter(Boolean).join(' · ')}
                     </div>
                   )}
@@ -271,23 +271,23 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                     >
                       {b.descricao}
                     </button>
-                    <span className="font-mono text-[11px] md:text-[10px] text-zinc-600 font-semibold bg-zinc-100 px-1 py-0.5 rounded shrink-0">{b.codigo}</span>
+                    <span className="font-mono text-[11px] md:text-[11px] text-zinc-600 font-semibold bg-zinc-100 px-1 py-0.5 rounded shrink-0">{b.codigo}</span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] md:text-[10px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] md:text-[11px]">
                     <div className="flex flex-col">
-                      <span className="text-zinc-500 text-[11px] md:text-[9px]">Estoque</span>
+                      <span className="text-zinc-500 text-[11px] md:text-[11px]">Estoque</span>
                       <strong className="text-zinc-900">{Math.round(estoqueBase).toLocaleString('pt-BR')} kg</strong>
                     </div>
                     <div className="flex flex-col">
-                      <span className="text-zinc-500 text-[11px] md:text-[9px]">Na fila</span>
+                      <span className="text-zinc-500 text-[11px]">Na fila</span>
                       <strong className="text-zinc-900">{b.na_fila ? `${Number(b.fila_qtd_kg || 0).toLocaleString('pt-BR')} kg` : '—'}</strong>
                     </div>
                     <div className="flex flex-col">
-                      <span className="text-zinc-500 text-[11px] md:text-[9px]">Em ordens</span>
+                      <span className="text-zinc-500 text-[11px]">Em ordens</span>
                       <strong className="text-zinc-900">{b.planejado_semana ? `${Number(b.planejado_kg || 0).toLocaleString('pt-BR')} kg` : '—'}</strong>
                     </div>
                     <div className="flex flex-col">
-                      <span className="text-zinc-500 text-[11px] md:text-[9px]">Necessidade</span>
+                      <span className="text-zinc-500 text-[11px] md:text-[11px]">Necessidade</span>
                       <strong className={necessidade > 0 ? 'text-amber-800' : 'text-zinc-900'}>{necessidade > 0 ? `${Math.round(necessidade).toLocaleString('pt-BR')} kg` : '—'}</strong>
                     </div>
                   </div>
@@ -379,7 +379,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                       e.stopPropagation();
                       handleShowProductDetails(prod.codigo);
                     }}
-                    className="font-mono text-[11px] md:text-[10px] text-zinc-600 font-semibold bg-zinc-100 hover:bg-zinc-200 hover:text-zinc-900 px-1 py-0.5 rounded shrink-0 cursor-pointer transition-colors"
+                    className="font-mono text-[11px] md:text-[11px] text-zinc-600 font-semibold bg-zinc-100 hover:bg-zinc-200 hover:text-zinc-900 px-1 py-0.5 rounded shrink-0 cursor-pointer transition-colors"
                     title={`Ver detalhes do produto ${prod.codigo}`}
                   >
                     {prod.codigo}
@@ -388,33 +388,33 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
 
                 {/* 2. Badges Relevantes (Batelada Conjunta, Base de Fabricação, Programada, Status/Terceirizado) */}
                 {((Array.isArray((prod as any)._batchSiblings) && (prod as any)._batchSiblings.length > 1) || isBase || isProgramada || Boolean(statusBadge) || prod.base) && (
-                  <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[10px]">
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] md:text-[11px]">
                     {Array.isArray((prod as any)._batchSiblings) && (prod as any)._batchSiblings.length > 1 && (
-                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-[11px] md:text-[9px] font-bold rounded">
+                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-300 font-mono text-[11px] md:text-[11px] font-bold rounded">
                         Batelada Conjunta Sugerida ({(prod as any)._batchSiblings.length} SKUs • {(prod as any)._totalBatchKg} kg)
                       </span>
                     )}
 
                     {isBase && (
-                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-300 text-[11px] md:text-[9px] font-bold rounded">
+                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-300 text-[11px] md:text-[11px] font-bold rounded">
                         Base de Fabricação
                       </span>
                     )}
 
                     {isProgramada && (
-                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-200 text-[11px] md:text-[9px] font-bold rounded">
+                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-800 border border-zinc-200 text-[11px] md:text-[11px] font-bold rounded">
                         Programada
                       </span>
                     )}
 
                     {statusBadge && (
-                      <span className={`px-1.5 py-0.2 border text-[11px] md:text-[9px] font-bold rounded ${statusBadge.classe}`}>
+                      <span className={`px-1.5 py-0.2 border text-[11px] md:text-[11px] font-bold rounded ${statusBadge.classe}`}>
                         {statusBadge.rotulo}
                       </span>
                     )}
 
                     {prod.base && (
-                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-700 border border-zinc-200 text-[11px] md:text-[9px] rounded truncate max-w-[140px]" title={`Base: ${prod.base}`}>
+                      <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-700 border border-zinc-200 text-[11px] md:text-[11px] rounded truncate max-w-[140px]" title={`Base: ${prod.base}`}>
                         Base: {prod.base}
                       </span>
                     )}
@@ -422,28 +422,28 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                 )}
 
                 {/* 3. Painel de Métricas de Venda & Produção Solicitadas por Edson */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-zinc-50/90 p-2 rounded-lg border border-zinc-200/70 text-[11px] md:text-[10px]">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-zinc-50/90 p-2 rounded-lg border border-zinc-200/70 text-[11px] md:text-[11px]">
                   <div className="flex flex-col">
-                    <span className="text-zinc-500 text-[11px] md:text-[9px] block">Média Vendas:</span>
+                    <span className="text-zinc-500 text-[11px] md:text-[11px] block">Média Vendas:</span>
                     <span className="font-bold text-zinc-900 text-xs mt-0.5">
                       {isBase ? 'Semi-acabado' : `${Math.round(mediaVendas).toLocaleString('pt-BR')} un/mês`}
                     </span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-zinc-500 text-[11px] md:text-[9px] block">Qtd. Recom.:</span>
+                    <span className="text-zinc-500 text-[11px] md:text-[11px] block">Qtd. Recom.:</span>
                     <span className="font-bold text-zinc-700 text-xs mt-0.5">
                       {isBase 
                         ? `${(qtdRecomendada || procInfo.reqQtyKg).toLocaleString('pt-BR')} kg`
                         : `${qtdRecomendada.toLocaleString('pt-BR')} un`}
                     </span>
                     {!isBase && (
-                      <span className="text-[11px] md:text-[9px] text-zinc-500 font-semibold" title={`Equivalente a ${procInfo.reqQtyKg} kg em massa a granel`}>
+                      <span className="text-[11px] md:text-[11px] text-zinc-500 font-semibold" title={`Equivalente a ${procInfo.reqQtyKg} kg em massa a granel`}>
                         (~{procInfo.reqQtyKg} kg)
                       </span>
                     )}
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-zinc-500 text-[11px] md:text-[9px] block">{isBase ? 'Estoque Atual:' : 'Estoque Futuro:'}</span>
+                    <span className="text-zinc-500 text-[11px] md:text-[11px] block">{isBase ? 'Estoque Atual:' : 'Estoque Futuro:'}</span>
                     <span className={`font-bold text-xs mt-0.5 ${isCritico && !isBase ? 'text-red-600' : 'text-emerald-700'}`}>
                       {isBase ? `${Math.round(estoqueFisico).toLocaleString('pt-BR')} kg` : `${efp.toLocaleString('pt-BR')} un`}
                     </span>
@@ -451,7 +451,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                 </div>
 
                 {/* 4. Linha de Apoio: Estoque Físico, Pedidos em Aberto e Cobertura */}
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] md:text-[10px] text-zinc-500 px-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] md:text-[11px] text-zinc-500 px-0.5">
                   <div className="flex flex-wrap items-center gap-x-1.5">
                     <span>Estoque: <strong className="text-zinc-700">{estoqueFisico.toLocaleString('pt-BR')}</strong></span>
                     <span>•</span>
@@ -460,7 +460,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                     <span>Cobertura: <strong className="text-zinc-700">{coberturaDias !== null ? `${coberturaDias}d` : '—'}</strong></span>
                   </div>
                   <span
-                    className={`shrink-0 px-1.5 py-0.5 text-[11px] md:text-[9px] font-bold rounded border ${prod._automatica ? 'bg-zinc-100 text-zinc-600 border-zinc-200' : 'bg-zinc-900 text-white border-zinc-900'}`}
+                    className={`shrink-0 px-1.5 py-0.5 text-[11px] md:text-[11px] font-bold rounded border ${prod._automatica ? 'bg-zinc-100 text-zinc-600 border-zinc-200' : 'bg-zinc-900 text-white border-zinc-900'}`}
                     title={prod._automatica ? 'Calculado pela Demanda de Produção (acaba antes, primeiro). Fixe para virar item manual.' : 'Item manual da fila'}
                   >
                     {prod._automatica ? 'Automático' : 'Manual'}
@@ -470,7 +470,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); setCoberturaAberta(true); }}
-                    className="text-left px-2 py-1 rounded-md border border-red-200 bg-red-50 text-red-700 text-[11px] md:text-[10px] font-semibold cursor-pointer"
+                    className="text-left px-2 py-1 rounded-md border border-red-200 bg-red-50 text-red-700 text-[11px] md:text-[11px] font-semibold cursor-pointer"
                     title="Ver cobertura de insumos da semana"
                   >
                     {prod._motivoSituacao

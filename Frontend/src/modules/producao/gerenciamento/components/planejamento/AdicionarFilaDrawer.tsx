@@ -216,9 +216,9 @@ export function AdicionarFilaDrawer({ products, codigosNaFila, terceirizados, in
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-zinc-900 truncate">{sol.productDescription || sol.productCode}</span>
-                            <span className="font-mono text-[10px] text-zinc-600 shrink-0">{sol.productCode}</span>
+                            <span className="font-mono text-[11px] text-zinc-600 shrink-0">{sol.productCode}</span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
                             <span className="px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-semibold">
                               #{sol.id} · {sol.status || 'SOLICITADO'}
                             </span>
@@ -265,19 +265,19 @@ export function AdicionarFilaDrawer({ products, codigosNaFila, terceirizados, in
                               {(badge || naFila) && (
                                 <div className="flex flex-wrap items-center gap-1 mt-0.5">
                                   {badge && (
-                                    <span className={`px-1.5 py-0.2 rounded border text-[10px] font-semibold ${badge.classe}`}>
+                                    <span className={`px-1.5 py-0.2 rounded border text-[11px] font-semibold ${badge.classe}`}>
                                       {badge.rotulo}
                                     </span>
                                   )}
                                   {naFila && (
-                                    <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                    <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
                                       Na fila
                                     </span>
                                   )}
                                 </div>
                               )}
                             </div>
-                            <span className="font-mono text-[10px] text-zinc-600 shrink-0">{p.codigo}</span>
+                            <span className="font-mono text-[11px] text-zinc-600 shrink-0">{p.codigo}</span>
                           </button>
                         </li>
                       );
@@ -297,14 +297,14 @@ export function AdicionarFilaDrawer({ products, codigosNaFila, terceirizados, in
               <div className="min-w-0">
                 <div className="font-bold text-zinc-900 truncate" title={escolhido.descricao}>{escolhido.descricao}</div>
                 <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                  <span className="font-mono text-[10px] text-zinc-500">{escolhido.codigo}</span>
+                  <span className="font-mono text-[11px] text-zinc-500">{escolhido.codigo}</span>
                   {badgeEscolhido && (
-                    <span className={`px-1.5 py-0.2 rounded border text-[10px] font-semibold ${badgeEscolhido.classe}`}>
+                    <span className={`px-1.5 py-0.2 rounded border text-[11px] font-semibold ${badgeEscolhido.classe}`}>
                       {badgeEscolhido.rotulo}
                     </span>
                   )}
                   {terceirizadoSolicitacaoId && (
-                    <span className="px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[11px] font-semibold">
                       Solicitação #{terceirizadoSolicitacaoId}
                     </span>
                   )}
@@ -332,7 +332,7 @@ export function AdicionarFilaDrawer({ products, codigosNaFila, terceirizados, in
                 onChange={(e) => setQuantidade(Number(e.target.value))}
                 className="px-2 py-1.5 max-md:min-h-11 border border-zinc-200 rounded-lg font-bold"
               />
-              {sug?.unidade === 'un' && <span className="text-[10px] text-zinc-500">~{kgCalculado.toLocaleString('pt-BR')} kg de granel</span>}
+              {sug?.unidade === 'un' && <span className="text-[11px] text-zinc-500">~{kgCalculado.toLocaleString('pt-BR')} kg de granel</span>}
             </label>
 
             <label className="flex flex-col gap-1">
@@ -374,11 +374,11 @@ export function AdicionarFilaDrawer({ products, codigosNaFila, terceirizados, in
                         <span className="truncate">{mf.descricao}</span>
                         <span className="flex items-center gap-1 shrink-0">
                           {mfBadge && (
-                            <span className={`px-1 py-0.2 rounded border text-[9px] font-semibold ${mfBadge.classe}`}>
+                            <span className={`px-1 py-0.2 rounded border text-[11px] font-semibold ${mfBadge.classe}`}>
                               {mfBadge.rotulo}
                             </span>
                           )}
-                          <span className="font-mono text-[10px] text-zinc-500">{mf.codigo}</span>
+                          <span className="font-mono text-[11px] text-zinc-500">{mf.codigo}</span>
                         </span>
                       </li>
                     );

@@ -151,7 +151,7 @@ export function SettingsTab({
                   onClick={onApplyRecalc} 
                   disabled={recalcPreview.total_consumption <= 0}
                   className="btn-primary cursor-pointer" 
-                  style={{ marginTop: '0.5rem', backgroundColor: 'rgb(244 63 94)', color: '#fff', fontSize: '0.75rem', padding: '0.4rem 0.8rem', justifyContent: 'center' }}
+                  style={{ marginTop: '0.5rem', backgroundColor: 'hsl(var(--danger-hsl))', color: 'hsl(var(--primary-foreground-hsl, 0 0% 100%))', fontSize: '0.75rem', padding: '0.4rem 0.8rem', justifyContent: 'center' }}
                 >
                   Confirmar e Deduzir {recalcPreview.total_consumption.toFixed(2)} do Estoque
                 </button>
@@ -174,7 +174,7 @@ export function SettingsTab({
         {/* 3. Central de Definições Card (Redirect banner) */}
         <div className="panel-card full-width-card text-left" style={{ marginTop: '1.5rem', backgroundColor: 'hsl(var(--muted-hsl) / 0.1)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div style={{ padding: '0.75rem', backgroundColor: 'hsl(var(--zinc-900-hsl, 240 5.9% 10%))', borderRadius: '0.75rem', color: '#fff' }}>
+            <div style={{ padding: '0.75rem', backgroundColor: 'hsl(var(--primary-hsl))', borderRadius: '0.75rem', color: 'hsl(var(--primary-foreground-hsl, 0 0% 100%))' }}>
               ⚙️
             </div>
             <div style={{ flex: 1 }}>

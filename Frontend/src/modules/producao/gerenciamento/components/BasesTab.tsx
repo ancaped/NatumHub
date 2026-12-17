@@ -277,7 +277,7 @@ export function BasesTab({
           >
             <FlaskConical size={14} className={filterMode === 'demanda' ? 'text-amber-600' : ''} />
             <span>Com Demanda Projetada</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {counts.demanda}
             </span>
           </button>
@@ -296,7 +296,7 @@ export function BasesTab({
           >
             <Layers size={14} />
             <span>Catálogo Completo de Bases</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {counts.all}
             </span>
           </button>
@@ -315,7 +315,7 @@ export function BasesTab({
           >
             <CheckCircle2 size={14} className={filterMode === 'fila' ? 'text-emerald-600' : ''} />
             <span>Bases na Fila / Planejadas</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {counts.fila}
             </span>
           </button>
@@ -400,38 +400,38 @@ export function BasesTab({
                   <th className="px-3 py-3 w-8"></th>
                   <th
                     onClick={() => handleSort('codigo')}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] cursor-pointer hover:bg-zinc-100 select-none"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] cursor-pointer hover:bg-zinc-100 select-none"
                   >
                     REF Base {sortField === 'codigo' && (sortDir === 'asc' ? '▲' : '▼')}
                   </th>
                   <th
                     onClick={() => handleSort('descricao')}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] cursor-pointer hover:bg-zinc-100 select-none"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] cursor-pointer hover:bg-zinc-100 select-none"
                   >
                     Descrição da Base / Vínculos {sortField === 'descricao' && (sortDir === 'asc' ? '▲' : '▼')}
                   </th>
                   <th
                     onClick={() => handleSort('dependent_products_count')}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-center cursor-pointer hover:bg-zinc-100 select-none"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-center cursor-pointer hover:bg-zinc-100 select-none"
                   >
                     Produtos Acabados {sortField === 'dependent_products_count' && (sortDir === 'asc' ? '▲' : '▼')}
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-right">
+                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-right">
                     Último Lote Base
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-right">
+                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-right">
                     Demanda na Fila PCP
                   </th>
                   <th
                     onClick={() => handleSort('demanda_total_kg')}
-                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-right cursor-pointer hover:bg-zinc-100 select-none"
+                    className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-right cursor-pointer hover:bg-zinc-100 select-none"
                   >
                     Demanda Projetada (kg) {sortField === 'demanda_total_kg' && (sortDir === 'asc' ? '▲' : '▼')}
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-center">
+                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-center">
                     Fila PCP (Granel)
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-center">
+                  <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-center">
                     Ações
                   </th>
                 </tr>
@@ -480,20 +480,20 @@ export function BasesTab({
                             </button>
                           </div>
                           <div className="flex flex-wrap gap-1.5 mt-1 items-center">
-                            <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">
+                            <span className="text-[11px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">
                               Linha: {rotuloLinhaProducao(configs, b.linha_prefix, b.nome_linha)}
                             </span>
                             {form.length > 0 ? (
-                              <span className="text-[10px] text-zinc-600 bg-zinc-100 px-1.5 py-0.5 rounded font-mono">
+                              <span className="text-[11px] text-zinc-600 bg-zinc-100 px-1.5 py-0.5 rounded font-mono">
                                 {form.length} insumos na fórmula
                               </span>
                             ) : (
-                              <span className="text-[10px] text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded font-semibold">
+                              <span className="text-[11px] text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded font-semibold">
                                 Sem fórmula cadastrada
                               </span>
                             )}
                             {b.observacao && (
-                              <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                              <span className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
                                 Obs: {b.observacao}
                               </span>
                             )}
@@ -505,7 +505,7 @@ export function BasesTab({
                               {deps.length} {deps.length === 1 ? 'produto' : 'produtos'}
                             </span>
                             {b.produtos_com_demanda_count > 0 && (
-                              <span className="mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                              <span className="mt-0.5 px-1.5 py-0.2 rounded text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                 {b.produtos_com_demanda_count} pedindo produção
                               </span>
                             )}
@@ -515,7 +515,7 @@ export function BasesTab({
                           {b.ultimo_lote_kg > 0 ? (
                             <div>
                               <span className="font-bold text-zinc-800">{b.ultimo_lote_kg} kg</span>
-                              <div className="text-[10px] text-zinc-400">
+                              <div className="text-[11px] text-zinc-400">
                                 {b.ultimo_lote_data
                                   ? new Date(b.ultimo_lote_data).toLocaleDateString('pt-BR')
                                   : ''}{' '}
@@ -541,7 +541,7 @@ export function BasesTab({
                               <span className="font-bold text-zinc-900 text-sm">
                                 {b.demanda_total_kg.toFixed(1)} kg
                               </span>
-                              <div className="text-[10px] text-zinc-500">
+                              <div className="text-[11px] text-zinc-500">
                                 Sugestão: ~{Math.ceil(b.sugestao_base_kg)} kg
                               </div>
                             </div>
@@ -551,7 +551,7 @@ export function BasesTab({
                         </td>
                         <td className="px-4 py-2.5 text-center relative">
                           {b.planejado_semana ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                               Planejado ({b.planejado_kg} kg)
                             </span>
@@ -567,7 +567,7 @@ export function BasesTab({
                                     setEditingQueueKg(b.fila_qtd_kg || 200);
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
                                 title="Clique para ajustar a quantidade (kg) ou remover da Fila PCP"
                               >
                                 <Check size={12} />
@@ -577,7 +577,7 @@ export function BasesTab({
                               {editingQueueCode === b.codigo && (
                                 <div className="absolute right-0 mt-1.5 w-60 bg-white rounded-xl shadow-xl border border-zinc-200 p-3 z-30 text-left">
                                   <div className="flex items-center justify-between mb-2">
-                                    <span className="text-[10px] font-bold uppercase text-zinc-500">
+                                    <span className="text-[11px] font-bold uppercase text-zinc-500">
                                       Ajustar Batelada na Fila
                                     </span>
                                     <button
@@ -604,7 +604,7 @@ export function BasesTab({
                                         key={preset}
                                         type="button"
                                         onClick={() => setEditingQueueKg(preset)}
-                                        className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-mono text-[10px] font-semibold cursor-pointer"
+                                        className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-mono text-[11px] font-semibold cursor-pointer"
                                       >
                                         {preset}kg
                                       </button>
@@ -615,7 +615,7 @@ export function BasesTab({
                                       type="button"
                                       disabled={savingQueue}
                                       onClick={() => handleRemoveFromQueue(b)}
-                                      className="px-2 py-1 rounded text-[10px] font-bold text-red-600 hover:bg-red-50 flex items-center gap-1 cursor-pointer"
+                                      className="px-2 py-1 rounded text-[11px] font-bold text-red-600 hover:bg-red-50 flex items-center gap-1 cursor-pointer"
                                     >
                                       <Trash2 size={11} />
                                       Remover
@@ -624,7 +624,7 @@ export function BasesTab({
                                       type="button"
                                       disabled={savingQueue}
                                       onClick={() => handleUpdateQueueKg(b)}
-                                      className="px-3 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-white text-[10px] font-bold cursor-pointer"
+                                      className="px-3 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-bold cursor-pointer"
                                     >
                                       Salvar
                                     </button>
@@ -636,7 +636,7 @@ export function BasesTab({
                             <button
                               type="button"
                               onClick={() => handleEnqueueBase(b)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 transition-colors shadow-xs cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 transition-colors shadow-xs cursor-pointer"
                               title="Enviar lote desta base em kg para a Fila de Demandas do PCP"
                             >
                               <Plus size={12} />
@@ -670,7 +670,7 @@ export function BasesTab({
                                       Produtos Acabados que Utilizam esta Base ({deps.length})
                                     </span>
                                   </div>
-                                  <span className="text-[10px] font-mono text-zinc-500">
+                                  <span className="text-[11px] font-mono text-zinc-500">
                                     Demanda acumulada: <strong>{b.demanda_total_kg.toFixed(1)} kg</strong>
                                   </span>
                                 </div>
@@ -682,7 +682,7 @@ export function BasesTab({
                                 ) : (
                                   <div className="max-h-72 overflow-y-auto">
                                     <table className="w-full text-left text-[11px] border-collapse">
-                                      <thead className="bg-zinc-50 text-zinc-500 font-bold uppercase text-[9px] border-b border-zinc-200 sticky top-0">
+                                      <thead className="bg-zinc-50 text-zinc-500 font-bold uppercase text-[11px] border-b border-zinc-200 sticky top-0">
                                         <tr>
                                           <th className="py-2 px-2">REF</th>
                                           <th className="py-2 px-2">Produto Acabado</th>
@@ -717,7 +717,7 @@ export function BasesTab({
                                                   <span className="font-bold text-red-700">
                                                     {dp.producao_recomendada} un
                                                   </span>
-                                                  <span className="text-[10px] text-zinc-500 ml-1">
+                                                  <span className="text-[11px] text-zinc-500 ml-1">
                                                     ({dp.demanda_sugerida_kg} kg)
                                                   </span>
                                                 </div>
@@ -727,18 +727,18 @@ export function BasesTab({
                                             </td>
                                             <td className="py-2 px-2 text-center">
                                               {dp.na_fila ? (
-                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold font-mono">
+                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold font-mono">
                                                   Na Fila ({dp.fila_kg} kg)
                                                 </span>
                                               ) : dp.planejado_semana ? (
-                                                <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 text-[9px] font-bold">
+                                                <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 text-[11px] font-bold">
                                                   Planejado
                                                 </span>
                                               ) : dp.producao_recomendada > 0 ? (
                                                 <button
                                                   type="button"
                                                   onClick={() => handleEnqueueFinishedProduct(dp, b)}
-                                                  className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-white text-[9px] font-bold cursor-pointer"
+                                                  className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-bold cursor-pointer"
                                                 >
                                                   + Fila
                                                 </button>
@@ -772,7 +772,7 @@ export function BasesTab({
                                 ) : (
                                   <div className="max-h-72 overflow-y-auto">
                                     <table className="w-full text-left text-[11px] border-collapse">
-                                      <thead className="bg-zinc-50 text-zinc-500 font-bold uppercase text-[9px] border-b border-zinc-200 sticky top-0">
+                                      <thead className="bg-zinc-50 text-zinc-500 font-bold uppercase text-[11px] border-b border-zinc-200 sticky top-0">
                                         <tr>
                                           <th className="py-2 px-2">REF</th>
                                           <th className="py-2 px-2">Matéria-Prima</th>

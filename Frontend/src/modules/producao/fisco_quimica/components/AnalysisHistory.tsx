@@ -21,6 +21,8 @@ import {
 } from '../lib/fiscoUtils';
 import Drawer from '../../../geral/components/ui/Drawer';
 import Modal from '../../../geral/components/ui/Modal';
+import { useAviso } from '../../../geral/components/ui';
+import { mensagemErroApi } from '../../../geral/lib/apiError';
 import {
   BotaoAcao,
   FilterBar,
@@ -112,6 +114,7 @@ export function AnalysisHistory({
   const [confirmaErp, setConfirmaErp] = useState<{ ids: string[]; qtd: number; lotes: string[] } | null>(null);
   const [lancando, setLancando] = useState(false);
   const [erroErp, setErroErp] = useState<string | null>(null);
+  const { avisar, aviso } = useAviso();
 
   const patternMap = useMemo(() => {
     const map = new Map<string, FiscoQuimicaPattern>();
@@ -196,7 +199,7 @@ export function AnalysisHistory({
     try {
       await onCarregarMaisAntigos();
     } catch (err) {
-      alert(`Não foi possível carregar os laudos anteriores: ${err instanceof Error ? err.message : String(err)}`);
+      avisar(`Não foi possível carregar os laudos anteriores: ${mensagemErroApi(err)}`, 'erro');
     } finally {
       setCarregandoAntigos(false);
     }
@@ -226,12 +229,12 @@ export function AnalysisHistory({
     try {
       const previa = await api.pushFiscoLaudosToErp(ids.length ? ids : undefined, ids.length ? undefined : true, false);
       if (!previa.qtd) {
-        alert('Nenhum laudo pendente para lançar no ERP.');
+        avisar('Nenhum laudo pendente para lançar no ERP.', 'info');
         return;
       }
       setConfirmaErp({ ids, qtd: previa.qtd, lotes: previa.lotes || [] });
     } catch (err) {
-      alert(`Não foi possível preparar o lançamento: ${err instanceof Error ? err.message : String(err)}`);
+      avisar(`Não foi possível preparar o lançamento: ${mensagemErroApi(err)}`, 'erro');
     }
   };
 
@@ -268,6 +271,7 @@ export function AnalysisHistory({
 
   return (
     <div className="space-y-3 animate-in fade-in duration-200">
+      {aviso}
       <ReportTabs abas={abas} ativa={filtro} onChange={(id) => setFiltro(id as Filtro)} />
 
       <FilterBar busca={busca} onBusca={setBusca} placeholder="Buscar por lote, produto, código, operador ou observação...">
@@ -391,7 +395,7 @@ export function AnalysisHistory({
                         <td className="font-mono text-zinc-600 whitespace-nowrap">{dataBr(a.analysisDate)}</td>
                         <td className="max-w-[300px]">
                           <span className="block font-bold text-zinc-900 truncate" title={a.productName}>{a.productName}</span>
-                          <span className="block font-mono text-[10px] text-zinc-400">{a.productCode}</span>
+                          <span className="block font-mono text-[11px] text-zinc-400">{a.productCode}</span>
                         </td>
                         <td className="text-center">{medida(ok.phOk, a.phMeasured > 0 ? a.phMeasured.toFixed(2) : '—')}</td>
                         <td className="text-center">{medida(ok.viscOk, formatViscosity(a.viscosityMeasured, pat))}</td>
@@ -445,10 +449,10 @@ export function AnalysisHistory({
         const sit = situacaoDoLaudo(a, pat);
         const ok = checkAnalysisCompliance(a, pat);
         const agente = a.correctiveAgentId ? agentMap.get(a.correctiveAgentId) : null;
-        const faixa = (txt: string) => <span className="block text-[10px] font-normal text-zinc-400">{txt}</span>;
+        const faixa = (txt: string) => <span className="block text-[11px] font-normal text-zinc-400">{txt}</span>;
         const campo = (rotulo: string, valor: React.ReactNode, extra?: React.ReactNode) => (
           <div className="min-w-0">
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">{rotulo}</span>
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">{rotulo}</span>
             <div className="text-sm text-zinc-900 break-words">{valor}</div>
             {extra}
           </div>
@@ -491,12 +495,12 @@ export function AnalysisHistory({
                 {campo('pH (25 °C)', medida(ok.phOk, a.phMeasured > 0 ? a.phMeasured.toFixed(2) : '—'), pat && faixa(`padrão ${pat.phMin} a ${pat.phMax}`))}
                 {campo(
                   'Viscosidade',
-                  <>{medida(ok.viscOk, formatViscosity(a.viscosityMeasured, pat))} <span className="text-[10px] text-zinc-400">cps</span></>,
+                  <>{medida(ok.viscOk, formatViscosity(a.viscosityMeasured, pat))} <span className="text-[11px] text-zinc-400">cps</span></>,
                   pat && faixa(`padrão ${formatViscosity(pat.viscosityMin, pat)} a ${formatViscosity(pat.viscosityMax, pat)}`),
                 )}
                 {campo(
                   'Densidade',
-                  <>{medida(ok.densityOk, a.densityMeasured > 0 ? a.densityMeasured.toFixed(3) : '—')} <span className="text-[10px] text-zinc-400">g/mL</span></>,
+                  <>{medida(ok.densityOk, a.densityMeasured > 0 ? a.densityMeasured.toFixed(3) : '—')} <span className="text-[11px] text-zinc-400">g/mL</span></>,
                   pat && faixa(`padrão ${pat.densityTarget.toFixed(3)} ± ${pat.densityTolerance.toFixed(3)}`),
                 )}
                 {campo('Envase', <span className="font-mono font-bold">{envaseDe(a, pat)}</span>)}

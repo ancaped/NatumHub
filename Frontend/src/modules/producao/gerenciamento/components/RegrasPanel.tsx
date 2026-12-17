@@ -114,12 +114,12 @@ export default function RegrasPanel({ produto, podeEditar }: Props) {
           {regras.map((r) => (
             <li key={r.id} className={`flex flex-col gap-1.5 px-2.5 py-2 ${r.ativo ? '' : 'bg-zinc-50 text-zinc-400'}`}>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-1.5 py-0.5 rounded-md bg-zinc-900 text-white font-bold text-[11px] md:text-[10px]">
+                <span className="px-1.5 py-0.5 rounded-md bg-zinc-900 text-white font-bold text-[11px] md:text-[11px]">
                   {ESCOPO_ROTULO[r.escopo]}{r.alvo ? ` ${r.alvo}` : ''}
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md border border-zinc-200 bg-white text-zinc-700 font-bold text-[11px] md:text-[10px]">{TIPO_ROTULO[r.tipo]}</span>
-                {!r.ativo && <span className="px-1.5 py-0.5 rounded-md border border-zinc-200 bg-white font-bold text-[11px] md:text-[10px]">Arquivada</span>}
-                <span className="ml-auto text-[11px] md:text-[10px] text-zinc-400">{r.atualizadoPor} • {r.atualizadoEm}</span>
+                <span className="px-1.5 py-0.5 rounded-md border border-zinc-200 bg-white text-zinc-700 font-bold text-[11px] md:text-[11px]">{TIPO_ROTULO[r.tipo]}</span>
+                {!r.ativo && <span className="px-1.5 py-0.5 rounded-md border border-zinc-200 bg-white font-bold text-[11px] md:text-[11px]">Arquivada</span>}
+                <span className="ml-auto text-[11px] md:text-[11px] text-zinc-400">{r.atualizadoPor} • {r.atualizadoEm}</span>
               </div>
 
               {editando?.id === r.id ? (
@@ -151,14 +151,14 @@ export default function RegrasPanel({ produto, podeEditar }: Props) {
               {editavel(r) && editando?.id !== r.id && (
                 <div className="flex gap-1.5">
                   {r.ativo && (
-                    <button type="button" onClick={() => setEditando({ id: r.id, texto: r.texto })} className="flex items-center gap-1 px-2 py-0.5 max-md:min-h-11 text-[11px] md:text-[10px] font-bold rounded-md border border-zinc-200 bg-white text-zinc-700 cursor-pointer">
+                    <button type="button" onClick={() => setEditando({ id: r.id, texto: r.texto })} className="flex items-center gap-1 px-2 py-0.5 max-md:min-h-11 text-[11px] md:text-[11px] font-bold rounded-md border border-zinc-200 bg-white text-zinc-700 cursor-pointer">
                       <Pencil size={10} /> Editar
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => alterar(r, { ativo: !r.ativo }, r.ativo ? 'Arquivar' : 'Reativar', r.ativo ? 'OK, arquivar' : 'OK, reativar')}
-                    className="flex items-center gap-1 px-2 py-0.5 max-md:min-h-11 text-[11px] md:text-[10px] font-bold rounded-md border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+                    className="flex items-center gap-1 px-2 py-0.5 max-md:min-h-11 text-[11px] md:text-[11px] font-bold rounded-md border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
                   >
                     {r.ativo ? <Archive size={10} /> : <RotateCcw size={10} />} {r.ativo ? 'Arquivar' : 'Reativar'}
                   </button>

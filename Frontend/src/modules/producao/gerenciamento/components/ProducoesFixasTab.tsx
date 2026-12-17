@@ -19,7 +19,7 @@ function DuracaoEstoque({ dias }: { dias: number }) {
       <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
         <div className={`h-full rounded-full ${cor}`} style={{ width: `${largura}%` }} />
       </div>
-      <div className="text-[10px] text-zinc-500 mt-1">{semConsumo ? 'Sem consumo' : `${Math.round(dias)} dias`}</div>
+      <div className="text-[11px] text-zinc-500 mt-1">{semConsumo ? 'Sem consumo' : `${Math.round(dias)} dias`}</div>
     </div>
   );
 }
@@ -266,7 +266,7 @@ export function ProducoesFixasTab({
       {aviso}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <div className="bg-white rounded-xl border border-zinc-200 p-3.5 shadow-sm flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-blue-50 text-blue-600 shrink-0">
+          <div className="p-2.5 rounded-lg bg-zinc-100 text-zinc-800 shrink-0">
             <Target size={20} />
           </div>
           <div>
@@ -363,7 +363,7 @@ export function ProducoesFixasTab({
           </div>
         ) : visiveis.length === 0 ? (
           <div className="p-12 text-center text-zinc-500 flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-full bg-zinc-100 text-zinc-700 flex items-center justify-center">
               <Target size={24} />
             </div>
             <div className="text-base font-bold text-zinc-800">
@@ -380,27 +380,27 @@ export function ProducoesFixasTab({
             <table className="w-full text-left text-xs whitespace-nowrap border-collapse">
               <thead className="bg-zinc-50 sticky top-0 z-10">
                 <tr className="border-b border-zinc-200">
-                  <th style={{ width: '10%', cursor: 'pointer' }} onClick={() => alternarOrdem('codigo')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors">
+                  <th style={{ width: '10%', cursor: 'pointer' }} onClick={() => alternarOrdem('codigo')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors">
                     <div className="flex items-center gap-1">REF <SortMark field="codigo" activeField={sortField} activeDir={sortDir} /></div>
                   </th>
-                  <th style={{ width: '28%', cursor: 'pointer' }} onClick={() => alternarOrdem('descricao')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors">
+                  <th style={{ width: '28%', cursor: 'pointer' }} onClick={() => alternarOrdem('descricao')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors">
                     <div className="flex items-center gap-1">Descrição / Linha <SortMark field="descricao" activeField={sortField} activeDir={sortDir} /></div>
                   </th>
-                  <th style={{ width: '12%', cursor: 'pointer' }} onClick={() => alternarOrdem('efp')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right" title="EFP = Estoque + Produção − Pedidos">
+                  <th style={{ width: '12%', cursor: 'pointer' }} onClick={() => alternarOrdem('efp')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right" title="EFP = Estoque + Produção − Pedidos">
                     <div className="flex items-center gap-1 justify-end">EFP projetado <SortMark field="efp" activeField={sortField} activeDir={sortDir} /></div>
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px]">Duração</th>
-                  <th style={{ width: '11%', cursor: 'pointer' }} onClick={() => alternarOrdem('gatilho')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right">
+                  <th className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px]">Duração</th>
+                  <th style={{ width: '11%', cursor: 'pointer' }} onClick={() => alternarOrdem('gatilho')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right">
                     <div className="flex items-center gap-1 justify-end">Gatilho fixo <SortMark field="gatilho" activeField={sortField} activeDir={sortDir} /></div>
                   </th>
-                  <th style={{ width: '11%', cursor: 'pointer' }} onClick={() => alternarOrdem('teto')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right">
+                  <th style={{ width: '11%', cursor: 'pointer' }} onClick={() => alternarOrdem('teto')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right">
                     <div className="flex items-center gap-1 justify-end">Estoque máximo <SortMark field="teto" activeField={sortField} activeDir={sortDir} /></div>
                   </th>
-                  <th className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px]">Status disparo</th>
-                  <th style={{ width: '10%', cursor: 'pointer' }} onClick={() => alternarOrdem('sugestao')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px] select-none hover:bg-zinc-100 transition-colors text-right">
+                  <th className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px]">Status disparo</th>
+                  <th style={{ width: '10%', cursor: 'pointer' }} onClick={() => alternarOrdem('sugestao')} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px] select-none hover:bg-zinc-100 transition-colors text-right">
                     <div className="flex items-center gap-1 justify-end">Sugestão <SortMark field="sugestao" activeField={sortField} activeDir={sortDir} /></div>
                   </th>
-                  <th style={{ width: '8%', textAlign: 'center' }} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[10px]">Ações</th>
+                  <th style={{ width: '8%', textAlign: 'center' }} className="px-4 py-3 font-bold text-zinc-500 uppercase tracking-wider text-[11px]">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
@@ -434,23 +434,23 @@ export function ProducoesFixasTab({
                             </button>
                           </div>
                           <div className="flex flex-wrap gap-1.5 mt-1 items-center">
-                            <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {rotuloLinhaProducao(configs, p.linha_prefix, p.nome_linha) || '—'}</span>
-                            <span className="text-[10px] text-zinc-600 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Família: {familiaDe(p)}</span>
-                            <span className="text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                            <span className="text-[11px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {rotuloLinhaProducao(configs, p.linha_prefix, p.nome_linha) || '—'}</span>
+                            <span className="text-[11px] text-zinc-600 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Família: {familiaDe(p)}</span>
+                            <span className="text-[11px] font-semibold bg-zinc-100 text-zinc-800 border border-zinc-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
                               <Target size={10} /> Fixa
                             </span>
-                            {p.is_kit && <span className="text-[10px] font-semibold bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded">Kit</span>}
+                            {p.is_kit && <span className="text-[11px] font-semibold bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded">Kit</span>}
                             {p.is_lancamento_manual === 1 && (
-                              <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                              <span className="text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
                                 <Sparkles size={10} /> Lançamento
                               </span>
                             )}
                           </div>
                           {desde && (
-                            <div className="text-[10px] text-zinc-500 mt-1">Em fixo desde {desde.label} · {desde.dias} dias</div>
+                            <div className="text-[11px] text-zinc-500 mt-1">Em fixo desde {desde.label} · {desde.dias} dias</div>
                           )}
                           {p.observacao && (
-                            <div className="flex items-center gap-1 mt-1 text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-100 w-fit">
+                            <div className="flex items-center gap-1 mt-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-100 w-fit">
                               <AlertTriangle size={11} className="shrink-0" />
                               <span>Obs: {p.observacao}</span>
                             </div>
@@ -460,7 +460,7 @@ export function ProducoesFixasTab({
                           <span className={disparado ? 'text-red-600 font-extrabold text-sm' : 'text-zinc-900 font-bold'}>
                             {efp.toLocaleString('pt-BR')} un
                           </span>
-                          <div className="text-[10px] text-zinc-400 font-semibold mt-0.5">
+                          <div className="text-[11px] text-zinc-400 font-semibold mt-0.5">
                             <span>Est: {p.estoque}</span>
                             {' | '}
                             <span>Prod: {p.producao}</span>
@@ -475,13 +475,13 @@ export function ProducoesFixasTab({
                           <div className="inline-flex items-center gap-1 bg-zinc-100 px-2 py-0.5 rounded text-zinc-800 font-mono font-bold">
                             ≤ {gatilho.toLocaleString('pt-BR')} un
                           </div>
-                          <div className="text-[10px] text-zinc-400 mt-0.5">Ponto de disparo</div>
+                          <div className="text-[11px] text-zinc-400 mt-0.5">Ponto de disparo</div>
                         </td>
                         <td className="px-4 py-2.5 border-b border-zinc-100 align-middle text-right font-semibold text-zinc-700">
-                          <div className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 px-2 py-0.5 rounded font-mono font-bold">
+                          <div className="inline-flex items-center gap-1 bg-zinc-100 text-zinc-900 px-2 py-0.5 rounded font-mono font-bold">
                             {teto.toLocaleString('pt-BR')} un
                           </div>
-                          <div className="text-[10px] text-zinc-400 mt-0.5">Teto de estoque</div>
+                          <div className="text-[11px] text-zinc-400 mt-0.5">Teto de estoque</div>
                         </td>
                         <td className="px-4 py-2.5 border-b border-zinc-100 align-middle">
                           {disparado ? (
@@ -514,7 +514,7 @@ export function ProducoesFixasTab({
                         <tr className="bg-zinc-50">
                           <td colSpan={9} className="px-4 py-3 border-b border-zinc-100">
                             <div className="ml-6 border-l-2 border-zinc-300 pl-3 space-y-1">
-                              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                                 Composição {montagem != null ? `· monta ${montagem.toLocaleString('pt-BR')} agora` : ''}
                               </div>
                               {comps.map((c) => (

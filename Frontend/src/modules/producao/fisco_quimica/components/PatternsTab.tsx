@@ -120,7 +120,7 @@ export function PatternsTab({ products, patterns, agents, onRefresh }: PatternsT
                       <tr key={p.code} onClick={() => setAberto(p)} className="border-b border-zinc-150 hover:bg-zinc-50 cursor-pointer">
                         <td className="max-w-[320px]">
                           <span className="block font-bold text-zinc-900 truncate" title={p.name}>{p.name}</span>
-                          <span className="block font-mono text-[10px] text-zinc-400">{p.code}</span>
+                          <span className="block font-mono text-[11px] text-zinc-400">{p.code}</span>
                         </td>
                         <td className="font-mono whitespace-nowrap">{pat ? `${pat.phMin.toFixed(2)} – ${pat.phMax.toFixed(2)}` : vazio}</td>
                         <td className="font-mono whitespace-nowrap">{pat ? `${formatViscosity(pat.viscosityMin, pat)} – ${formatViscosity(pat.viscosityMax, pat)}` : vazio}</td>

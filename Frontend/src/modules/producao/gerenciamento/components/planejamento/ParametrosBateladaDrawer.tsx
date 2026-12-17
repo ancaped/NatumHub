@@ -75,7 +75,7 @@ export function ParametrosBateladaDrawer({
               <Snowflake size={16} className="text-zinc-400 shrink-0" />
               <div>
                 <div className="font-bold">A Frio (Mistura)</div>
-                <div className="text-[10px] text-zinc-500 font-normal">Homogeneização direta</div>
+                <div className="text-[11px] text-zinc-500 font-normal">Homogeneização direta</div>
               </div>
             </button>
 
@@ -98,7 +98,7 @@ export function ParametrosBateladaDrawer({
               <Flame size={16} className="text-amber-500 shrink-0" />
               <div>
                 <div className="font-bold">A Quente</div>
-                <div className="text-[10px] text-zinc-500 font-normal">Aquecimento / Emulsão</div>
+                <div className="text-[11px] text-zinc-500 font-normal">Aquecimento / Emulsão</div>
               </div>
             </button>
           </div>
@@ -126,7 +126,7 @@ export function ParametrosBateladaDrawer({
                   }`}
                 >
                   <div className="text-xs font-bold">Bombona (Água Caldeira)</div>
-                  <div className="text-[10px] text-zinc-500 font-normal">Usa água aquecida da caldeira</div>
+                  <div className="text-[11px] text-zinc-500 font-normal">Usa água aquecida da caldeira</div>
                 </button>
 
                 <button
@@ -144,7 +144,7 @@ export function ParametrosBateladaDrawer({
                   }`}
                 >
                   <div className="text-xs font-bold">Tanque Resistência (R-100)</div>
-                  <div className="text-[10px] text-zinc-500 font-normal">R-100 aquecimento elétrico</div>
+                  <div className="text-[11px] text-zinc-500 font-normal">R-100 aquecimento elétrico</div>
                 </button>
 
                 <button
@@ -162,7 +162,7 @@ export function ParametrosBateladaDrawer({
                   }`}
                 >
                   <div className="text-xs font-bold">Panela 40kg (R-40)</div>
-                  <div className="text-[10px] text-zinc-500 font-normal">Produção piloto / pequena</div>
+                  <div className="text-[11px] text-zinc-500 font-normal">Produção piloto / pequena</div>
                 </button>
 
                 <button
@@ -183,7 +183,7 @@ export function ParametrosBateladaDrawer({
                   }`}
                 >
                   <div className="text-xs font-bold">Reator Caldeira (Vapor)</div>
-                  <div className="text-[10px] text-zinc-500 font-normal">Reatores industriais a vapor</div>
+                  <div className="text-[11px] text-zinc-500 font-normal">Reatores industriais a vapor</div>
                 </button>
               </div>
             </div>
@@ -204,7 +204,7 @@ export function ParametrosBateladaDrawer({
               }`}
             >
               <div className="font-bold">Produção Completa</div>
-              <div className="text-[10px] text-zinc-500 font-normal">Fabricação do zero (Granel)</div>
+              <div className="text-[11px] text-zinc-500 font-normal">Fabricação do zero (Granel)</div>
             </button>
 
             <button
@@ -217,7 +217,7 @@ export function ParametrosBateladaDrawer({
               }`}
             >
               <div className="font-bold">Usar Base Pronta</div>
-              <div className="text-[10px] text-zinc-500 font-normal">Diluição / Aditivação de base</div>
+              <div className="text-[11px] text-zinc-500 font-normal">Diluição / Aditivação de base</div>
             </button>
           </div>
 
@@ -311,7 +311,7 @@ export function ParametrosBateladaDrawer({
               return (
                 <div className="p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs font-bold text-zinc-700 flex items-center justify-between">
                   <span>{expectedUnits == null ? '— un (sem peso na descrição)' : `~${expectedUnits.toLocaleString('pt-BR')} un`}</span>
-                  <span className="text-[10px] text-zinc-400 font-normal">
+                  <span className="text-[11px] text-zinc-400 font-normal">
                     {uW != null && (`(${uW >= 1 ? `${uW} kg` : `${Math.round(uW * 1000)} g`})`)}
                   </span>
                 </div>
@@ -351,7 +351,7 @@ export function ParametrosBateladaDrawer({
                   Usar #{technicalModalItem.ultimoLote}
                 </button>
               </div>
-              <div className="flex items-center justify-between text-[10px] text-zinc-500">
+              <div className="flex items-center justify-between text-[11px] text-zinc-500">
                 {technicalModalItem.dataUltimoLote && (
                   <span>Data no ERP: <strong>{technicalModalItem.dataUltimoLote.split('T')[0].split(' ')[0].split('-').reverse().join('/')}</strong></span>
                 )}
@@ -360,7 +360,7 @@ export function ParametrosBateladaDrawer({
                 )}
               </div>
               {technicalModalItem.quantidadeKgLote && technicalModalItem.loteErp === technicalModalItem.ultimoLote && (
-                <div className="text-[10px] text-emerald-700 font-medium pt-0.5">
+                <div className="text-[11px] text-emerald-700 font-medium pt-0.5">
                   ✓ Quantidade da batelada ajustada para {technicalModalItem.quantidadeKgLote} kg conforme registrado no ERP.
                 </div>
               )}

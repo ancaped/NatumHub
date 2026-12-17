@@ -17,7 +17,7 @@ import { BatchOpportunityModal } from './BatchOpportunityModal';
 
 const fmt = (n: any) => (n == null || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
 
-const TH = 'px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px]';
+const TH = 'px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px]';
 const TD = 'px-4 py-2.5 border-b border-zinc-100 align-middle';
 
 const SITUACAO_INFO: Record<SituacaoKit, { rotulo: string; pill: string }> = {
@@ -35,7 +35,7 @@ const PILL_STATUS: Record<string, string> = {
 };
 
 function Pill({ classe, children }: { classe: string; children: React.ReactNode }) {
-  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${classe}`}>{children}</span>;
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${classe}`}>{children}</span>;
 }
 
 function corBarra(meses: number | null) {
@@ -51,14 +51,14 @@ function DuracaoCell({ meses, dias, rotuloVendas, vendasTexto }: { meses: number
   const d = dias == null || !Number.isFinite(dias) || Math.abs(dias) > 9999 ? null : dias;
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[10px]">
+      <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[11px]">
         <span>{m == null ? '—' : `${fmt(m)}m`}</span>
         <span>{d == null ? '' : `${Math.round(d)}d`}</span>
       </div>
       <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${corBarra(m)}`} style={{ width: `${pct}%` }} />
       </div>
-      <div className="flex justify-between text-[10px] text-zinc-400 font-mono mt-0.5">
+      <div className="flex justify-between text-[11px] text-zinc-400 font-mono mt-0.5">
         <span>{rotuloVendas}: {vendasTexto}</span>
       </div>
     </div>
@@ -201,7 +201,7 @@ export function KitsTab({
                 setEditingQueueQty(currentQ);
               }
             }}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
             title="Clique para ajustar a quantidade na fila ou remover"
           >
             <CheckCircle2 size={11} />
@@ -210,7 +210,7 @@ export function KitsTab({
           {isEditing && (
             <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-zinc-200 p-3 z-30 text-left">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-bold uppercase text-zinc-500">Qtd na Fila PCP</span>
+                <span className="text-[11px] font-bold uppercase text-zinc-500">Qtd na Fila PCP</span>
                 <button
                   type="button"
                   onClick={() => setEditingQueueCode(null)}
@@ -229,7 +229,7 @@ export function KitsTab({
                 />
                 <span className="text-xs font-bold text-zinc-500">un</span>
               </div>
-              <div className="text-[10px] text-zinc-400 font-mono mb-2">
+              <div className="text-[11px] text-zinc-400 font-mono mb-2">
                 Equiv.: ~{formatUnitsToKg(editingQueueQty, compObj)}
               </div>
               <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-zinc-100">
@@ -237,7 +237,7 @@ export function KitsTab({
                   type="button"
                   disabled={savingQueue}
                   onClick={() => handleRemoveFromQueue(code)}
-                  className="px-2 py-1 rounded text-[10px] font-bold text-red-600 hover:bg-red-50 cursor-pointer"
+                  className="px-2 py-1 rounded text-[11px] font-bold text-red-600 hover:bg-red-50 cursor-pointer"
                 >
                   Remover
                 </button>
@@ -245,7 +245,7 @@ export function KitsTab({
                   type="button"
                   disabled={savingQueue}
                   onClick={() => handleUpdateQueueQty(code, desc)}
-                  className="px-3 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-white text-[10px] font-bold cursor-pointer"
+                  className="px-3 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-bold cursor-pointer"
                 >
                   Salvar
                 </button>
@@ -259,7 +259,7 @@ export function KitsTab({
       <button
         type="button"
         onClick={() => handleEnqueueItem(code, desc, defaultQty, compObj)}
-        className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 transition-colors cursor-pointer"
         title="Adicionar à fila de demandas do PCP"
       >
         <Plus size={11} />
@@ -460,7 +460,7 @@ export function KitsTab({
       <button
         type="button"
         onClick={() => onToggleApenasKit?.(codigo, soKit ? 1 : 0)}
-        className={`px-1.5 py-0.5 text-[10px] font-semibold border rounded cursor-pointer ${avulso > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-zinc-100 text-zinc-600 border-zinc-200'}`}
+        className={`px-1.5 py-0.5 text-[11px] font-semibold border rounded cursor-pointer ${avulso > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-zinc-100 text-zinc-600 border-zinc-200'}`}
         title={soKit ? 'Só para kit: clique para produzir também avulso' : 'Também avulso: clique para produzir só para kit'}
       >
         {avulso > 0 ? `Vende avulso ${fmt(avulso)}/m` : 'Só no kit'}
@@ -486,19 +486,19 @@ export function KitsTab({
           <td className={TD} style={{ minWidth: 220 }}>
             <button type="button" className="font-bold text-zinc-900 hover:underline cursor-pointer bg-transparent border-none p-0 text-left" onClick={(e) => { e.stopPropagation(); onShowDetails?.(k.codigo); }}>{k.descricao}</button>
             <div className="flex flex-wrap gap-1.5 mt-1 items-center">
-              <span className="text-[10px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {k.nome_linha || 'Kits'}</span>
-              <span className="text-[10px] text-zinc-600 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">{comps.length} componentes</span>
+              <span className="text-[11px] text-zinc-500 font-semibold bg-zinc-100 px-1.5 py-0.5 rounded">Linha: {k.nome_linha || 'Kits'}</span>
+              <span className="text-[11px] text-zinc-600 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">{comps.length} componentes</span>
               {montavel > 0 && prontoInfo && prontoInfo.pedidosAtrasadosCount > 0 ? (
-                <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-red-50 text-red-700 border-red-200">
+                <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase border rounded bg-red-50 text-red-700 border-red-200">
                   {prontoInfo.pedidosAtrasadosCount} ped. atrasado · {prontoInfo.pedidosAbertosQtd} un
                 </span>
               ) : montavel > 0 && prontoInfo && prontoInfo.pedidosAbertosQtd > 0 ? (
-                <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-amber-50 text-amber-800 border-amber-200">
+                <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase border rounded bg-amber-50 text-amber-800 border-amber-200">
                   Ped. aberto: {prontoInfo.pedidosAbertosQtd} un
                 </span>
               ) : null}
               {mostraTrava && lim && (
-                <span className={`px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded ${ehEmbalagem(lim.codigo) ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                <span className={`px-1.5 py-0.5 text-[11px] font-bold uppercase border rounded ${ehEmbalagem(lim.codigo) ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
                   Trava: {String(lim.descricao || '').slice(0, 34)}{Number(lim.estoque) < 0 ? ` (${lim.estoque})` : ''}
                 </span>
               )}
@@ -506,7 +506,7 @@ export function KitsTab({
           </td>
           <td className={`${TD} text-right font-bold font-mono text-zinc-900 whitespace-nowrap`}>
             <span>{fmt(k.estoque_futuro_com_producao)}</span>
-            <div className="text-[10px] text-zinc-400 font-mono mt-0.5">
+            <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
               Est: {fmt(kAny.estoque)} | Prod: {fmt(kAny.producao)} | Ped: {fmt(kAny.pedidos_aberto)}
             </div>
           </td>
@@ -516,7 +516,7 @@ export function KitsTab({
           <td className={TD}><Pill classe={SITUACAO_INFO[s].pill}>{SITUACAO_INFO[s].rotulo}</Pill></td>
           <td className={`${TD} text-right font-bold font-mono whitespace-nowrap ${montavel > 0 ? 'text-zinc-900' : 'text-zinc-300'}`}>
             {fmt(montavel)} kits
-            {mostraTrava && lim && <div className="text-[10px] text-zinc-400 font-normal">limita: {lim.codigo}</div>}
+            {mostraTrava && lim && <div className="text-[11px] text-zinc-400 font-normal">limita: {lim.codigo}</div>}
           </td>
           <td className={`${TD} text-right font-bold font-mono text-zinc-900 whitespace-nowrap`}>{need > 0 ? `${fmt(need)} kits` : '—'}</td>
           <td className={`${TD} text-center whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
@@ -527,7 +527,7 @@ export function KitsTab({
               <button
                 type="button"
                 onClick={() => setKitOrderModal({ kit: k, qty: montavel > 0 ? montavel : (need > 0 ? need : 20), obs: '' })}
-                className="px-2 py-1 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200 text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-200 text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer"
                 title="Criar ordem de montagem deste kit diretamente"
               >
                 <Boxes size={12} />
@@ -558,12 +558,12 @@ export function KitsTab({
           <button type="button" className="font-bold text-zinc-900 hover:underline cursor-pointer bg-transparent border-none p-0 text-left" onClick={() => onShowDetails?.(e.codigo)}>{e.descricao}</button>
           <div className="flex flex-wrap gap-1.5 mt-1">{seloVenda(e.codigo, p)}</div>
         </td>
-        <td className={`${TD} text-[10px] text-zinc-600`}>
+        <td className={`${TD} text-[11px] text-zinc-600`}>
           {e.kits.length} kit(s): {e.kits.slice(0, 2).join(', ')}{e.kits.length > 2 ? '…' : ''}
         </td>
         <td className={`${TD} text-right font-bold font-mono text-zinc-900 whitespace-nowrap`}>
           {fmt(e.efp)}
-          <div className="text-[10px] text-zinc-400 font-mono mt-0.5">Est: {fmt(p.estoque)} | Prod: {fmt(p.producao)}</div>
+          <div className="text-[11px] text-zinc-400 font-mono mt-0.5">Est: {fmt(p.estoque)} | Prod: {fmt(p.producao)}</div>
         </td>
         <td className={TD} style={{ minWidth: 170 }}>
           <DuracaoCell meses={e.meses} dias={e.dias} rotuloVendas={`Avulso ${fmt(e.avulso)} + kits ${fmt(e.demandaKits)}`} vendasTexto={`${fmt(e.total)}/m`} />
@@ -601,7 +601,7 @@ export function KitsTab({
               return (
                 <div key={c.codigo} className={`p-3 space-y-1 ${trava ? 'bg-amber-50' : ''}`}>
                   <div className="font-semibold text-zinc-900 text-xs break-words">{c.descricao}</div>
-                  <div className="font-mono text-zinc-400 text-[10px]">{c.codigo}{trava && <> · <b className="text-amber-700">trava o kit</b></>}</div>
+                  <div className="font-mono text-zinc-400 text-[11px]">{c.codigo}{trava && <> · <b className="text-amber-700">trava o kit</b></>}</div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
                     <span>Por kit <b className="font-mono">{porKitRotulo(c)}</b></span>
                     <span>Estoque <b className={`font-mono ${Number(c.estoque) < 0 ? 'text-red-700' : ''}`}>{fmt(c.estoque)}</b></span>
@@ -637,26 +637,26 @@ export function KitsTab({
           <div className="min-w-0">
             <button type="button" className="font-mono font-bold text-zinc-900 text-sm bg-transparent border-none p-0 cursor-pointer" onClick={() => onShowDetails?.(k.codigo)}>{k.codigo}</button>
             <button type="button" className="block font-bold text-zinc-900 text-xs text-left bg-transparent border-none p-0 cursor-pointer break-words" onClick={() => onShowDetails?.(k.codigo)}>{k.descricao}</button>
-            <span className="text-[10px] text-zinc-500">Linha: {k.nome_linha || 'Kits'} · {comps.length} componentes</span>
+            <span className="text-[11px] text-zinc-500">Linha: {k.nome_linha || 'Kits'} · {comps.length} componentes</span>
           </div>
           <div className="text-right shrink-0">
             <span className="font-bold font-mono text-zinc-900 block">{fmt(k.estoque_futuro_com_producao)}</span>
-            <span className="text-[10px] text-zinc-400">EFP</span>
+            <span className="text-[11px] text-zinc-400">EFP</span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Pill classe={SITUACAO_INFO[s].pill}>{SITUACAO_INFO[s].rotulo}</Pill>
           {montavel > 0 && prontoInfo && prontoInfo.pedidosAtrasadosCount > 0 ? (
-            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-red-50 text-red-700 border-red-200">
+            <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase border rounded bg-red-50 text-red-700 border-red-200">
               {prontoInfo.pedidosAtrasadosCount} ped. atrasado · {prontoInfo.pedidosAbertosQtd} un
             </span>
           ) : montavel > 0 && prontoInfo && prontoInfo.pedidosAbertosQtd > 0 ? (
-            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded bg-amber-50 text-amber-800 border-amber-200">
+            <span className="px-1.5 py-0.5 text-[11px] font-bold uppercase border rounded bg-amber-50 text-amber-800 border-amber-200">
               Ped. aberto: {prontoInfo.pedidosAbertosQtd} un
             </span>
           ) : null}
           {mostraTrava && lim && (
-            <span className={`px-1.5 py-0.5 text-[9px] font-bold uppercase border rounded ${ehEmbalagem(lim.codigo) ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+            <span className={`px-1.5 py-0.5 text-[11px] font-bold uppercase border rounded ${ehEmbalagem(lim.codigo) ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
               Trava: {String(lim.descricao || '').slice(0, 30)}
             </span>
           )}
@@ -664,7 +664,7 @@ export function KitsTab({
         <div className="grid grid-cols-2 gap-2 text-[11px] text-zinc-600">
           <span>Dá p/ montar hoje: <b className="font-mono text-zinc-900">{fmt(montavel)} kits</b></span>
           <span>Sug. montar: <b className="font-mono text-zinc-900">{need > 0 ? `${fmt(need)} kits` : '—'}</b></span>
-          <span className="col-span-2 font-mono text-[10px] text-zinc-400">Est: {fmt(kAny.estoque)} | Prod: {fmt(kAny.producao)} | Ped: {fmt(kAny.pedidos_aberto)}</span>
+          <span className="col-span-2 font-mono text-[11px] text-zinc-400">Est: {fmt(kAny.estoque)} | Prod: {fmt(kAny.producao)} | Ped: {fmt(kAny.pedidos_aberto)}</span>
         </div>
         <DuracaoCell meses={kAny.duracao_meses ?? null} dias={kAny.duracao_dias ?? null} rotuloVendas="Vendas kit" vendasTexto={k.media_vendas == null ? '—' : `${fmt(k.media_vendas)}/m`} />
         <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -691,7 +691,7 @@ export function KitsTab({
           </div>
           <div className="text-right shrink-0">
             <span className="font-bold font-mono text-zinc-900 block">{fmt(e.efp)}</span>
-            <span className="text-[10px] text-zinc-400">EFP</span>
+            <span className="text-[11px] text-zinc-400">EFP</span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -699,7 +699,7 @@ export function KitsTab({
           {seloVenda(e.codigo, p)}
           {produzir && <span className="text-[11px] font-bold font-mono text-zinc-900 ml-auto">{fmt(e.recomendada)} un</span>}
         </div>
-        <span className="block text-[10px] text-zinc-600">{e.kits.length} kit(s): {e.kits.slice(0, 2).join(', ')}{e.kits.length > 2 ? '…' : ''}</span>
+        <span className="block text-[11px] text-zinc-600">{e.kits.length} kit(s): {e.kits.slice(0, 2).join(', ')}{e.kits.length > 2 ? '…' : ''}</span>
         <DuracaoCell meses={e.meses} dias={e.dias} rotuloVendas={`Avulso ${fmt(e.avulso)} + kits ${fmt(e.demandaKits)}`} vendasTexto={`${fmt(e.total)}/m`} />
         <div className="flex items-center gap-2" onClick={(ev) => ev.stopPropagation()}>
           {renderQueueCell(e.codigo, e.descricao, produzir ? e.recomendada : 50, prods.get(e.codigo))}
@@ -744,7 +744,7 @@ export function KitsTab({
               {segmentos.map(([id, rotulo, n]) => (
                 <button key={id} type="button" onClick={() => { setSituacaoSel(id); setVisao('kit'); }} className={botaoSeg(situacaoSel === id && visao === 'kit')}>
                   <span>{rotulo}</span>
-                  <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">{n}</span>
+                  <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">{n}</span>
                 </button>
               ))}
             </div>
@@ -871,26 +871,26 @@ export function KitsTab({
           >
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                <span className="block text-[10px] font-extrabold uppercase text-zinc-500" title="Estoque + Produção − Pedidos">EFP</span>
+                <span className="block text-[11px] font-extrabold uppercase text-zinc-500" title="Estoque + Produção − Pedidos">EFP</span>
                 <b className="font-mono text-zinc-900">{fmt(k.estoque_futuro_com_producao)}</b>
-                <span className="block text-[10px] text-zinc-400 font-mono">Est {fmt(kAny.estoque)} · Prod {fmt(kAny.producao)} · Ped {fmt(kAny.pedidos_aberto)}</span>
+                <span className="block text-[11px] text-zinc-400 font-mono">Est {fmt(kAny.estoque)} · Prod {fmt(kAny.producao)} · Ped {fmt(kAny.pedidos_aberto)}</span>
               </div>
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Dá p/ montar hoje</span>
+                <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Dá p/ montar hoje</span>
                 <b className="font-mono text-zinc-900">{fmt(montavel)} kits</b>
               </div>
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Sugestão de montar</span>
+                <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Sugestão de montar</span>
                 <b className="font-mono text-zinc-900">{need > 0 ? `${fmt(need)} kits` : '—'}</b>
               </div>
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                <span className="block text-[10px] font-extrabold uppercase text-zinc-500">Fila PCP</span>
+                <span className="block text-[11px] font-extrabold uppercase text-zinc-500">Fila PCP</span>
                 <div className="mt-0.5">{renderQueueCell(k.codigo, k.descricao, need > 0 ? need : 50)}</div>
               </div>
             </div>
             <DuracaoCell meses={kAny.duracao_meses ?? null} dias={kAny.duracao_dias ?? null} rotuloVendas="Vendas kit" vendasTexto={k.media_vendas == null ? '—' : `${fmt(k.media_vendas)}/m`} />
             <div>
-              <h4 className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 mb-2">Componentes do kit ({(k.componentes || []).length})</h4>
+              <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-2">Componentes do kit ({(k.componentes || []).length})</h4>
               {componentesDoKit(k)}
             </div>
           </Drawer>
@@ -931,12 +931,12 @@ export function KitsTab({
             <div className="space-y-4 text-xs">
               <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Potencial de Montagem Hoje</div>
+                  <div className="text-[11px] font-bold uppercase text-zinc-500">Potencial de Montagem Hoje</div>
                   <div className="text-base font-bold font-mono text-zinc-900">{potencialHoje} kits disponíveis</div>
                 </div>
                 {gargaloComp && (
                   <div className="text-right">
-                    <div className="text-[10px] font-bold uppercase text-zinc-500">Item Gargalo</div>
+                    <div className="text-[11px] font-bold uppercase text-zinc-500">Item Gargalo</div>
                     <div className="text-xs font-mono font-bold text-amber-700">{gargaloComp.codigo} ({gargaloComp.cobre} kits)</div>
                   </div>
                 )}

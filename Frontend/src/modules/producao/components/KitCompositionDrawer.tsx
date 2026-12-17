@@ -332,7 +332,7 @@ export default function KitCompositionDrawer({
                   {selectedCompObj.descricao}
                 </span>
                 {selectedCompObj.fonte === 'item' && (
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded shrink-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded shrink-0">
                     embalagem/insumo
                   </span>
                 )}
@@ -387,9 +387,9 @@ export default function KitCompositionDrawer({
                         {p.descricao}
                       </span>
                       {p.fonte === 'item' ? (
-                        <span className="text-[9px] font-bold uppercase text-amber-700 shrink-0">item</span>
+                        <span className="text-[11px] font-bold uppercase text-amber-700 shrink-0">item</span>
                       ) : (
-                        <span className="text-[9px] font-bold uppercase text-zinc-400 shrink-0">produto</span>
+                        <span className="text-[11px] font-bold uppercase text-zinc-400 shrink-0">produto</span>
                       )}
                     </button>
                   ))}
@@ -448,7 +448,7 @@ export default function KitCompositionDrawer({
               className="w-full px-4 py-2.5 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-950/10 focus:border-zinc-900 text-xs font-bold text-zinc-900"
               required
             />
-            <p className="text-[10px] text-zinc-500 font-semibold">
+            <p className="text-[11px] text-zinc-500 font-semibold">
               Ideal para itens com relação inteira (ex: 1 frasco por kit) ou decimais simples (ex: 0.5 litro/kit).
             </p>
           </div>
@@ -496,7 +496,7 @@ export default function KitCompositionDrawer({
                 {calculatedProportionalQty.toFixed(4)} unid/kit
               </span>
             </div>
-            <p className="text-[10px] text-zinc-600 leading-relaxed font-semibold">
+            <p className="text-[11px] text-zinc-600 leading-relaxed font-semibold">
               Exemplo: 1 caixa mestre (ou pallet) serve para embalar 6 kits comerciais ({`1/6 = 0.1667`}).
             </p>
           </div>
@@ -538,7 +538,7 @@ export default function KitCompositionDrawer({
             {items.length} {items.length === 1 ? 'item' : 'itens'}
           </span>
         </div>
-        <span className="text-[10px] text-zinc-400 font-medium text-right shrink-0 max-w-[55%] leading-snug">
+        <span className="text-[11px] text-zinc-400 font-medium text-right shrink-0 max-w-[55%] leading-snug">
           Composição do ERP via sync; extras manuais são preservados.
         </span>
       </div>
@@ -546,7 +546,7 @@ export default function KitCompositionDrawer({
       {/* Lista de componentes */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-450">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-450">
               Insumos & Embalagens Vinculados
             </h3>
             {loading && <span className="text-xs text-zinc-500 animate-pulse font-medium">Carregando...</span>}
@@ -584,7 +584,7 @@ export default function KitCompositionDrawer({
                           {item.componente_descricao || 'Sem descrição'}
                         </span>
                         <span
-                          className={`text-[10px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${
+                          className={`text-[11px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${
                             isErp
                               ? 'bg-zinc-900 text-white border-zinc-900'
                               : 'bg-zinc-100 text-zinc-600 border-zinc-200'
@@ -615,7 +615,7 @@ export default function KitCompositionDrawer({
                             const isOnlyKit = compOvr?.produzir_apenas_kit === 1;
                             handleToggleApenasKit(item.componente_codigo, isOnlyKit ? 0 : 1);
                           }}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all flex items-center gap-1 cursor-pointer ${
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all flex items-center gap-1 cursor-pointer ${
                             overridesMap[item.componente_codigo]?.produzir_apenas_kit === 1
                               ? 'bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800'
                               : 'bg-zinc-100 text-zinc-600 border-zinc-200 hover:bg-zinc-200'

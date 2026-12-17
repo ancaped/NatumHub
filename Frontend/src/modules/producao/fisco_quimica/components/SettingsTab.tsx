@@ -121,7 +121,7 @@ export function SettingsTab({ config, onRefresh }: SettingsTabProps) {
           type="submit"
           disabled={saving}
           className="tab-btn min-h-11 md:min-h-0 px-6 disabled:opacity-60"
-          style={{ backgroundColor: 'hsl(var(--primary-hsl))', color: '#ffffff', fontWeight: 700, fontSize: '0.75rem' }}
+          style={{ backgroundColor: 'hsl(var(--primary-hsl))', color: 'hsl(var(--primary-foreground-hsl, 0 0% 100%))', fontWeight: 700, fontSize: '0.75rem' }}
         >
           {saving ? 'Salvando...' : 'Salvar configurações'}
         </button>

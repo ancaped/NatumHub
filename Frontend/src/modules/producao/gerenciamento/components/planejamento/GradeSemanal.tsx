@@ -58,7 +58,7 @@ export function GradeSemanal({ weekDays, reatores, matrixItemsMap, plannedItems,
           <div className="flex items-center gap-1.5 min-w-0" title={`${reator.nome} · ${info.rotulo}`}>
             <Icone size={14} className="text-zinc-500 shrink-0" />
             <span className="font-bold text-zinc-900 text-xs truncate min-w-0">{getShortReatorName(reator.id, undefined, reatores)}</span>
-            {info.tipo !== 'bombona' && <span className="text-[10px] text-zinc-500 shrink-0 font-mono">{reator.capacidade_kg} kg</span>}
+            {info.tipo !== 'bombona' && <span className="text-[11px] text-zinc-500 shrink-0 font-mono">{reator.capacidade_kg} kg</span>}
           </div>
         </td>
 
@@ -119,7 +119,7 @@ export function GradeSemanal({ weekDays, reatores, matrixItemsMap, plannedItems,
               }`}
             >
               {isHoliday ? (
-                <div className="py-1 text-center text-amber-700 text-[10px] flex items-center justify-center gap-1" title={day.holiday?.name}>
+                <div className="py-1 text-center text-amber-700 text-[11px] flex items-center justify-center gap-1" title={day.holiday?.name}>
                   <AlertCircle size={11} className="text-amber-500" /> Feriado
                 </div>
               ) : estreito ? (
@@ -127,7 +127,7 @@ export function GradeSemanal({ weekDays, reatores, matrixItemsMap, plannedItems,
               ) : (
                 <div className="flex flex-col gap-1.5">
                   {groupCellItems(cellItems).map(batch => <CartaoOrdem key={batch.key} batch={batch} {...cartao} />)}
-                  {mostrarMotivo && <p className="text-[10px] leading-tight text-red-700">{motivo}</p>}
+                  {mostrarMotivo && <p className="text-[11px] leading-tight text-red-700">{motivo}</p>}
                   {cellItems.length === 0 && podeEditar && !motivo && (
                     <button
                       onClick={() => handleOpenScheduleModal(null, day.dateStr, reator.id)}
@@ -168,7 +168,7 @@ export function GradeSemanal({ weekDays, reatores, matrixItemsMap, plannedItems,
                     <div className="flex items-center justify-between gap-1">
                       <span>{day.label} ({day.dayNumber})</span>
                       {day.holiday && !estreito && (
-                        <span className="text-[10px] bg-amber-200/80 text-amber-950 px-1.5 rounded font-normal truncate" title={day.holiday.name}>Feriado</span>
+                        <span className="text-[11px] bg-amber-200/80 text-amber-950 px-1.5 rounded font-normal truncate" title={day.holiday.name}>Feriado</span>
                       )}
                     </div>
                   </th>

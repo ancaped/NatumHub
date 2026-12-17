@@ -332,12 +332,12 @@ export default function FiscoQuimicaView({ onBackToHub }: FiscoQuimicaViewProps)
   const headerActions = (
     <div className="flex items-center gap-4 shrink-0">
       <div className="flex flex-col items-end">
-        <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider">Laudos · últimos {DIAS_CARREGADOS} dias</span>
+        <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Laudos · últimos {DIAS_CARREGADOS} dias</span>
         <span className="text-xs font-black text-zinc-900">
           {analyses.filter((a) => dataIsoDaAnalise(a.analysisDate) >= desdeInicial).length}
         </span>
         {erroAnalises && (
-          <span className="text-[9px] font-bold text-red-600" title={erroAnalises}>Falha ao carregar laudos</span>
+          <span className="text-[11px] font-bold text-red-600" title={erroAnalises}>Falha ao carregar laudos</span>
         )}
       </div>
     </div>

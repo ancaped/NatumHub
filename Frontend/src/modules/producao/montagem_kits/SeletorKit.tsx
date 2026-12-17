@@ -41,7 +41,7 @@ export default function SeletorKit({
         <Check size={14} className="text-zinc-900 shrink-0" />
         <div className="min-w-0 flex-1">
           <span className="block font-bold text-zinc-900 text-xs break-words">{escolhido.descricao}</span>
-          <span className="font-mono text-[10px] text-zinc-500">
+          <span className="font-mono text-[11px] text-zinc-500">
             {escolhido.codigo}
             {escolhido.estoque !== undefined ? ` · estoque ${escolhido.estoque} un` : ''}
           </span>
@@ -86,9 +86,9 @@ export default function SeletorKit({
               >
                 <span className="min-w-0">
                   <span className="block font-bold text-zinc-900 text-xs break-words">{k.descricao}</span>
-                  <span className="font-mono text-[10px] text-zinc-500">{k.codigo}</span>
+                  <span className="font-mono text-[11px] text-zinc-500">{k.codigo}</span>
                 </span>
-                {k.estoque !== undefined && <span className="text-[10px] font-bold text-zinc-500 shrink-0">{k.estoque} un</span>}
+                {k.estoque !== undefined && <span className="text-[11px] font-bold text-zinc-500 shrink-0">{k.estoque} un</span>}
               </button>
             ))
           )}

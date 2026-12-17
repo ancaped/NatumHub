@@ -58,7 +58,7 @@ export function VincularLoteDrawer({
                 #{linkLoteModalItem.ultimoLote}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[10px] text-zinc-500">
+            <div className="flex items-center justify-between text-[11px] text-zinc-500">
               {linkLoteModalItem.dataUltimoLote && (
                 <span>Data no ERP: <strong>{linkLoteModalItem.dataUltimoLote.split('T')[0].split(' ')[0].split('-').reverse().join('/')}</strong></span>
               )}

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, AlertCircle, Sparkles } from 'lucide-react';
+import { Save, AlertCircle } from 'lucide-react';
 import type { ProcItem } from '../../../geral/lib/types';
 import { api } from '../../../geral/lib/api';
+import { Button, Modal } from '../../../geral/components/ui';
 
 interface ProcModalProps {
   isOpen: boolean;
@@ -103,35 +104,20 @@ export const ProcModal: React.FC<ProcModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/50">
-          <div>
-            <h2 className="text-lg font-bold text-zinc-900">
-              {procToEdit ? 'Editar PROC de Produto' : 'Cadastrar Novo PROC'}
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Processo de Fabricação / Notificação ANVISA
-            </p>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="lg"
+      title={procToEdit ? 'Editar PROC de Produto' : 'Cadastrar Novo PROC'}
+      subtitle="Processo de Fabricação / Notificação ANVISA"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {error && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 flex items-center gap-2">
+            <AlertCircle size={16} className="text-red-700 shrink-0" />
+            <span>{error}</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 flex items-center gap-2">
-              <AlertCircle size={16} className="text-red-600 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-1 space-y-1">
@@ -174,7 +160,7 @@ export const ProcModal: React.FC<ProcModalProps> = ({
                 onChange={(e) => setProc(e.target.value)}
                 className="w-full px-3 py-2 border border-zinc-300 rounded-xl text-sm font-mono font-bold text-zinc-900 bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900"
               />
-              <span className="text-[10px] text-zinc-400">
+              <span className="text-[11px] text-zinc-400">
                 Se deixado em branco, o status será marcado como 'EM_BRANCO'.
               </span>
             </div>
@@ -243,26 +229,16 @@ export const ProcModal: React.FC<ProcModalProps> = ({
             />
           </div>
 
-          {/* Footer Actions */}
-          <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-xl transition-colors cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-            >
-              <Save size={15} />
-              <span>{saving ? 'Salvando...' : 'Salvar PROC'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {/* Footer Actions */}
+        <div className="pt-3 border-t border-zinc-200 flex items-center justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="primary" loading={saving} icon={<Save size={15} />}>
+            {saving ? 'Salvando...' : 'Salvar PROC'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 };

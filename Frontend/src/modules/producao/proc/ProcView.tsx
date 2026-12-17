@@ -356,7 +356,7 @@ export const ProcView: React.FC<ProcViewProps> = ({ onBackToHub, onNavigate }) =
         <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xs overflow-hidden flex flex-col">
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)]">
             <table className="w-full text-left text-xs border-collapse">
-              <thead className="sticky top-0 z-10 bg-zinc-100 border-b border-zinc-200 text-zinc-600 font-bold uppercase tracking-wider text-[10px] shadow-2xs">
+              <thead className="sticky top-0 z-10 bg-zinc-100 border-b border-zinc-200 text-zinc-600 font-bold uppercase tracking-wider text-[11px] shadow-2xs">
                 <tr>
                   <th className="py-3 px-4 w-28 bg-zinc-100">Código</th>
                   <th className="py-3 px-4 min-w-[280px] bg-zinc-100">Descrição do Produto</th>
@@ -406,7 +406,7 @@ export const ProcView: React.FC<ProcViewProps> = ({ onBackToHub, onNavigate }) =
                         </td>
 
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="inline-block px-2 py-0.5 bg-zinc-100 text-zinc-700 rounded-md font-medium text-[10px]">
+                          <span className="inline-block px-2 py-0.5 bg-zinc-100 text-zinc-700 rounded-md font-medium text-[11px]">
                             {item.categoriaFamilia ? item.categoriaFamilia.replace(/_/g, ' ') : 'OUTROS'}
                           </span>
                         </td>
@@ -438,12 +438,12 @@ export const ProcView: React.FC<ProcViewProps> = ({ onBackToHub, onNavigate }) =
                         {/* Presença no Rótulo */}
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           {isEmBranco ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-zinc-400 bg-zinc-100">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium text-zinc-400 bg-zinc-100">
                               Sem PROC (Em Branco)
                             </span>
                           ) : isForaRotulo ? (
                             <span
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs"
                               title="Não consta no rótulo gráfico da embalagem — precisa anotar no lote!"
                             >
                               <AlertTriangle size={11} className="text-amber-700 shrink-0" />
@@ -451,14 +451,14 @@ export const ProcView: React.FC<ProcViewProps> = ({ onBackToHub, onNavigate }) =
                             </span>
                           ) : isNoRotulo ? (
                             <span
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
                               title="Já vem impresso de fábrica no rótulo gráfico"
                             >
                               <CheckCircle2 size={11} className="text-emerald-600 shrink-0" />
                               No Rótulo (Impresso)
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-zinc-400 bg-zinc-100">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium text-zinc-400 bg-zinc-100">
                               —
                             </span>
                           )}
@@ -467,15 +467,15 @@ export const ProcView: React.FC<ProcViewProps> = ({ onBackToHub, onNavigate }) =
                         {/* Status */}
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           {isEmBranco ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-600 border border-zinc-200">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-zinc-100 text-zinc-600 border border-zinc-200">
                               Em Branco
                             </span>
                           ) : item.status === 'ATIVO' ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                               Ativo
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 text-zinc-500">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-100 text-zinc-500">
                               {item.status}
                             </span>
                           )}

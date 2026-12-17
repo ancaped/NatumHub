@@ -66,12 +66,12 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
             <form onSubmit={handleUpdateOrder} className="space-y-4 text-xs font-medium text-zinc-700">
               <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 space-y-3">
                 <div>
-                  <span className="text-[10px] text-zinc-400 font-extrabold uppercase block">Produto Kit</span>
+                  <span className="text-[11px] text-zinc-400 font-extrabold uppercase block">Produto Kit</span>
                   <span className="font-bold text-zinc-900">{selectedOrder.kitProductDescription} ({selectedOrder.kitProductCode})</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-200/60">
                   <div className="space-y-1">
-                    <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Lote da Ordem</label>
+                    <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Lote da Ordem</label>
                     <input 
                       type="text"
                       value={editOrderNumber}
@@ -81,7 +81,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Qtd a Montar (Prog.)</label>
+                    <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Qtd a Montar (Prog.)</label>
                     <input 
                       type="number"
                       step="any"
@@ -93,7 +93,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] text-zinc-400 font-extrabold uppercase block">Data Emissão</span>
+                    <span className="text-[11px] text-zinc-400 font-extrabold uppercase block">Data Emissão</span>
                     <span className="font-bold text-zinc-800 text-xs mt-2 block">{selectedOrder.createdAt}</span>
                   </div>
                 </div>
@@ -101,7 +101,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1 col-span-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Status</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Status</label>
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
@@ -112,7 +112,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                   </select>
                 </div>
                 <div className="space-y-1 col-span-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block">Qtd Real Montada</label>
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block">Qtd Real Montada</label>
                   <input
                     type="number"
                     step="any"
@@ -132,14 +132,14 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                 </div>
                 <div className="space-y-1 col-span-1 flex items-end">
                   {selectedOrder.erpLaunched === 1 ? (
-                    <span className="flex items-center justify-center border border-emerald-200 rounded-xl p-2.5 w-full bg-emerald-50 font-bold text-emerald-800 text-[10px] h-10">
+                    <span className="flex items-center justify-center border border-emerald-200 rounded-xl p-2.5 w-full bg-emerald-50 font-bold text-emerald-800 text-[11px] h-10">
                       Lançado no ERP
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setLancarErpOrdemId(selectedOrder.id)}
-                      className="flex items-center justify-center border border-zinc-900 rounded-xl p-2.5 w-full bg-zinc-900 text-white font-bold text-[10px] h-10 min-h-11 sm:min-h-10"
+                      className="flex items-center justify-center border border-zinc-900 rounded-xl p-2.5 w-full bg-zinc-900 text-white font-bold text-[11px] h-10 min-h-11 sm:min-h-10"
                     >
                       Lançar no ERP
                     </button>
@@ -150,14 +150,14 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
               {/* Responsible Operator Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
                     <User size={10} />
                     Quem Montou
                   </label>
                   <SeletorColaborador setor="kits" value={editAssembledBy} onChange={setEditAssembledBy} placeholder="Quem montou…" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
+                  <label className="text-[11px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
                     <User size={10} />
                     Quem Conferiu
                   </label>
@@ -177,7 +177,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                           <ClipboardList size={14} />
                           <span>Lotes de Fabricação dos Componentes Individuais</span>
                         </div>
-                        <p className="text-[9px] text-zinc-400">
+                        <p className="text-[11px] text-zinc-400">
                           Preencha com os lotes retornados no papel de montagem preenchido manualmente.
                         </p>
                         
@@ -195,7 +195,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                             <div key={item.code} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-150 pb-2 last:border-none">
                               <div className="flex-1 truncate">
                                 <span className="font-bold text-zinc-900 text-[11px] block truncate">{item.description}</span>
-                                <span className="text-[9px] text-zinc-555">
+                                <span className="text-[11px] text-zinc-555">
                                   REF: {item.code} |{' '}
                                   {formatQtyPerKitLabel(
                                     item.expected_qty,
@@ -208,7 +208,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                               </div>
                               <div className="flex items-center gap-2 w-full sm:w-auto">
                                 <div className="flex flex-col space-y-0.5">
-                                  <span className="text-[8px] uppercase text-zinc-400 font-bold">Lote</span>
+                                  <span className="text-[11px] uppercase text-zinc-400 font-bold">Lote</span>
                                   <input
                                     type="text"
                                     placeholder="Lote..."
@@ -218,7 +218,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
                                   />
                                 </div>
                                 <div className="flex flex-col space-y-0.5">
-                                  <span className="text-[8px] uppercase text-zinc-400 font-bold">Qtd Usada</span>
+                                  <span className="text-[11px] uppercase text-zinc-400 font-bold">Qtd Usada</span>
                                   <input
                                     type="number"
                                     step="any"
@@ -249,7 +249,7 @@ export default function DrawerEditarOrdem({ ctx }: { ctx: any }) {
               })()}
 
               <div className="space-y-1">
-                <label className="text-[10px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
+                <label className="text-[11px] text-zinc-400 font-extrabold uppercase block flex items-center gap-1">
                   <FileText size={10} />
                   Observações de Retorno / Ocorrências
                 </label>

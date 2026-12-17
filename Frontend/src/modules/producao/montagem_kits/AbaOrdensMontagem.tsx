@@ -46,7 +46,7 @@ export default function AbaOrdensMontagem({ ctx }: { ctx: any }) {
                 <div className="py-16 text-center text-zinc-400 flex flex-col items-center gap-2">
                   <ClipboardList size={40} className="text-zinc-200" />
                   <span className="text-xs font-bold text-zinc-700">Nenhuma ordem de montagem encontrada</span>
-                  <p className="text-[10px] text-zinc-550">Gere uma nova ordem clicando no botão no topo.</p>
+                  <p className="text-[11px] text-zinc-550">Gere uma nova ordem clicando no botão no topo.</p>
                 </div>
               ) : (
                 <>
@@ -57,12 +57,12 @@ export default function AbaOrdensMontagem({ ctx }: { ctx: any }) {
                         <div className="min-w-0">
                           <span className="font-extrabold text-zinc-950 text-sm">Lote {o.orderNumber}</span>
                           <span className="block font-bold text-zinc-900 text-xs break-words">{o.kitProductDescription}</span>
-                          <span className="text-[10px] text-zinc-500">REF: {o.kitProductCode}</span>
+                          <span className="text-[11px] text-zinc-500">REF: {o.kitProductCode}</span>
                         </div>
                         <div className="text-right shrink-0">
                           <span className="font-extrabold text-zinc-900 block">{o.quantity} un</span>
                           {o.quantityAssembled !== null && o.quantityAssembled !== undefined && o.quantityAssembled !== o.quantity && (
-                            <span className="text-[10px] font-bold text-zinc-500 block">Real: {o.quantityAssembled} un</span>
+                            <span className="text-[11px] font-bold text-zinc-500 block">Real: {o.quantityAssembled} un</span>
                           )}
                         </div>
                       </div>
@@ -70,7 +70,7 @@ export default function AbaOrdensMontagem({ ctx }: { ctx: any }) {
                         <StatusBadge variante={o.status === 'COMPLETED' ? 'saudavel' : 'ordem'}>{o.status === 'COMPLETED' ? 'Concluída' : 'Em montagem'}</StatusBadge>
                         <SeloOrdemParada ordem={o} />
                         <StatusBadge variante={o.erpLaunched === 1 ? 'saudavel' : 'descontinuado'} title="Lançado no ERP">ERP: {o.erpLaunched === 1 ? 'Sim' : 'Não'}</StatusBadge>
-                        <span className="text-[10px] text-zinc-500 ml-auto">{o.completedAt ? `Montado ${o.completedAt}${o.assembledBy ? ` por ${o.assembledBy}` : ''}` : `Emitida ${o.createdAt}`}</span>
+                        <span className="text-[11px] text-zinc-500 ml-auto">{o.completedAt ? `Montado ${o.completedAt}${o.assembledBy ? ` por ${o.assembledBy}` : ''}` : `Emitida ${o.createdAt}`}</span>
                       </div>
                       <div className="flex gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
                         <button onClick={() => handlePrintOrder(o)} className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl border border-zinc-200 text-zinc-700 cursor-pointer" title="Imprimir" aria-label="Imprimir ordem">
@@ -103,12 +103,12 @@ export default function AbaOrdensMontagem({ ctx }: { ctx: any }) {
                           <td className="font-extrabold text-zinc-950">{o.orderNumber}</td>
                           <td>
                             <span className="font-bold text-zinc-900 block">{o.kitProductDescription}</span>
-                            <span className="text-[10px] text-zinc-500">REF: {o.kitProductCode}</span>
+                            <span className="text-[11px] text-zinc-500">REF: {o.kitProductCode}</span>
                           </td>
                           <td className="text-right">
                             <span className="font-extrabold text-zinc-900 block">{o.quantity} un</span>
                             {o.quantityAssembled !== null && o.quantityAssembled !== undefined && o.quantityAssembled !== o.quantity && (
-                              <span className="text-[9px] font-bold text-zinc-500 block">Real: {o.quantityAssembled} un</span>
+                              <span className="text-[11px] font-bold text-zinc-500 block">Real: {o.quantityAssembled} un</span>
                             )}
                           </td>
                           <td className="text-zinc-500 font-medium">{o.createdAt}</td>
@@ -116,10 +116,10 @@ export default function AbaOrdensMontagem({ ctx }: { ctx: any }) {
                             {o.completedAt ? (
                               <div>
                                 <span className="block font-bold text-zinc-700">{o.completedAt}</span>
-                                <span className="text-[10px] text-zinc-400">Por: {o.assembledBy || '-'}</span>
+                                <span className="text-[11px] text-zinc-400">Por: {o.assembledBy || '-'}</span>
                               </div>
                             ) : (
-                              <span className="text-[10px] italic text-zinc-400">Pendente na Produção</span>
+                              <span className="text-[11px] italic text-zinc-400">Pendente na Produção</span>
                             )}
                           </td>
                           <td>

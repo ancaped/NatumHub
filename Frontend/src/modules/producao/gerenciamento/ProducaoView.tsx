@@ -1769,7 +1769,7 @@ export default function ProducaoView({
                   <span className="text-xs font-extrabold text-zinc-900 uppercase tracking-wider">
                     Produtos Suspensos, Ocultos ou Descontinuados
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-zinc-900 text-white">
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-zinc-900 text-white">
                     {suspendedProducts.length}
                   </span>
                 </div>
@@ -1812,12 +1812,12 @@ export default function ProducaoView({
                     <table className="w-full text-left text-xs whitespace-nowrap border-collapse">
                       <thead className="bg-zinc-50 border-b border-zinc-200">
                         <tr>
-                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px]" style={{ width: '12%' }}>REF</th>
-                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px]" style={{ width: '42%' }}>Descrição</th>
-                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px]" style={{ width: '16%' }}>Linha</th>
-                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-right" style={{ width: '10%' }}>Estoque</th>
-                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px]" style={{ width: '10%' }}>Status</th>
-                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[10px] text-center" style={{ width: '10%' }}>Ações</th>
+                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px]" style={{ width: '12%' }}>REF</th>
+                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px]" style={{ width: '42%' }}>Descrição</th>
+                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px]" style={{ width: '16%' }}>Linha</th>
+                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-right" style={{ width: '10%' }}>Estoque</th>
+                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px]" style={{ width: '10%' }}>Status</th>
+                          <th className="px-4 py-3 font-bold text-zinc-700 uppercase tracking-wider text-[11px] text-center" style={{ width: '10%' }}>Ações</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
@@ -1837,13 +1837,13 @@ export default function ProducaoView({
                               <td className="px-4 py-2.5 font-semibold text-zinc-900 hover:underline">
                                 {p.descricao}
                                 {p.observacao && (
-                                  <div className="text-[10px] text-zinc-500 font-normal mt-0.5">
+                                  <div className="text-[11px] text-zinc-500 font-normal mt-0.5">
                                     Obs: {p.observacao}
                                   </div>
                                 )}
                               </td>
                               <td className="px-4 py-2.5 text-zinc-600 font-medium">
-                                <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[10px] font-semibold">
+                                <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[11px] font-semibold">
                                   {p.nome_linha}
                                 </span>
                               </td>
@@ -1851,7 +1851,7 @@ export default function ProducaoView({
                                 {p.estoque ?? 0} un
                               </td>
                               <td className="px-4 py-2.5">
-                                <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-[10px] font-bold uppercase">
+                                <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-[11px] font-bold uppercase">
                                   {statusStr}
                                 </span>
                               </td>
@@ -1860,7 +1860,7 @@ export default function ProducaoView({
                                   <button
                                     type="button"
                                     onClick={() => openEditModal(p)}
-                                    className="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[10px] font-bold transition-colors cursor-pointer"
+                                    className="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[11px] font-bold transition-colors cursor-pointer"
                                     title="Editar regras do produto"
                                   >
                                     Regras
@@ -1868,7 +1868,7 @@ export default function ProducaoView({
                                   <button
                                     type="button"
                                     onClick={() => handleUnsuspendProduct(p.codigo)}
-                                    className="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-[10px] font-bold shadow-2xs cursor-pointer transition-all"
+                                    className="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-[11px] font-bold shadow-2xs cursor-pointer transition-all"
                                   >
                                     Reativar
                                   </button>
@@ -1942,15 +1942,15 @@ export default function ProducaoView({
             {/* Resumo Rápido de Estoque */}
             <div className="grid grid-cols-3 gap-2.5 bg-zinc-50 p-3.5 rounded-xl border border-zinc-200">
               <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-400 block">Estoque Físico</span>
+                <span className="text-[11px] font-bold uppercase text-zinc-400 block">Estoque Físico</span>
                 <span className="font-mono font-extrabold text-sm text-zinc-900">{editingProduct.estoque} un</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-400 block">Em Produção</span>
+                <span className="text-[11px] font-bold uppercase text-zinc-400 block">Em Produção</span>
                 <span className="font-mono font-extrabold text-sm text-zinc-900">{editingProduct.producao} un</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-400 block">Pedidos Aberto</span>
+                <span className="text-[11px] font-bold uppercase text-zinc-400 block">Pedidos Aberto</span>
                 <span className="font-mono font-extrabold text-sm text-zinc-900">{editingProduct.pedidos_aberto} un</span>
               </div>
             </div>
@@ -1962,7 +1962,7 @@ export default function ProducaoView({
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Pedidos Manual (un)
                   </label>
                   <input
@@ -1974,7 +1974,7 @@ export default function ProducaoView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Média Vendas/Mês
                   </label>
                   <input
@@ -1987,7 +1987,7 @@ export default function ProducaoView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Estoque Ideal Fixo
                   </label>
                   <input
@@ -2019,7 +2019,7 @@ export default function ProducaoView({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Gatilho Mínimo (un)
                   </label>
                   <input
@@ -2031,7 +2031,7 @@ export default function ProducaoView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Estoque Máximo / Teto (un)
                   </label>
                   <input
@@ -2043,7 +2043,7 @@ export default function ProducaoView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Em Estoque Fixo Desde
                   </label>
                   <input
@@ -2054,7 +2054,7 @@ export default function ProducaoView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Família Comercial
                   </label>
                   <input
@@ -2088,7 +2088,7 @@ export default function ProducaoView({
               {overrideIsProgramada === 1 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-200">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                       Estoque de Disparo (Gatilho)
                     </label>
                     <input
@@ -2100,7 +2100,7 @@ export default function ProducaoView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                       Quantidade Objetivo (Lote)
                     </label>
                     <input
@@ -2122,7 +2122,7 @@ export default function ProducaoView({
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Processo térmico</label>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">Processo térmico</label>
                   <select
                     className="w-full px-2.5 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white text-zinc-900"
                     value={overrideProcessoTermico}
@@ -2134,7 +2134,7 @@ export default function ProducaoView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Permite bombona</label>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">Permite bombona</label>
                   <select
                     className="w-full px-2.5 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white text-zinc-900"
                     value={overridePermiteBombona}
@@ -2146,7 +2146,7 @@ export default function ProducaoView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Exclusivo no dia</label>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">Exclusivo no dia</label>
                   <select
                     className="w-full px-2.5 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white text-zinc-900"
                     value={overrideExclusivoNoDia}
@@ -2158,7 +2158,7 @@ export default function ProducaoView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Dias até o envase</label>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">Dias até o envase</label>
                   <input
                     type="number"
                     min={0}
@@ -2169,7 +2169,7 @@ export default function ProducaoView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Produção mínima (kg)</label>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">Produção mínima (kg)</label>
                   <input
                     type="number"
                     min={0}
@@ -2191,7 +2191,7 @@ export default function ProducaoView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Linha de Produto (Prefixo)
                   </label>
                   <select
@@ -2209,7 +2209,7 @@ export default function ProducaoView({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Visibilidade / Suspensão
                   </label>
                   <select
@@ -2223,7 +2223,7 @@ export default function ProducaoView({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                     Rotulagem
                   </label>
                   <select
@@ -2251,7 +2251,7 @@ export default function ProducaoView({
               </label>
 
               <div className="pt-1">
-                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
                   Observação Operacional do PCP
                 </label>
                 <textarea
@@ -2365,7 +2365,7 @@ export default function ProducaoView({
                   <p style={{ fontSize: '0.7rem', color: 'hsl(var(--text-secondary-hsl))', marginBottom: '0.5rem' }}>
                     Estes produtos compartilham ingredientes e podem ser produzidos juntos. Selecione para abrir ordem em conjunto:
                   </p>
-                  <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid hsl(var(--border-hsl))', borderRadius: '0.5rem', padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', backgroundColor: '#fff' }}>
+                  <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid hsl(var(--border-hsl))', borderRadius: '0.5rem', padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', backgroundColor: 'hsl(var(--card-hsl))' }}>
                     {similarProducts.map(item => {
                       const code = item.product.codigo;
                       const desc = item.product.descricao;
@@ -2453,7 +2453,7 @@ export default function ProducaoView({
                         {/* Top Stats Cards */}
                         <div className="grid grid-cols-3 gap-4">
                           <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left">
-                            <span className="text-[10px] text-zinc-400 font-bold uppercase block">Estoque Atual</span>
+                            <span className="text-[11px] text-zinc-400 font-bold uppercase block">Estoque Atual</span>
                             <p className="text-lg font-extrabold text-zinc-900 mt-1.5">
                               {selectedProductDetails.currentStock.toLocaleString('pt-BR')}{' '}
                               <span className="text-xs font-semibold text-zinc-550">{selectedProductDetails.unit}</span>
@@ -2461,7 +2461,7 @@ export default function ProducaoView({
                           </div>
                           <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left flex flex-col justify-between">
                             <div>
-                              <span className="text-[10px] text-zinc-400 font-bold uppercase block">Última Produção</span>
+                              <span className="text-[11px] text-zinc-400 font-bold uppercase block">Última Produção</span>
                               <p className="text-xs font-extrabold text-zinc-900 mt-1">
                                 {selectedProductDetails.lastProductionDate 
                                   ? new Date(selectedProductDetails.lastProductionDate).toLocaleDateString('pt-BR') 
@@ -2469,13 +2469,13 @@ export default function ProducaoView({
                               </p>
                             </div>
                             {selectedProductDetails.lastProductionQty !== null && selectedProductDetails.lastProductionQty !== undefined && (
-                              <div className="text-[10px] text-zinc-500 font-bold mt-1">
+                              <div className="text-[11px] text-zinc-500 font-bold mt-1">
                                 Qtd: {selectedProductDetails.lastProductionQty.toLocaleString('pt-BR')} {selectedProductDetails.unit}
                               </div>
                             )}
                           </div>
                           <div className="bg-zinc-50 border border-zinc-150 p-4 rounded-xl shadow-sm text-left">
-                            <span className="text-[10px] text-zinc-400 font-bold uppercase block">Código ERP</span>
+                            <span className="text-[11px] text-zinc-400 font-bold uppercase block">Código ERP</span>
                             <p className="text-lg font-extrabold text-zinc-900 mt-1.5 font-mono">
                               {selectedProductDetails.code}
                             </p>
@@ -2489,7 +2489,7 @@ export default function ProducaoView({
                           <div className="flex items-center gap-2">
                             <Tag className="h-4 w-4 text-zinc-600" />
                             <div>
-                              <span className="text-[10px] text-zinc-500 font-bold uppercase block">Rotulagem do Produto</span>
+                              <span className="text-[11px] text-zinc-500 font-bold uppercase block">Rotulagem do Produto</span>
                               <span className="text-xs font-bold text-zinc-800">
                                 {selectedProductDetails.rotulagemManual === true
                                   ? 'Manual'
@@ -2620,14 +2620,14 @@ export default function ProducaoView({
 
                                     return (
                                       <div key={m.month} className="group relative flex flex-col items-center h-full justify-end">
-                                        <div className="absolute bottom-full mb-1 bg-zinc-900 text-white text-[9px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none shadow-md">
+                                        <div className="absolute bottom-full mb-1 bg-zinc-900 text-white text-[11px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none shadow-md">
                                           {m.qty.toLocaleString('pt-BR')} {selectedProductDetails.unit}
                                         </div>
                                         <div
                                           style={{ height: `${percent}%` }}
                                           className="w-full bg-zinc-800 rounded-t-sm group-hover:bg-zinc-900 transition-colors cursor-pointer"
                                         />
-                                        <span className="text-[8px] text-zinc-400 font-bold uppercase mt-1.5 scale-90 md:scale-100 whitespace-nowrap">
+                                        <span className="text-[11px] text-zinc-400 font-bold uppercase mt-1.5 scale-90 md:scale-100 whitespace-nowrap">
                                           {label}
                                         </span>
                                       </div>
@@ -2707,7 +2707,7 @@ export default function ProducaoView({
                             if (list.length === 0) return null;
                             return (
                               <div className="space-y-2">
-                                <h5 className="font-extrabold text-[10px] text-zinc-450 uppercase tracking-wider">{title}</h5>
+                                <h5 className="font-extrabold text-[11px] text-zinc-450 uppercase tracking-wider">{title}</h5>
                                 <div className="bg-white border border-zinc-150 rounded-xl overflow-hidden shadow-sm">
                                   <table className="w-full text-left text-xs">
                                     <thead className="bg-zinc-50 font-bold text-zinc-500 border-b border-zinc-150">
@@ -2726,7 +2726,7 @@ export default function ProducaoView({
                                           <tr key={line.ingredientCode} className="hover:bg-zinc-50/50 transition-colors">
                                             <td className="px-3 py-2">
                                               <div className="font-bold text-zinc-800">{line.description}</div>
-                                              <div className="font-mono text-[9px] text-zinc-400">{line.ingredientCode}</div>
+                                              <div className="font-mono text-[11px] text-zinc-400">{line.ingredientCode}</div>
                                             </td>
                                             <td className="px-3 py-2 text-right font-medium text-zinc-600">
                                               {line.unitQty.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}
@@ -2748,7 +2748,7 @@ export default function ProducaoView({
                                             </td>
                                             <td className="px-3 py-2 text-center">
                                               <span
-                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-block ${
+                                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold inline-block ${
                                                   line.isSufficient
                                                     ? 'bg-green-100 text-green-700 border border-green-200'
                                                     : 'bg-red-100 text-red-700 border border-red-200'
@@ -2773,7 +2773,7 @@ export default function ProducaoView({
                               <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <div>
-                                    <span className="text-[10px] text-zinc-400 font-bold uppercase block">Simulação de Batelada</span>
+                                    <span className="text-[11px] text-zinc-400 font-bold uppercase block">Simulação de Batelada</span>
                                     <h5 className="font-bold text-xs text-zinc-800">O que é preciso para a produção completa deste item:</h5>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -2791,29 +2791,29 @@ export default function ProducaoView({
                                 {/* Viability Overview Cards */}
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
                                   <div className="bg-white p-2.5 rounded-lg border border-zinc-150 shadow-2xs">
-                                    <span className="text-[9px] text-zinc-400 font-bold uppercase block">Capacidade Imediata</span>
+                                    <span className="text-[11px] text-zinc-400 font-bold uppercase block">Capacidade Imediata</span>
                                     <p className="text-sm font-extrabold text-zinc-900 mt-0.5">
                                       {maxPossibleBatches === Infinity ? '0' : maxPossibleBatches.toLocaleString('pt-BR')} {selectedProductDetails.unit || 'UN'}
                                     </p>
-                                    <span className="text-[9px] text-zinc-500 block truncate" title={bottleneckItem ? `Limitado por: ${bottleneckItem.description}` : ''}>
+                                    <span className="text-[11px] text-zinc-500 block truncate" title={bottleneckItem ? `Limitado por: ${bottleneckItem.description}` : ''}>
                                       Gargalo: {bottleneckItem ? bottleneckItem.description : 'Nenhum'}
                                     </span>
                                   </div>
 
                                   <div className="bg-white p-2.5 rounded-lg border border-zinc-150 shadow-2xs">
-                                    <span className="text-[9px] text-zinc-400 font-bold uppercase block">Itens com Falta</span>
+                                    <span className="text-[11px] text-zinc-400 font-bold uppercase block">Itens com Falta</span>
                                     <p className="text-sm font-extrabold text-zinc-900 mt-0.5">
                                       <span className={missingItemsCount > 0 ? 'text-red-600' : 'text-green-600'}>
                                         {missingItemsCount} {missingItemsCount === 1 ? 'componente' : 'componentes'}
                                       </span>
                                     </p>
-                                    <span className="text-[9px] text-zinc-500 block">
+                                    <span className="text-[11px] text-zinc-500 block">
                                       Para produzir {batchQty} {selectedProductDetails.unit || 'UN'}
                                     </span>
                                   </div>
 
                                   <div className="bg-white p-2.5 rounded-lg border border-zinc-150 shadow-2xs col-span-2 sm:col-span-1">
-                                    <span className="text-[9px] text-zinc-400 font-bold uppercase block">Status da Produção</span>
+                                    <span className="text-[11px] text-zinc-400 font-bold uppercase block">Status da Produção</span>
                                     <div className="mt-1">
                                       {isFullyAvailable ? (
                                         <span className="inline-flex items-center gap-1 text-xs font-extrabold text-green-700 bg-green-50 px-2 py-0.5 rounded border border-green-200">
@@ -2889,10 +2889,10 @@ export default function ProducaoView({
                                         {lote.quantity.toLocaleString('pt-BR')}
                                       </td>
                                       <td className="px-4 py-2.5 text-center">
-                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                           lote.status === 'FP' || lote.status === 'Finalizado' 
-                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' 
-                                            : 'bg-blue-50 text-blue-700 border border-blue-100'
+                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
+                                            : 'bg-zinc-100 text-zinc-800 border border-zinc-200'
                                         }`}>
                                           {lote.status || 'Pendente'}
                                         </span>
@@ -2900,13 +2900,13 @@ export default function ProducaoView({
                                       <td className="px-4 py-2.5 text-right">
                                         {hasErrors ? (
                                           <div className="flex justify-end gap-1 flex-wrap">
-                                            {lote.pesagemError && <span className="px-1.5 py-0.5 bg-red-50 text-red-650 border border-red-100 rounded text-[9px] font-bold">Pesagem</span>}
-                                            {lote.envaseError && <span className="px-1.5 py-0.5 bg-red-50 text-red-650 border border-red-100 rounded text-[9px] font-bold">Envase</span>}
-                                            {lote.yieldError && <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[9px] font-bold">Rendimento</span>}
-                                            {lote.conferenciaError && <span className="px-1.5 py-0.5 bg-red-50 text-red-650 border border-red-100 rounded text-[9px] font-bold">Conf.</span>}
+                                            {lote.pesagemError && <span className="px-1.5 py-0.5 bg-red-50 text-red-650 border border-red-100 rounded text-[11px] font-bold">Pesagem</span>}
+                                            {lote.envaseError && <span className="px-1.5 py-0.5 bg-red-50 text-red-650 border border-red-100 rounded text-[11px] font-bold">Envase</span>}
+                                            {lote.yieldError && <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[11px] font-bold">Rendimento</span>}
+                                            {lote.conferenciaError && <span className="px-1.5 py-0.5 bg-red-50 text-red-650 border border-red-100 rounded text-[11px] font-bold">Conf.</span>}
                                           </div>
                                         ) : (
-                                          <span className="text-zinc-400 text-[10px] font-semibold">Nenhuma</span>
+                                          <span className="text-zinc-400 text-[11px] font-semibold">Nenhuma</span>
                                         )}
                                       </td>
                                     </tr>
@@ -2944,15 +2944,15 @@ export default function ProducaoView({
                                   className="bg-white border border-zinc-150 p-4 rounded-xl shadow-sm space-y-3"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-600 border border-blue-200 text-[9px] font-bold uppercase rounded">
+                                    <span className="px-2 py-0.5 bg-zinc-100 text-zinc-800 border border-zinc-300 text-[11px] font-bold uppercase rounded">
                                       Pedido #{so.n_pedido}
                                       {so.n_codigo != null ? ` · Cli ${so.n_codigo}` : ''}
                                     </span>
-                                    <span className="text-[10px] text-zinc-500 font-semibold">
+                                    <span className="text-[11px] text-zinc-500 font-semibold">
                                       {salesOrderStatusLabel(so.c_status)}
                                     </span>
                                   </div>
-                                  <div className="text-[10px] text-zinc-400 font-medium">
+                                  <div className="text-[11px] text-zinc-400 font-medium">
                                     {so.d_pedido
                                       ? new Date(so.d_pedido).toLocaleDateString('pt-BR')
                                       : '—'}
@@ -2979,7 +2979,7 @@ export default function ProducaoView({
                                   </div>
                                   <div className="h-1.5 bg-zinc-100 rounded-full overflow-hidden">
                                     <div
-                                      className="h-full bg-blue-500 rounded-full"
+                                      className="h-full bg-zinc-900 rounded-full"
                                       style={{ width: `${Math.min(percent, 100)}%` }}
                                     />
                                   </div>

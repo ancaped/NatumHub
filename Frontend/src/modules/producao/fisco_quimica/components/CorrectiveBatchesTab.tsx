@@ -5,6 +5,7 @@ import { CorrectiveWeekSummary, FiscoQuimicaAgent } from '../../../geral/lib/typ
 import Drawer from '../../../geral/components/ui/Drawer';
 import Modal from '../../../geral/components/ui/Modal';
 import { BotaoAcao, FilterBar, ReportTabs, StatusBadge } from '../../../geral/components/ui/ReportKit';
+import { useAviso } from '../../../geral/components/ui';
 import { imprimirBaixaSemanal } from '../lib/baixaSemanal';
 
 interface CorrectiveBatchesTabProps {
@@ -18,6 +19,7 @@ const kg = (v: number) => `${v.toLocaleString('pt-BR', { minimumFractionDigits: 
 
 /** Baixa semanal dos agentes corretivos: o que foi gasto nos ajustes da bancada, para dar baixa única no ERP. */
 export function CorrectiveBatchesTab({ onRefreshHistory }: CorrectiveBatchesTabProps) {
+  const { avisar, aviso } = useAviso();
   const [weeks, setWeeks] = useState<CorrectiveWeekSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +96,7 @@ export function CorrectiveBatchesTab({ onRefreshHistory }: CorrectiveBatchesTabP
 
   return (
     <div className="space-y-3 animate-in fade-in duration-200">
+      {aviso}
       <ReportTabs abas={abas} ativa={filtro} onChange={(id) => setFiltro(id as Filtro)} />
 
       <FilterBar busca={search} onBusca={setSearch} placeholder="Buscar por semana, lote, produto ou corretivo...">
@@ -145,7 +148,7 @@ export function CorrectiveBatchesTab({ onRefreshHistory }: CorrectiveBatchesTabP
                     <tr key={w.week_key} onClick={() => setAberta(w.week_key)} className="border-b border-zinc-150 hover:bg-zinc-50 cursor-pointer">
                       <td>
                         <span className="font-bold text-zinc-900">{w.label}</span>
-                        <span className="ml-2 font-mono text-[10px] text-zinc-400">{w.week_key}</span>
+                        <span className="ml-2 font-mono text-[11px] text-zinc-400">{w.week_key}</span>
                       </td>
                       <td className="text-right font-mono">{w.items.length}</td>
                       <td className="text-right font-mono font-bold">{kg(w.total_agents_kg)}</td>
@@ -175,7 +178,14 @@ export function CorrectiveBatchesTab({ onRefreshHistory }: CorrectiveBatchesTabP
           size="lg"
           footer={
             <div className="flex flex-wrap justify-end gap-2">
-              <BotaoAcao className="min-h-11 md:min-h-0" onClick={() => imprimirBaixaSemanal(semana)}>
+              <BotaoAcao
+                className="min-h-11 md:min-h-0"
+                onClick={() => {
+                  if (!imprimirBaixaSemanal(semana)) {
+                    avisar('Permita as janelas pop-up para imprimir o relatório de baixas.', 'info');
+                  }
+                }}
+              >
                 <Printer size={14} /> Imprimir folha
               </BotaoAcao>
               <BotaoAcao primario={!semana.is_baixa_realizada} className="min-h-11 md:min-h-0" onClick={() => { setErroGravar(null); setConfirma(semana); }}>
@@ -192,7 +202,7 @@ export function CorrectiveBatchesTab({ onRefreshHistory }: CorrectiveBatchesTabP
             )}
 
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Total a dar baixa no ERP</span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Total a dar baixa no ERP</span>
               <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
                 {Object.entries(semana.agent_totals).map(([nome, total]) => (
                   <div key={nome} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
@@ -204,7 +214,7 @@ export function CorrectiveBatchesTab({ onRefreshHistory }: CorrectiveBatchesTabP
             </div>
 
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Lotes corrigidos</span>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Lotes corrigidos</span>
               <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
                 {semana.items.map((it) => (
                   <div key={it.analysis_id} className="px-3 py-2 text-xs">

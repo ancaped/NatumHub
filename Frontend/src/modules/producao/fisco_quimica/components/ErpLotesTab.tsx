@@ -123,7 +123,7 @@ export function ErpLotesTab({ onStartAnalysisWithLote }: ErpLotesTabProps) {
 
   const campo = (rotulo: string, valor: React.ReactNode) => (
     <div className="min-w-0">
-      <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">{rotulo}</span>
+      <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">{rotulo}</span>
       <div className="text-sm text-zinc-900 break-words">{valor}</div>
     </div>
   );
@@ -200,7 +200,7 @@ export function ErpLotesTab({ onStartAnalysisWithLote }: ErpLotesTabProps) {
                       <td className="font-mono text-zinc-600 whitespace-nowrap">{formatDate(item.date_erp)}</td>
                       <td className="max-w-[300px]">
                         <span className="block font-bold text-zinc-900 truncate" title={item.product_name}>{item.product_name || 'Sem descrição'}</span>
-                        <span className="block font-mono text-[10px] text-zinc-400">{item.product_code}</span>
+                        <span className="block font-mono text-[11px] text-zinc-400">{item.product_code}</span>
                       </td>
                       <td className="text-right font-bold whitespace-nowrap hidden xl:table-cell">{item.qty_kg.toLocaleString('pt-BR')} kg</td>
                       <td className="hidden xl:table-cell font-mono text-zinc-700 whitespace-nowrap">{medidas(item)}</td>
@@ -307,7 +307,7 @@ export function ErpLotesTab({ onStartAnalysisWithLote }: ErpLotesTabProps) {
                       </span>
                       <span className="shrink-0 text-right">
                         <span className="block font-bold text-zinc-900">{ins.quantity.toLocaleString('pt-BR')} {ins.unit || ''}</span>
-                        <span className="block text-[10px] text-zinc-400">{formatDate(ins.date)}</span>
+                        <span className="block text-[11px] text-zinc-400">{formatDate(ins.date)}</span>
                       </span>
                     </div>
                   ))}

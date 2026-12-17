@@ -107,7 +107,7 @@ export default function RetirarDaFilaDrawer({
             {previa.itens.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-2 px-2.5 py-2">
                 <span className="font-semibold text-zinc-900 truncate">{i.descricao}</span>
-                <span className="font-mono text-[10px] text-zinc-600 shrink-0">
+                <span className="font-mono text-[11px] text-zinc-600 shrink-0">
                   {i.codigo}
                   {i.quantidadeKg ? ` • ${Number(i.quantidadeKg).toLocaleString('pt-BR')} kg` : ''}
                 </span>

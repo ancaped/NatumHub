@@ -15,7 +15,7 @@ export function SeloOrdemParada({ ordem }: { ordem: any }) {
   if (dias == null) return null;
   return (
     <span
-      className="ml-1 inline-block px-1.5 py-0.5 rounded border border-zinc-300 bg-zinc-100 text-zinc-600 text-[9px] font-bold whitespace-nowrap"
+      className="ml-1 inline-block px-1.5 py-0.5 rounded border border-zinc-300 bg-zinc-100 text-zinc-600 text-[11px] font-bold whitespace-nowrap"
       title="Ordem aberta há muito tempo. Se já foi montada, conclua; senão, exclua. Enquanto aberta, ela reserva os componentes."
     >
       parada há {dias} dias

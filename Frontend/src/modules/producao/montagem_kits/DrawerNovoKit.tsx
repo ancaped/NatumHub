@@ -79,11 +79,11 @@ export default function DrawerNovoKit({ ctx }: { ctx: any }) {
                           </div>
                         </div>
                         {isAlreadyKit ? (
-                          <span className="text-[10px] font-bold text-zinc-400 shrink-0">
+                          <span className="text-[11px] font-bold text-zinc-400 shrink-0">
                             Já possui composição
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold text-zinc-700 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-md shrink-0">
+                          <span className="text-[11px] font-bold text-zinc-700 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-md shrink-0">
                             Iniciar composição
                           </span>
                         )}

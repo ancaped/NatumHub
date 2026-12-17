@@ -533,13 +533,13 @@ export function LotesCalendarTab({
                         {getStatusLabel(l.status, l.customStatus)}
                       </span>
                     </div>
-                    <span className="text-[10px] text-zinc-500 truncate block">
+                    <span className="text-[11px] text-zinc-500 truncate block">
                       {l.productCode} - {l.productDescription || 'Item'}
                     </span>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-[10px] font-bold text-zinc-700 block">{Number(l.quantity || 0).toLocaleString()} kg</span>
-                    <span className="text-[9px] font-mono text-zinc-400">{parseLoteDateToIso(l.date)}</span>
+                    <span className="text-[11px] font-bold text-zinc-700 block">{Number(l.quantity || 0).toLocaleString()} kg</span>
+                    <span className="text-[11px] font-mono text-zinc-400">{parseLoteDateToIso(l.date)}</span>
                   </div>
                 </button>
               ))}
@@ -561,12 +561,12 @@ export function LotesCalendarTab({
           )}
           title="Filtrar ordens em Pesagem"
         >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 block">
             Em Pesagem
           </span>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-xl font-black text-zinc-900">{statusMetrics.pesagem}</span>
-            <span className="text-[10px] font-mono text-zinc-400">PG</span>
+            <span className="text-[11px] font-mono text-zinc-400">PG</span>
           </div>
         </button>
 
@@ -576,17 +576,17 @@ export function LotesCalendarTab({
           className={cn(
             "p-3 rounded-xl border text-left transition-all cursor-pointer",
             statusFilter === 'PP_PR'
-              ? "bg-blue-50 border-blue-400 ring-2 ring-blue-400 shadow-sm"
+              ? "bg-zinc-100 border-zinc-900 ring-2 ring-zinc-900 shadow-sm"
               : "bg-white border-zinc-200 hover:border-zinc-300 shadow-xs"
           )}
           title="Filtrar ordens em Pré-Produção / Produção"
         >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 block">
             Em Produção
           </span>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-xl font-black text-zinc-900">{statusMetrics.prodTotal}</span>
-            <span className="text-[10px] font-mono text-zinc-400">PP/PR</span>
+            <span className="text-[11px] font-mono text-zinc-400">PP/PR</span>
           </div>
         </button>
 
@@ -596,17 +596,17 @@ export function LotesCalendarTab({
           className={cn(
             "p-3 rounded-xl border text-left transition-all cursor-pointer",
             statusFilter === 'EN'
-              ? "bg-orange-50 border-orange-400 ring-2 ring-orange-400 shadow-sm"
+              ? "bg-amber-50 border-amber-500 ring-2 ring-amber-400 shadow-sm"
               : "bg-white border-zinc-200 hover:border-zinc-300 shadow-xs"
           )}
           title="Filtrar ordens em Envase"
         >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 block">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
             Em Envase
           </span>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-xl font-black text-zinc-900">{statusMetrics.envase}</span>
-            <span className="text-[10px] font-mono text-zinc-400">EN</span>
+            <span className="text-[11px] font-mono text-zinc-400">EN</span>
           </div>
         </button>
 
@@ -616,17 +616,17 @@ export function LotesCalendarTab({
           className={cn(
             "p-3 rounded-xl border text-left transition-all cursor-pointer",
             statusFilter === 'CF'
-              ? "bg-purple-50 border-purple-400 ring-2 ring-purple-400 shadow-sm"
+              ? "bg-zinc-900/5 border-zinc-700 ring-2 ring-zinc-700 shadow-sm"
               : "bg-white border-zinc-200 hover:border-zinc-300 shadow-xs"
           )}
           title="Filtrar ordens em Conferência"
         >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-800 block">
             Conferência
           </span>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-xl font-black text-zinc-900">{statusMetrics.conferencia}</span>
-            <span className="text-[10px] font-mono text-zinc-400">CF</span>
+            <span className="text-[11px] font-mono text-zinc-400">CF</span>
           </div>
         </button>
 
@@ -641,12 +641,12 @@ export function LotesCalendarTab({
           )}
           title="Filtrar lotes com desvios / alertas pendentes (lotes de 2026 em diante)"
         >
-          <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 block flex items-center gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-red-700 block flex items-center gap-1">
             <AlertTriangle size={11} /> Desvios
           </span>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-xl font-black text-red-700">{statusMetrics.erros}</span>
-            <span className="text-[10px] font-mono text-zinc-400">2026+</span>
+            <span className="text-[11px] font-mono text-zinc-400">2026+</span>
           </div>
         </button>
 
@@ -662,7 +662,7 @@ export function LotesCalendarTab({
           title="Mostrar todas as ordens abertas"
         >
           <span className={cn(
-            "text-[10px] font-bold uppercase tracking-wider block",
+            "text-[11px] font-bold uppercase tracking-wider block",
             statusFilter === 'ALL' ? "text-zinc-300" : "text-zinc-500"
           )}>
             Total Abertas
@@ -671,8 +671,8 @@ export function LotesCalendarTab({
             <span className={cn("text-xl font-black", statusFilter === 'ALL' ? "text-white" : "text-zinc-900")}>
               {statusMetrics.totalAbertas}
             </span>
-            <span className={cn("text-[10px] font-mono", statusFilter === 'ALL' ? "text-zinc-400" : "text-zinc-400")}>
-              OPs
+            <span className="text-[11px] font-mono text-zinc-400">
+              {statusMetrics.totalAbertas === 1 ? 'ordem' : 'ordens'}
             </span>
           </div>
         </button>
@@ -746,7 +746,7 @@ export function LotesCalendarTab({
                   {day.count > 0 && (
                     <div className="mt-auto pt-1 flex flex-col gap-0.5">
                       <span className={cn(
-                        "px-1.5 py-0.5 rounded-md text-[9px] font-black flex items-center gap-1 tracking-tight truncate",
+                        "px-1.5 py-0.5 rounded-md text-[11px] font-black flex items-center gap-1 tracking-tight truncate",
                         isSelected
                           ? "bg-white text-zinc-950"
                           : "bg-zinc-100 text-zinc-900 border border-zinc-200 group-hover:bg-zinc-200"
@@ -756,7 +756,7 @@ export function LotesCalendarTab({
                       </span>
                       {day.totalKg > 0 && (
                         <span className={cn(
-                          "text-[8px] font-mono px-0.5 truncate",
+                          "text-[11px] font-mono px-0.5 truncate",
                           isSelected ? "text-zinc-300" : "text-zinc-500"
                         )}>
                           {day.totalKg >= 1000 ? `${(day.totalKg / 1000).toFixed(1)}t` : `${day.totalKg}kg`}
@@ -774,7 +774,7 @@ export function LotesCalendarTab({
         <div className="bg-white rounded-2xl p-6 border border-zinc-200 shadow-sm space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="border-b border-zinc-200 pb-3">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+              <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
                 {selectedDayInfo?.dayOfWeekName}
               </span>
               <h3 className="text-xl font-black text-zinc-900">
@@ -792,11 +792,11 @@ export function LotesCalendarTab({
             {/* Resumo do dia */}
             <div className="grid grid-cols-2 gap-2">
               <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl">
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Lotes</span>
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">Lotes</span>
                 <span className="text-lg font-black text-zinc-900">{selectedDayInfo?.count || 0}</span>
               </div>
               <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl">
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Volume Total</span>
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider block">Volume Total</span>
                 <span className="text-lg font-black text-zinc-900">
                   {selectedDayInfo?.totalKg ? `${selectedDayInfo.totalKg.toLocaleString('pt-BR')} kg` : '0 kg'}
                 </span>
@@ -850,7 +850,7 @@ export function LotesCalendarTab({
                             {getStatusLabel(l.status, l.customStatus)}
                           </span>
                           {l.isResolved && (
-                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded text-[8px] font-extrabold">
+                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded text-[11px] font-extrabold">
                               ✔️ Resolvido
                             </span>
                           )}
@@ -861,22 +861,22 @@ export function LotesCalendarTab({
                       {(l.yieldError || l.pesagemError || l.envaseError || l.conferenciaError) && !l.isResolved && (
                         <div className="flex flex-wrap gap-1 pt-0.5">
                           {l.yieldError && (
-                            <span className="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[8px] font-bold flex items-center gap-1">
+                            <span className="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[11px] font-bold flex items-center gap-1">
                               <AlertTriangle size={9} /> RENDIMENTO
                             </span>
                           )}
                           {l.pesagemError && (
-                            <span className="bg-red-100 text-red-800 border border-red-200 px-1.5 py-0.5 rounded text-[8px] font-bold flex items-center gap-1">
+                            <span className="bg-red-100 text-red-800 border border-red-200 px-1.5 py-0.5 rounded text-[11px] font-bold flex items-center gap-1">
                               <AlertTriangle size={9} /> PESAGEM
                             </span>
                           )}
                           {l.envaseError && (
-                            <span className="bg-orange-100 text-orange-800 border border-orange-200 px-1.5 py-0.5 rounded text-[8px] font-bold flex items-center gap-1">
+                            <span className="bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[11px] font-bold flex items-center gap-1">
                               <AlertTriangle size={9} /> ENVASE
                             </span>
                           )}
                           {l.conferenciaError && (
-                            <span className="bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[8px] font-bold flex items-center gap-1">
+                            <span className="bg-red-100 text-red-900 border border-red-200 px-1.5 py-0.5 rounded text-[11px] font-bold flex items-center gap-1">
                               <AlertTriangle size={9} /> CONFERÊNCIA
                             </span>
                           )}
@@ -890,8 +890,8 @@ export function LotesCalendarTab({
 
                       {/* SNAPSHOT HISTÓRICO NO MOMENTO DA ABERTURA DO LOTE */}
                       {(l.snapEstoque !== undefined || l.snapMediaVendas !== undefined || l.snapProducaoRecomendada !== undefined || l.snapEfp !== undefined) && (
-                        <div className="bg-zinc-50 border border-zinc-200/80 rounded-lg p-2 text-[10px] space-y-1">
-                          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
+                        <div className="bg-zinc-50 border border-zinc-200/80 rounded-lg p-2 text-[11px] space-y-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
                             <span>Snapshot na Abertura</span>
                             {l.snapStatusLabel && (
                               <span className="font-semibold text-zinc-700">{l.snapStatusLabel}</span>
@@ -912,7 +912,7 @@ export function LotesCalendarTab({
                             )}
                           </div>
                           {l.observacoes && (
-                            <div className="text-[9px] text-zinc-500 italic pt-0.5 border-t border-zinc-200/60 truncate">
+                            <div className="text-[11px] text-zinc-500 italic pt-0.5 border-t border-zinc-200/60 truncate">
                               Obs: {l.observacoes}
                             </div>
                           )}
@@ -923,7 +923,7 @@ export function LotesCalendarTab({
                         <span className="font-bold text-zinc-900">
                           {Number(l.quantity || 0).toLocaleString('pt-BR')} kg
                         </span>
-                        <div className="flex items-center gap-1 text-[10px] text-zinc-500">
+                        <div className="flex items-center gap-1 text-[11px] text-zinc-500">
                           <User size={10} />
                           <span className="truncate max-w-[120px]">{l.fabricatedBy || 'N/A'}</span>
                         </div>
@@ -937,7 +937,7 @@ export function LotesCalendarTab({
 
           {/* Dica no rodapé do painel */}
           {selectedDayInfo && selectedDayInfo.count > 0 && (
-            <div className="text-[10px] text-zinc-400 text-center flex items-center justify-center gap-1 pt-2 border-t border-zinc-100">
+            <div className="text-[11px] text-zinc-400 text-center flex items-center justify-center gap-1 pt-2 border-t border-zinc-100">
               <Eye size={12} /> Clique em qualquer lote para abrir os detalhes completos
             </div>
           )}

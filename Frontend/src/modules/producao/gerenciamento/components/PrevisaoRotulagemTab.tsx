@@ -483,7 +483,7 @@ export function PrevisaoRotulagemTab({
           >
             <Zap size={14} className={segmento === 'needed' ? 'text-amber-600' : ''} />
             <span>Tudo p/ Produzir ({dias}d)</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {contagensSegmentos.needed}
             </span>
           </button>
@@ -499,7 +499,7 @@ export function PrevisaoRotulagemTab({
           >
             <Layers size={14} />
             <span>Linha Normal</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {contagensSegmentos.normal}
             </span>
           </button>
@@ -515,7 +515,7 @@ export function PrevisaoRotulagemTab({
           >
             <Package size={14} className={segmento === 'kit_mixed' ? 'text-sky-600' : ''} />
             <span>Venda + Kit (Misto)</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {contagensSegmentos.kitMixed}
             </span>
           </button>
@@ -529,9 +529,9 @@ export function PrevisaoRotulagemTab({
                 : 'text-zinc-600 hover:text-zinc-900'
             }`}
           >
-            <Package size={14} className={segmento === 'kit_only' ? 'text-violet-600' : ''} />
+            <Package size={14} className={segmento === 'kit_only' ? 'text-zinc-900' : ''} />
             <span>Somente em Kits</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {contagensSegmentos.kitOnly}
             </span>
           </button>
@@ -547,7 +547,7 @@ export function PrevisaoRotulagemTab({
           >
             <Calendar size={14} />
             <span>Programadas</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {contagensSegmentos.programadas}
             </span>
           </button>
@@ -563,7 +563,7 @@ export function PrevisaoRotulagemTab({
           >
             <Target size={14} />
             <span>Fixas / Metas</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-zinc-100 text-zinc-700 font-mono">
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-700 font-mono">
               {contagensSegmentos.fixas}
             </span>
           </button>
@@ -822,22 +822,22 @@ export function PrevisaoRotulagemTab({
                             </span>
                           )}
                           {item.naFila && (
-                            <span className="px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[10px] font-bold">
+                            <span className="px-1.5 py-0.2 rounded bg-zinc-900 text-white text-[11px] font-bold">
                               Na Fila
                             </span>
                           )}
                           {item.planejadoSemana && (
-                            <span className="px-1.5 py-0.2 rounded bg-zinc-700 text-white text-[10px] font-bold">
+                            <span className="px-1.5 py-0.2 rounded bg-zinc-700 text-white text-[11px] font-bold">
                               Planejado
                             </span>
                           )}
                           {!item.hasFormulation && (
-                            <span className="px-1.5 py-0.2 rounded bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold">
+                            <span className="px-1.5 py-0.2 rounded bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">
                               Sem Fórmula
                             </span>
                           )}
                           {item.missingIngredients.length > 0 && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold">
                               <AlertTriangle size={10} />
                               Falta Insumos ({item.missingIngredients.length})
                             </span>
@@ -848,14 +848,14 @@ export function PrevisaoRotulagemTab({
                         <span className={`font-bold ${item.estoqueFuturoProjetado < 0 ? 'text-red-600' : 'text-zinc-900'}`}>
                           {item.estoqueFuturoProjetado.toLocaleString('pt-BR')}
                         </span>
-                        <span className="block text-[10px] text-zinc-500">
+                        <span className="block text-[11px] text-zinc-500">
                           Hoje: {item.estoqueFuturo.toLocaleString('pt-BR')} (Est {item.estoque.toLocaleString('pt-BR')} · Prod {item.emProducao.toLocaleString('pt-BR')} · Ped {item.pedidosAberto.toLocaleString('pt-BR')})
                         </span>
                       </td>
                       <td>
                         {item.duracaoDias !== null ? (
                           <div className="flex flex-col gap-1 min-w-[140px]">
-                            <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[10px]">
+                            <div className="flex justify-between font-semibold font-mono text-zinc-700 text-[11px]">
                               <span>{item.duracaoMesesProjetada.toFixed(1)}m</span>
                               <span>{Math.round(item.duracaoDias)}d</span>
                             </div>
@@ -865,7 +865,7 @@ export function PrevisaoRotulagemTab({
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
-                            <div className="flex justify-between gap-2 text-[10px] text-zinc-400 font-mono whitespace-nowrap">
+                            <div className="flex justify-between gap-2 text-[11px] text-zinc-400 font-mono whitespace-nowrap">
                               <span>Vendas: {item.demandaAjustada.toFixed(1)}/m</span>
                               <span>Hoje: {item.duracaoMesesAtual.toFixed(1)}m</span>
                             </div>
@@ -876,7 +876,7 @@ export function PrevisaoRotulagemTab({
                       </td>
                       <td className="whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${classeBadgeStatus(item.statusProjetado)}`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${classeBadgeStatus(item.statusProjetado)}`}
                         >
                           {item.statusLabelProjetado}
                         </span>
@@ -884,9 +884,9 @@ export function PrevisaoRotulagemTab({
                       <td style={{ textAlign: 'right' }} className="whitespace-nowrap">
                         <div className="font-mono font-bold text-zinc-900">
                           {item.quantidadePrevistaUn.toLocaleString('pt-BR')}{' '}
-                          <span className="text-[10px] font-normal text-zinc-500">un</span>
+                          <span className="text-[11px] font-normal text-zinc-500">un</span>
                         </div>
-                        <div className="text-[10px] text-zinc-400 font-mono">
+                        <div className="text-[11px] text-zinc-400 font-mono">
                           Obj: {item.estoqueIdealMeses}m ({item.estoqueIdealQtd.toLocaleString('pt-BR')})
                         </div>
                       </td>
@@ -949,17 +949,17 @@ export function PrevisaoRotulagemTab({
                       {labelLinha || item.linhaPrefix}
                     </span>
                     <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${classeBadgeStatus(item.statusProjetado)}`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${classeBadgeStatus(item.statusProjetado)}`}
                     >
                       {item.statusLabelProjetado}
                     </span>
                     {item.naFila && (
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[11px] font-bold">
                         Na Fila
                       </span>
                     )}
                     {item.planejadoSemana && (
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-700 text-white text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-700 text-white text-[11px] font-bold">
                         Planejado
                       </span>
                     )}

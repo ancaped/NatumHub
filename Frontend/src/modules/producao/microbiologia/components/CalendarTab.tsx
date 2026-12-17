@@ -347,7 +347,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
               <Sparkles className="h-3.5 w-3.5 text-zinc-900" />
               Resultados da busca por lote: "{loteSearch}" ({searchResults.length})
             </div>
-            <span className="text-[10px] text-zinc-500">Clique no item para focar no calendário</span>
+            <span className="text-[11px] text-zinc-500">Clique no item para focar no calendário</span>
           </div>
 
           {searchResults.length === 0 ? (
@@ -366,14 +366,14 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                     <span className="font-mono font-bold text-xs text-zinc-900 group-hover:text-zinc-950">
                       Lote {rep.batch}
                     </span>
-                    <span className="text-[10px] font-bold text-zinc-600 bg-zinc-100 px-1.5 py-0.5 rounded">
+                    <span className="text-[11px] font-bold text-zinc-600 bg-zinc-100 px-1.5 py-0.5 rounded">
                       {rep.collectionDate}
                     </span>
                   </div>
                   <div className="text-[11px] text-zinc-600 truncate font-medium" title={rep.productName}>
                     {rep.productName}
                   </div>
-                  <div className="text-[9px] text-zinc-400 mt-1">
+                  <div className="text-[11px] text-zinc-400 mt-1">
                     Laudo Nº {rep.reportId} · {rep.productCode}
                   </div>
                 </button>
@@ -481,7 +481,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                     isSelected
                       ? 'ring-2 ring-zinc-900 ring-inset bg-zinc-100/60 z-10'
                       : 'hover:bg-zinc-100/50'
-                  } ${hasSearchedLote ? 'ring-2 ring-blue-500 ring-inset bg-blue-50/40' : ''}`}
+                  } ${hasSearchedLote ? 'ring-2 ring-zinc-900 ring-inset bg-zinc-100/70' : ''}`}
                 >
                   {/* Top Bar inside cell: Day number + Badges */}
                   <div className="flex items-start justify-between gap-1">
@@ -500,7 +500,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                     {/* Holiday tag */}
                     {day.holiday && (
                       <span
-                        className="text-[9px] font-bold bg-amber-100 text-amber-900 px-1 py-0.5 rounded border border-amber-200 truncate max-w-[80px]"
+                        className="text-[11px] font-bold bg-amber-100 text-amber-900 px-1 py-0.5 rounded border border-amber-200 truncate max-w-[80px]"
                         title={`Feriado: ${day.holiday.name}`}
                       >
                         🇧🇷 {day.holiday.name.split(' ')[0]}
@@ -509,7 +509,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
 
                     {/* Weekend tag if no holiday */}
                     {!day.holiday && day.isWeekend && day.isCurrentMonth && (
-                      <span className="text-[9px] font-medium text-zinc-400">FDS</span>
+                      <span className="text-[11px] font-medium text-zinc-400">FDS</span>
                     )}
                   </div>
 
@@ -518,7 +518,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                     {day.count > 0 ? (
                       <div>
                         <div
-                          className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md border ${
+                          className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-1.5 py-0.5 rounded-md border ${
                             day.isAtLimit
                               ? 'bg-red-50 text-red-700 border-red-200'
                               : day.count >= 11
@@ -527,14 +527,14 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                           }`}
                         >
                           <span>{day.count}/15</span>
-                          <span className="text-[8px] font-medium opacity-80">
+                          <span className="text-[11px] font-medium opacity-80">
                             {day.count === 1 ? 'laudo' : 'laudos'}
                           </span>
                         </div>
 
                         {/* Preview of first product */}
                         <div
-                          className="text-[9px] text-zinc-500 truncate mt-0.5 hidden sm:block"
+                          className="text-[11px] text-zinc-500 truncate mt-0.5 hidden sm:block"
                           title={day.reports[0]?.productName}
                         >
                           {day.reports[0]?.batch} · {day.reports[0]?.productName}
@@ -544,13 +544,13 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                       day.isCurrentMonth &&
                       !day.isWeekend &&
                       !day.holiday && (
-                        <span className="text-[9px] text-zinc-300 italic font-medium">Livre</span>
+                        <span className="text-[11px] text-zinc-300 italic font-medium">Livre</span>
                       )
                     )}
 
                     {/* Highlight indicator if matched by lote search */}
                     {hasSearchedLote && (
-                      <div className="text-[9px] font-bold text-blue-700 flex items-center gap-0.5">
+                      <div className="text-[11px] font-bold text-zinc-900 flex items-center gap-0.5">
                         <Sparkles className="h-2.5 w-2.5" /> Lote encontrado
                       </div>
                     )}
@@ -589,7 +589,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                 {/* Header of selected day */}
                 <div className="border-b border-zinc-100 pb-3 mb-3">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                       {selectedDayInfo.dayOfWeekName}
                     </span>
                     <span className="font-mono text-xs font-bold text-zinc-900 bg-zinc-100 px-2 py-0.5 rounded-md">
@@ -685,7 +685,7 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                       <Clock className="h-8 w-8 mb-2 opacity-40" />
                       <p className="text-xs font-medium">Nenhum laudo gerado nesta data.</p>
                       {!selectedDayInfo.validation.isBlocked && (
-                        <p className="text-[10px] text-zinc-400 mt-1">
+                        <p className="text-[11px] text-zinc-400 mt-1">
                           Você pode gerar até 15 lotes na aba "Gerar Lote".
                         </p>
                       )}
@@ -702,14 +702,14 @@ export function CalendarTab({ reports, products, templateConfig }: CalendarTabPr
                               <span className="font-mono text-xs font-bold text-zinc-900">
                                 Lote {rep.batch}
                               </span>
-                              <span className="text-[10px] font-bold text-zinc-500">
+                              <span className="text-[11px] font-bold text-zinc-500">
                                 Nº {rep.reportId}
                               </span>
                             </div>
                             <div className="text-xs text-zinc-700 truncate font-medium" title={rep.productName}>
                               {rep.productName}
                             </div>
-                            <div className="text-[10px] text-zinc-400 mt-0.5 flex items-center gap-2">
+                            <div className="text-[11px] text-zinc-400 mt-0.5 flex items-center gap-2">
                               <span>Cód: {rep.productCode}</span>
                               <span>•</span>
                               <span>Resp: {rep.technician || '---'}</span>

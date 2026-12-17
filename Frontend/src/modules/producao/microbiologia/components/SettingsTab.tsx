@@ -141,7 +141,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
 
         <div className="table-card overflow-x-auto">
           <table className="w-full text-left text-xs whitespace-nowrap">
-            <thead className="bg-zinc-50 border-b border-zinc-200 text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
+            <thead className="bg-zinc-50 border-b border-zinc-200 text-[11px] uppercase font-bold text-zinc-500 tracking-wider">
               <tr>
                 <th className="px-4 py-2.5">Mês</th>
                 <th className="px-4 py-2.5 text-center">Faixa Reservada</th>
@@ -165,7 +165,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
                       <Calendar className="h-3.5 w-3.5 text-zinc-400" />
                       <span>{m.monthName} / {m.year}</span>
                       {m.count > 0 && (
-                        <span className="text-[9px] bg-zinc-100 text-zinc-600 px-1.5 py-0.2 rounded font-mono font-bold">
+                        <span className="text-[11px] bg-zinc-100 text-zinc-600 px-1.5 py-0.2 rounded font-mono font-bold">
                           Ativo
                         </span>
                       )}
@@ -205,16 +205,16 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
           <div className="flex gap-4 items-center">
             {showConfirmReset ? (
               <div className="flex items-center gap-2 bg-amber-50 p-2 rounded-xl border border-amber-200 animate-in zoom-in-95 duration-200">
-                <span className="text-[10px] font-black text-amber-700 uppercase px-2">Certeza?</span>
+                <span className="text-[11px] font-black text-amber-700 uppercase px-2">Certeza?</span>
                 <button
                   onClick={handleReset}
-                  className="text-[10px] bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm cursor-pointer"
+                  className="text-[11px] bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm cursor-pointer"
                 >
                   SIM
                 </button>
                 <button
                   onClick={() => setShowConfirmReset(false)}
-                  className="text-[10px] bg-zinc-200 text-zinc-600 px-3 py-1.5 rounded-lg font-bold cursor-pointer"
+                  className="text-[11px] bg-zinc-200 text-zinc-600 px-3 py-1.5 rounded-lg font-bold cursor-pointer"
                 >
                   NÃO
                 </button>
@@ -222,7 +222,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
             ) : (
               <button
                 onClick={() => setShowConfirmReset(true)}
-                className="text-[10px] font-bold text-zinc-400 hover:text-zinc-800 uppercase tracking-widest transition-colors flex items-center gap-2 cursor-pointer border-none bg-transparent"
+                className="text-[11px] font-bold text-zinc-400 hover:text-zinc-800 uppercase tracking-widest transition-colors flex items-center gap-2 cursor-pointer border-none bg-transparent"
               >
                 Restaurar Padrões <Database className="h-3 w-3" />
               </button>
@@ -233,7 +233,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Laboratório
               </label>
               <input
@@ -245,7 +245,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Departamento
               </label>
               <input
@@ -260,7 +260,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Empresa
               </label>
               <input
@@ -272,7 +272,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Tipo da Amostra
               </label>
               <input
@@ -286,7 +286,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+            <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
               Endereço da Empresa
             </label>
             <input
@@ -300,7 +300,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Email
               </label>
               <input
@@ -312,7 +312,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Contato
               </label>
               <input
@@ -327,7 +327,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Técnico de Coleta / Preparo Padrão
               </label>
               <input
@@ -346,7 +346,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Nome do Signatário (Responsável)
               </label>
               <input
@@ -358,7 +358,7 @@ export function SettingsTab({ config, reports = [], onRefresh }: SettingsTabProp
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest block mb-1">
                 Cargo do Signatário
               </label>
               <input
