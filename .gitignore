@@ -4,6 +4,7 @@ node_modules/
 
 # Build outputs
 Frontend/dist/
+Frontend/test-results/
 Backend/target/
 Backend/target-migrate/
 Backend/gen/

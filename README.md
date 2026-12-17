@@ -47,6 +47,7 @@ npm install
 npm run lint:ui
 npm run build
 npm run test:unit
+npm run test:visual
 ```
 
 Para desenvolvimento com hot reload no Frontend: `npm run dev` em `Frontend/` apontando para `nexus-server` local em `:3001`.
