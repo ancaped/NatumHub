@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../../geral/lib/http';
 import AppLayout from '../../geral/components/layout/AppLayout';
-import { ReportTabs } from '../../geral/components/ui/ReportKit';
+import { BannerAviso, FilterToolbar } from '../../geral/components/ui';
 import Modal from '../../geral/components/ui/Modal';
 import type { AlmoxOpsItem, Equipment, Maintenance } from '../ops/types';
 import { detectEquipmentFamily, EQUIPMENT_FAMILIES } from '../equipamentos/EquipamentosView';
@@ -298,63 +298,56 @@ export default function AlmoxManutencoesView({ onBackToHub, initialEquipmentId, 
       }
     >
       <div className="space-y-4">
-        {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold p-3.5 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-        {aviso && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold p-3.5 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{aviso}</span>
-          </div>
-        )}
+        {error && <BannerAviso variante="erro" mensagem={error} />}
+        {aviso && <BannerAviso variante="sucesso" mensagem={aviso} />}
 
-        {/* Filtros e Busca */}
-        <div className="bg-white rounded-2xl p-3 border border-zinc-200 shadow-xs space-y-3">
-          <ReportTabs
-            abas={[
-              { id: 'todos', label: 'Todos os Tipos', contagem: rows.length },
-              ...KINDS.map((k) => ({
-                id: k.id,
-                label: k.label,
-                contagem: rows.filter((m) => (m.kind || '').toLowerCase() === k.id).length,
-              })),
-            ]}
-            ativa={filtroTipo}
-            onChange={(id) => setFiltroTipo(id as typeof filtroTipo)}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Filtro por Família do Equipamento */}
-            <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
-              <select
-                value={filtroFamilia}
-                onChange={(e) => setFiltroFamilia(e.target.value)}
-                className="rounded-xl border border-zinc-200 px-3 py-1.5 text-xs font-bold text-zinc-700 bg-zinc-50/50 hover:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900"
+        {/* Navegação de tipo em linha limpa + barra única de filtros */}
+        <div className="flex items-center gap-4 overflow-x-auto scrollbar-none border-b border-zinc-200 px-1">
+          {[
+            { id: 'todos', label: 'Todos os Tipos', contagem: rows.length },
+            ...KINDS.map((k) => ({
+              id: k.id,
+              label: k.label,
+              contagem: rows.filter((m) => (m.kind || '').toLowerCase() === k.id).length,
+            })),
+          ].map((abaTipo) => {
+            const ativa = filtroTipo === abaTipo.id;
+            return (
+              <button
+                key={abaTipo.id}
+                type="button"
+                onClick={() => setFiltroTipo(abaTipo.id)}
+                className={`py-2.5 text-xs font-bold border-b-2 whitespace-nowrap shrink-0 cursor-pointer -mb-px transition-colors ${
+                  ativa ? 'border-zinc-900 text-zinc-900' : 'border-transparent text-zinc-500 hover:text-zinc-800'
+                }`}
               >
-                <option value="todas">Todas as Famílias de Máquinas</option>
-                <option value="envase_producao">🏭 Máquinas e Envase</option>
-                <option value="ti_computadores">💻 TI e Computadores</option>
-                <option value="laboratorio">🧪 Laboratório e CQ</option>
-                <option value="utilidades_infra">⚡ Utilidades e Infra</option>
-                <option value="logistica">🚚 Logística</option>
-                <option value="predial_geral">🔧 Predial e Geral</option>
-              </select>
-            </div>
-
-            {/* Campo de Busca */}
-            <div className="relative flex-1 min-w-[14rem]">
-              <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar por equipamento, código, técnico ou serviço..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-zinc-200 text-sm bg-zinc-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900 min-h-11"
-              />
-            </div>
-          </div>
+                {abaTipo.label} <span className="text-[11px] font-mono text-zinc-500">({abaTipo.contagem})</span>
+              </button>
+            );
+          })}
         </div>
+
+        <FilterToolbar
+          search={q}
+          onSearchChange={setQ}
+          placeholder="Buscar por equipamento, código, técnico ou serviço..."
+          className="mb-0"
+        >
+          <select
+            aria-label="Filtrar por família de máquinas"
+            value={filtroFamilia}
+            onChange={(e) => setFiltroFamilia(e.target.value)}
+            className="px-2.5 py-1.5 max-md:min-h-11 rounded-lg border border-zinc-300 bg-white text-base md:text-xs font-medium text-zinc-700 cursor-pointer"
+          >
+            <option value="todas">Todas as Famílias de Máquinas</option>
+            <option value="envase_producao">Máquinas e Envase</option>
+            <option value="ti_computadores">TI e Computadores</option>
+            <option value="laboratorio">Laboratório e CQ</option>
+            <option value="utilidades_infra">Utilidades e Infra</option>
+            <option value="logistica">Logística</option>
+            <option value="predial_geral">Predial e Geral</option>
+          </select>
+        </FilterToolbar>
 
         {loading ? (
           <div className="py-20 flex flex-col items-center justify-center gap-3 bg-white border border-zinc-200 rounded-2xl">

@@ -36,7 +36,7 @@ import { apiJson } from '../../geral/lib/http';
 import { SeletorSetor } from '../../geral/components/ui/SeletorColaborador';
 import { useMotivoExclusao } from '../../producao/lib/useMotivoExclusao';
 import AppLayout from '../../geral/components/layout/AppLayout';
-import { ReportTabs } from '../../geral/components/ui/ReportKit';
+import { FilterToolbar } from '../../geral/components/ui';
 import Modal from '../../geral/components/ui/Modal';
 import type { AlmoxOpsItem, Demand, Equipment, EquipmentPecaStat, Maintenance, MaintenancePart } from '../ops/types';
 
@@ -845,33 +845,49 @@ export default function EquipamentosView({
           />
         ) : (
           <>
-            {/* Navegação e Filtro por Família (Scroll horizontal no mobile) */}
-            <div className="bg-white rounded-2xl p-3 border border-zinc-200 shadow-xs space-y-3">
-              <ReportTabs
-                abas={EQUIPMENT_FAMILIES.map((fam) => {
-                  const Icon = fam.icon;
-                  return {
-                    id: fam.id,
-                    label: fam.label,
-                    icone: <Icon size={14} />,
-                    contagem: fam.id === 'todas' ? stats.total : stats.byFamily[fam.id] || 0,
-                  };
-                })}
-                ativa={selectedFamily}
-                onChange={(id) => setSelectedFamily(id as typeof selectedFamily)}
-              />
-
-              {/* Busca Rápida */}
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Buscar equipamento por nome, código, marca, modelo, setor ou IP..."
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 text-sm bg-zinc-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900 min-h-11"
-                />
-              </div>
+            {/* Navegação de família em linha limpa + barra única de filtros */}
+            <div className="flex items-center gap-4 overflow-x-auto scrollbar-none border-b border-zinc-200 px-1">
+              {EQUIPMENT_FAMILIES.map((fam) => {
+                const Icon = fam.icon;
+                const count = fam.id === 'todas' ? stats.total : stats.byFamily[fam.id] || 0;
+                const ativo = selectedFamily === fam.id;
+                return (
+                  <button
+                    key={fam.id}
+                    type="button"
+                    onClick={() => setSelectedFamily(fam.id)}
+                    className={`py-2.5 text-xs font-bold border-b-2 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer -mb-px transition-colors ${
+                      ativo
+                        ? 'border-zinc-900 text-zinc-900'
+                        : 'border-transparent text-zinc-500 hover:text-zinc-800'
+                    }`}
+                  >
+                    <Icon size={14} />
+                    <span>{fam.label}</span>
+                    <span className="text-[11px] font-mono text-zinc-500">({count})</span>
+                  </button>
+                );
+              })}
             </div>
+
+            <FilterToolbar
+              search={q}
+              onSearchChange={setQ}
+              placeholder="Buscar equipamento por nome, código, marca, modelo, setor ou IP..."
+              className="mb-0"
+            >
+              <select
+                aria-label="Filtrar por situação"
+                value={statusFiltro}
+                onChange={(e) => setStatusFiltro(e.target.value as typeof statusFiltro)}
+                className="px-2.5 py-1.5 max-md:min-h-11 rounded-lg border border-zinc-300 bg-white text-base md:text-xs font-medium text-zinc-700 cursor-pointer"
+              >
+                <option value="todos">Situação: Todas</option>
+                <option value="ativos">Em operação</option>
+                <option value="manutencao">Em manutenção</option>
+                <option value="baixados">Parados / Inativos</option>
+              </select>
+            </FilterToolbar>
 
             {loading ? (
               <div className="py-20 flex flex-col items-center justify-center gap-3 bg-white border border-zinc-200 rounded-2xl">

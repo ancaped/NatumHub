@@ -88,6 +88,110 @@ function mockPayload(url) {
       { id: 'R-1000', nome: 'Reator 1000 kg', capacidade_kg: 1000, processo: 'frio', ativo: true },
     ];
   }
+  if (p === '/api/almox/familias') {
+    return {
+      familias: [
+        { id: 'supermercado', label: 'Supermercado', sortOrder: 1 },
+        { id: 'limpeza', label: 'Limpeza', sortOrder: 2 },
+        { id: 'pecas', label: 'Peças & Manutenção', sortOrder: 3 },
+      ],
+    };
+  }
+  if (p === '/api/almox/items') {
+    return {
+      items: [
+        {
+          code: 'ALM-001',
+          description: 'Papel Toalha Interfolha 1000 fls',
+          unit: 'PCT',
+          active: true,
+          minQty: 10,
+          idealQty: 30,
+          location: 'Corredor A · Prateleira 2',
+          qtyOnHand: 4,
+          avgUnitCost: 18.5,
+          belowMin: true,
+          section: 'supermercado',
+          source: 'local',
+        },
+        {
+          code: 'ALM-002',
+          description: 'Fita Adesiva Transparente 48x100m',
+          unit: 'ROLO',
+          active: true,
+          minQty: 0,
+          idealQty: 24,
+          location: 'Corredor B · Gaveta 1',
+          qtyOnHand: 0,
+          avgUnitCost: 6.2,
+          belowMin: false,
+          section: 'outros',
+          source: 'local',
+        },
+        {
+          code: 'ALM-003',
+          description: 'Detergente Neutro Concentrado 5L',
+          unit: 'GL',
+          active: true,
+          minQty: 3,
+          idealQty: 10,
+          location: 'Corredor C · Piso',
+          qtyOnHand: 8,
+          avgUnitCost: 24,
+          belowMin: false,
+          section: 'limpeza',
+          source: 'local',
+        },
+      ],
+    };
+  }
+  if (p === '/api/almox/movements') {
+    return {
+      movements: [
+        {
+          id: 'm1',
+          itemCode: 'ALM-001',
+          itemDescription: 'Papel Toalha Interfolha 1000 fls',
+          movementType: 'saida',
+          quantity: 2,
+          sector: 'Envase',
+          reason: 'Reposição semanal',
+          occurredAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+        {
+          id: 'm2',
+          itemCode: 'ALM-003',
+          itemDescription: 'Detergente Neutro Concentrado 5L',
+          movementType: 'entrada',
+          quantity: 5,
+          sector: 'Limpeza',
+          occurredAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+  }
+  if (p === '/api/almox/counts/latest') {
+    return { lastCountedAt: '2026-12-10', nextCountedAt: '2026-12-17', due: true };
+  }
+  if (p === '/api/almox/equipments') {
+    return {
+      equipments: [
+        {
+          id: 'eq1',
+          code: 'ENV-01',
+          name: 'Envasadora Automática 4 Bicos',
+          equipFamily: 'envase_producao',
+          sector: 'Envase',
+          status: 'em_operacao',
+          pecaCodes: [],
+        },
+      ],
+    };
+  }
+  if (p === '/api/almox/maintenances') return { maintenances: [] };
+  if (p === '/api/almox/demands') return { demands: [] };
   if (p.includes('demands')) {
     return [
       {
@@ -249,6 +353,9 @@ async function run() {
     { name: 'compras-mobile', path: '/?module=compras_materia_prima', width: 390, height: 844, auth: true },
     { name: 'estoque-desktop', path: '/?module=estoque_materia_prima', width: 1366, height: 768, auth: true },
     { name: 'estoque-mobile', path: '/?module=estoque_materia_prima', width: 390, height: 844, auth: true },
+    { name: 'almox-desktop', path: '/?module=estoque_almoxarifado', width: 1366, height: 768, auth: true, expectText: 'Papel Toalha' },
+    { name: 'almox-mobile', path: '/?module=estoque_almoxarifado', width: 390, height: 844, auth: true, expectText: 'Papel Toalha' },
+    { name: 'equipamentos-desktop', path: '/?module=estoque_equipamentos', width: 1366, height: 768, auth: true, expectText: 'Envasadora' },
     { name: 'impressoras-desktop', path: '/?module=ferramentas_impressoras', width: 1366, height: 768, auth: true },
   ];
 
@@ -316,6 +423,24 @@ async function run() {
         failures.push(`${item.name}: texto esperado ausente ("${item.expectText}")`);
       }
 
+      if (item.name === 'almox-desktop') {
+        const opened = await cdp('Runtime.evaluate', {
+          expression: `(() => {
+            const btn = [...document.querySelectorAll('button')].find(b => b.textContent && b.textContent.includes('Revisar reposição'));
+            if (btn) btn.click();
+            return !!btn;
+          })()`,
+          returnByValue: true,
+        });
+        await new Promise((r) => setTimeout(r, 350));
+        const hasDrawer = await cdp('Runtime.evaluate', {
+          expression: `Boolean(document.querySelector('[role="dialog"], aside')) && (document.body.innerText || '').includes('Solicitar compra')`,
+          returnByValue: true,
+        });
+        if (!opened.result.value || !hasDrawer.result.value) {
+          failures.push('almox-desktop: drawer de reposição não abriu ao clicar em "Revisar reposição"');
+        }
+      }
       if (item.name === 'planejamento-desktop') {
         const opened = await cdp('Runtime.evaluate', {
           expression: `(() => {

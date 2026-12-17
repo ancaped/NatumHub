@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   Boxes,
   Camera,
   Check,
@@ -59,6 +61,7 @@ interface Props {
   onDeleteItem?: (code: string, motivo: string) => Promise<void>;
   onCountSaved?: () => Promise<void>;
   onRequestBuy?: (item: AlmoxOpsItem) => Promise<void>;
+  onQuickMove?: (item: AlmoxOpsItem, tipo: 'saida' | 'entrada') => void;
   onMoveCategory?: (code: string, newSection: string) => Promise<void>;
   busy?: boolean;
 }
@@ -158,6 +161,7 @@ export default function ItemDrawer({
   onDeleteItem,
   onCountSaved,
   onRequestBuy,
+  onQuickMove,
   onMoveCategory,
   busy = false,
 }: Props) {
@@ -631,14 +635,36 @@ export default function ItemDrawer({
                 <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
                   Ações Rápidas no Item
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {onQuickMove && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onQuickMove(item, 'saida')}
+                        disabled={busy || savingAction}
+                        className="inline-flex items-center justify-center gap-1.5 p-3 rounded-xl bg-zinc-900 text-white font-bold text-xs hover:bg-zinc-800 transition-all cursor-pointer shadow-xs"
+                      >
+                        <ArrowUpRight className="h-4 w-4" />
+                        Retirar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onQuickMove(item, 'entrada')}
+                        disabled={busy || savingAction}
+                        className="inline-flex items-center justify-center gap-1.5 p-3 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-bold text-xs transition-all cursor-pointer"
+                      >
+                        <ArrowDownRight className="h-4 w-4 text-emerald-700" />
+                        Entrada
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => setTab('contar')}
-                    className="inline-flex items-center justify-center gap-2 p-3 rounded-xl bg-zinc-900 text-white font-bold text-xs hover:bg-zinc-800 transition-all cursor-pointer shadow-xs"
+                    className="inline-flex items-center justify-center gap-1.5 p-3 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-bold text-xs transition-all cursor-pointer"
                   >
-                    <ClipboardCheck className="h-4 w-4" />
-                    Contar Este Item
+                    <ClipboardCheck className="h-4 w-4 text-zinc-600" />
+                    Contar
                   </button>
 
                   <button
@@ -647,19 +673,10 @@ export default function ItemDrawer({
                       if (onRequestBuy) void onRequestBuy(item);
                     }}
                     disabled={busy || savingAction}
-                    className="inline-flex items-center justify-center gap-2 p-3 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-bold text-xs transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 p-3 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-bold text-xs transition-all cursor-pointer"
                   >
                     <ShoppingCart className="h-4 w-4 text-zinc-600" />
-                    Solicitar Compra
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTab('config')}
-                    className="inline-flex items-center justify-center gap-2 p-3 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-bold text-xs transition-all cursor-pointer"
-                  >
-                    <Edit2 className="h-4 w-4 text-zinc-500" />
-                    Editar Cadastro
+                    Pedir Compra
                   </button>
                 </div>
               </div>

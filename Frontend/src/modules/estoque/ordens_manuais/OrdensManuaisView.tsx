@@ -23,9 +23,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import AppLayout from '../../geral/components/layout/AppLayout';
-import { ReportTabs } from '../../geral/components/ui/ReportKit';
 import Modal from '../../geral/components/ui/Modal';
-import { ConfirmDialog } from '../../geral/components/ui';
+import { ConfirmDialog, FilterToolbar } from '../../geral/components/ui';
 import { apiJson } from '../../geral/lib/http';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
@@ -757,41 +756,33 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
           {/* ========================================================================= */}
           {(activeTab === 'entradas' || activeTab === 'saidas') && (
             <div className="flex flex-col flex-1 min-h-0 gap-3">
-              <ReportTabs
-                abas={[
-                  { id: 'ALL', label: 'Todas', contagem: statsOrders.total },
-                  { id: 'OPEN', label: 'Abertas', contagem: statsOrders.open },
-                  { id: 'POSTED', label: 'Lançadas', contagem: statsOrders.posted },
-                ]}
-                ativa={statusFilter}
-                onChange={(id) => setStatusFilter(id as typeof statusFilter)}
-              />
-              {/* Barra de Filtros & Busca */}
-              <div className="bg-white border border-zinc-200 p-3 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Segmented status pills */}
-                </div>
-
-                {/* Search Input */}
-                <div className="relative flex-1 min-w-[240px] max-w-md">
-                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    className="w-full pl-9 pr-8 py-2 text-xs font-medium border border-zinc-200 rounded-xl bg-zinc-50/50 hover:bg-white focus:bg-white focus:border-zinc-400 focus:outline-none transition-all placeholder:text-zinc-400"
-                    placeholder="Buscar por Nº ordem, solicitante, insumo…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                  {search && (
+              <FilterToolbar
+                search={search}
+                onSearchChange={setSearch}
+                placeholder="Buscar por Nº ordem, solicitante, insumo…"
+                className="mb-0 shrink-0"
+              >
+                <div className="flex flex-wrap items-center gap-1">
+                  {[
+                    { id: 'ALL' as const, label: 'Todas', contagem: statsOrders.total },
+                    { id: 'OPEN' as const, label: 'Abertas', contagem: statsOrders.open },
+                    { id: 'POSTED' as const, label: 'Lançadas', contagem: statsOrders.posted },
+                  ].map((f) => (
                     <button
+                      key={f.id}
                       type="button"
-                      onClick={() => setSearch('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-0.5 cursor-pointer"
+                      onClick={() => setStatusFilter(f.id)}
+                      className={`px-2.5 py-1.5 max-md:min-h-10 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        statusFilter === f.id
+                          ? 'bg-zinc-900 text-white border-zinc-900'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      }`}
                     >
-                      <X size={13} />
+                      {f.label} ({f.contagem})
                     </button>
-                  )}
+                  ))}
                 </div>
-              </div>
+              </FilterToolbar>
 
               {/* Tabela de Ordens */}
               <div className="flex-1 bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-xs min-h-0 flex flex-col">
@@ -999,49 +990,43 @@ export default function OrdensManuaisView({ onBackToHub }: { onBackToHub: () => 
           {/* ========================================================================= */}
           {activeTab === 'registro' && (
             <div className="flex flex-col flex-1 min-h-0 gap-3">
-              <ReportTabs
-                abas={[
-                  { id: 'ALL', label: 'Todas', contagem: statsSheets.total },
-                  { id: 'retirada', label: 'Retiradas', contagem: statsSheets.retiradas },
-                  { id: 'conferida', label: 'Conferidas', contagem: statsSheets.conferidas },
-                ]}
-                ativa={sheetStatusFilter}
-                onChange={(id) => setSheetStatusFilter(id as typeof sheetStatusFilter)}
-              />
-              {/* Barra de Filtros & Busca */}
-              <div className="bg-white border border-zinc-200 p-3 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div className="flex flex-wrap items-center gap-2">
-
-                  <select
-                    className="text-xs font-bold border border-zinc-200 rounded-xl px-3 py-2 bg-white text-zinc-700 hover:border-zinc-300 focus:outline-none cursor-pointer"
-                    value={sheetKindFilter}
-                    onChange={(e) => setSheetKindFilter(e.target.value as 'ALL' | Kind)}
-                  >
-                    <option value="ALL">Entrada e Saída (Todos)</option>
-                    <option value="saida">Apenas Saída (CSI)</option>
-                    <option value="entrada">Apenas Entrada (CEI)</option>
-                  </select>
-                </div>
-
-                <div className="relative flex-1 min-w-[240px] max-w-md">
-                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    className="w-full pl-9 pr-8 py-2 text-xs font-medium border border-zinc-200 rounded-xl bg-zinc-50/50 hover:bg-white focus:bg-white focus:border-zinc-400 focus:outline-none transition-all placeholder:text-zinc-400"
-                    placeholder="Buscar por Nº de registro (ex: CSI-0001)…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                  {search && (
+              <FilterToolbar
+                search={search}
+                onSearchChange={setSearch}
+                placeholder="Buscar por Nº de registro (ex: CSI-0001)…"
+                className="mb-0 shrink-0"
+              >
+                <div className="flex flex-wrap items-center gap-1">
+                  {[
+                    { id: 'ALL' as const, label: 'Todas', contagem: statsSheets.total },
+                    { id: 'retirada' as const, label: 'Retiradas', contagem: statsSheets.retiradas },
+                    { id: 'conferida' as const, label: 'Conferidas', contagem: statsSheets.conferidas },
+                  ].map((f) => (
                     <button
+                      key={f.id}
                       type="button"
-                      onClick={() => setSearch('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-0.5 cursor-pointer"
+                      onClick={() => setSheetStatusFilter(f.id)}
+                      className={`px-2.5 py-1.5 max-md:min-h-10 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        sheetStatusFilter === f.id
+                          ? 'bg-zinc-900 text-white border-zinc-900'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      }`}
                     >
-                      <X size={13} />
+                      {f.label} ({f.contagem})
                     </button>
-                  )}
+                  ))}
                 </div>
-              </div>
+                <select
+                  aria-label="Filtrar por tipo de folha"
+                  className="px-2.5 py-1.5 max-md:min-h-11 rounded-lg border border-zinc-300 bg-white text-base md:text-xs font-medium text-zinc-700 cursor-pointer"
+                  value={sheetKindFilter}
+                  onChange={(e) => setSheetKindFilter(e.target.value as 'ALL' | Kind)}
+                >
+                  <option value="ALL">Entrada e Saída (Todos)</option>
+                  <option value="saida">Apenas Saída (CSI)</option>
+                  <option value="entrada">Apenas Entrada (CEI)</option>
+                </select>
+              </FilterToolbar>
 
               {/* Tabela de Folhas */}
               <div className="flex-1 bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-xs min-h-0 flex flex-col">
