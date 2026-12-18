@@ -381,8 +381,8 @@ function mockPayload(url) {
   return [];
 }
 
-async function waitDevtools(cdpPort) {
-  for (let i = 0; i < 40; i++) {
+async function waitDevtools(cdpPort, stderrLogs) {
+  for (let i = 0; i < 120; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
       const list = await r.json();
@@ -391,7 +391,8 @@ async function waitDevtools(cdpPort) {
     } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error('Navegador headless não iniciou CDP a tempo.');
+  const extra = stderrLogs.length > 0 ? `\nStderr navegador:\n${stderrLogs.join('')}` : '';
+  throw new Error(`Navegador headless não iniciou CDP a tempo.${extra}`);
 }
 
 async function run() {
@@ -423,20 +424,40 @@ async function run() {
     });
   });
 
+  const browserStderr = [];
   const browser = spawn(
     browserBin,
     [
       '--headless=new',
       '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
       '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--remote-debugging-address=127.0.0.1',
       `--remote-debugging-port=${cdpPort}`,
       `--user-data-dir=${userDataDir}`,
       'about:blank',
     ],
-    { stdio: 'ignore' },
+    { stdio: ['ignore', 'ignore', 'pipe'] },
   );
+  browser.stderr?.on('data', (chunk) => {
+    if (browserStderr.length < 30) browserStderr.push(chunk.toString());
+  });
 
-  const wsUrl = await waitDevtools(cdpPort);
+  let wsUrl;
+  try {
+    wsUrl = await waitDevtools(cdpPort, browserStderr);
+  } catch (err) {
+    browser.stderr?.destroy();
+    browser.kill('SIGKILL');
+    preview.stdout?.destroy();
+    preview.stderr?.destroy();
+    preview.kill('SIGKILL');
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+    throw err;
+  }
   const ws = new WebSocket(wsUrl);
   await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));
 
@@ -630,10 +651,14 @@ async function run() {
     }
   } finally {
     ws.close();
+    browser.stderr?.destroy();
     browser.kill('SIGKILL');
+    preview.stdout?.destroy();
+    preview.stderr?.destroy();
     preview.kill('SIGKILL');
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
+  process.exit(process.exitCode ?? 0);
 }
 
 run().catch((err) => {
