@@ -768,14 +768,32 @@ pub struct UltimaSincronizacaoDgi {
 #[serde(rename_all = "camelCase")]
 pub struct FluxoImportacaoResumo {
     pub id: &'static str,
+    pub passo: &'static str,
     pub fluxo: &'static str,
     pub origem_legado: &'static str,
     pub destino_nexus: &'static str,
+    pub frequencia: &'static str,
+    pub modulos_consumidores: &'static str,
+    pub regras_conversao: Vec<&'static str>,
     pub ultima_execucao: Option<String>,
     pub volume: i64,
     pub status: &'static str,
     pub dependencia: &'static str,
     pub observacao: &'static str,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct VolumesImportacaoPg {
+    pub produtos: i64,
+    pub insumos_materiais: i64,
+    pub receitas_kits: i64,
+    pub parceiros: i64,
+    pub lotes: i64,
+    pub recebimentos_mp: i64,
+    pub movimentos_insumos: i64,
+    pub consumo_anual: i64,
+    pub compras_notas: i64,
+    pub vendas_fiscal: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -800,12 +818,7 @@ async fn contar_tabela_seguro(pool: &PgPool, sql: &str) -> i64 {
 pub fn construir_fluxos_importacao(
     ultima_sync: Option<&str>,
     ultima_lotes: Option<&str>,
-    qtd_produtos: i64,
-    qtd_insumos: i64,
-    qtd_lotes: i64,
-    qtd_recebimentos: i64,
-    qtd_movimentos: i64,
-    qtd_comercial_fiscal: i64,
+    vol: &VolumesImportacaoPg,
     leitura_ativa: bool,
 ) -> Vec<FluxoImportacaoResumo> {
     let status_sync = if leitura_ativa { "ativo" } else { "pausado" };
@@ -815,66 +828,184 @@ pub fn construir_fluxos_importacao(
     vec![
         FluxoImportacaoResumo {
             id: "produtos",
-            fluxo: "Catálogo de Produtos e Fórmulas",
-            origem_legado: "Produtos, Composicao, Kits",
-            destino_nexus: "produtos, estoque_atual, formulations, kits",
+            passo: "Passos A + D7",
+            fluxo: "Catálogo de Produtos, Faturamento Mensal e Saldo",
+            origem_legado: "Produtos, VENDAS2",
+            destino_nexus: "produtos, estoque_atual, historico_faturamento",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Produção, Vendas, Expedição, Administrativo",
+            regras_conversao: vec![
+                "Recalcula saldo vivo pelos movimentos (D7-estoque-produtos.sql), ignorando cache defasado.",
+                "Extrai série mensal de vendas para giro e projeção de atendimento.",
+                "Preserva SKUs cadastrados com origem = 'nexus' e atributos locais de envase/peso.",
+            ],
             ultima_execucao: sync_ts.clone(),
-            volume: qtd_produtos,
+            volume: vol.produtos,
             status: status_sync,
             dependencia: "independente",
-            observacao: "Telas e drawers leem 100% do Postgres.",
+            observacao: "Telas e drawers operam 100% no Postgres.",
         },
         FluxoImportacaoResumo {
             id: "insumos",
-            fluxo: "Insumos, Almoxarifado e Saldos",
+            passo: "Passos C, D, D1, D2",
+            fluxo: "Insumos, Materiais e Snapshots de Estoque",
             origem_legado: "Insumos, Materiais",
-            destino_nexus: "items, stock_snapshots, consumption",
+            destino_nexus: "items, stock_snapshots, stock_imports",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Compras (MRP), Estoque, Contagem Física, Almoxarifado",
+            regras_conversao: vec![
+                "Unifica insumos químicos (Insumos) e embalagens/materiais (Materiais).",
+                "Grava saldo físico oficial (D1/D2), produção em curso e pedidos de compra sem cache inflado.",
+                "Mantém calibrações manuais e família configurada no Nexus.",
+            ],
             ultima_execucao: sync_ts.clone(),
-            volume: qtd_insumos,
+            volume: vol.insumos_materiais,
             status: status_sync,
             dependencia: "independente",
             observacao: "Compras, contagens e consulta de estoque leem só o Postgres.",
         },
         FluxoImportacaoResumo {
+            id: "formulas_kits",
+            passo: "Passos G + P",
+            fluxo: "Fórmulas (Receitas) e Composição de Kits",
+            origem_legado: "Composicao, Kits",
+            destino_nexus: "formulations, kit_composicao",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Compras (MRP), Montagem de Kits, Produção",
+            regras_conversao: vec![
+                "Explosão percentual de ingredientes filtrada por produtos/insumos válidos no PG.",
+                "Normaliza fator de proporção de kits e preserva regras criadas manualmente (origem = 'manual').",
+            ],
+            ultima_execucao: sync_ts.clone(),
+            volume: vol.receitas_kits,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Explosão MRP e montagem de kits leem apenas do Postgres.",
+        },
+        FluxoImportacaoResumo {
+            id: "parceiros",
+            passo: "Passo B + Clientes",
+            fluxo: "Fornecedores e Clientes",
+            origem_legado: "Fornecedores, Clientes",
+            destino_nexus: "suppliers, clientes",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Compras, Qualidade, Vendas",
+            regras_conversao: vec![
+                "Importa razão social, CNPJ, contato e observações com upsert idempotente.",
+                "Preserva cadastros próprios criados no Nexus (origem = 'nexus').",
+            ],
+            ultima_execucao: sync_ts.clone(),
+            volume: vol.parceiros,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Cadastros locais não dependem do servidor legado.",
+        },
+        FluxoImportacaoResumo {
             id: "lotes",
-            fluxo: "Lotes e Ordens de Produção",
+            passo: "Passos H + I + Sync Leve",
+            fluxo: "Lotes, Ordens de Produção e Reservas",
             origem_legado: "Lotes, Lotes_Baixas",
-            destino_nexus: "erp_lotes_laudos, erp_lote_baixas",
+            destino_nexus: "erp_lotes_laudos, lotes_baixas, stock_movements",
+            frequencia: "Contínuo (5 min) + Sync Geral",
+            modulos_consumidores: "Produção, Físico-Química, Microbiologia, Estoque",
+            regras_conversao: vec![
+                "Sync leve a cada 5 minutos mantém programação, envase e status atualizados.",
+                "Reconcilia baixas de matéria-prima por lote sem duplicar estornos/lançamentos do Nexus.",
+                "Laudos aprovados no Físico-Químico são espelhados de volta via Outbox.",
+            ],
             ultima_execucao: lotes_ts,
-            volume: qtd_lotes,
+            volume: vol.lotes,
             status: status_sync,
             dependencia: "hibrido",
-            observacao: "Importação periódica (5 min); laudos aprovados sobem via Outbox.",
+            observacao: "Leitura 100% PG; aprovação físico-química envia via Outbox.",
         },
         FluxoImportacaoResumo {
             id: "recebimento_mp",
-            fluxo: "Recebimentos de Matéria-Prima",
+            passo: "Passo Q",
+            fluxo: "Recebimentos de Matéria-Prima (CQ)",
             origem_legado: "Recebe_Insumos, Recebe_Insumos_Rel",
             destino_nexus: "erp_recebimentos_insumos",
+            frequencia: "Sync Geral + Botão CQ",
+            modulos_consumidores: "Qualidade (Recebimento MP)",
+            regras_conversao: vec![
+                "Importa recebimentos em aberto e janela incremental dos últimos 90 dias.",
+                "Preserva vínculos de amostras e inspeções de qualidade registradas no Nexus.",
+            ],
             ultima_execucao: sync_ts.clone(),
-            volume: qtd_recebimentos,
+            volume: vol.recebimentos_mp,
             status: status_sync,
             dependencia: "independente",
-            observacao: "Controle de Qualidade consulta somente o espelho em Postgres.",
+            observacao: "Qualidade consulta somente o espelho em Postgres.",
         },
         FluxoImportacaoResumo {
             id: "movimentos",
-            fluxo: "Movimentações, Kits e Conversão",
-            origem_legado: "Movimentação de Produtos e Insumos",
+            passo: "Passo O",
+            fluxo: "Movimentações e Acertos de Insumos",
+            origem_legado: "ENTDEVINS",
             destino_nexus: "erp_movimentos_insumos, stock_movements",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Estoque (Aba Movimentações), Auditoria",
+            regras_conversao: vec![
+                "Importa acertos, ajustes e saídas manuais desde a data de corte configurada.",
+                "Movimentos de Kits e Conversão são gravados primeiro no Postgres e enviados pela Outbox.",
+            ],
             ultima_execucao: sync_ts.clone(),
-            volume: qtd_movimentos,
+            volume: vol.movimentos_insumos,
             status: status_sync,
             dependencia: "hibrido",
-            observacao: "Kits e Conversão gravam no Postgres primeiro e espelham pela Outbox.",
+            observacao: "Histórico espelhado no PG; envios usam fila idempotente Outbox.",
+        },
+        FluxoImportacaoResumo {
+            id: "consumo",
+            passo: "Passo F",
+            fluxo: "Consumo Histórico e Média Mensal",
+            origem_legado: "Lotes_Baixas",
+            destino_nexus: "consumption",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Compras (Simulador MRP), Saúde do Estoque",
+            regras_conversao: vec![
+                "Agrupa saídas reais por insumo e ano para calcular consumo total e média mensal.",
+                "Evita distorções na projeção de compra quando há troca de embalagens.",
+            ],
+            ultima_execucao: sync_ts.clone(),
+            volume: vol.consumo_anual,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Base histórica consolidada no Postgres para simulações offline.",
+        },
+        FluxoImportacaoResumo {
+            id: "compras_notas",
+            passo: "Passos E, K, L",
+            fluxo: "Compras: Notas Fiscais e Pedidos de Compra",
+            origem_legado: "COMPRAS1/2, PedidoCpa1/2",
+            destino_nexus: "invoices, purchase_orders, purchase_order_items",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Compras (Notas e Pedidos), Simulador MRP",
+            regras_conversao: vec![
+                "Importa notas de entrada desde a janela histórica (erp_sync_history_floor).",
+                "Abate pedidos em trânsito e traduz status do pedido de compra para contrato Nexus.",
+            ],
+            ultima_execucao: sync_ts.clone(),
+            volume: vol.compras_notas,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Simulação de compra e recepção consultam exclusivamente o PG.",
         },
         FluxoImportacaoResumo {
             id: "fiscal",
-            fluxo: "Fiscal / NF-e, Vendas e Compras",
-            origem_legado: "VENDAS1/2, COMPRAS1/2, Pedidos1/2",
-            destino_nexus: "sales_orders, purchase_orders, invoices",
+            passo: "Passos J, M, N",
+            fluxo: "Vendas, Pedidos e Fiscal / NF-e",
+            origem_legado: "VENDAS1/2, Pedidos1/2",
+            destino_nexus: "sales_orders, sales_order_items, erp_vendas_nf",
+            frequencia: "Agendado + Manual",
+            modulos_consumidores: "Vendas, Vendas Online (Tiny), Expedição, Financeiro",
+            regras_conversao: vec![
+                "Traduz c_status legado (PP/LB/EX/CF/AL/FT/CA/T) para status_nexus canônico (144_e10).",
+                "Mantém número da NF-e (n_nota_fiscal) para deduplicação da série 2 com o Tiny.",
+                "Pedidos criados diretamente no Nexus (origem = 'nexus') não são sobrescritos.",
+            ],
             ultima_execucao: sync_ts,
-            volume: qtd_comercial_fiscal,
+            volume: vol.vendas_fiscal,
             status: status_sync,
             dependencia: "dependencia_fiscal",
             observacao: "Faturamento/NF-e permanece vinculado ao legado até validação fiscal.",
@@ -945,28 +1076,59 @@ pub async fn obter_resumo_integracao(pool: &PgPool) -> Result<ResumoIntegracaoPo
     };
     let lotes_em = lotes_sync_ultima(pool).await;
 
-    let (qtd_produtos, qtd_insumos, qtd_lotes, qtd_recebimentos, qtd_movimentos, qtd_comercial_fiscal) =
-        tokio::join!(
-            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM produtos"),
-            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM items"),
-            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_lotes_laudos"),
-            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_recebimentos_insumos"),
-            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_movimentos_insumos"),
-            contar_tabela_seguro(
-                pool,
-                "SELECT (SELECT COUNT(*)::bigint FROM sales_orders) + (SELECT COUNT(*)::bigint FROM invoices)"
-            ),
-        );
+    let (
+        produtos,
+        insumos_materiais,
+        receitas_kits,
+        parceiros,
+        lotes,
+        recebimentos_mp,
+        movimentos_insumos,
+        consumo_anual,
+        compras_notas,
+        vendas_fiscal,
+    ) = tokio::join!(
+        contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM produtos"),
+        contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM items"),
+        contar_tabela_seguro(
+            pool,
+            "SELECT (SELECT COUNT(*)::bigint FROM formulations) + (SELECT COUNT(*)::bigint FROM kit_composicao)"
+        ),
+        contar_tabela_seguro(
+            pool,
+            "SELECT (SELECT COUNT(*)::bigint FROM suppliers) + (SELECT COUNT(*)::bigint FROM clientes)"
+        ),
+        contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_lotes_laudos"),
+        contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_recebimentos_insumos"),
+        contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_movimentos_insumos"),
+        contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM consumption"),
+        contar_tabela_seguro(
+            pool,
+            "SELECT (SELECT COUNT(*)::bigint FROM invoices) + (SELECT COUNT(*)::bigint FROM purchase_orders)"
+        ),
+        contar_tabela_seguro(
+            pool,
+            "SELECT (SELECT COUNT(*)::bigint FROM sales_orders) + (SELECT COUNT(*)::bigint FROM erp_vendas_nf)"
+        ),
+    );
+
+    let vol = VolumesImportacaoPg {
+        produtos,
+        insumos_materiais,
+        receitas_kits,
+        parceiros,
+        lotes,
+        recebimentos_mp,
+        movimentos_insumos,
+        consumo_anual,
+        compras_notas,
+        vendas_fiscal,
+    };
 
     let fluxos_importacao = construir_fluxos_importacao(
         concluida_em.as_deref(),
         lotes_em.as_deref(),
-        qtd_produtos,
-        qtd_insumos,
-        qtd_lotes,
-        qtd_recebimentos,
-        qtd_movimentos,
-        qtd_comercial_fiscal,
+        &vol,
         chaves.leitura_dgi,
     );
 
@@ -1212,24 +1374,32 @@ mod tests {
 
     #[test]
     fn construir_fluxos_importacao_cobre_todos_os_modulos_e_fiscal() {
+        let vol = VolumesImportacaoPg {
+            produtos: 100,
+            insumos_materiais: 200,
+            receitas_kits: 150,
+            parceiros: 80,
+            lotes: 300,
+            recebimentos_mp: 50,
+            movimentos_insumos: 400,
+            consumo_anual: 600,
+            compras_notas: 250,
+            vendas_fiscal: 500,
+        };
         let fluxos = construir_fluxos_importacao(
             Some("2026-12-17 18:00:00"),
             None,
-            100,
-            200,
-            300,
-            50,
-            400,
-            500,
+            &vol,
             true,
         );
-        assert_eq!(fluxos.len(), 6);
+        assert_eq!(fluxos.len(), 10);
         assert!(fluxos.iter().all(|f| f.status == "ativo"));
+        assert!(fluxos.iter().all(|f| !f.regras_conversao.is_empty()));
         let fiscal = fluxos.iter().find(|f| f.id == "fiscal").unwrap();
         assert_eq!(fiscal.dependencia, "dependencia_fiscal");
         assert_eq!(fiscal.volume, 500);
 
-        let pausados = construir_fluxos_importacao(None, None, 0, 0, 0, 0, 0, 0, false);
+        let pausados = construir_fluxos_importacao(None, None, &VolumesImportacaoPg::default(), false);
         assert!(pausados.iter().all(|f| f.status == "pausado"));
     }
 }

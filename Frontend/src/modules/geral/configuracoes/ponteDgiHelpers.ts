@@ -1,4 +1,5 @@
 export type StatusFiltroOutbox = 'todos' | 'pendente' | 'enviado' | 'erro';
+export type DependenciaFiltroFluxo = 'todos' | 'independente' | 'hibrido' | 'dependencia_fiscal';
 
 export interface HistoricoErroOutbox {
   tentativa?: number;
@@ -20,6 +21,22 @@ export interface OutboxItem {
   proximaTentativaEm: string;
   criadoEm: string;
   processadoEm: string | null;
+}
+
+export interface FluxoImportacaoItem {
+  id: string;
+  passo?: string;
+  fluxo: string;
+  origemLegado: string;
+  destinoNexus: string;
+  frequencia?: string;
+  modulosConsumidores?: string;
+  regrasConversao?: string[];
+  ultimaExecucao: string | null;
+  volume: number;
+  status: 'ativo' | 'pausado' | string;
+  dependencia: 'independente' | 'hibrido' | 'dependencia_fiscal' | string;
+  observacao: string;
 }
 
 export interface ChavesPonteDgi {
@@ -78,6 +95,44 @@ export function filtrarItensOutbox(
       rotuloAlvoOutbox(item.alvo).toLowerCase().includes(q) ||
       (item.ultimoErro ?? '').toLowerCase().includes(q) ||
       String(item.id).includes(q)
+    );
+  });
+}
+
+export function contarPorDependenciaFluxos(
+  fluxos: FluxoImportacaoItem[],
+): Record<DependenciaFiltroFluxo, number> {
+  const counts: Record<DependenciaFiltroFluxo, number> = {
+    todos: fluxos.length,
+    independente: 0,
+    hibrido: 0,
+    dependencia_fiscal: 0,
+  };
+  for (const f of fluxos) {
+    if (f.dependencia === 'independente') counts.independente += 1;
+    else if (f.dependencia === 'hibrido') counts.hibrido += 1;
+    else counts.dependencia_fiscal += 1;
+  }
+  return counts;
+}
+
+export function filtrarFluxosImportacao(
+  fluxos: FluxoImportacaoItem[],
+  filtro: DependenciaFiltroFluxo,
+  busca: string,
+): FluxoImportacaoItem[] {
+  const q = busca.trim().toLowerCase();
+  return fluxos.filter((f) => {
+    if (filtro !== 'todos' && f.dependencia !== filtro) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      f.fluxo.toLowerCase().includes(q) ||
+      f.origemLegado.toLowerCase().includes(q) ||
+      f.destinoNexus.toLowerCase().includes(q) ||
+      (f.modulosConsumidores ?? '').toLowerCase().includes(q) ||
+      (f.passo ?? '').toLowerCase().includes(q)
     );
   });
 }

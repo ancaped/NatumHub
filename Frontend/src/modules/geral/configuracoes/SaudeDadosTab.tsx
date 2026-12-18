@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiJson } from '../lib/http';
-import { cn } from '../lib/utils';
-import Drawer from '../components/ui/Drawer';
+import {
+  BannerAviso,
+  Drawer,
+  EmptyState,
+  LoadingState,
+  StatusBadge,
+  TabelaResponsiva,
+  type BadgeVariante,
+} from '../components/ui';
 
 type Severidade = 'ok' | 'aviso' | 'critico';
 
@@ -28,12 +35,12 @@ interface RespostaSaude {
   anteriores: ExecucaoResumo[];
 }
 
-const ROTULO: Record<Severidade, string> = { ok: 'ok', aviso: 'aviso', critico: 'crítico' };
+const ROTULO: Record<Severidade, string> = { ok: 'OK', aviso: 'Aviso', critico: 'Crítico' };
 const ORDEM: Record<Severidade, number> = { critico: 0, aviso: 1, ok: 2 };
-const COR: Record<Severidade, string> = {
-  ok: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-  aviso: 'bg-amber-50 text-amber-700 border border-amber-200',
-  critico: 'bg-rose-50 text-rose-700 border border-rose-200',
+const VARIANTE: Record<Severidade, BadgeVariante> = {
+  ok: 'sucesso',
+  aviso: 'alerta',
+  critico: 'erro',
 };
 
 const formatarData = (iso: string) =>
@@ -58,7 +65,7 @@ export default function SaudeDadosTab() {
   }, []);
 
   useEffect(() => {
-    carregar();
+    void carregar();
   }, [carregar]);
 
   const checarAgora = async () => {
@@ -79,38 +86,66 @@ export default function SaudeDadosTab() {
   );
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm space-y-4">
+    <div className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-zinc-500">
-          {ultima
-            ? `Última checagem: ${formatarData(ultima.executadoEm)} (${ultima.origem === 'sync' ? 'após o sync' : 'manual'}) — ${ultima.criticos} crítico(s), ${ultima.avisos} aviso(s)`
-            : 'Nenhuma checagem feita ainda.'}
-        </p>
+        <div className="space-y-0.5 min-w-0">
+          <h3 className="text-sm font-bold text-zinc-900">Integridade dos Dados Importados</h3>
+          <p className="text-xs text-zinc-500">
+            {ultima
+              ? `Última checagem: ${formatarData(ultima.executadoEm)} (${ultima.origem === 'sync' ? 'após o sync' : 'manual'}) — ${ultima.criticos} crítico(s), ${ultima.avisos} aviso(s)`
+              : 'Nenhuma checagem executada ainda.'}
+          </p>
+        </div>
         <button
           type="button"
-          onClick={checarAgora}
+          onClick={() => void checarAgora()}
           disabled={checando}
-          className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+          className="min-h-11 sm:min-h-9 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
         >
-          {checando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          <span>Checar agora</span>
+          <RefreshCw className={`h-3.5 w-3.5 ${checando ? 'animate-spin' : ''}`} />
+          <span>{checando ? 'Checando...' : 'Checar agora'}</span>
         </button>
       </div>
 
-      {erro && <p className="text-xs text-rose-700">{erro}</p>}
+      {erro && <BannerAviso variante="erro" mensagem={erro} />}
 
       {carregando ? (
-        <div className="flex justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
-        </div>
-      ) : checagens.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <LoadingState mensagem="Carregando checagens de saúde..." />
+      ) : checagens.length === 0 ? (
+        !erro && (
+          <EmptyState
+            titulo="Nenhuma checagem registrada"
+            descricao='Clique em "Checar agora" para validar inconsistências nos dados espelhados.'
+          />
+        )
+      ) : (
+        <TabelaResponsiva
+          mobileCards={checagens.map((c) => (
+            <button
+              key={c.chave}
+              type="button"
+              onClick={() => setAberta(c)}
+              className="w-full text-left bg-white border border-zinc-200 rounded-xl p-3.5 space-y-1.5 cursor-pointer hover:border-zinc-300"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-xs font-bold text-zinc-900">{c.titulo}</span>
+                <StatusBadge variante={VARIANTE[c.severidade]}>{ROTULO[c.severidade]}</StatusBadge>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                <span>Toque para ver detalhes</span>
+                <span className="font-mono font-bold text-zinc-900">
+                  {c.quantidade.toLocaleString('pt-BR')} ocorrência(s)
+                </span>
+              </div>
+            </button>
+          ))}
+        >
+          <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-zinc-200 text-zinc-400 text-[11px] font-bold uppercase tracking-wider">
-                <th className="py-2.5 px-3">Checagem</th>
-                <th className="py-2.5 px-3">Situação</th>
-                <th className="py-2.5 px-3 text-right">Quantidade</th>
+              <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-[11px] uppercase">
+                <th className="py-2.5 px-3 font-semibold">Checagem</th>
+                <th className="py-2.5 px-3 font-semibold">Situação</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Quantidade</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -118,13 +153,11 @@ export default function SaudeDadosTab() {
                 <tr
                   key={c.chave}
                   onClick={() => setAberta(c)}
-                  className="hover:bg-zinc-50/80 transition-colors cursor-pointer"
+                  className="hover:bg-zinc-50 transition-colors cursor-pointer"
                 >
                   <td className="py-2.5 px-3 font-semibold text-zinc-800">{c.titulo}</td>
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    <span className={cn('px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide', COR[c.severidade])}>
-                      {ROTULO[c.severidade]}
-                    </span>
+                    <StatusBadge variante={VARIANTE[c.severidade]}>{ROTULO[c.severidade]}</StatusBadge>
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono font-bold text-zinc-900">
                     {c.quantidade.toLocaleString('pt-BR')}
@@ -133,20 +166,15 @@ export default function SaudeDadosTab() {
               ))}
             </tbody>
           </table>
-        </div>
-      ) : (
-        !erro && <p className="text-xs text-zinc-400 py-6 text-center">Clique em "Checar agora" para conferir os dados importados.</p>
+        </TabelaResponsiva>
       )}
 
       {aberta && (
         <Drawer
+          isOpen
           onClose={() => setAberta(null)}
           title={aberta.titulo}
-          badge={
-            <span className={cn('px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide', COR[aberta.severidade])}>
-              {ROTULO[aberta.severidade]}
-            </span>
-          }
+          badge={<StatusBadge variante={VARIANTE[aberta.severidade]}>{ROTULO[aberta.severidade]}</StatusBadge>}
           size="md"
         >
           <div className="space-y-4 p-4">
@@ -156,11 +184,14 @@ export default function SaudeDadosTab() {
             </p>
             {aberta.exemplos.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Exemplos</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Exemplos</p>
                 <ul className="space-y-1">
-                  {aberta.exemplos.map((e, i) => (
-                    <li key={i} className="font-mono text-[11px] text-zinc-700 bg-zinc-50 border border-zinc-100 rounded-lg px-2.5 py-1.5 break-words">
-                      {e}
+                  {aberta.exemplos.map((ex, i) => (
+                    <li
+                      key={i}
+                      className="text-xs font-mono text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 break-all"
+                    >
+                      {ex}
                     </li>
                   ))}
                 </ul>

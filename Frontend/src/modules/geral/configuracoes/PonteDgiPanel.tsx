@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Database,
   History,
+  Info,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -27,13 +28,17 @@ import ImportacoesServidorPanel, { type ImportacoesServidorPanelProps } from './
 import AuditoriaEstoquePanel from './AuditoriaEstoquePanel';
 import {
   classificarStatusOutbox,
+  contarPorDependenciaFluxos,
   contarPorStatusOutbox,
+  filtrarFluxosImportacao,
   filtrarItensOutbox,
   formatarDataHoraCurta,
   normalizarHistoricoErros,
   rotuloAlvoOutbox,
   rotuloStatusOutbox,
   type ChavesPonteDgi,
+  type DependenciaFiltroFluxo,
+  type FluxoImportacaoItem,
   type OutboxItem,
   type StatusFiltroOutbox,
 } from './ponteDgiHelpers';
@@ -52,17 +57,7 @@ interface ResumoIntegracao {
     totalRegistros: number;
     detalhes: string | null;
   };
-  fluxosImportacao: {
-    id: string;
-    fluxo: string;
-    origemLegado: string;
-    destinoNexus: string;
-    ultimaExecucao: string | null;
-    volume: number;
-    status: 'ativo' | 'pausado' | string;
-    dependencia: 'independente' | 'hibrido' | 'dependencia_fiscal' | string;
-    observacao: string;
-  }[];
+  fluxosImportacao: FluxoImportacaoItem[];
 }
 
 interface PonteDgiPrevia {
@@ -147,6 +142,11 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
   const [buscaOutbox, setBuscaOutbox] = useState('');
   const [reprocessando, setReprocessando] = useState(false);
   const [itemFalhasDrawer, setItemFalhasDrawer] = useState<OutboxItem | null>(null);
+
+  // Fluxos Importados
+  const [filtroDep, setFiltroDep] = useState<DependenciaFiltroFluxo>('todos');
+  const [buscaFluxos, setBuscaFluxos] = useState('');
+  const [fluxoDetalheDrawer, setFluxoDetalheDrawer] = useState<FluxoImportacaoItem | null>(null);
 
   const carregarDados = useCallback(async () => {
     setCarregando(true);
@@ -260,13 +260,20 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
     [outboxItens, filtroStatus, buscaOutbox],
   );
 
+  const fluxos = resumo?.fluxosImportacao ?? [];
+  const contadoresFluxos = useMemo(() => contarPorDependenciaFluxos(fluxos), [fluxos]);
+  const fluxosFiltrados = useMemo(
+    () => filtrarFluxosImportacao(fluxos, filtroDep, buscaFluxos),
+    [fluxos, filtroDep, buscaFluxos],
+  );
+
   const infoConexao = badgeConexao(resumo?.conexao.status ?? 'offline');
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Ponte DGI & Integrações"
-        subtitle="Controle centralizado da conexão legada, fila Outbox de envios, importações para o Postgres e auditoria de saldos."
+        subtitle="Controle centralizado da conexão legada, fila Outbox de envios, mapeamento de importações para o Postgres e auditoria de saldos."
         actions={
           <button
             type="button"
@@ -280,7 +287,7 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
         }
       />
 
-      {/* Navegação interna única do módulo Integrações / Ponte DGI */}
+      {/* Navegação unificada entre os 3 módulos administrativos */}
       <div className="flex flex-wrap gap-2 border-b border-zinc-200 pb-3">
         {[
           { id: 'visao_geral' as const, label: 'Saúde, Chaves & Outbox', icon: Activity },
@@ -311,7 +318,7 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
       {aba === 'visao_geral' && (
         <>
           {carregando && !resumo ? (
-            <LoadingState mensagem="Carregando saúde e fila da Ponte DGI..." />
+            <LoadingState mensagem="Carregando saúde, fila Outbox e fluxos da Ponte DGI..." />
           ) : erroCarga ? (
             <BannerAviso variante="erro" mensagem={erroCarga} />
           ) : (
@@ -335,26 +342,40 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-zinc-50 border border-zinc-200 rounded-xl p-3">
-                  <div>
+                  <div className="space-y-0.5 min-w-0">
                     <span className="text-zinc-500 block text-[11px] font-semibold uppercase">
                       Última sincronização geral
                     </span>
-                    <span className="font-bold text-zinc-900">
+                    <div className="font-bold text-zinc-900">
                       {formatarDataHoraCurta(resumo?.ultimaSincronizacao.concluidaEm)}
-                    </span>
-                    {resumo && resumo.ultimaSincronizacao.totalRegistros > 0 && (
-                      <span className="text-zinc-500 ml-1.5">
-                        ({resumo.ultimaSincronizacao.totalRegistros.toLocaleString('pt-BR')} reg.)
-                      </span>
+                      {resumo && resumo.ultimaSincronizacao.totalRegistros > 0 && (
+                        <span className="font-normal text-zinc-500 ml-1.5">
+                          ({resumo.ultimaSincronizacao.totalRegistros.toLocaleString('pt-BR')} reg.)
+                        </span>
+                      )}
+                    </div>
+                    {resumo?.ultimaSincronizacao.detalhes && (
+                      <p className="text-[11px] text-zinc-500 truncate" title={resumo.ultimaSincronizacao.detalhes}>
+                        {resumo.ultimaSincronizacao.detalhes}
+                      </p>
                     )}
                   </div>
-                  <div>
-                    <span className="text-zinc-500 block text-[11px] font-semibold uppercase">
-                      Último sync leve de lotes
-                    </span>
-                    <span className="font-bold text-zinc-900">
-                      {formatarDataHoraCurta(resumo?.ultimaSincronizacao.lotesEm)}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-zinc-500 block text-[11px] font-semibold uppercase">
+                        Último sync leve de lotes
+                      </span>
+                      <span className="font-bold text-zinc-900">
+                        {formatarDataHoraCurta(resumo?.ultimaSincronizacao.lotesEm)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAba('importacoes')}
+                      className="min-h-11 sm:min-h-8 px-3 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-100 text-[11px] font-bold text-zinc-800 cursor-pointer"
+                    >
+                      Agenda & sync
+                    </button>
                   </div>
                 </div>
 
@@ -475,11 +496,7 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
                     disabled={reprocessando || contadoresOutbox.pendente === 0}
                     className="min-h-11 sm:min-h-9 px-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-40"
                   >
-                    {reprocessando ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    )}
+                    <RefreshCw className={cn('h-3.5 w-3.5', reprocessando && 'animate-spin')} />
                     <span>Reprocessar fila agora</span>
                   </button>
                 </div>
@@ -641,87 +658,167 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
                     3. O que o Nexus importa e converte para o Postgres
                   </h3>
                   <p className="text-xs text-zinc-500">
-                    Visão transparente de cada fluxo espelhado do servidor legado, destino local e o que ainda requer validação fiscal.
+                    Mapeamento completo dos {fluxos.length} fluxos sincronizados do legado, tabelas de destino, regras de conversão e nível de independência.
                   </p>
                 </div>
 
-                <TabelaResponsiva
-                  mobileCards={(resumo?.fluxosImportacao ?? []).map((fluxo) => {
-                    const dep = badgeDependencia(fluxo.dependencia);
-                    return (
-                      <div
-                        key={fluxo.id}
-                        className="bg-white border border-zinc-200 rounded-xl p-3.5 space-y-2 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="font-bold text-zinc-900">{fluxo.fluxo}</div>
-                          <StatusBadge variante={fluxo.status === 'ativo' ? 'sucesso' : 'neutro'}>
-                            {fluxo.status === 'ativo' ? 'Ativo' : 'Pausado'}
-                          </StatusBadge>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600 font-mono">
-                          <span>{fluxo.origemLegado}</span>
-                          <ArrowRight className="h-3 w-3 text-zinc-400 shrink-0" />
-                          <span className="font-bold text-zinc-800">{fluxo.destinoNexus}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
-                          <span>Volume: {fluxo.volume.toLocaleString('pt-BR')}</span>
-                          <span>Último: {formatarDataHoraCurta(fluxo.ultimaExecucao)}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <StatusBadge variante={dep.variante}>{dep.label}</StatusBadge>
-                        </div>
-                        <p className="text-[11px] text-zinc-500">{fluxo.observacao}</p>
-                      </div>
-                    );
-                  })}
-                >
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-zinc-50 text-zinc-500 border-b border-zinc-200 text-[11px] uppercase">
-                        <th className="py-2.5 px-3 font-semibold">Fluxo</th>
-                        <th className="py-2.5 px-3 font-semibold">Origem legado → Postgres Nexus</th>
-                        <th className="py-2.5 px-3 font-semibold">Última execução</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Volume PG</th>
-                        <th className="py-2.5 px-3 font-semibold">Independência</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      {(resumo?.fluxosImportacao ?? []).map((fluxo) => {
-                        const dep = badgeDependencia(fluxo.dependencia);
-                        return (
-                          <tr key={fluxo.id} className="hover:bg-zinc-50/70 align-top">
-                            <td className="py-2.5 px-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'todos', label: 'Todos' },
+                      { id: 'independente', label: 'Independentes' },
+                      { id: 'hibrido', label: 'Híbridos (Outbox)' },
+                      { id: 'dependencia_fiscal', label: 'Fiscal / NF-e' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFiltroDep(f.id)}
+                      className={cn(
+                        'min-h-11 sm:min-h-9 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors',
+                        filtroDep === f.id
+                          ? 'bg-zinc-900 text-white border-zinc-900'
+                          : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50',
+                      )}
+                    >
+                      {f.label} ({contadoresFluxos[f.id]})
+                    </button>
+                  ))}
+                </div>
+
+                <FilterToolbar
+                  search={buscaFluxos}
+                  onSearchChange={setBuscaFluxos}
+                  placeholder="Filtrar por fluxo, tabela legado/Postgres ou módulo consumidor…"
+                  className="mb-0"
+                />
+
+                {fluxosFiltrados.length === 0 ? (
+                  <EmptyState
+                    titulo="Nenhum fluxo encontrado"
+                    descricao="Limpe o filtro ou a busca para ver todos os fluxos de importação."
+                  />
+                ) : (
+                  <TabelaResponsiva
+                    mobileCards={fluxosFiltrados.map((fluxo) => {
+                      const dep = badgeDependencia(fluxo.dependencia);
+                      return (
+                        <div
+                          key={fluxo.id}
+                          className="bg-white border border-zinc-200 rounded-xl p-3.5 space-y-2 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
                               <div className="font-bold text-zinc-900">{fluxo.fluxo}</div>
-                              <div className="text-[11px] text-zinc-500 mt-0.5">{fluxo.observacao}</div>
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-600">
-                              <div>{fluxo.origemLegado}</div>
-                              <div className="font-bold text-zinc-900 flex items-center gap-1 mt-0.5">
-                                <ArrowRight className="h-3 w-3 text-zinc-400 shrink-0" />
-                                <span>{fluxo.destinoNexus}</span>
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-600 whitespace-nowrap">
-                              {formatarDataHoraCurta(fluxo.ultimaExecucao)}
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-zinc-900">
-                              {fluxo.volume.toLocaleString('pt-BR')}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <div className="flex flex-col items-start gap-1">
-                                <StatusBadge variante={dep.variante}>{dep.label}</StatusBadge>
-                                <StatusBadge variante={fluxo.status === 'ativo' ? 'sucesso' : 'neutro'}>
-                                  {fluxo.status === 'ativo' ? 'Sync ativo' : 'Sync pausado'}
-                                </StatusBadge>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </TabelaResponsiva>
+                              {fluxo.passo && (
+                                <span className="font-mono text-[11px] text-zinc-500">{fluxo.passo}</span>
+                              )}
+                            </div>
+                            <StatusBadge variante={fluxo.status === 'ativo' ? 'sucesso' : 'neutro'}>
+                              {fluxo.status === 'ativo' ? 'Ativo' : 'Pausado'}
+                            </StatusBadge>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600 font-mono">
+                            <span>{fluxo.origemLegado}</span>
+                            <ArrowRight className="h-3 w-3 text-zinc-400 shrink-0" />
+                            <span className="font-bold text-zinc-900">{fluxo.destinoNexus}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+                            <span>Volume PG: <strong className="text-zinc-900">{fluxo.volume.toLocaleString('pt-BR')}</strong></span>
+                            <span>Último: {formatarDataHoraCurta(fluxo.ultimaExecucao)}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <StatusBadge variante={dep.variante}>{dep.label}</StatusBadge>
+                            <button
+                              type="button"
+                              onClick={() => setFluxoDetalheDrawer(fluxo)}
+                              className="min-h-11 px-3 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-800 hover:bg-zinc-50 flex items-center gap-1 cursor-pointer"
+                            >
+                              <Info className="h-3.5 w-3.5" />
+                              <span>Detalhes</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  >
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-zinc-50 text-zinc-500 border-b border-zinc-200 text-[11px] uppercase">
+                          <th className="py-2.5 px-3 font-semibold">Fluxo & Consumidores</th>
+                          <th className="py-2.5 px-3 font-semibold">Origem legado → Postgres Nexus</th>
+                          <th className="py-2.5 px-3 font-semibold">Frequência / Último</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Volume PG</th>
+                          <th className="py-2.5 px-3 font-semibold">Independência</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Conversão</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {fluxosFiltrados.map((fluxo) => {
+                          const dep = badgeDependencia(fluxo.dependencia);
+                          return (
+                            <tr
+                              key={fluxo.id}
+                              onClick={() => setFluxoDetalheDrawer(fluxo)}
+                              className="hover:bg-zinc-50 transition-colors cursor-pointer align-top"
+                            >
+                              <td className="py-2.5 px-3">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-bold text-zinc-900">{fluxo.fluxo}</span>
+                                  {fluxo.passo && (
+                                    <span className="font-mono text-[11px] text-zinc-500 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">
+                                      {fluxo.passo}
+                                    </span>
+                                  )}
+                                </div>
+                                {fluxo.modulosConsumidores && (
+                                  <div className="text-[11px] text-zinc-500 mt-0.5">
+                                    Uso: {fluxo.modulosConsumidores}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-600">
+                                <div>{fluxo.origemLegado}</div>
+                                <div className="font-bold text-zinc-900 flex items-center gap-1 mt-0.5">
+                                  <ArrowRight className="h-3 w-3 text-zinc-400 shrink-0" />
+                                  <span>{fluxo.destinoNexus}</span>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] text-zinc-600 whitespace-nowrap">
+                                <div className="font-semibold text-zinc-800">{fluxo.frequencia || 'Agendado'}</div>
+                                <div className="font-mono text-zinc-500">{formatarDataHoraCurta(fluxo.ultimaExecucao)}</div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-zinc-900">
+                                {fluxo.volume.toLocaleString('pt-BR')}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="flex flex-col items-start gap-1">
+                                  <StatusBadge variante={dep.variante}>{dep.label}</StatusBadge>
+                                  <StatusBadge variante={fluxo.status === 'ativo' ? 'sucesso' : 'neutro'}>
+                                    {fluxo.status === 'ativo' ? 'Sync ativo' : 'Sync pausado'}
+                                  </StatusBadge>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFluxoDetalheDrawer(fluxo);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 text-[11px] font-bold text-zinc-800 cursor-pointer"
+                                >
+                                  Detalhes
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </TabelaResponsiva>
+                )}
               </section>
             </div>
           )}
@@ -742,6 +839,7 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
         />
       )}
 
+      {/* Drawer de histórico de falhas da Outbox */}
       <Drawer
         isOpen={itemFalhasDrawer !== null}
         onClose={() => setItemFalhasDrawer(null)}
@@ -792,6 +890,77 @@ export default function PonteDgiPanel(props: PonteDgiPanelProps) {
                 </ul>
               )}
             </div>
+          </div>
+        )}
+      </Drawer>
+
+      {/* Drawer técnico de fluxo importado do legado */}
+      <Drawer
+        isOpen={fluxoDetalheDrawer !== null}
+        onClose={() => setFluxoDetalheDrawer(null)}
+        title={fluxoDetalheDrawer?.fluxo ?? ''}
+        subtitle={fluxoDetalheDrawer?.passo}
+        badge={
+          fluxoDetalheDrawer ? (
+            <StatusBadge variante={badgeDependencia(fluxoDetalheDrawer.dependencia).variante}>
+              {badgeDependencia(fluxoDetalheDrawer.dependencia).label}
+            </StatusBadge>
+          ) : undefined
+        }
+        size="md"
+      >
+        {fluxoDetalheDrawer && (
+          <div className="space-y-4 p-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-zinc-50 border border-zinc-200 rounded-xl p-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase text-zinc-500 block">Origem no Legado</span>
+                <span className="font-mono font-bold text-zinc-900">{fluxoDetalheDrawer.origemLegado}</span>
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase text-zinc-500 block">Destino no Postgres</span>
+                <span className="font-mono font-bold text-zinc-900">{fluxoDetalheDrawer.destinoNexus}</span>
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase text-zinc-500 block">Frequência</span>
+                <span className="font-semibold text-zinc-800">{fluxoDetalheDrawer.frequencia || 'Agendado'}</span>
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase text-zinc-500 block">Volume atual no PG</span>
+                <span className="font-mono font-bold text-zinc-900">
+                  {fluxoDetalheDrawer.volume.toLocaleString('pt-BR')} registros
+                </span>
+              </div>
+            </div>
+
+            {fluxoDetalheDrawer.modulosConsumidores && (
+              <div className="space-y-1">
+                <h4 className="font-bold text-zinc-900">Módulos do Nexus que usam este dado</h4>
+                <p className="text-zinc-700">{fluxoDetalheDrawer.modulosConsumidores}</p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <h4 className="font-bold text-zinc-900">Regras de conversão e proteção aplicada</h4>
+              {fluxoDetalheDrawer.regrasConversao && fluxoDetalheDrawer.regrasConversao.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {fluxoDetalheDrawer.regrasConversao.map((regra, idx) => (
+                    <li
+                      key={idx}
+                      className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-zinc-800 leading-relaxed"
+                    >
+                      {regra}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-zinc-500">Importação direta preservando o contrato do Postgres.</p>
+              )}
+            </div>
+
+            <BannerAviso
+              variante={fluxoDetalheDrawer.dependencia === 'dependencia_fiscal' ? 'alerta' : 'info'}
+              mensagem={fluxoDetalheDrawer.observacao}
+            />
           </div>
         )}
       </Drawer>

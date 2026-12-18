@@ -297,31 +297,43 @@ function mockPayload(url) {
       fluxosImportacao: [
         {
           id: 'produtos',
-          fluxo: 'Catálogo de Produtos e Fórmulas',
-          origemLegado: 'Produtos, Composicao, Kits',
-          destinoNexus: 'produtos, estoque_atual, formulations, kits',
+          passo: 'Passos A + D7',
+          fluxo: 'Catálogo de Produtos, Faturamento Mensal e Saldo',
+          origemLegado: 'Produtos, VENDAS2',
+          destinoNexus: 'produtos, estoque_atual, historico_faturamento',
+          frequencia: 'Agendado + Manual',
+          modulosConsumidores: 'Produção, Vendas, Expedição, Administrativo',
+          regrasConversao: ['Recalcula saldo vivo pelos movimentos (D7-estoque-produtos.sql).'],
           ultimaExecucao: '2026-12-17 18:30:00',
           volume: 842,
           status: 'ativo',
           dependencia: 'independente',
-          observacao: 'Telas e drawers leem 100% do Postgres.',
+          observacao: 'Telas e drawers operam 100% no Postgres.',
         },
         {
           id: 'lotes',
-          fluxo: 'Lotes e Ordens de Produção',
+          passo: 'Passos H + I + Sync Leve',
+          fluxo: 'Lotes, Ordens de Produção e Reservas',
           origemLegado: 'Lotes, Lotes_Baixas',
-          destinoNexus: 'erp_lotes_laudos, erp_lote_baixas',
+          destinoNexus: 'erp_lotes_laudos, lotes_baixas, stock_movements',
+          frequencia: 'Contínuo (5 min) + Sync Geral',
+          modulosConsumidores: 'Produção, Físico-Química, Microbiologia, Estoque',
+          regrasConversao: ['Laudos aprovados no Físico-Químico são espelhados via Outbox.'],
           ultimaExecucao: '2026-12-17 18:45:00',
           volume: 1320,
           status: 'ativo',
           dependencia: 'hibrido',
-          observacao: 'Importação periódica (5 min); laudos aprovados sobem via Outbox.',
+          observacao: 'Leitura 100% PG; aprovação físico-química envia via Outbox.',
         },
         {
           id: 'fiscal',
-          fluxo: 'Fiscal / NF-e, Vendas e Compras',
-          origemLegado: 'VENDAS1/2, COMPRAS1/2, Pedidos1/2',
-          destinoNexus: 'sales_orders, purchase_orders, invoices',
+          passo: 'Passos J, M, N',
+          fluxo: 'Vendas, Pedidos e Fiscal / NF-e',
+          origemLegado: 'VENDAS1/2, Pedidos1/2',
+          destinoNexus: 'sales_orders, sales_order_items, erp_vendas_nf',
+          frequencia: 'Agendado + Manual',
+          modulosConsumidores: 'Vendas, Vendas Online (Tiny), Expedição, Financeiro',
+          regrasConversao: ['Traduz c_status legado para status_nexus canônico (144_e10).'],
           ultimaExecucao: '2026-12-17 18:30:00',
           volume: 5190,
           status: 'ativo',
@@ -633,6 +645,39 @@ async function run() {
         });
         if (!opened.result.value || !hasDrawer.result.value) {
           failures.push('planejamento-desktop: drawer de produtos sem peso não abriu ao clicar em "Ver lista"');
+        }
+      }
+      if (item.name === 'ponte-dgi-desktop' || item.name === 'ponte-dgi-mobile') {
+        const modo = item.name.endsWith('mobile') ? 'mobile' : 'desktop';
+        for (const sub of [
+          { label: 'Importações & Agendamento', slug: `ponte-dgi-importacoes-${modo}`, expect: 'Agendamento Automático' },
+          { label: 'Auditoria Hub × ERP', slug: `ponte-dgi-auditoria-${modo}`, expect: 'Auditoria de Estoque' },
+        ]) {
+          const clickedSub = await cdp('Runtime.evaluate', {
+            expression: `(() => {
+              const b = [...document.querySelectorAll('button')].find(x => x.textContent && x.textContent.includes(${JSON.stringify(sub.label)}));
+              if (b) b.click();
+              return !!b;
+            })()`,
+            returnByValue: true,
+          });
+          await new Promise((r) => setTimeout(r, 450));
+          const subMetrics = await cdp('Runtime.evaluate', {
+            expression: `({
+              scrollW: document.documentElement.scrollWidth,
+              innerW: window.innerWidth,
+              text: (document.body.innerText || '').trim(),
+            })`,
+            returnByValue: true,
+          });
+          const subShot = await cdp('Page.captureScreenshot', { format: 'png' });
+          fs.writeFileSync(path.join(OUT_DIR, `${sub.slug}.png`), Buffer.from(subShot.data, 'base64'));
+          if (!clickedSub.result.value || !subMetrics.result.value.text.includes(sub.expect)) {
+            failures.push(`${sub.slug}: conteúdo esperado ausente ("${sub.expect}")`);
+          }
+          if (subMetrics.result.value.scrollW > subMetrics.result.value.innerW) {
+            failures.push(`${sub.slug}: estouro horizontal (${subMetrics.result.value.scrollW}px > ${subMetrics.result.value.innerW}px)`);
+          }
         }
       }
       console.log(`✔ ${item.name} (${scrollW}/${innerW}px, ${text.length} chars)`);
