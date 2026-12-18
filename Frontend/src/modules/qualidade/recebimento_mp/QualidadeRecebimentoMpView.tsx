@@ -387,7 +387,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
             onClick={handleSyncErp}
             disabled={syncing}
             className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 cursor-pointer shadow-xs transition disabled:opacity-50"
-            title="Importar novos recebimentos do SQL Server"
+            title="Importar novos recebimentos"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-zinc-600 ${syncing ? 'animate-spin' : ''}`} />
             <span>{syncing ? 'Sincronizando...' : 'Sincronizar ERP'}</span>
@@ -613,7 +613,7 @@ export default function QualidadeRecebimentoMpView({ onBackToHub, currentUserNam
                   ) : erpItems.length === 0 ? (
                     <tr>
                       <td colSpan={10} className="px-4 py-8 text-center text-zinc-500">
-                        Nenhum recebimento encontrado. Clique em "Sincronizar ERP" para buscar do SQL Server.
+                        Nenhum recebimento encontrado para o filtro atual.
                       </td>
                     </tr>
                   ) : (

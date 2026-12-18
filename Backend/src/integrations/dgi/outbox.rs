@@ -5,13 +5,15 @@ use serde_json::{json, Value};
 use sqlx::{PgPool, Row};
 
 use super::client::{
-    escrita_conversao_habilitada, escrita_fisco_habilitada, escrita_kits_habilitada,
+    carregar_chaves, conexao_configurada, connect_sql_server, escrita_conversao_habilitada,
+    escrita_fisco_habilitada, escrita_kits_habilitada,
 };
 use super::contrato::{
-    AlvoEscritaMovimento, DgiGateway, ErroIntegracaoDgi, LaudoQualidadeNexus, RealDgiGateway,
-    ResultadoGravacaoDgi, SolicitacaoMovimentoNexus,
+    AlvoEscritaMovimento, ChavesIntegracaoDgi, DgiGateway, ErroIntegracaoDgi,
+    LaudoQualidadeNexus, RealDgiGateway, ResultadoGravacaoDgi, SolicitacaoMovimentoNexus,
 };
 use super::escrita::codigo_item_seguro;
+use super::sync_legado::lotes_sync_ultima;
 
 pub const DEFAULT_MAX_TENTATIVAS: i32 = 8;
 
@@ -745,6 +747,243 @@ pub async fn start_dgi_outbox_worker(pool: PgPool) {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumoConexaoDgi {
+    pub status: String,
+    pub latencia_ms: Option<u64>,
+    pub mensagem: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UltimaSincronizacaoDgi {
+    pub concluida_em: Option<String>,
+    pub lotes_em: Option<String>,
+    pub total_registros: i64,
+    pub detalhes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FluxoImportacaoResumo {
+    pub id: &'static str,
+    pub fluxo: &'static str,
+    pub origem_legado: &'static str,
+    pub destino_nexus: &'static str,
+    pub ultima_execucao: Option<String>,
+    pub volume: i64,
+    pub status: &'static str,
+    pub dependencia: &'static str,
+    pub observacao: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumoIntegracaoPonteDgi {
+    pub chaves: ChavesIntegracaoDgi,
+    pub conexao_configurada: bool,
+    pub conexao: ResumoConexaoDgi,
+    pub ultima_sincronizacao: UltimaSincronizacaoDgi,
+    pub fluxos_importacao: Vec<FluxoImportacaoResumo>,
+}
+
+async fn contar_tabela_seguro(pool: &PgPool, sql: &str) -> i64 {
+    sqlx::query_scalar::<_, i64>(sql)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(0)
+}
+
+pub fn construir_fluxos_importacao(
+    ultima_sync: Option<&str>,
+    ultima_lotes: Option<&str>,
+    qtd_produtos: i64,
+    qtd_insumos: i64,
+    qtd_lotes: i64,
+    qtd_recebimentos: i64,
+    qtd_movimentos: i64,
+    qtd_comercial_fiscal: i64,
+    leitura_ativa: bool,
+) -> Vec<FluxoImportacaoResumo> {
+    let status_sync = if leitura_ativa { "ativo" } else { "pausado" };
+    let sync_ts = ultima_sync.map(str::to_string);
+    let lotes_ts = ultima_lotes.map(str::to_string).or_else(|| sync_ts.clone());
+
+    vec![
+        FluxoImportacaoResumo {
+            id: "produtos",
+            fluxo: "Catálogo de Produtos e Fórmulas",
+            origem_legado: "Produtos, Composicao, Kits",
+            destino_nexus: "produtos, estoque_atual, formulations, kits",
+            ultima_execucao: sync_ts.clone(),
+            volume: qtd_produtos,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Telas e drawers leem 100% do Postgres.",
+        },
+        FluxoImportacaoResumo {
+            id: "insumos",
+            fluxo: "Insumos, Almoxarifado e Saldos",
+            origem_legado: "Insumos, Materiais",
+            destino_nexus: "items, stock_snapshots, consumption",
+            ultima_execucao: sync_ts.clone(),
+            volume: qtd_insumos,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Compras, contagens e consulta de estoque leem só o Postgres.",
+        },
+        FluxoImportacaoResumo {
+            id: "lotes",
+            fluxo: "Lotes e Ordens de Produção",
+            origem_legado: "Lotes, Lotes_Baixas",
+            destino_nexus: "erp_lotes_laudos, erp_lote_baixas",
+            ultima_execucao: lotes_ts,
+            volume: qtd_lotes,
+            status: status_sync,
+            dependencia: "hibrido",
+            observacao: "Importação periódica (5 min); laudos aprovados sobem via Outbox.",
+        },
+        FluxoImportacaoResumo {
+            id: "recebimento_mp",
+            fluxo: "Recebimentos de Matéria-Prima",
+            origem_legado: "Recebe_Insumos, Recebe_Insumos_Rel",
+            destino_nexus: "erp_recebimentos_insumos",
+            ultima_execucao: sync_ts.clone(),
+            volume: qtd_recebimentos,
+            status: status_sync,
+            dependencia: "independente",
+            observacao: "Controle de Qualidade consulta somente o espelho em Postgres.",
+        },
+        FluxoImportacaoResumo {
+            id: "movimentos",
+            fluxo: "Movimentações, Kits e Conversão",
+            origem_legado: "Movimentação de Produtos e Insumos",
+            destino_nexus: "erp_movimentos_insumos, stock_movements",
+            ultima_execucao: sync_ts.clone(),
+            volume: qtd_movimentos,
+            status: status_sync,
+            dependencia: "hibrido",
+            observacao: "Kits e Conversão gravam no Postgres primeiro e espelham pela Outbox.",
+        },
+        FluxoImportacaoResumo {
+            id: "fiscal",
+            fluxo: "Fiscal / NF-e, Vendas e Compras",
+            origem_legado: "VENDAS1/2, COMPRAS1/2, Pedidos1/2",
+            destino_nexus: "sales_orders, purchase_orders, invoices",
+            ultima_execucao: sync_ts,
+            volume: qtd_comercial_fiscal,
+            status: status_sync,
+            dependencia: "dependencia_fiscal",
+            observacao: "Faturamento/NF-e permanece vinculado ao legado até validação fiscal.",
+        },
+    ]
+}
+
+/// Resumo administrativo centralizado para a tela Ponte DGI.
+pub async fn obter_resumo_integracao(pool: &PgPool) -> Result<ResumoIntegracaoPonteDgi, String> {
+    let chaves = carregar_chaves(pool).await;
+    let configurada = conexao_configurada(pool).await;
+    let alguma_ativa = chaves.leitura_dgi
+        || chaves.escrita_kits
+        || chaves.escrita_conversao
+        || chaves.escrita_fisco;
+
+    let conexao = if !configurada {
+        ResumoConexaoDgi {
+            status: "nao_configurado".into(),
+            latencia_ms: None,
+            mensagem: "Credenciais do servidor legado não configuradas.".into(),
+        }
+    } else if !alguma_ativa {
+        ResumoConexaoDgi {
+            status: "desligado".into(),
+            latencia_ms: None,
+            mensagem: "Todas as chaves de leitura e escrita da ponte estão desligadas.".into(),
+        }
+    } else {
+        let inicio = std::time::Instant::now();
+        match tokio::time::timeout(Duration::from_millis(1800), connect_sql_server(pool)).await {
+            Ok(Ok(_client)) => ResumoConexaoDgi {
+                status: "online".into(),
+                latencia_ms: Some(inicio.elapsed().as_millis() as u64),
+                mensagem: "Conectado ao banco legado com sucesso.".into(),
+            },
+            Ok(Err(e)) => ResumoConexaoDgi {
+                status: "offline".into(),
+                latencia_ms: None,
+                mensagem: format!("Falha ao conectar no servidor legado: {e}"),
+            },
+            Err(_) => ResumoConexaoDgi {
+                status: "offline".into(),
+                latencia_ms: None,
+                mensagem: "Tempo limite (1,8s) ao conectar no servidor legado.".into(),
+            },
+        }
+    };
+
+    let ultima_sync_row = sqlx::query(
+        "SELECT importado_em::text, registros, mensagem
+         FROM historico_importacoes
+         WHERE tipo = 'sync' AND status = 'success'
+         ORDER BY importado_em DESC LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let (concluida_em, total_registros, detalhes) = match ultima_sync_row {
+        Some(r) => (
+            r.get::<Option<String>, _>(0),
+            r.try_get::<i64, _>(1).unwrap_or(0),
+            r.get::<Option<String>, _>(2),
+        ),
+        None => (None, 0, None),
+    };
+    let lotes_em = lotes_sync_ultima(pool).await;
+
+    let (qtd_produtos, qtd_insumos, qtd_lotes, qtd_recebimentos, qtd_movimentos, qtd_comercial_fiscal) =
+        tokio::join!(
+            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM produtos"),
+            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM items"),
+            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_lotes_laudos"),
+            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_recebimentos_insumos"),
+            contar_tabela_seguro(pool, "SELECT COUNT(*)::bigint FROM erp_movimentos_insumos"),
+            contar_tabela_seguro(
+                pool,
+                "SELECT (SELECT COUNT(*)::bigint FROM sales_orders) + (SELECT COUNT(*)::bigint FROM invoices)"
+            ),
+        );
+
+    let fluxos_importacao = construir_fluxos_importacao(
+        concluida_em.as_deref(),
+        lotes_em.as_deref(),
+        qtd_produtos,
+        qtd_insumos,
+        qtd_lotes,
+        qtd_recebimentos,
+        qtd_movimentos,
+        qtd_comercial_fiscal,
+        chaves.leitura_dgi,
+    );
+
+    Ok(ResumoIntegracaoPonteDgi {
+        chaves,
+        conexao_configurada: configurada,
+        conexao,
+        ultima_sincronizacao: UltimaSincronizacaoDgi {
+            concluida_em,
+            lotes_em,
+            total_registros,
+            detalhes,
+        },
+        fluxos_importacao,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -896,6 +1135,13 @@ mod tests {
             .await
             .unwrap();
 
+        let _ = sqlx::query("DELETE FROM dgi_outbox WHERE chave_idempotencia = 'mov:kits:999991:montagem'")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM kit_erp_lancamentos WHERE ordem_id = 999991")
+            .execute(&pool)
+            .await;
+
         let fake = FakeDgiGateway::new(false);
         let sol = SolicitacaoMovimentoNexus {
             observacao: "TESTE OUTBOX".into(),
@@ -937,5 +1183,53 @@ mod tests {
             .unwrap();
         assert!(resumo.concluidos >= 1);
         assert_eq!(fake.chamadas_mov.load(Ordering::SeqCst), 2);
+
+        // Idempotência: reenvio com a mesma chave retorna Gravado sem chamar o gateway outra vez.
+        let d2 = despachar_movimento_com_gateway(
+            &pool,
+            &fake,
+            AlvoEscritaMovimento::Kits,
+            &sol,
+            "montagem",
+            999991,
+            "999991",
+            "9.99.999",
+            "kit_assembly_orders",
+            "Teste",
+        )
+        .await
+        .unwrap();
+        assert!(matches!(d2, DespachoMovimentoOutbox::Gravado { .. }));
+        assert_eq!(fake.chamadas_mov.load(Ordering::SeqCst), 2);
+
+        let _ = sqlx::query("DELETE FROM dgi_outbox WHERE chave_idempotencia = 'mov:kits:999991:montagem'")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM kit_erp_lancamentos WHERE ordem_id = 999991")
+            .execute(&pool)
+            .await;
+    }
+
+    #[test]
+    fn construir_fluxos_importacao_cobre_todos_os_modulos_e_fiscal() {
+        let fluxos = construir_fluxos_importacao(
+            Some("2026-12-17 18:00:00"),
+            None,
+            100,
+            200,
+            300,
+            50,
+            400,
+            500,
+            true,
+        );
+        assert_eq!(fluxos.len(), 6);
+        assert!(fluxos.iter().all(|f| f.status == "ativo"));
+        let fiscal = fluxos.iter().find(|f| f.id == "fiscal").unwrap();
+        assert_eq!(fiscal.dependencia, "dependencia_fiscal");
+        assert_eq!(fiscal.volume, 500);
+
+        let pausados = construir_fluxos_importacao(None, None, 0, 0, 0, 0, 0, 0, false);
+        assert!(pausados.iter().all(|f| f.status == "pausado"));
     }
 }

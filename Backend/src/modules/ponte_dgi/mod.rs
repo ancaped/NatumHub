@@ -39,6 +39,7 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/import/ponte-dgi",
             get(get_chaves_handler).post(atualizar_chaves_handler),
         )
+        .route("/api/import/ponte-dgi/resumo", get(resumo_integracao_handler))
         .route("/api/import/ponte-dgi/outbox", get(listar_outbox_handler))
         .route(
             "/api/import/ponte-dgi/outbox/processar",
@@ -53,6 +54,13 @@ pub fn acoes() -> Vec<Acao> {
             "hub_settings",
             "Consulta o estado atual das chaves liga/desliga da integração ERP (leitura_dgi, escrita_kits, escrita_conversao, escrita_fisco) e indica se as credenciais estão configuradas.",
             "/api/import/ponte-dgi",
+            vec![],
+        ),
+        Acao::leitura(
+            "consultar_resumo_ponte_dgi",
+            "hub_settings",
+            "Retorna o resumo administrativo completo da Ponte DGI: saúde da conexão legada, última sincronização, chaves e fluxos convertidos para o Postgres.",
+            "/api/import/ponte-dgi/resumo",
             vec![],
         ),
         Acao::leitura(
@@ -98,6 +106,13 @@ async fn get_chaves_handler(State(state): State<Arc<AppState>>) -> impl IntoResp
         "conexaoConfigurada": configurada,
     }))
     .into_response()
+}
+
+async fn resumo_integracao_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    match crate::integrations::dgi::outbox::obter_resumo_integracao(state.db.pool()).await {
+        Ok(resumo) => Json(resumo).into_response(),
+        Err(e) => ErroApi::interno(e).into_response(),
+    }
 }
 
 #[derive(Debug, Deserialize, Default)]

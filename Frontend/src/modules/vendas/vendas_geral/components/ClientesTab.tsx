@@ -457,7 +457,7 @@ export function ClientesTab({
           isOpen={true}
           onClose={() => setEditing(null)}
           title={editing.isNew ? 'Novo Cliente (Nexus)' : editing.nome || editing.codigo}
-          subtitle={editing.isNew ? 'Cadastro próprio independente do DGI' : `Código: ${editing.codigo}`}
+          subtitle={editing.isNew ? 'Cadastro próprio no Nexus' : `Código: ${editing.codigo}`}
           badge={
             <span
               className={cn(

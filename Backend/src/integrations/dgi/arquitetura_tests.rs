@@ -154,3 +154,36 @@ fn modulos_operacionais_nao_fazem_leitura_ao_vivo_no_dgi() {
         violacoes.join("\n")
     );
 }
+
+#[test]
+fn telas_operacionais_nao_citam_ponte_dgi_ou_sql_server() {
+    let frontend_modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../Frontend/src/modules");
+    let pastas_operacionais = ["estoque", "producao", "qualidade", "expedicao"];
+    let termos_proibidos = ["Ponte DGI", "ponte-dgi", "SQL Server"];
+
+    let mut arquivos = Vec::new();
+    for pasta in pastas_operacionais {
+        coletar_arquivos(&frontend_modules.join(pasta), &["ts", "tsx"], &mut arquivos);
+    }
+
+    let mut violacoes = Vec::new();
+    for arq in arquivos {
+        let conteudo = fs::read_to_string(&arq).unwrap_or_default();
+        let codigo = remover_comentarios_simples(&conteudo);
+        for termo in termos_proibidos {
+            if codigo.contains(termo) {
+                violacoes.push(format!(
+                    "{}: referência operacional a `{}` deve ficar restrita à tela administrativa Ponte DGI",
+                    arq.strip_prefix(&frontend_modules).unwrap_or(&arq).display(),
+                    termo
+                ));
+            }
+        }
+    }
+
+    assert!(
+        violacoes.is_empty(),
+        "Referências à Ponte DGI ou SQL Server encontradas em telas operacionais:\n{}",
+        violacoes.join("\n")
+    );
+}

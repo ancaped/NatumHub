@@ -86,12 +86,21 @@
 - Criado `Backend/src/integrations/dgi/outbox.rs`:
   - `despachar_movimento_com_gateway` e `despachar_laudos_com_gateway`: gravam estado/intenção primeiro no Postgres (`kit_erp_lancamentos` + `dgi_outbox`) com idempotência, tentam espelhar imediatamente via `&dyn DgiGateway`, e em indisponibilidade do SQL Server deixam na fila com backoff exponencial (30s → 60s → 120s → ... → 3600s) e log em `historico_erros`.
   - Worker em background (`start_dgi_outbox_worker`, ciclo de 30s) registrado em `Backend/src/server.rs`, respeitando as chaves `escrita_kits`, `escrita_conversao` e `escrita_fisco` (se desligadas, não chama DGI nem consome tentativas).
-- Endpoints de supervisão e diagnóstico em `modules/ponte_dgi/mod.rs` (com ações cadastradas no `core::catalogo`): `GET /api/import/ponte-dgi/outbox` e `POST /api/import/ponte-dgi/outbox/processar?confirmar=true`.
-- `LancarKitErpDrawer.tsx` exibe confirmação clara tanto para gravação imediata quanto para enfileiramento (`enfileirado: true`).
+- Endpoints de supervisão e diagnóstico em `modules/ponte_dgi/mod.rs` (com ações cadastradas no `core::catalogo`): `GET /api/import/ponte-dgi/resumo`, `GET /api/import/ponte-dgi/outbox` e `POST /api/import/ponte-dgi/outbox/processar?confirmar=true`.
+- `LancarKitErpDrawer.tsx` exibe confirmação neutra sem citar DGI ou Ponte DGI.
+
+### Fechamento & Centralização Administrativa (Concluído)
+- **Validação em PostgreSQL local/temporário:** migração `158_dgi_outbox.sql` aplicada em base limpa e reexecutada com idempotência total; os testes `outbox_enfileira_quando_dgi_offline_e_conclui_no_retry_com_fake_gateway` e `chaves_ponte_dgi_persistem_e_bloqueiam_leitura_e_escrita` passaram integralmente em PostgreSQL isolado (`NEXUS_TEST_DATABASE_URL`).
+- **Limpeza das telas operacionais:** removidas menções a `Ponte DGI` e `SQL Server` em `estoque`, `producao`, `qualidade` e `vendas` (`LancarKitErpDrawer.tsx`, `QualidadeRecebimentoMpView.tsx`, `ClientesTab.tsx`), protegidas por novo teste em `arquitetura_tests.rs` (`telas_operacionais_nao_citam_ponte_dgi_ou_sql_server`).
+- **Tela administrativa centralizada (`Configurações → Integrações → Ponte DGI`):** criado `PonteDgiPanel.tsx` (+ `AuditoriaEstoquePanel.tsx` e `ponteDgiHelpers.ts`) unificando em uma só tela:
+  1. **Saúde e Chaves da Ponte** (online/offline/desligado, última sincronização geral/lotes e switches em 2 passos).
+  2. **O que o Nexus envia (Fila Outbox)** (contadores, filtros `pendente`/`enviado`/`erro`, histórico de falhas em `<Drawer>` e reprocessamento manual).
+  3. **O que o Nexus importa e converte para o Postgres** (fluxos, origem legado → tabelas Postgres, volume e selo de independência vs dependência fiscal), além das sub-abas unificadas de **Importações & Agendamento** e **Auditoria Hub × ERP**.
+- Conferência visual no navegador headless aprovada em desktop (`1366×768`) e celular (`390×844`) sem estouro horizontal (screenshots salvos em `.screens/`).
 
 ---
 
 ## O que permanece acoplado para revisão humana (Fiscal / NF-e e Sync de Retorno)
 - **Fiscal / NF-e / Faturamento (`VENDAS1/2`, `COMPRAS1/2`, `Pedidos1/2`, `n_nota_fiscal`, série 2 do Tiny):** leitura isolada por trás de `integrations::dgi::sync_legado`, mantida ativa para não impactar emissão de NF-e, conciliação e histórico comercial até validação contábil/fiscal explícita.
-- **Sync de retorno e auditoria (`sync_from_sql_server`, `sync_lotes_leve`, `verify_and_repair_all_stocks`):** permanecem em background via `erp_sync_scheduler` / Configurações Gerais, controláveis pela chave `leitura_dgi`. Desligar `leitura_dgi` desativa syncs agendados sem quebrar a operação das telas do Nexus.
-- **Risco conhecido / revisão antes do merge:** em ambientes onde o banco PostgreSQL de produção ainda não rodou a migração `158_dgi_outbox.sql`, o `postgres_bootstrap` aplica no startup; o worker trata ausência transitória da tabela silenciosamente. Testar em homologação os testes `#[ignore = "precisa de NEXUS_TEST_DATABASE_URL"]` (`outbox_enfileira_quando_dgi_offline_e_conclui_no_retry_com_fake_gateway` e `chaves_ponte_dgi_persistem_e_bloqueiam_leitura_e_escrita`).
+- **Sync de retorno e auditoria (`sync_from_sql_server`, `sync_lotes_leve`, `verify_and_repair_all_stocks`):** permanecem em background via `erp_sync_scheduler` / Configurações → Integrações → Ponte DGI, controláveis pela chave `leitura_dgi`. Desligar `leitura_dgi` desativa syncs agendados sem quebrar a operação das telas do Nexus.
+- **Migração `158_dgi_outbox.sql`:** aditiva e idempotente (`CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`); aplicada automaticamente pelo `postgres_bootstrap` no startup.

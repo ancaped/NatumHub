@@ -273,6 +273,106 @@ function mockPayload(url) {
   }
   if (p.includes('/api/notifications')) return { items: [], unread: 0 };
   if (p === '/api/import/saude') return { ultima: null };
+  if (p === '/api/import/ponte-dgi') {
+    return {
+      chaves: { leituraDgi: true, escritaKits: true, escritaConversao: true, escritaFisco: true },
+      conexaoConfigurada: true,
+    };
+  }
+  if (p === '/api/import/ponte-dgi/resumo') {
+    return {
+      chaves: { leituraDgi: true, escritaKits: true, escritaConversao: true, escritaFisco: true },
+      conexaoConfigurada: true,
+      conexao: {
+        status: 'online',
+        latenciaMs: 14,
+        mensagem: 'Conectado ao banco legado com sucesso.',
+      },
+      ultimaSincronizacao: {
+        concluidaEm: '2026-12-17 18:30:00',
+        lotesEm: '2026-12-17 18:45:00',
+        totalRegistros: 12450,
+        detalhes: '[incremental] sincronização completa',
+      },
+      fluxosImportacao: [
+        {
+          id: 'produtos',
+          fluxo: 'Catálogo de Produtos e Fórmulas',
+          origemLegado: 'Produtos, Composicao, Kits',
+          destinoNexus: 'produtos, estoque_atual, formulations, kits',
+          ultimaExecucao: '2026-12-17 18:30:00',
+          volume: 842,
+          status: 'ativo',
+          dependencia: 'independente',
+          observacao: 'Telas e drawers leem 100% do Postgres.',
+        },
+        {
+          id: 'lotes',
+          fluxo: 'Lotes e Ordens de Produção',
+          origemLegado: 'Lotes, Lotes_Baixas',
+          destinoNexus: 'erp_lotes_laudos, erp_lote_baixas',
+          ultimaExecucao: '2026-12-17 18:45:00',
+          volume: 1320,
+          status: 'ativo',
+          dependencia: 'hibrido',
+          observacao: 'Importação periódica (5 min); laudos aprovados sobem via Outbox.',
+        },
+        {
+          id: 'fiscal',
+          fluxo: 'Fiscal / NF-e, Vendas e Compras',
+          origemLegado: 'VENDAS1/2, COMPRAS1/2, Pedidos1/2',
+          destinoNexus: 'sales_orders, purchase_orders, invoices',
+          ultimaExecucao: '2026-12-17 18:30:00',
+          volume: 5190,
+          status: 'ativo',
+          dependencia: 'dependencia_fiscal',
+          observacao: 'Faturamento/NF-e permanece vinculado ao legado até validação fiscal.',
+        },
+      ],
+    };
+  }
+  if (p === '/api/import/ponte-dgi/outbox') {
+    return {
+      itens: [
+        {
+          id: 12,
+          chaveIdempotencia: 'mov:kits:45:montagem',
+          modulo: 'producao',
+          alvo: 'kits',
+          status: 'concluido',
+          tentativas: 0,
+          maxTentativas: 8,
+          ultimoErro: null,
+          historicoErros: [],
+          proximaTentativaEm: '2026-12-17 18:10:00',
+          criadoEm: '2026-12-17 18:10:00',
+          processadoEm: '2026-12-17 18:10:02',
+        },
+        {
+          id: 11,
+          chaveIdempotencia: 'fisco_laudo:ana-88',
+          modulo: 'qualidade',
+          alvo: 'fisco',
+          status: 'falha_temporaria',
+          tentativas: 2,
+          maxTentativas: 8,
+          ultimoErro: 'Sem conexão com o ERP: timeout 1.8s',
+          historicoErros: [
+            { tentativa: 1, em: '2026-12-17 18:02:00', tipoErro: 'indisponivel', erro: 'Conexão recusada' },
+            { tentativa: 2, em: '2026-12-17 18:03:00', tipoErro: 'indisponivel', erro: 'Sem conexão com o ERP: timeout 1.8s' },
+          ],
+          proximaTentativaEm: '2026-12-17 18:05:00',
+          criadoEm: '2026-12-17 18:01:55',
+          processadoEm: null,
+        },
+      ],
+    };
+  }
+  if (p === '/api/import/sync-lock') return { running: false, ageSeconds: 0, status: null };
+  if (p === '/api/import/erp-sync-schedule') {
+    return { ativo: true, horarios: ['06:00', '12:30'], auto_audit_interval_minutes: 15 };
+  }
+  if (p === '/api/import/history') return [];
   if (p === '/api/producao/cobertura/faltas-por-linha') {
     return { semana: '2026-W51', ordens: [], fila: [] };
   }
@@ -401,6 +501,8 @@ async function run() {
     { name: 'almox-mobile', path: '/?module=estoque_almoxarifado', width: 390, height: 844, auth: true, expectText: 'Papel Toalha' },
     { name: 'equipamentos-desktop', path: '/?module=estoque_equipamentos', width: 1366, height: 768, auth: true, expectText: 'Envasadora' },
     { name: 'impressoras-desktop', path: '/?module=ferramentas_impressoras', width: 1366, height: 768, auth: true },
+    { name: 'ponte-dgi-desktop', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 1366, height: 768, auth: true, expectText: 'Saúde e Chaves da Ponte' },
+    { name: 'ponte-dgi-mobile', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 390, height: 844, auth: true, expectText: 'O que o Nexus envia' },
   ];
 
   const failures = [];

@@ -315,7 +315,7 @@ async fn lancar(
                     "enfileirado": true,
                     "outboxId": outbox_id,
                     "lancamentoId": lancamento_id,
-                    "message": format!("Salvo no Nexus e enfileirado para espelho no DGI (fila #{outbox_id}). Motivo: {motivo}"),
+                    "message": format!("Conversão {} salva no Nexus e enfileirada para sincronização externa (#{outbox_id}).", o.numero),
                     "lancamento": lanc,
                 })),
             )

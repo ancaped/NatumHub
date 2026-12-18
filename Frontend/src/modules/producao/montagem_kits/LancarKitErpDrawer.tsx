@@ -85,7 +85,7 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
       if (res.ok) {
         const j = await res.json();
         if (j.enfileirado) {
-          setFeito(j.message || `Salvo no Nexus e enfileirado para espelho no DGI (fila #${j.outboxId}).`);
+          setFeito(j.message || 'Salvo no Nexus e enfileirado para sincronização externa.');
         } else {
           setFeito(`Gravado no ERP (registro ${j.nRegistro} de ${j.dataRegistro}).`);
         }
@@ -150,7 +150,7 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
 
         {previa?.ponteDgiAtiva === false && !feito && (
           <p className="text-xs rounded-xl bg-amber-50 border border-amber-200 text-amber-800 p-3 font-semibold">
-            Ponte DGI desligada para este módulo nas Configurações Gerais. Ative a chave correspondente para lançar no ERP.
+            Integração externa desligada para este módulo nas Configurações Gerais. Ative a chave correspondente para lançar no ERP.
           </p>
         )}
 
