@@ -84,7 +84,11 @@ export default function LancarKitErpDrawer({ ordemId, origem = 'kit', onClose, o
       });
       if (res.ok) {
         const j = await res.json();
-        setFeito(`Gravado no ERP (registro ${j.nRegistro} de ${j.dataRegistro}).`);
+        if (j.enfileirado) {
+          setFeito(j.message || `Salvo no Nexus e enfileirado para espelho no DGI (fila #${j.outboxId}).`);
+        } else {
+          setFeito(`Gravado no ERP (registro ${j.nRegistro} de ${j.dataRegistro}).`);
+        }
         onGravado();
       } else {
         setErro(await mensagemDeErro(res));

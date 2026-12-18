@@ -22,8 +22,9 @@ use crate::integrations::dgi::contrato::{
 };
 use crate::modules::geral::audit;
 use crate::modules::geral::auth::models::AuthContext;
+use crate::integrations::dgi::outbox::{despachar_movimento, DespachoMovimentoOutbox};
 use crate::modules::producao::kits_erp::{codigo_seguro, Lancamento};
-use crate::modules::ponte_dgi::{escrita_conversao_habilitada, gravar_lancamento_movimentos};
+use crate::modules::ponte_dgi::escrita_conversao_habilitada;
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
@@ -257,7 +258,7 @@ async fn lancar(
         return ErroApi::conflito(format!("A ordem {} já foi lançada no ERP como {}.", o.numero, texto_tipo(tipo))).into_response();
     }
     let produto = format!("{}>{}", o.de, o.para);
-    match gravar_lancamento_movimentos(
+    match despachar_movimento(
         pool,
         AlvoEscritaMovimento::Conversao,
         &lanc,
@@ -270,7 +271,7 @@ async fn lancar(
     )
     .await
     {
-        Ok(res) => {
+        Ok(DespachoMovimentoOutbox::Gravado { outbox_id, resultado: res }) => {
             audit::record_domain(
                 pool,
                 Some(&ctx),
@@ -280,10 +281,45 @@ async fn lancar(
                 &res.lancamento_id.to_string(),
                 &format!("Conversão {} lançada no ERP ({}): registro {} de {}", o.numero, texto_tipo(tipo), res.n_registro, res.data_registro),
                 None,
-                Some(json!({ "linhas": lanc.linhas, "observacao": lanc.observacao })),
+                Some(json!({ "linhas": lanc.linhas, "observacao": lanc.observacao, "outboxId": outbox_id })),
             )
             .await;
-            Json(json!({ "gravado": true, "lancamentoId": res.lancamento_id, "dataRegistro": res.data_registro, "nRegistro": res.n_registro, "lancamento": lanc })).into_response()
+            Json(json!({
+                "gravado": true,
+                "enfileirado": false,
+                "outboxId": outbox_id,
+                "lancamentoId": res.lancamento_id,
+                "dataRegistro": res.data_registro,
+                "nRegistro": res.n_registro,
+                "lancamento": lanc,
+            }))
+            .into_response()
+        }
+        Ok(DespachoMovimentoOutbox::Enfileirado { outbox_id, lancamento_id, motivo }) => {
+            audit::record_domain(
+                pool,
+                Some(&ctx),
+                "montagem_kits",
+                "lancar_conversao_no_erp",
+                "kit_erp_lancamentos",
+                &lancamento_id.to_string(),
+                &format!("Conversão {} salva no Nexus e enfileirada na outbox DGI (#{outbox_id}): {motivo}", o.numero),
+                None,
+                Some(json!({ "linhas": lanc.linhas, "observacao": lanc.observacao, "outboxId": outbox_id, "enfileirado": true })),
+            )
+            .await;
+            (
+                StatusCode::ACCEPTED,
+                Json(json!({
+                    "gravado": false,
+                    "enfileirado": true,
+                    "outboxId": outbox_id,
+                    "lancamentoId": lancamento_id,
+                    "message": format!("Salvo no Nexus e enfileirado para espelho no DGI (fila #{outbox_id}). Motivo: {motivo}"),
+                    "lancamento": lanc,
+                })),
+            )
+                .into_response()
         }
         Err(ErroIntegracaoDgi::Desligada(msg)) => ErroApi::regra(msg).into_response(),
         Err(ErroIntegracaoDgi::Indisponivel(msg) | ErroIntegracaoDgi::Falha(msg)) => {

@@ -6,7 +6,7 @@
 use axum::{
     extract::{Query, State},
     response::IntoResponse,
-    routing::get,
+    routing::{get, post},
     Extension, Json, Router,
 };
 use serde::Deserialize;
@@ -34,10 +34,16 @@ pub use crate::integrations::dgi::escrita::{
 };
 
 pub fn router() -> Router<Arc<AppState>> {
-    Router::new().route(
-        "/api/import/ponte-dgi",
-        get(get_chaves_handler).post(atualizar_chaves_handler),
-    )
+    Router::new()
+        .route(
+            "/api/import/ponte-dgi",
+            get(get_chaves_handler).post(atualizar_chaves_handler),
+        )
+        .route("/api/import/ponte-dgi/outbox", get(listar_outbox_handler))
+        .route(
+            "/api/import/ponte-dgi/outbox/processar",
+            post(processar_outbox_handler),
+        )
 }
 
 pub fn acoes() -> Vec<Acao> {
@@ -47,6 +53,13 @@ pub fn acoes() -> Vec<Acao> {
             "hub_settings",
             "Consulta o estado atual das chaves liga/desliga da integração ERP (leitura_dgi, escrita_kits, escrita_conversao, escrita_fisco) e indica se as credenciais estão configuradas.",
             "/api/import/ponte-dgi",
+            vec![],
+        ),
+        Acao::leitura(
+            "consultar_fila_outbox_dgi",
+            "hub_settings",
+            "Lista os itens pendentes, com falha temporária ou concluídos na fila dgi_outbox de espelhamento assíncrono para o ERP.",
+            "/api/import/ponte-dgi/outbox",
             vec![],
         ),
         Acao::gravacao(
@@ -63,6 +76,15 @@ pub fn acoes() -> Vec<Acao> {
                 param("escritaFisco", "corpo", "booleano", false, "Liga ou desliga espelhamento de laudos físico-químicos no ERP."),
                 param("confirmar", "query", "booleano", false, "true grava as chaves; omitido ou false devolve apenas a prévia."),
             ],
+        ),
+        Acao::gravacao(
+            "processar_fila_outbox_dgi",
+            "hub_settings",
+            "Reprocessa imediatamente itens pendentes ou com falha temporária na fila dgi_outbox (2 passos: sem confirmar=true mostra quantos estão elegíveis; com confirmar=true despacha ao DGI).",
+            "POST",
+            "/api/import/ponte-dgi/outbox/processar",
+            true,
+            vec![param("confirmar", "query", "booleano", false, "true processa o lote; omitido devolve apenas a prévia.")],
         ),
     ]
 }
@@ -158,6 +180,65 @@ async fn atualizar_chaves_handler(
 /// Verifica se uma escrita foi desligada ou falhou ao traduzir erro para a rota.
 pub fn erro_integracao_para_api(e: ErroIntegracaoDgi) -> ErroApi {
     e.into()
+}
+
+async fn listar_outbox_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    match crate::integrations::dgi::outbox::listar_outbox(state.db.pool(), 100).await {
+        Ok(itens) => Json(json!({ "itens": itens })).into_response(),
+        Err(e) => ErroApi::interno(e).into_response(),
+    }
+}
+
+async fn processar_outbox_handler(
+    State(state): State<Arc<AppState>>,
+    Extension(ctx): Extension<AuthContext>,
+    Query(q): Query<ConfirmarQuery>,
+) -> impl IntoResponse {
+    if !ctx.role.is_supervisor() {
+        return ErroApi::sem_permissao("Apenas supervisor pode reprocessar a fila da Ponte DGI.")
+            .into_response();
+    }
+    let pool = state.db.pool();
+    if !q.confirmar.unwrap_or(false) {
+        let itens = crate::integrations::dgi::outbox::listar_outbox(pool, 100)
+            .await
+            .unwrap_or_default();
+        let elegiveis = itens
+            .iter()
+            .filter(|i| i.status == "pendente" || i.status == "falha_temporaria")
+            .count();
+        return Json(json!({
+            "previa": true,
+            "elegiveis": elegiveis,
+            "confirmar": "repita com confirmar=true para processar a fila dgi_outbox",
+        }))
+        .into_response();
+    }
+
+    match crate::integrations::dgi::outbox::processar_pendentes_com_gateway(
+        pool,
+        &crate::integrations::dgi::contrato::RealDgiGateway,
+        50,
+    )
+    .await
+    {
+        Ok(resumo) => {
+            audit::record_domain(
+                pool,
+                Some(&ctx),
+                "configuracoes",
+                "processar_fila_outbox_dgi",
+                "dgi_outbox",
+                "lote",
+                "Reprocessamento manual da fila dgi_outbox",
+                None,
+                Some(json!(&resumo)),
+            )
+            .await;
+            Json(json!({ "previa": false, "resumo": resumo })).into_response()
+        }
+        Err(e) => ErroApi::interno(e).into_response(),
+    }
 }
 
 #[allow(dead_code)]

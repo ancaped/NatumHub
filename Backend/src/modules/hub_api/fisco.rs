@@ -761,8 +761,10 @@ pub async fn lancar_laudos_no_erp(
         })
         .collect();
 
-    let res = crate::integrations::dgi::escrita::lancar_laudos_lotes(pool, &laudos).await?;
+    let res = crate::integrations::dgi::outbox::despachar_laudos(pool, &laudos).await?;
     let updated_count = res.updated_count;
+    let queued_count = res.queued_count;
+    let outbox_ids = res.outbox_ids;
     let error_messages = res.errors;
 
     crate::modules::geral::audit::record_domain(
@@ -771,10 +773,19 @@ pub async fn lancar_laudos_no_erp(
         "fisco_quimica",
         "lancar_laudos_no_erp",
         "fisco_quimica_analysis",
-        &format!("{} laudo(s)", updated_count),
-        &format!("{updated_count} laudo(s) fisco-químico(s) lançado(s) no ERP (lotes: {})", lotes.join(", ")),
+        &format!("{} laudo(s)", updated_count + queued_count),
+        &format!(
+            "{updated_count} laudo(s) fisco-químico(s) lançado(s) no ERP e {queued_count} enfileirado(s) na outbox DGI (lotes: {})",
+            lotes.join(", ")
+        ),
         None,
-        Some(serde_json::json!({ "lotes": lotes, "lancados": updated_count, "erros": error_messages })),
+        Some(serde_json::json!({
+            "lotes": lotes,
+            "lancados": updated_count,
+            "enfileirados": queued_count,
+            "outboxIds": outbox_ids,
+            "erros": error_messages,
+        })),
     )
     .await;
 
@@ -782,6 +793,9 @@ pub async fn lancar_laudos_no_erp(
         "success": true,
         "previa": false,
         "updated_count": updated_count,
+        "queued_count": queued_count,
+        "enfileirado": queued_count > 0,
+        "outbox_ids": outbox_ids,
         "errors": error_messages,
     }))
 }

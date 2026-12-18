@@ -33,6 +33,35 @@ pub async fn gravar_lancamento_movimentos(
     tabela_ordem: &str,
     operador: &str,
 ) -> Result<ResultadoGravacaoDgi, ErroIntegracaoDgi> {
+    gravar_lancamento_movimentos_com_registro(
+        pool,
+        alvo,
+        solicitacao,
+        tipo_txt,
+        ordem_id,
+        numero,
+        produto,
+        tabela_ordem,
+        operador,
+        None,
+    )
+    .await
+}
+
+/// Variante que permite reutilizar um registro prévio em `kit_erp_lancamentos` (usado pela `dgi_outbox`).
+#[allow(clippy::too_many_arguments)]
+pub async fn gravar_lancamento_movimentos_com_registro(
+    pool: &PgPool,
+    alvo: AlvoEscritaMovimento,
+    solicitacao: &SolicitacaoMovimentoNexus,
+    tipo_txt: &str,
+    ordem_id: i64,
+    numero: &str,
+    produto: &str,
+    tabela_ordem: &str,
+    operador: &str,
+    lancamento_id_existente: Option<i64>,
+) -> Result<ResultadoGravacaoDgi, ErroIntegracaoDgi> {
     if solicitacao.linhas.iter().any(|l| !codigo_item_seguro(&l.codigo)) {
         return Err(ErroIntegracaoDgi::Falha(
             "Há código de item fora do padrão; o lançamento foi recusado.".into(),
@@ -92,21 +121,31 @@ pub async fn gravar_lancamento_movimentos(
         }
     }
 
-    let lanc_id: i64 = sqlx::query_scalar(
-        "INSERT INTO kit_erp_lancamentos (ordem_id, ordem_numero, tipo, kit_codigo, observacao, linhas, backup_antes, criado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-    )
-    .bind(ordem_id)
-    .bind(numero)
-    .bind(tipo_txt)
-    .bind(produto)
-    .bind(&solicitacao.observacao)
-    .bind(json!(&solicitacao.linhas))
-    .bind(serde_json::Value::Object(backup))
-    .bind(operador)
-    .fetch_one(pool)
-    .await
-    .map_err(|e| ErroIntegracaoDgi::Falha(format!("Não consegui guardar o backup: {e}")))?;
+    let lanc_id: i64 = if let Some(id_existente) = lancamento_id_existente {
+        sqlx::query("UPDATE kit_erp_lancamentos SET backup_antes = $2 WHERE id = $1")
+            .bind(id_existente)
+            .bind(serde_json::Value::Object(backup))
+            .execute(pool)
+            .await
+            .map_err(|e| ErroIntegracaoDgi::Falha(format!("Não consegui atualizar o backup: {e}")))?;
+        id_existente
+    } else {
+        sqlx::query_scalar(
+            "INSERT INTO kit_erp_lancamentos (ordem_id, ordem_numero, tipo, kit_codigo, observacao, linhas, backup_antes, criado_por)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+        )
+        .bind(ordem_id)
+        .bind(numero)
+        .bind(tipo_txt)
+        .bind(produto)
+        .bind(&solicitacao.observacao)
+        .bind(json!(&solicitacao.linhas))
+        .bind(serde_json::Value::Object(backup))
+        .bind(operador)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| ErroIntegracaoDgi::Falha(format!("Não consegui guardar o backup: {e}")))?
+    };
 
     let resultado =
         escrever_entdev_no_sql_server(&mut sql, &solicitacao.observacao, &traduzidas, &hoje, &hora, &oper).await;

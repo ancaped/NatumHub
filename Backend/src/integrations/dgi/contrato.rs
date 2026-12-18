@@ -141,6 +141,33 @@ pub trait DgiGateway: Send + Sync {
         pool: &'a PgPool,
         laudos: &'a [LaudoQualidadeNexus],
     ) -> BoxFuture<'a, Result<ResultadoLaudosDgi, ErroIntegracaoDgi>>;
+
+    #[allow(clippy::too_many_arguments)]
+    fn gravar_movimentos_com_registro<'a>(
+        &'a self,
+        pool: &'a PgPool,
+        alvo: AlvoEscritaMovimento,
+        solicitacao: &'a SolicitacaoMovimentoNexus,
+        tipo_txt: &'a str,
+        ordem_id: i64,
+        numero: &'a str,
+        produto: &'a str,
+        tabela_ordem: &'a str,
+        operador: &'a str,
+        _lancamento_id_existente: Option<i64>,
+    ) -> BoxFuture<'a, Result<ResultadoGravacaoDgi, ErroIntegracaoDgi>> {
+        self.gravar_movimentos(
+            pool,
+            alvo,
+            solicitacao,
+            tipo_txt,
+            ordem_id,
+            numero,
+            produto,
+            tabela_ordem,
+            operador,
+        )
+    }
 }
 
 /// Implementação de produção usando SQL Server via `integrations::dgi`.
@@ -159,7 +186,7 @@ impl DgiGateway for RealDgiGateway {
         tabela_ordem: &'a str,
         operador: &'a str,
     ) -> BoxFuture<'a, Result<ResultadoGravacaoDgi, ErroIntegracaoDgi>> {
-        Box::pin(super::escrita::gravar_lancamento_movimentos(
+        Box::pin(super::escrita::gravar_lancamento_movimentos_com_registro(
             pool,
             alvo,
             solicitacao,
@@ -169,6 +196,34 @@ impl DgiGateway for RealDgiGateway {
             produto,
             tabela_ordem,
             operador,
+            None,
+        ))
+    }
+
+    fn gravar_movimentos_com_registro<'a>(
+        &'a self,
+        pool: &'a PgPool,
+        alvo: AlvoEscritaMovimento,
+        solicitacao: &'a SolicitacaoMovimentoNexus,
+        tipo_txt: &'a str,
+        ordem_id: i64,
+        numero: &'a str,
+        produto: &'a str,
+        tabela_ordem: &'a str,
+        operador: &'a str,
+        lancamento_id_existente: Option<i64>,
+    ) -> BoxFuture<'a, Result<ResultadoGravacaoDgi, ErroIntegracaoDgi>> {
+        Box::pin(super::escrita::gravar_lancamento_movimentos_com_registro(
+            pool,
+            alvo,
+            solicitacao,
+            tipo_txt,
+            ordem_id,
+            numero,
+            produto,
+            tabela_ordem,
+            operador,
+            lancamento_id_existente,
         ))
     }
 

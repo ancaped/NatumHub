@@ -478,6 +478,11 @@ where
         modules::geral::configuracoes::pg_backup::start_pg_backup_scheduler(backup_state).await;
     });
 
+    let outbox_pool = state.db.pool().clone();
+    tokio::spawn(async move {
+        crate::integrations::dgi::outbox::start_dgi_outbox_worker(outbox_pool).await;
+    });
+
     let tiny_ecom_state = state.clone();
     tokio::spawn(async move {
         modules::vendas_online::sync::start_tiny_ecommerce_scheduler(tiny_ecom_state).await;
