@@ -1120,7 +1120,7 @@ export function InventoryTab({
         {/* Pagination Footer */}
         <div className="pagination-container">
           <span className="font-mono text-xs text-zinc-500">
-            Exibindo de {(page - 1) * limitPerPage + 1} a {Math.min(page * limitPerPage, totalItems)} de {totalItems} produtos
+            Exibindo de {totalItems === 0 ? 0 : (page - 1) * limitPerPage + 1} a {Math.min(page * limitPerPage, totalItems)} de {totalItems} produtos
           </span>
           <div className="pagination-controls">
             <button 

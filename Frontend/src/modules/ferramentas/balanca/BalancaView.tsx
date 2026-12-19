@@ -170,7 +170,7 @@ export default function BalancaView({ onBackToHub }: BalancaViewProps) {
         <ReportHeader
           titulo="Carga da Balança"
           subtitulo={
-            dados
+            dados && typeof dados.total === 'number'
               ? `${dados.total} matérias-primas · 2 códigos cada: rápido (permanente) e do sistema`
               : 'Matérias-primas para a balança Toledo'
           }

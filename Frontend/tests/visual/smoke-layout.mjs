@@ -661,6 +661,19 @@ async function run() {
     { name: 'linha-produtos-1024x768', path: '/?module=admin_linha_produtos', width: 1024, height: 768, auth: true },
     { name: 'mapa-768x1024', path: '/?module=mapa_arquitetura', width: 768, height: 1024, auth: true },
     { name: 'mapa-1024x768', path: '/?module=mapa_arquitetura', width: 1024, height: 768, auth: true },
+    // Rodada 3 — módulos restantes (Produção, Admin, Qualidade, Ferramentas, Financeiro)
+    { name: 'producao-1024x768', path: '/?module=producao', width: 1024, height: 768, auth: true },
+    { name: 'bases-1024x768', path: '/?module=producao_bases', width: 1024, height: 768, auth: true },
+    { name: 'proc-1024x768', path: '/?module=producao_proc', width: 1024, height: 768, auth: true },
+    { name: 'funcionarios-1024x768', path: '/?module=admin_funcionarios', width: 1024, height: 768, auth: true },
+    { name: 'acomp-prod-1024x768', path: '/?module=admin_acompanhamento_producao', width: 1024, height: 768, auth: true },
+    { name: 'treinamentos-1024x768', path: '/?module=qualidade_treinamentos', width: 1024, height: 768, auth: true },
+    { name: 'temperatura-1024x768', path: '/?module=qualidade_temperatura', width: 1024, height: 768, auth: true },
+    { name: 'limpeza-1024x768', path: '/?module=qualidade_limpeza', width: 1024, height: 768, auth: true },
+    { name: 'documentacao-1024x768', path: '/?module=qualidade_documentacao', width: 1024, height: 768, auth: true },
+    { name: 'balanca-1024x768', path: '/?module=ferramentas_balanca', width: 1024, height: 768, auth: true },
+    { name: 'relatorios-1024x768', path: '/?module=ferramentas_relatorios', width: 1024, height: 768, auth: true },
+    { name: 'financeiro-1024x768', path: '/?module=financeiro', width: 1024, height: 768, auth: true },
   ];
 
   const failures = [];
@@ -778,6 +791,9 @@ async function run() {
       }
       if (text.includes('Ocorreu um erro inesperado')) {
         failures.push(`${item.name}: ErrorBoundary disparado`);
+      }
+      if (/\bNaN\b/.test(text) || /\bundefined\b/.test(text)) {
+        failures.push(`${item.name}: texto com NaN ou undefined visível na tela`);
       }
       if (item.expectText && !text.includes(item.expectText)) {
         failures.push(`${item.name}: texto esperado ausente ("${item.expectText}")`);

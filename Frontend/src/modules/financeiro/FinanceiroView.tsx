@@ -402,8 +402,8 @@ export default function FinanceiroView({ onBackToHub }: Props) {
                       </div>
                       <div className="flex justify-between items-center pt-2 border-t border-zinc-100">
                         <span className="text-sm font-semibold text-zinc-700">Líquido do mês</span>
-                        <span className={`font-bold ${netColor(flow.recebidoMesAtual - flow.pagoMesAtual)}`}>
-                          {fmt(flow.recebidoMesAtual - flow.pagoMesAtual)}
+                        <span className={`font-bold ${netColor((flow.recebidoMesAtual ?? 0) - (flow.pagoMesAtual ?? 0))}`}>
+                          {fmt((flow.recebidoMesAtual ?? 0) - (flow.pagoMesAtual ?? 0))}
                         </span>
                       </div>
                     </div>
@@ -438,21 +438,21 @@ export default function FinanceiroView({ onBackToHub }: Props) {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-400 mb-3">
                     Contas a Receber
                     <span className="ml-2 font-normal normal-case text-zinc-400">
-                      ({flow.qtdReceberAberto} abertos · {flow.qtdReceberAtrasado} atrasados)
+                      ({flow.qtdReceberAberto ?? 0} abertos · {flow.qtdReceberAtrasado ?? 0} atrasados)
                     </span>
                   </h2>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <SummaryCard
                       title="Em Aberto"
                       value={flow.totalReceberAberto}
-                      sub={`${flow.qtdReceberAberto} títulos`}
+                      sub={`${flow.qtdReceberAberto ?? 0} títulos`}
                       icon={<TrendingUp className="h-5 w-5 text-emerald-600" />}
                       color="border-emerald-100 text-emerald-700"
                     />
                     <SummaryCard
                       title="Atrasado"
                       value={flow.totalReceberAtrasado}
-                      sub={`${flow.qtdReceberAtrasado} títulos · do total em aberto`}
+                      sub={`${flow.qtdReceberAtrasado ?? 0} títulos · do total em aberto`}
                       icon={<AlertCircle className="h-5 w-5 text-red-500" />}
                       color="border-red-100 text-red-700"
                     />
@@ -470,21 +470,21 @@ export default function FinanceiroView({ onBackToHub }: Props) {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-400 mb-3">
                     Contas a Pagar
                     <span className="ml-2 font-normal normal-case text-zinc-400">
-                      ({flow.qtdPagarAberto} abertos · {flow.qtdPagarAtrasado} atrasados)
+                      ({flow.qtdPagarAberto ?? 0} abertos · {flow.qtdPagarAtrasado ?? 0} atrasados)
                     </span>
                   </h2>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <SummaryCard
                       title="Em Aberto"
                       value={flow.totalPagarAberto}
-                      sub={`${flow.qtdPagarAberto} títulos`}
+                      sub={`${flow.qtdPagarAberto ?? 0} títulos`}
                       icon={<TrendingDown className="h-5 w-5 text-rose-600" />}
                       color="border-rose-100 text-rose-700"
                     />
                     <SummaryCard
                       title="Atrasado"
                       value={flow.totalPagarAtrasado}
-                      sub={`${flow.qtdPagarAtrasado} títulos · do total em aberto`}
+                      sub={`${flow.qtdPagarAtrasado ?? 0} títulos · do total em aberto`}
                       icon={<AlertCircle className="h-5 w-5 text-red-500" />}
                       color="border-red-100 text-red-700"
                     />
@@ -544,12 +544,12 @@ export default function FinanceiroView({ onBackToHub }: Props) {
                 </div>
 
                 {/* Fluxo mensal */}
-                {flow.flow.length > 0 && (
+                {(flow.flow?.length ?? 0) > 0 && (
                   <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm">
                     <h2 className="text-sm font-bold text-zinc-700 mb-1">Fluxo de caixa mensal</h2>
                     <p className="text-xs text-zinc-400 mb-6">Comparativo de entradas e saídas por período de vencimento</p>
                     <div className="space-y-4">
-                      {flow.flow.map(f => {
+                      {(flow.flow ?? []).map(f => {
                         const [yr, mo] = f.period.split('-');
                         const label = `${monthNames[parseInt(mo, 10) - 1]}/${yr}`;
                         const saldo = f.saldoPeriodo ?? (f.entradaTotal - f.saidaTotal);

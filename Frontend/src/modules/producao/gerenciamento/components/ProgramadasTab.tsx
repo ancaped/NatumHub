@@ -421,7 +421,7 @@ export function ProgramadasTab({
 
         {/* Pagination Footer */}
         <div className="pagination-container">
-          <span>Exibindo de {(page - 1) * limitPerPage + 1} a {Math.min(page * limitPerPage, totalItems)} de {totalItems} produtos programados</span>
+          <span>Exibindo de {totalItems === 0 ? 0 : (page - 1) * limitPerPage + 1} a {Math.min(page * limitPerPage, totalItems)} de {totalItems} produtos programados</span>
           <div className="pagination-controls">
             <button 
               className="pagination-btn cursor-pointer" 

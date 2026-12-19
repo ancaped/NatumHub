@@ -81,7 +81,7 @@ export default function AppTopBar({
   showModules = true,
 }: AppTopBarProps) {
   const { sidebarCollapsed: isCollapsed, hasSidebar } = useNavShell();
-  const hasActiveSidebar = hasSidebar || (view ? view !== 'hub' : false);
+  const hasActiveSidebar = hasSidebar;
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
