@@ -141,10 +141,10 @@ export default function AppLayout({
   const hasMobileTabs = sidebarItems.length > 1;
 
   return (
-    <div className="flex flex-col md:flex-row flex-1 h-full bg-zinc-50 font-sans overflow-hidden text-zinc-900">
+    <div className="flex flex-col lg:flex-row flex-1 h-full bg-zinc-50 font-sans overflow-hidden text-zinc-900">
       <aside className={cn(
-        "no-print hidden md:flex bg-white border-r border-zinc-200 flex-col shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.2,0,0,1)] overflow-visible relative z-20 -mt-px",
-        isCollapsed ? "w-14 2xl:w-16" : "w-52 2xl:w-64"
+        "no-print hidden lg:flex bg-white border-r border-zinc-200 flex-col shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.2,0,0,1)] overflow-visible relative z-20 -mt-px",
+        isCollapsed ? "w-14 2xl:w-16" : "w-60 2xl:w-64"
       )}>
         {/* Top Header of Sidebar */}
         <div className={cn(
@@ -189,7 +189,7 @@ export default function AppLayout({
       </aside>
 
       {mobileMenuOpen && (
-        <div className="no-print md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex flex-col justify-start animate-in fade-in duration-200">
+        <div className="no-print lg:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex flex-col justify-start animate-in fade-in duration-200">
           <div className="absolute inset-0" onClick={() => setMobileMenuOpen(false)} />
           <nav className="relative bg-white border-b border-zinc-200 p-4 space-y-2 max-h-[85dvh] overflow-y-auto shadow-2xl animate-in slide-in-from-top duration-200">
             <div className="flex justify-between items-center pb-2 mb-2 border-b border-zinc-100">
@@ -217,7 +217,7 @@ export default function AppLayout({
           studio ? 'overflow-hidden p-0 flex flex-col' : 'overflow-y-auto p-3 sm:p-4 2xl:p-6'
         )}>
           {!hasMobileTabs && (
-            <div className="no-print flex md:hidden items-center justify-between mb-3 bg-white border border-zinc-200 p-2.5 rounded-xl shadow-sm shrink-0">
+            <div className="no-print flex lg:hidden items-center justify-between mb-3 bg-white border border-zinc-200 p-2.5 rounded-xl shadow-sm shrink-0">
               {!globalNav && (
                 <button
                   onClick={onBackToHub}
@@ -238,7 +238,7 @@ export default function AppLayout({
             </div>
           )}
           {hasMobileTabs && !globalNav && (
-            <div className="no-print md:hidden mb-3">
+            <div className="no-print lg:hidden mb-3">
               <button
                 onClick={onBackToHub}
                 className="flex items-center gap-1 px-2.5 py-1.5 border border-zinc-200 rounded-lg text-xs font-bold text-zinc-650 hover:bg-zinc-50 cursor-pointer bg-white"
@@ -250,7 +250,7 @@ export default function AppLayout({
 
           {/* Mobile Horizontal Tabs - Fast 1-touch navigation */}
           {sidebarItems && sidebarItems.length > 1 && (
-            <div className="no-print md:hidden flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 mb-3 -mx-1 px-1 touch-pan-x">
+            <div className="no-print lg:hidden flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 mb-3 -mx-1 px-1 touch-pan-x">
               {sidebarItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -289,7 +289,7 @@ export default function AppLayout({
             </div>
           )}
           {headerActions && !studio && (
-            <div className="no-print hidden md:flex justify-end mb-4 gap-2">
+            <div className="no-print hidden md:flex flex-wrap justify-end mb-4 gap-2">
               {headerActions}
             </div>
           )}

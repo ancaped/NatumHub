@@ -73,7 +73,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
     <div
       ref={filaCardRef}
       style={filaAltura ? { height: filaAltura } : undefined}
-      className="order-first lg:order-none w-full lg:w-[420px] bg-white rounded-xl border border-zinc-200 shadow-xs flex flex-col min-h-0 max-h-[85dvh] lg:max-h-none lg:h-[750px] shrink-0 lg:sticky top-3 lg:self-start"
+      className="order-last xl:order-none w-full xl:w-[360px] 2xl:w-[400px] bg-white rounded-xl border border-zinc-200 shadow-xs flex flex-col min-h-0 max-h-[420px] xl:max-h-none xl:h-[750px] shrink-0 xl:sticky top-3 xl:self-start"
     >
       {/* Cabeçalho da Gaveta */}
       <div className="p-3 border-b border-zinc-200 flex flex-col gap-2 bg-zinc-50/70 rounded-t-xl">
@@ -147,7 +147,7 @@ export function GavetaFila({ fila, busca, acoes, podeEditar }: GavetaFilaProps) 
               key={id}
               type="button"
               onClick={() => setFilaAba(id)}
-              className={`px-2.5 py-1 max-md:min-h-11 text-[11px] font-bold rounded-md cursor-pointer transition-colors ${filaAba === id ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+              className={`px-2 py-1 max-md:min-h-11 text-[11px] font-bold rounded-md cursor-pointer transition-colors whitespace-nowrap ${filaAba === id ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
             >
               {rotulo}{n !== '' ? ` (${n})` : ''}
             </button>

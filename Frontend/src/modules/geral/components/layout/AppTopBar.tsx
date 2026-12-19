@@ -342,7 +342,7 @@ export default function AppTopBar({
           type="button"
           onClick={() => navigateTo(group.directView!)}
           className={cn(
-            'shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border',
+            'shrink-0 px-2.5 2xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border',
             isActive
               ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm'
               : 'text-zinc-650 border-transparent hover:bg-zinc-50 hover:text-zinc-900 hover:border-zinc-200'
@@ -385,7 +385,7 @@ export default function AppTopBar({
             }
           }}
           className={cn(
-            'flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border',
+            'flex items-center gap-1 px-2.5 2xl:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border',
             isActive
               ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm'
               : 'text-zinc-650 border-transparent hover:bg-zinc-50 hover:text-zinc-900 hover:border-zinc-200'
@@ -456,8 +456,8 @@ export default function AppTopBar({
             'absolute bottom-0 right-0 h-px bg-zinc-200 pointer-events-none transition-[left] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
             hasActiveSidebar
               ? isCollapsed
-                ? 'left-0 md:left-[calc(4rem-1px)]'
-                : 'left-0 md:left-[calc(16rem-1px)]'
+                ? 'left-0 lg:left-[calc(3.5rem-1px)] 2xl:left-[calc(4rem-1px)]'
+                : 'left-0 lg:left-[calc(15rem-1px)] 2xl:left-[calc(16rem-1px)]'
               : 'left-0'
           )}
         />
@@ -480,17 +480,17 @@ export default function AppTopBar({
                 setMobileExpanded(activeGroup?.key ?? null);
                 setMobileNavOpen(true);
               }}
-              className="lg:hidden inline-flex items-center gap-1.5 h-11 px-3 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-800 shrink-0"
+              className="xl:hidden inline-flex items-center gap-1.5 h-11 px-3 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-800 shrink-0"
               aria-label="Abrir módulos"
             >
               <Menu className="h-4 w-4" />
               Módulos
             </button>
-            <span className="lg:hidden flex-1 min-w-0 truncate text-xs font-semibold text-zinc-600">
+            <span className="xl:hidden flex-1 min-w-0 truncate text-xs font-semibold text-zinc-600">
               {view === 'hub' ? 'Início' : getModuleTitle(view)}
             </span>
             <nav
-              className="hidden lg:flex items-center gap-1 flex-1 min-w-0 overflow-x-auto touch-pan-x"
+              className="hidden xl:flex items-center gap-0.5 2xl:gap-1 flex-1 min-w-0 overflow-x-auto scrollbar-none touch-pan-x"
               aria-label="Módulos"
             >
               {groups.map(renderModuleButton)}
@@ -513,10 +513,10 @@ export default function AppTopBar({
           </div>
         )}
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <span
             className={cn(
-              'hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tracking-wide select-none',
+              'hidden 2xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tracking-wide select-none',
               appEnv === 'dev'
                 ? 'bg-amber-500/10 text-amber-700 border border-amber-500/25 shadow-2xs'
                 : 'bg-zinc-100 text-zinc-600 border border-zinc-200'
@@ -536,7 +536,7 @@ export default function AppTopBar({
           </span>
           {servidorTeste && (
             <span
-              className="sm:hidden px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold bg-amber-500/10 text-amber-700 border border-amber-500/25 select-none"
+              className="2xl:hidden px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold bg-amber-500/10 text-amber-700 border border-amber-500/25 select-none"
               title={`Nexus em ambiente de teste${nomeServidor ? ` (${nomeServidor})` : ''}`}
             >
               {nomeSelo || 'TESTE'}
@@ -582,7 +582,7 @@ export default function AppTopBar({
                     {currentUser.displayName.charAt(0)}
                   </div>
                 )}
-                <span className="text-xs font-bold text-zinc-700 px-1 pr-2 hidden md:inline">
+                <span className="text-xs font-bold text-zinc-700 px-1 pr-2 hidden xl:inline max-w-[140px] truncate">
                   {currentUser.displayName}
                 </span>
               </button>

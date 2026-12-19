@@ -57,6 +57,80 @@ function mockPayload(url) {
     };
   }
   if (p === '/api/auth/config-acesso') return { registro_aberto: false, google_client_id: null };
+  if (p === '/api/auth/modules/registry') {
+    return [
+      { key: 'estoque', label: 'Estoque', hubView: 'estoque_hub', children: [
+        { key: 'estoque_materia_prima', label: 'Matéria-Prima' },
+        { key: 'estoque_embalagens', label: 'Embalagens' },
+        { key: 'estoque_coloracao', label: 'Coloração' },
+        { key: 'estoque_apoio', label: 'Material de Apoio' },
+        { key: 'estoque_ordens_manuais', label: 'Ordens Manuais' },
+      ]},
+      { key: 'almoxarifado', label: 'Almoxarifado', hubView: 'almoxarifado_hub', children: [
+        { key: 'estoque_almoxarifado', label: 'Estoque' },
+        { key: 'estoque_equipamentos', label: 'Equipamentos' },
+        { key: 'estoque_manutencoes', label: 'Manutenções' },
+      ]},
+      { key: 'producao', label: 'Produção', hubView: 'producao_hub', children: [
+        { key: 'planejamento_producao', label: 'Planejamento de Produção' },
+        { key: 'producao', label: 'Gerenciamento' },
+        { key: 'producao_bases', label: 'Gestão de Bases' },
+        { key: 'producao_proc', label: 'PROC (Processos)' },
+        { key: 'montagem_kits', label: 'Montagem de Kits' },
+        { key: 'microbiologia', label: 'Microbiologia' },
+        { key: 'fisco_quimica', label: 'Físico-Química' },
+      ]},
+      { key: 'compras', label: 'Compras', hubView: 'compras_hub', children: [
+        { key: 'compras_materia_prima', label: 'Matéria-Prima' },
+        { key: 'compras_embalagens', label: 'Embalagens' },
+        { key: 'compras_coloracao', label: 'Coloração' },
+        { key: 'compras_apoio', label: 'Material de Apoio' },
+        { key: 'compras_quotations', label: 'Cotações' },
+        { key: 'compras_pedidos', label: 'Pedidos' },
+        { key: 'compras_notas', label: 'Notas Fiscais' },
+        { key: 'compras_simulation', label: 'Simulador' },
+      ]},
+      { key: 'vendas', label: 'Vendas', hubView: 'vendas_hub', children: [
+        { key: 'vendas', label: 'Vendas Geral' },
+        { key: 'vendas_online', label: 'Vendas Online' },
+      ]},
+      { key: 'qualidade', label: 'Qualidade', hubView: 'qualidade_hub', children: [
+        { key: 'controle_qualidade', label: 'Controle de Qualidade' },
+        { key: 'qualidade_devolucoes', label: 'Devoluções' },
+        { key: 'qualidade_avarias', label: 'Avarias' },
+        { key: 'qualidade_pops', label: 'POPs' },
+        { key: 'qualidade_treinamentos', label: 'Treinamentos' },
+        { key: 'qualidade_temperatura', label: 'Temperatura' },
+        { key: 'qualidade_limpeza', label: 'Limpeza' },
+        { key: 'qualidade_recebimento_mp', label: 'Recebimento MP' },
+        { key: 'qualidade_documentacao', label: 'Documentação' },
+      ]},
+      { key: 'administrativo', label: 'Administrativo', hubView: 'administrativo', children: [
+        { key: 'admin_linha_produtos', label: 'Linha de Produtos' },
+        { key: 'admin_produtos_ativos_relatorios', label: 'Relatórios · Produtos Ativos' },
+        { key: 'admin_funcionarios', label: 'Funcionários' },
+      ]},
+      { key: 'expedicao', label: 'Expedição', hubView: 'expedicao_hub', children: [
+        { key: 'estoque_produtos', label: 'Produtos Acabados' },
+        { key: 'expedicao_ecommerce', label: 'E-commerce' },
+        { key: 'expedicao_alocacao', label: 'Alocação e Endereços' },
+      ]},
+      { key: 'financeiro', label: 'Financeiro', hubView: 'financeiro', children: [
+        { key: 'financeiro', label: 'Financeiro' },
+      ]},
+      { key: 'ferramentas', label: 'Ferramentas', hubView: 'ferramentas_hub', children: [
+        { key: 'ferramentas_etiquetas', label: 'Etiquetas' },
+        { key: 'ferramentas_editor', label: 'Editor de Etiquetas' },
+        { key: 'ferramentas_impressoras', label: 'Central de Impressoras' },
+        { key: 'ferramentas_balanca', label: 'Carga da Balança' },
+        { key: 'ferramentas_relatorios', label: 'Relatórios' },
+      ]},
+      { key: 'sistema', label: 'Sistema', hubView: 'hub', children: [
+        { key: 'hub_settings', label: 'Configurações' },
+        { key: 'hub_operadores', label: 'Gestão de Operadores' },
+      ]},
+    ];
+  }
   if (p === '/api/producao/produtos-sem-peso') {
     return {
       itens: [
@@ -519,6 +593,7 @@ async function run() {
   await cdp('Fetch.enable', { patterns: [{ urlPattern: `*127.0.0.1:${appPort}/api/*` }] });
 
   const checks = [
+    // Resoluções base (desktop 1366x768 e mobile 390x844)
     { name: 'login-desktop', path: '/', width: 1366, height: 768, auth: false },
     { name: 'login-mobile', path: '/', width: 390, height: 844, auth: false },
     { name: 'hub-desktop', path: '/?module=hub', width: 1366, height: 768, auth: true },
@@ -536,6 +611,24 @@ async function run() {
     { name: 'impressoras-desktop', path: '/?module=ferramentas_impressoras', width: 1366, height: 768, auth: true },
     { name: 'ponte-dgi-desktop', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 1366, height: 768, auth: true, expectText: 'Saúde e Chaves da Ponte' },
     { name: 'ponte-dgi-mobile', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 390, height: 844, auth: true, expectText: 'O que o Nexus envia' },
+
+    // Resoluções menores / tablet / notebook 768p e 720p
+    { name: 'hub-768x1024', path: '/?module=hub', width: 768, height: 1024, auth: true },
+    { name: 'hub-1024x768', path: '/?module=hub', width: 1024, height: 768, auth: true },
+    { name: 'planejamento-768x1024', path: '/?module=planejamento_producao', width: 768, height: 1024, auth: true, expectText: 'sem peso' },
+    { name: 'planejamento-1024x768', path: '/?module=planejamento_producao', width: 1024, height: 768, auth: true, expectText: 'sem peso' },
+    { name: 'compras-768x1024', path: '/?module=compras_materia_prima', width: 768, height: 1024, auth: true },
+    { name: 'compras-1024x768', path: '/?module=compras_materia_prima', width: 1024, height: 768, auth: true },
+    { name: 'estoque-768x1024', path: '/?module=estoque_materia_prima', width: 768, height: 1024, auth: true, expectText: 'Lauril' },
+    { name: 'estoque-1024x768', path: '/?module=estoque_materia_prima', width: 1024, height: 768, auth: true, expectText: 'Lauril' },
+    { name: 'almox-768x1024', path: '/?module=estoque_almoxarifado', width: 768, height: 1024, auth: true, expectText: 'Papel Toalha' },
+    { name: 'almox-1024x768', path: '/?module=estoque_almoxarifado', width: 1024, height: 768, auth: true, expectText: 'Papel Toalha' },
+    { name: 'ordens-manuais-1024x768', path: '/?module=estoque_ordens_manuais', width: 1024, height: 768, auth: true, expectText: 'CSI-2026-0001' },
+    { name: 'ponte-dgi-768x1024', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 768, height: 1024, auth: true, expectText: 'Saúde e Chaves da Ponte' },
+    { name: 'ponte-dgi-1024x768', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 1024, height: 768, auth: true, expectText: 'Saúde e Chaves da Ponte' },
+    { name: 'compras-1280x720', path: '/?module=compras_materia_prima', width: 1280, height: 720, auth: true },
+    { name: 'planejamento-1280x720', path: '/?module=planejamento_producao', width: 1280, height: 720, auth: true, expectText: 'sem peso' },
+    { name: 'ponte-dgi-1280x720', path: '/?module=hub_supervisor&tab=ponte_dgi', width: 1280, height: 720, auth: true, expectText: 'Saúde e Chaves da Ponte' },
   ];
 
   const failures = [];
@@ -586,20 +679,67 @@ async function run() {
       }
 
       const metrics = await cdp('Runtime.evaluate', {
-        expression: `({
-          scrollW: document.documentElement.scrollWidth,
-          innerW: window.innerWidth,
-          text: (document.body.innerText || '').trim(),
-        })`,
+        expression: `(() => {
+          const header = document.querySelector('header');
+          const nav = header ? header.querySelector('nav') : null;
+          const main = document.querySelector('main');
+          const aside = document.querySelector('aside');
+          const mainRect = main ? main.getBoundingClientRect() : null;
+          const headerRect = header ? header.getBoundingClientRect() : null;
+          const scrollContainers = [...document.querySelectorAll('div, section, main')]
+            .filter((el) => {
+              const s = getComputedStyle(el);
+              return (s.overflowX === 'auto' || s.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 4;
+            })
+            .map((el) => ({
+              cls: (el.className || '').toString().slice(0, 60),
+              sw: el.scrollWidth,
+              cw: el.clientWidth,
+            }));
+          return {
+            scrollW: document.documentElement.scrollWidth,
+            innerW: window.innerWidth,
+            headerH: headerRect ? Math.round(headerRect.height) : 0,
+            headerOverflow: header ? header.scrollWidth > header.clientWidth + 1 : false,
+            navScrollOverflow: nav ? nav.scrollWidth - nav.clientWidth : 0,
+            asideW: aside ? Math.round(aside.getBoundingClientRect().width) : 0,
+            mainW: mainRect ? Math.round(mainRect.width) : Math.round(window.innerWidth),
+            mainOverflow: main ? main.scrollWidth > main.clientWidth + 2 : false,
+            scrollContainersCount: scrollContainers.length,
+            scrollContainers: scrollContainers.slice(0, 3),
+            text: (document.body.innerText || '').trim(),
+          };
+        })()`,
         returnByValue: true,
       });
 
-      const { scrollW, innerW, text } = metrics.result.value;
+      const {
+        scrollW,
+        innerW,
+        headerH,
+        headerOverflow,
+        navScrollOverflow,
+        asideW,
+        mainW,
+        mainOverflow,
+        scrollContainersCount,
+        scrollContainers,
+        text,
+      } = metrics.result.value;
       const shot = await cdp('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(OUT_DIR, `${item.name}.png`), Buffer.from(shot.data, 'base64'));
 
       if (scrollW > innerW) {
         failures.push(`${item.name}: estouro horizontal (${scrollW}px > ${innerW}px)`);
+      }
+      if (headerOverflow) {
+        failures.push(`${item.name}: header com estouro horizontal`);
+      }
+      if (navScrollOverflow > 0) {
+        failures.push(`${item.name}: menu superior (nav) cortado (+${navScrollOverflow}px)`);
+      }
+      if (headerH > 84) {
+        failures.push(`${item.name}: header alto demais (${headerH}px > 84px)`);
       }
       if (text.length < 25) {
         failures.push(`${item.name}: conteúdo vazio/tela branca (${text.length} chars)`);
@@ -680,7 +820,17 @@ async function run() {
           }
         }
       }
-      console.log(`✔ ${item.name} (${scrollW}/${innerW}px, ${text.length} chars)`);
+      const notes = [];
+      if (asideW > 0) notes.push(`aside=${asideW}px`);
+      if (mainW) notes.push(`main=${mainW}px`);
+      if (navScrollOverflow > 4) notes.push(`navOverflow=+${navScrollOverflow}px`);
+      if (mainOverflow) notes.push('mainOverflow');
+      if (scrollContainersCount > 0) {
+        notes.push(
+          `hScroll=${scrollContainersCount}(${scrollContainers.map((c) => `${c.cw}/${c.sw}`).join(',')})`,
+        );
+      }
+      console.log(`✔ ${item.name} (${scrollW}/${innerW}px, hdr=${headerH}px${notes.length ? ', ' + notes.join(', ') : ''})`);
     }
 
     if (errors.length > 0) {

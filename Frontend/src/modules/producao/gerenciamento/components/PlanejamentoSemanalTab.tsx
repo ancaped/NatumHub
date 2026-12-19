@@ -1540,7 +1540,7 @@ export function PlanejamentoSemanalTab({
       <AvisoProdutosSemPeso />
 
       {/* ÁREA PRINCIPAL: GRADE DE REATORES + GAVETA LATERAL DE DEMANDAS */}
-      <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-start w-full">
+      <div className="flex flex-col xl:flex-row gap-4 items-stretch xl:items-start w-full">
         {/* LISTA POR DIA (CELULAR): segunda a sexta, reatores com as mesmas ordens da grade */}
         {visao === 'lista' ? (
           <ListaSemana weekDays={weekDays} reatores={reatores} matrixItemsMap={matrixItemsMap} coberturaPorOrdem={coberturaPorOrdem} podeEditar={podeEditar} abrirOrdem={abrirOrdem} setCoberturaAberta={setCoberturaAberta} />

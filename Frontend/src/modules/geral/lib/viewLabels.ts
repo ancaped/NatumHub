@@ -58,7 +58,7 @@ export function getModuleTitle(view: string): string {
     case 'estoque_itens':
       return 'Almoxarifado > Itens';
     case 'estoque_almoxarifado':
-      return 'Almoxarifado > Almoxarifado';
+      return 'Almoxarifado > Estoque';
     case 'estoque_supermercado':
       return 'Almoxarifado > Supermercado';
     case 'estoque_pecas':

@@ -819,13 +819,17 @@ export default function AlmoxEstoqueView({
                                       <span className="font-bold text-zinc-900">{it.description}</span>
                                       {it.belowMin && <StatusBadge variante="alerta">Abaixo mín.</StatusBadge>}
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-zinc-500">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-zinc-500">
                                       <span className="font-mono">{it.code}</span>
-                                      <span>· {familyLabelMap[it.section] || it.section}</span>
+                                      <span className="text-zinc-300" aria-hidden>•</span>
+                                      <span>{familyLabelMap[it.section] || it.section}</span>
                                       {it.photoData && (
-                                        <span className={photoAge.isOld ? 'text-amber-700 font-semibold' : ''}>
-                                          · {photoAge.text}
-                                        </span>
+                                        <>
+                                          <span className="text-zinc-300" aria-hidden>•</span>
+                                          <span className={photoAge.isOld ? 'text-amber-700 font-semibold' : ''}>
+                                            {photoAge.text}
+                                          </span>
+                                        </>
                                       )}
                                     </div>
                                     {pacote && <p className="text-[11px] text-zinc-500 mt-0.5">Última compra: {pacote}</p>}
