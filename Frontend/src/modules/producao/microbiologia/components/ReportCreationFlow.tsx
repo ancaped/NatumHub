@@ -610,7 +610,7 @@ export function ReportCreationFlow({
       {/* Main Form Table / Card List */}
       <div className="table-card overflow-hidden">
         {/* Desktop Table Header */}
-        <div className="hidden md:flex px-4 py-3 border-b border-zinc-200 bg-zinc-50 items-center text-[11px] font-bold uppercase text-zinc-500 tracking-wider gap-3">
+        <div className="hidden lg:flex px-4 py-3 border-b border-zinc-200 bg-zinc-50 items-center text-[11px] font-bold uppercase text-zinc-500 tracking-wider gap-3">
           <span className="w-24 text-center">Nº Laudo</span>
           <span className="w-32">Lote ERP</span>
           <span className="w-24">Código</span>
@@ -621,8 +621,8 @@ export function ReportCreationFlow({
           <span className="w-8" />
         </div>
 
-        {/* Desktop Rows (hidden on mobile) */}
-        <div className="hidden md:block divide-y divide-zinc-100">
+        {/* Desktop Rows (hidden below lg) */}
+        <div className="hidden lg:block divide-y divide-zinc-100">
           {evaluatedEntries.map((entry) => (
             <div
               key={entry.id}
@@ -756,8 +756,8 @@ export function ReportCreationFlow({
           ))}
         </div>
 
-        {/* Mobile Cards (md:hidden) */}
-        <div className="md:hidden divide-y divide-zinc-200">
+        {/* Mobile / Tablet Cards (lg:hidden) */}
+        <div className="lg:hidden divide-y divide-zinc-200">
           {evaluatedEntries.map((entry) => (
             <div
               key={entry.id}

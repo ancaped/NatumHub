@@ -202,14 +202,15 @@ export default function MicrobiologiaView({ onBackToHub }: MicrobiologiaViewProp
     { id: 'settings', label: 'Configurações', icon: Settings },
   ];
 
-  const headerActions = config ? (
-    <div className="flex flex-col items-end shrink-0">
-      <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Nº Relatório</span>
-      <span className="text-xs font-black text-zinc-900">
-        {`${config.nextReportNumber}/${config.currentYear % 100}`}
-      </span>
-    </div>
-  ) : null;
+  const headerActions =
+    config && Number.isFinite(config.nextReportNumber) && Number.isFinite(config.currentYear) ? (
+      <div className="flex flex-col items-end shrink-0">
+        <span className="text-[11px] text-zinc-400 font-bold uppercase tracking-wider">Nº Relatório</span>
+        <span className="text-xs font-black text-zinc-900">
+          {`${config.nextReportNumber}/${config.currentYear % 100}`}
+        </span>
+      </div>
+    ) : null;
 
   return (
     <AppLayout

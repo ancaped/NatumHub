@@ -654,13 +654,13 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
   const headerActions = (
     <div className="flex items-center gap-1.5 sm:gap-2">
       {tab === 'lista' && (
-        <button type="button" className="btn-secondary !px-2.5 sm:!px-4" onClick={() => void loadList()} title="Atualizar">
+        <button type="button" className="btn-secondary whitespace-nowrap shrink-0 !px-2.5 sm:!px-4" onClick={() => void loadList()} title="Atualizar">
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           <span className="hidden sm:inline">Atualizar</span>
         </button>
       )}
       {canEdit && tab === 'lista' && (
-        <button type="button" className="btn-primary !px-2.5 sm:!px-4" onClick={openCreate}>
+        <button type="button" className="btn-primary whitespace-nowrap shrink-0 !px-2.5 sm:!px-4" onClick={openCreate}>
           <Plus size={16} />
           <span className="hidden sm:inline">Nova</span>
         </button>
@@ -759,9 +759,9 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
               ))}
             </div>
 
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-zinc-200 shadow-sm">
-              <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <div className="search-input-wrapper flex-1">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-zinc-200 shadow-sm">
+              <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
+                <div className="search-input-wrapper w-full sm:flex-1 sm:min-w-[200px]">
                   <Search size={16} />
                   <input
                     className="search-input"
@@ -849,7 +849,7 @@ export default function AvariasView({ onBackToHub }: { onBackToHub: () => void }
                 )}
               </div>
 
-              <div className="flex items-center justify-between md:justify-end gap-2.5 text-xs text-zinc-500">
+              <div className="flex items-center justify-between lg:justify-end gap-2.5 text-xs text-zinc-500 shrink-0 whitespace-nowrap">
                 <span>
                   Exibindo <strong className="text-zinc-900 font-bold">{visible.length}</strong> de {rows.length}
                 </span>

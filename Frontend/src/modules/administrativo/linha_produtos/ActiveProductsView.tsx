@@ -209,10 +209,10 @@ export default function ActiveProductsView({ onBackToHub, standalone = false, on
   const secaoAtual = SECOES.find(x => x.id === activeAtivosTab) || SECOES[0];
 
   return (
-    <div className="flex flex-col md:flex-row flex-1 h-full bg-zinc-100 font-sans text-zinc-900 overflow-hidden w-full">
+    <div className="flex flex-col lg:flex-row flex-1 h-full bg-zinc-100 font-sans text-zinc-900 overflow-hidden w-full">
       {/* Sidebar */}
-      <div className={cn('bg-white border-b md:border-b-0 md:border-r border-zinc-200 flex flex-col shrink-0 md:-mt-px md:transition-[width] md:duration-300 md:ease-[cubic-bezier(0.2,0,0,1)] w-full', mini ? 'md:w-16' : 'md:w-64')}>
-        <div className={cn('hidden md:flex items-center', mini ? 'justify-center py-3.5' : 'justify-between pl-5 pr-2 py-3.5')}>
+      <div className={cn('bg-white border-b lg:border-b-0 lg:border-r border-zinc-200 flex flex-col shrink-0 lg:-mt-px lg:transition-[width] lg:duration-300 lg:ease-[cubic-bezier(0.2,0,0,1)] w-full', mini ? 'lg:w-16' : 'lg:w-64')}>
+        <div className={cn('hidden lg:flex items-center', mini ? 'justify-center py-3.5' : 'justify-between pl-5 pr-2 py-3.5')}>
           {!mini && <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest whitespace-nowrap">Painel Ativos</span>}
           <button
             type="button"
@@ -226,7 +226,7 @@ export default function ActiveProductsView({ onBackToHub, standalone = false, on
         </div>
 
         {/* Navigation */}
-        <div className="flex md:block gap-1 md:gap-0 overflow-x-auto md:overflow-visible px-2 py-2 md:pt-0 md:space-y-0.5">
+        <div className="flex lg:block gap-1 lg:gap-0 overflow-x-auto lg:overflow-visible px-2 py-2 lg:pt-0 lg:space-y-0.5">
           {SECOES.map((item) => {
             const Icon = item.icon;
             const isActive = activeAtivosTab === item.id;
@@ -236,15 +236,15 @@ export default function ActiveProductsView({ onBackToHub, standalone = false, on
                 onClick={() => setActiveAtivosTab(item.id)}
                 title={mini ? item.label : undefined}
                 className={cn(
-                  'group relative md:w-full shrink-0 min-h-[44px] md:min-h-0 flex items-center gap-2 md:gap-3 px-3 py-2.5 rounded-xl text-[13px] whitespace-nowrap transition-all cursor-pointer',
-                  mini && 'md:justify-center',
+                  'group relative lg:w-full shrink-0 min-h-[44px] lg:min-h-0 flex items-center gap-2 lg:gap-3 px-3 py-2.5 rounded-xl text-[13px] whitespace-nowrap transition-all cursor-pointer',
+                  mini && 'lg:justify-center',
                   isActive ? 'bg-zinc-900 text-white font-bold shadow-sm' : 'text-zinc-600 font-medium hover:bg-zinc-100 hover:text-zinc-900'
                 )}
               >
                 <Icon className="h-[17px] w-[17px] shrink-0" />
-                <span className={cn('truncate text-left', mini && 'md:hidden')}>{item.label}</span>
+                <span className={cn('truncate text-left', mini && 'lg:hidden')}>{item.label}</span>
                 {mini && (
-                  <span className="hidden md:block pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white shadow-xl opacity-0 scale-95 transition-all duration-150 group-hover:opacity-100 group-hover:scale-100">
+                  <span className="hidden lg:block pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white shadow-xl opacity-0 scale-95 transition-all duration-150 group-hover:opacity-100 group-hover:scale-100">
                     {item.label}
                   </span>
                 )}

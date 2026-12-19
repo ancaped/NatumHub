@@ -105,12 +105,12 @@ export default function ExpedicaoAlocacaoView({
   }, [carregar]);
 
   const posicaoAtiva =
-    painel?.posicoes.find((p) => p.id === posicaoIdSelecionada) ?? null;
+    painel?.posicoes?.find((p) => p.id === posicaoIdSelecionada) ?? null;
   const produtoAtivo =
-    painel?.produtos.find((p) => p.codigo === produtoCodigoSelecionado) ?? null;
-  const estruturaAtivaObj = painel?.estruturas.find((e) => e.id === painel.estruturaAtivaId) ?? null;
+    painel?.produtos?.find((p) => p.codigo === produtoCodigoSelecionado) ?? null;
+  const estruturaAtivaObj = painel?.estruturas?.find((e) => e.id === painel.estruturaAtivaId) ?? null;
 
-  const pendenciasCaixas = painel ? painel.resumo.semCaixa + painel.resumo.semQtdeCx : 0;
+  const pendenciasCaixas = painel?.resumo ? (painel.resumo.semCaixa ?? 0) + (painel.resumo.semQtdeCx ?? 0) : 0;
 
   const sidebarItems: SidebarItem[] = [
     { id: 'mapa', label: 'Mapa', icon: Grid3X3 },
@@ -174,20 +174,21 @@ export default function ExpedicaoAlocacaoView({
     [pedirPrevia, avisar, carregar],
   );
 
-  const totalAlertasHeader = painel
-    ? (painel.resumo.caixasIncompletasCount ?? 0) +
-      (painel.resumo.caixasErpNaoCadastradasCount ?? 0) +
-      (painel.resumo.semCaixaAcabadosKits ?? 0) +
-      (painel.resumo.produtosSemEstoqueAlocados ?? 0) +
-      (painel.resumo.linhaSemEstrutura ?? 0) +
-      (painel.resumo.opsComAlertaEspaco ?? 0) +
-      (painel.resumo.alertasFefoCount ?? 0) +
-      (painel.resumo.vaosAlturaNaoMedidaCount ?? 0)
+  const resumo = painel?.resumo;
+  const totalAlertasHeader = resumo
+    ? (resumo.caixasIncompletasCount ?? 0) +
+      (resumo.caixasErpNaoCadastradasCount ?? 0) +
+      (resumo.semCaixaAcabadosKits ?? 0) +
+      (resumo.produtosSemEstoqueAlocados ?? 0) +
+      (resumo.linhaSemEstrutura ?? 0) +
+      (resumo.opsComAlertaEspaco ?? 0) +
+      (resumo.alertasFefoCount ?? 0) +
+      (resumo.vaosAlturaNaoMedidaCount ?? 0)
     : 0;
   const emVisaoGeral = (painel?.estruturaAtivaId ?? estruturaId) === 'TODAS';
 
-  const subtitulo = painel
-    ? `${painel.resumo.alocados}/${painel.resumo.totalProdutos} alocados · ${painel.resumo.posicoesOcupadas}/${painel.resumo.totalPosicoes} vãos (${painel.resumo.ocupacaoMediaPct.toFixed(0)}%)`
+  const subtitulo = resumo
+    ? `${resumo.alocados ?? 0}/${resumo.totalProdutos ?? 0} alocados · ${resumo.posicoesOcupadas ?? 0}/${resumo.totalPosicoes ?? 0} vãos (${(resumo.ocupacaoMediaPct ?? 0).toFixed(0)}%)`
     : 'Alocação multi-galpão e Curva ABC';
 
   return (
@@ -206,31 +207,31 @@ export default function ExpedicaoAlocacaoView({
         subtitulo={subtitulo}
         acoes={
           <div className="flex flex-wrap gap-1.5">
-            {painel && (
+            {resumo && (
               <BotaoAcao
                 onClick={() => setOperacaoFefoOpen(true)}
                 title="Abrir controle de lotes por validade (FEFO) e reposição Pulmão → Picking"
               >
                 <CalendarClock className="h-3.5 w-3.5" />
-                FEFO ({painel.resumo.lotesAlocadosCount ?? 0})
-                {(painel.resumo.alertasFefoCount ?? 0) > 0 && (
+                FEFO ({resumo.lotesAlocadosCount ?? 0})
+                {(resumo.alertasFefoCount ?? 0) > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
-                    {painel.resumo.alertasFefoCount}
+                    {resumo.alertasFefoCount}
                   </span>
                 )}
               </BotaoAcao>
             )}
-            {painel && (
+            {resumo && (
               <BotaoAcao
                 onClick={() => setOpsDrawerOpen(true)}
                 title="Ver lotes chegando da Produção e comparar com espaço nos vãos"
               >
                 <Factory className="h-3.5 w-3.5" />
-                OPs ({painel.resumo.opsChegandoCount ?? 0})
-                {(painel.resumo.opsComAlertaEspaco ?? 0) > 0 && (
+                OPs ({resumo.opsChegandoCount ?? 0})
+                {(resumo.opsComAlertaEspaco ?? 0) > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
-                    {painel.resumo.opsComAlertaEspaco} alerta
-                    {(painel.resumo.opsComAlertaEspaco ?? 0) > 1 ? 's' : ''}
+                    {resumo.opsComAlertaEspaco} alerta
+                    {(resumo.opsComAlertaEspaco ?? 0) > 1 ? 's' : ''}
                   </span>
                 )}
               </BotaoAcao>
@@ -288,7 +289,7 @@ export default function ExpedicaoAlocacaoView({
         <div className="panel-card p-10 text-center text-sm text-zinc-500">
           Carregando alocação multi-galpão, Curva ABC por linha e caixas do ERP...
         </div>
-      ) : painel ? (
+      ) : painel && Array.isArray(painel.estruturas) ? (
         <>
           {aba === 'mapa' && (
             <MapaEstantesTab
@@ -404,7 +405,7 @@ export default function ExpedicaoAlocacaoView({
         usarMetaLinha={usarMetaLinha}
         linhasConfigs={linhasConfigs}
         vaosFixadosComEstouro={
-          painel?.posicoes.filter((p) => p.temEstouro && p.itens.some((i) => i.fixado)).length ?? 0
+          painel?.posicoes?.filter((p) => p.temEstouro && p.itens?.some((i) => i.fixado)).length ?? 0
         }
         onClose={() => setSugestaoOpen(false)}
         onApplied={carregar}
@@ -428,7 +429,7 @@ export default function ExpedicaoAlocacaoView({
         onClose={() => setOpsDrawerOpen(false)}
         onSaved={carregar}
         onAbrirPosicaoCodigo={(codigo) => {
-          const alvo = painel?.posicoes.find(
+          const alvo = painel?.posicoes?.find(
             (p) => p.codigo.toUpperCase() === codigo.toUpperCase(),
           );
           if (!alvo) {

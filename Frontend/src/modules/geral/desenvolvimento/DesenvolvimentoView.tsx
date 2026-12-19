@@ -71,10 +71,16 @@ export default function DesenvolvimentoView({
         api.getFeedbacksManage().catch(() => []),
       ]);
 
-      setSnap(s);
-      setFeedbacks(fbList || []);
+      const safeSnap: MapaSnapshot = {
+        groups: Array.isArray(s?.groups) ? s.groups : [],
+        modules: Array.isArray(s?.modules) ? s.modules : [],
+        edges: Array.isArray(s?.edges) ? s.edges : [],
+        activity: Array.isArray(s?.activity) ? s.activity : [],
+      };
+      setSnap(safeSnap);
+      setFeedbacks(Array.isArray(fbList) ? fbList : []);
 
-      setPositions(layoutOrganograma(s.modules, s.groups));
+      setPositions(layoutOrganograma(safeSnap.modules, safeSnap.groups));
       setScale(0.78);
       setPan({ x: 24, y: 16 });
     } catch (e: unknown) {

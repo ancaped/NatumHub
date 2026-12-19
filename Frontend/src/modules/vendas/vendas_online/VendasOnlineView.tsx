@@ -240,7 +240,7 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
   };
 
   const dispararSync = (janelaDias?: number) => {
-    const diasReq = janelaDias ?? ((resumo?.totais.pedidos ?? 0) > 0 ? 2 : 90);
+    const diasReq = janelaDias ?? ((resumo?.totais?.pedidos ?? 0) > 0 ? 2 : 90);
     void pedirPrevia({
       url: '/vendas/online/sync',
       init: {
@@ -357,7 +357,7 @@ export default function VendasOnlineView({ onBackToHub }: Props) {
           }
         />
 
-        {resumo && (
+        {resumo?.totais && resumo?.skusResumo && (
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-zinc-200 text-xs text-zinc-600">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge variante={resumo.tokenConfigurado ? 'saudavel' : 'critico'}>

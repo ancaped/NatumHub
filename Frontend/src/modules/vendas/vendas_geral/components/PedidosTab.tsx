@@ -244,7 +244,7 @@ export function PedidosTab({
           </div>
         </>
       )}
-      {resumo && (
+      {resumo && typeof resumo.residual_abertos_un === 'number' && (
         <p style={{ fontSize: '0.72rem', marginTop: 8, color: 'hsl(var(--text-secondary-hsl))' }}>
           Residual dos pedidos em aberto: {resumo.residual_abertos_un.toLocaleString('pt-BR')} un
         </p>
