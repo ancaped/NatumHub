@@ -19,6 +19,7 @@ import {
 } from './api';
 import { corLinhaVao3d, distribuirEstoquePorAlocacao } from './caixas3d';
 import { DesenhoPrateleira3dSvg } from './DesenhoPrateleira3dSvg';
+import { Galpao3dOverviewSvg } from './Galpao3dOverviewSvg';
 import type { Caixa, Estrutura, PosicaoComItens, ProdutoDimensao } from './types';
 
 interface MapaEstantesTabProps {
@@ -500,6 +501,11 @@ export function MapaEstantesTab({
 
       {emVisaoGeral ? (
         <div className="space-y-3">
+          <Galpao3dOverviewSvg
+            estruturas={estruturas}
+            onSelectEstrutura={(id) => onChangeEstrutura(id)}
+          />
+
           {/* Barra de busca integrada na Visão Geral */}
           <div className="panel-card !p-3 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
