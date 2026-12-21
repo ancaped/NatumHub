@@ -262,20 +262,32 @@ export function ordenarCaixas3dPorCamera<
   for (let i = 0; i < n; i++) {
     if (indeg[i] === 0) ready.push(i);
   }
-  ready.sort((a, b) => depth[a] - depth[b]);
 
   const ordered: T[] = [];
   const emitted = new Uint8Array(n);
 
   while (ready.length > 0) {
-    const u = ready.shift()!;
+    let bestIdx = 0;
+    let u = ready[0];
+    let bestDepth = depth[u];
+    for (let k = 1; k < ready.length; k++) {
+      const cand = ready[k];
+      const d = depth[cand];
+      if (d < bestDepth || (d === bestDepth && cand < u)) {
+        bestDepth = d;
+        u = cand;
+        bestIdx = k;
+      }
+    }
+    const last = ready.pop()!;
+    if (bestIdx < ready.length) ready[bestIdx] = last;
+
     emitted[u] = 1;
     ordered.push(caixas[u]);
     for (const v of adj[u]) {
       indeg[v]--;
       if (indeg[v] === 0) {
         ready.push(v);
-        ready.sort((a, b) => depth[a] - depth[b]);
       }
     }
   }
@@ -441,7 +453,7 @@ export function gerarCaixasItem3d(
     Math.max(8, larguraOcupadaCm > 0 ? larguraOcupadaCm : rawW),
   );
   const footprintDBase = Math.min(slotDepthCm, Math.max(14, rawD));
-  const heightMax = Math.min(
+  const heightPlanejada = Math.min(
     maxHeightCm,
     Math.max(8, alturaOcupadaCm > 0 ? alturaOcupadaCm : rawH),
   );
@@ -452,7 +464,7 @@ export function gerarCaixasItem3d(
       caixas: [],
       footprintW,
       footprintD: footprintDBase,
-      heightMax,
+      heightMax: 0,
       nx,
       ny,
       nz,
@@ -460,8 +472,8 @@ export function gerarCaixasItem3d(
     };
   }
 
-  const gapZ = nz > 1 ? Math.min(1.4, (heightMax / nz) * 0.08) : 0;
-  const boxH = Math.max(2.2, (heightMax - gapZ * (nz - 1)) / nz);
+  const gapZ = nz > 1 ? Math.min(1.4, (heightPlanejada / nz) * 0.08) : 0;
+  const boxH = Math.max(2.2, (heightPlanejada - gapZ * (nz - 1)) / nz);
 
   // Tenta calcular amarração real quando a caixa tem dimensões válidas e pode girar
   let camadaImpar: CaixaNoPalete[] | null = null;
@@ -488,7 +500,7 @@ export function gerarCaixasItem3d(
       },
       footprintW,
       depthDisponivel,
-      heightMax,
+      heightPlanejada,
     );
 
     if (resPal.amarracao.temAmarracaoReal && resPal.amarracao.caixasPorLastro > 0) {
@@ -561,13 +573,26 @@ export function gerarCaixasItem3d(
 
     const brutas: Caixa3dInstancia[] = [];
     let restantes = qtdVisual;
+    let prevLayerMold: CaixaNoPalete[] = [];
 
     for (let iz = 0; iz < nz && restantes > 0; iz++) {
       const molde = [...(iz % 2 === 0 ? camadaImpar : camadaPar)].sort(
         (a, b) => a.y - b.y || a.x - b.x,
       );
+      const curLayerMold: CaixaNoPalete[] = [];
       for (let idx = 0; idx < molde.length && restantes > 0; idx++) {
         const c = molde[idx];
+        const moldRect: CaixaNoPalete = {
+          x: xStart + c.x,
+          y: yStart + c.y,
+          w: c.w,
+          h: c.h,
+          rotacionada: c.rotacionada,
+        };
+        if (iz >= 1 && !verificarApoioCamada(prevLayerMold, [moldRect], 0.75)) {
+          continue;
+        }
+        curLayerMold.push(moldRect);
         const insetX = Math.min(0.75, c.w * 0.045);
         const insetY = Math.min(0.75, c.h * 0.045);
         brutas.push({
@@ -585,14 +610,18 @@ export function gerarCaixasItem3d(
         });
         restantes--;
       }
+      if (curLayerMold.length === 0) break;
+      prevLayerMold = curLayerMold;
     }
 
     const caixas = ordenarCaixas3dPorCamera(brutas, dirSign === 1 ? 35 : -35);
+    const heightReal =
+      caixas.length > 0 ? Math.max(...caixas.map((c) => c.z + c.dz)) - zBase : 0;
     return {
       caixas,
       footprintW,
       footprintD,
-      heightMax,
+      heightMax: heightReal,
       nx,
       ny,
       nz,
@@ -625,6 +654,7 @@ export function gerarCaixasItem3d(
   for (let iz = 0; iz < nz && restantes > 0; iz++) {
     for (let iy = 0; iy < ny && restantes > 0; iy++) {
       for (let ix = 0; ix < nx && restantes > 0; ix++) {
+        if (iz > 0 && !occ[iz - 1][iy][ix]) continue;
         occ[iz][iy][ix] = true;
         restantes--;
       }
@@ -664,11 +694,13 @@ export function gerarCaixasItem3d(
     }
   }
 
+  const heightReal =
+    caixas.length > 0 ? Math.max(...caixas.map((c) => c.z + c.dz)) - zBase : 0;
   return {
     caixas,
     footprintW,
     footprintD,
-    heightMax,
+    heightMax: heightReal,
     nx,
     ny,
     nz,
@@ -858,6 +890,137 @@ export interface LayoutVao3d {
   totalEstoqueVao: number;
 }
 
+export interface ApoioSobreBase {
+  apoiadoEmCaixa: boolean;
+  zTop: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  xPos: number;
+  yPos: number;
+}
+
+/**
+ * Descobre em qual camada real da base o bloco superior (wItem x dItem) pode apoiar
+ * com cobertura >= 75% do seu footprint dentro do bounding box daquela camada.
+ * Se baseBoxes estiver vazio ou nenhuma camada cobrir, apoia diretamente no piso do vão (zBaseVao).
+ */
+export function calcularApoioSobreBase(
+  baseBoxes: Caixa3dInstancia[],
+  wItem: number,
+  dItem: number,
+  zBaseVao: number,
+): ApoioSobreBase {
+  if (baseBoxes.length === 0) {
+    return {
+      apoiadoEmCaixa: false,
+      zTop: zBaseVao,
+      minX: 0,
+      maxX: wItem,
+      minY: 0,
+      maxY: dItem,
+      xPos: 0,
+      yPos: 0,
+    };
+  }
+
+  const porNivel = new Map<number, Caixa3dInstancia[]>();
+  for (const b of baseBoxes) {
+    const key = Math.round((b.z + b.dz) * 100);
+    const arr = porNivel.get(key);
+    if (arr) arr.push(b);
+    else porNivel.set(key, [b]);
+  }
+
+  const niveisDesc = Array.from(porNivel.entries()).sort((a, b) => b[0] - a[0]);
+  const areaBloco = Math.max(1e-6, wItem * dItem);
+
+  for (const [, layerBoxes] of niveisDesc) {
+    const minX = layerBoxes.reduce((m, c) => Math.min(m, c.x), Infinity);
+    const maxX = layerBoxes.reduce((m, c) => Math.max(m, c.x + c.dx), -Infinity);
+    const minY = layerBoxes.reduce((m, c) => Math.min(m, c.y), Infinity);
+    const maxY = layerBoxes.reduce((m, c) => Math.max(m, c.y + c.dy), -Infinity);
+    const layerW = maxX - minX;
+    const layerD = maxY - minY;
+    if (wItem > layerW + 2.0 || dItem > layerD + 2.0) {
+      continue;
+    }
+
+    const xCenter = minX + (layerW - wItem) / 2;
+    const yCenter = minY + (layerD - dItem) / 2;
+    const candidatosPos: Array<[number, number]> = [
+      [xCenter, yCenter],
+      [xCenter, minY],
+      [minX, minY],
+    ];
+
+    const zTop = layerBoxes.reduce((m, c) => Math.max(m, c.z + c.dz), zBaseVao);
+
+    for (const [xPos, yPos] of candidatosPos) {
+      let areaCoberta = 0;
+      for (const b of layerBoxes) {
+        const ix = Math.max(0, Math.min(xPos + wItem, b.x + b.dx) - Math.max(xPos, b.x));
+        if (ix <= 0) continue;
+        const iy = Math.max(0, Math.min(yPos + dItem, b.y + b.dy) - Math.max(yPos, b.y));
+        if (iy <= 0) continue;
+        areaCoberta += ix * iy;
+      }
+      if (areaCoberta / areaBloco < 0.75 - 1e-6) continue;
+
+      // Garante que nenhuma ponta (célula 3x3 do bloco superior) fique sobre vazio em camada L/parcial
+      let todasCelulasApoiadas = true;
+      const cw = wItem / 3;
+      const cd = dItem / 3;
+      const areaCell = Math.max(1e-6, cw * cd);
+      for (let gx = 0; gx < 3 && todasCelulasApoiadas; gx++) {
+        for (let gy = 0; gy < 3; gy++) {
+          const cx0 = xPos + gx * cw;
+          const cx1 = cx0 + cw;
+          const cy0 = yPos + gy * cd;
+          const cy1 = cy0 + cd;
+          let covCell = 0;
+          for (const b of layerBoxes) {
+            const ix = Math.max(0, Math.min(cx1, b.x + b.dx) - Math.max(cx0, b.x));
+            if (ix <= 0) continue;
+            const iy = Math.max(0, Math.min(cy1, b.y + b.dy) - Math.max(cy0, b.y));
+            if (iy <= 0) continue;
+            covCell += ix * iy;
+          }
+          if (covCell / areaCell < 0.62) {
+            todasCelulasApoiadas = false;
+            break;
+          }
+        }
+      }
+
+      if (todasCelulasApoiadas) {
+        return {
+          apoiadoEmCaixa: true,
+          zTop,
+          minX,
+          maxX,
+          minY,
+          maxY,
+          xPos,
+          yPos,
+        };
+      }
+    }
+  }
+
+  return {
+    apoiadoEmCaixa: false,
+    zTop: zBaseVao,
+    minX: 0,
+    maxX: wItem,
+    minY: 0,
+    maxY: dItem,
+    xPos: 0,
+    yPos: 0,
+  };
+}
+
 /**
  * Fonte única do arranjo 3D de um vão, garantindo paridade física exata entre
  * a Prateleira 3D completa e o Palete 3D girável do drawer.
@@ -896,7 +1059,14 @@ export function gerarLayoutVao3d(params: {
   const itens: ItemVao3dLayout[] = [];
   const basesLayout = new Map<
     string,
-    { x0: number; y0: number; footprintW: number; footprintD: number; zTop: number }
+    {
+      x0: number;
+      y0: number;
+      footprintW: number;
+      footprintD: number;
+      caixas: Caixa3dInstancia[];
+      zBaseItemReal: number;
+    }
   >();
 
   const baseCount = posicao.itens.filter((i) => !i.empilhadoSobre).length;
@@ -951,28 +1121,42 @@ export function gerarLayoutVao3d(params: {
         ? Math.min(disp, Math.max(wBaseEstimado, Math.max(2, item.fileirasLargura) * cxLarg + 6))
         : Math.min(disp, Math.max(8, wBaseEstimado));
 
-    const zBaseItem = baseAlvo ? baseAlvo.zTop + 0.6 : zBase;
+    const dItemEst = baseAlvo
+      ? Math.min(
+          baseAlvo.footprintD,
+          Math.max(14, Math.max(1, item.caixasComprimento || 1) * (cxComp ?? 22)),
+        )
+      : dVao;
+    const apoioSobre = baseAlvo
+      ? calcularApoioSobreBase(baseAlvo.caixas, wItem, dItemEst, zBase)
+      : null;
+
+    const zBaseItem = apoioSobre
+      ? apoioSobre.apoiadoEmCaixa
+        ? apoioSobre.zTop + 0.6
+        : zBase
+      : zBase;
     const hDispTotal = hBase + (item.estouroAltura || posicao.temEstouro ? 10 : 0);
-    const hDispItem = baseAlvo
-      ? Math.max(8, hDispTotal - (baseAlvo.zTop - zBase))
-      : hDispTotal;
+    const hDispItem = Math.max(8, hDispTotal - (zBaseItem - zBase));
     const hTarget = Math.min(
       hDispItem,
       Math.max(8, item.alturaOcupadaCm || hDispItem * 0.75),
     );
-    const depthSlot = baseAlvo ? baseAlvo.footprintD : dVao;
-    const xPos = baseAlvo
-      ? baseAlvo.x0 + Math.max(0, (baseAlvo.footprintW - wItem) / 2)
-      : cursorX;
-    const yPos = baseAlvo
-      ? baseAlvo.y0 +
-        Math.max(
-          0,
-          (baseAlvo.footprintD -
-            Math.min(baseAlvo.footprintD, Math.max(1, item.caixasComprimento) * (cxComp ?? 22))) /
-            2,
-        )
-      : 0;
+    const depthSlot = apoioSobre && apoioSobre.apoiadoEmCaixa
+      ? Math.max(dItemEst, apoioSobre.maxY - apoioSobre.minY)
+      : baseAlvo
+        ? baseAlvo.footprintD
+        : dVao;
+    const xPos = apoioSobre && apoioSobre.apoiadoEmCaixa
+      ? apoioSobre.xPos
+      : baseAlvo
+        ? baseAlvo.x0 + Math.max(0, (baseAlvo.footprintW - wItem) / 2)
+        : cursorX;
+    const yPos = apoioSobre && apoioSobre.apoiadoEmCaixa
+      ? apoioSobre.yPos
+      : baseAlvo
+        ? baseAlvo.y0 + Math.max(0, (baseAlvo.footprintD - dItemEst) / 2)
+        : 0;
 
     const res = gerarCaixasItem3d({
       xStart: xPos,
@@ -1016,7 +1200,8 @@ export function gerarLayoutVao3d(params: {
         y0: yPos,
         footprintW: res.footprintW,
         footprintD: res.footprintD,
-        zTop: zBaseItem + res.heightMax,
+        caixas: res.caixas,
+        zBaseItemReal: zBaseItem + res.heightMax,
       });
       cursorX += wItem + gap;
     }

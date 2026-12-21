@@ -762,3 +762,145 @@ test('distribuirEstoquePorAlocacao soma opPendenteCaixas no padrão e separa Só
   assert.equal(saldosSoFisico.get('al-fut-1')?.caixasEstoque, 0);
   assert.equal(saldosSoFisico.get('al-fut-2')?.caixasEstoque, 0);
 });
+
+test('nao_gera_caixa_flutuante_quando_base_vazia_ou_parcial_em_D4', () => {
+  const baseItem = makeItem({
+    id: 'al-d4-base',
+    posicaoId: 'p-d4',
+    posicaoCodigo: 'D4',
+    papel: 'picking',
+    andar: 2,
+    produtoCodigo: '2.11.100',
+    fileirasLargura: 3,
+    caixasComprimento: 4,
+    camadasAltura: 2,
+    caixaId: 'cx_9',
+    caixaCodigo: '9',
+    caixaLarguraCm: 14.7,
+    caixaComprimentoCm: 19.5,
+    caixaAlturaCm: 22.5,
+    larguraOcupadaCm: 44.1,
+    alturaOcupadaCm: 45,
+    totalCaixas: 24,
+  });
+  const topoItem = makeItem({
+    id: 'al-d4-topo',
+    posicaoId: 'p-d4',
+    posicaoCodigo: 'D4',
+    papel: 'picking',
+    andar: 2,
+    produtoCodigo: '2.11.101',
+    fileirasLargura: 2,
+    caixasComprimento: 3,
+    camadasAltura: 1,
+    caixaId: 'cx_9',
+    caixaCodigo: '9',
+    caixaLarguraCm: 14.7,
+    caixaComprimentoCm: 19.5,
+    caixaAlturaCm: 22.5,
+    larguraOcupadaCm: 29.4,
+    alturaOcupadaCm: 22.5,
+    totalCaixas: 6,
+    empilhadoSobre: '2.11.100',
+  });
+  const posD4 = makePos('p-d4', 'D4', 'picking', 2, [baseItem, topoItem]);
+  const paleteH = 11;
+
+  const assertSemCaixasFlutuantes = (caixas: Array<{ x: number; y: number; z: number; dx: number; dy: number; dz: number }>) => {
+    for (const c of caixas) {
+      if (c.z <= paleteH + 0.05) continue;
+      // Precisa existir ao menos uma caixa imediatamente abaixo cobrindo sua base
+      const abaixo = caixas.filter(
+        (b) => b !== c && b.z + b.dz <= c.z + 0.1 && c.z - (b.z + b.dz) <= 2.5,
+      );
+      assert.ok(abaixo.length > 0, `Caixa em z=${c.z} sem apoio imediato abaixo`);
+      let overlap = 0;
+      for (const b of abaixo) {
+        const ix = Math.max(0, Math.min(c.x + c.dx, b.x + b.dx) - Math.max(c.x, b.x));
+        const iy = Math.max(0, Math.min(c.y + c.dy, b.y + b.dy) - Math.max(c.y, b.y));
+        overlap += ix * iy;
+      }
+      assert.ok(
+        overlap / (c.dx * c.dy) >= 0.7,
+        `Caixa em z=${c.z} com apoio insuficiente (${((overlap / (c.dx * c.dy)) * 100).toFixed(1)}%)`,
+      );
+    }
+  };
+
+  // Caso 1: Base com estCx = 0 e topo com estCx = 6 -> topo apoia direto no palete (z = paleteH), nunca suspenso no ar
+  const saldosBaseVazia = new Map([
+    ['al-d4-base', { caixasEstoque: 0, caixasCapacidade: 24, estoqueTotalProdutoCx: 0, semSaldoInfo: false }],
+    ['al-d4-topo', { caixasEstoque: 6, caixasCapacidade: 6, estoqueTotalProdutoCx: 6, semSaldoInfo: false }],
+  ]);
+  const resVazia = gerarLayoutVao3d({
+    posicao: posD4,
+    saldos: saldosBaseVazia,
+    caixaPorId: new Map(),
+    modoQtd: 'estoque',
+    usarAmarracao: true,
+    zBase: paleteH,
+    alturaMaxCaixasCm: 74,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(resVazia.itens[0].caixas.length, 0);
+  assert.equal(resVazia.itens[1].caixas.length, 6);
+  assert.ok(resVazia.itens[1].caixas.every((c) => Math.abs(c.z - paleteH) < 0.01));
+  assertSemCaixasFlutuantes(resVazia.itens.flatMap((i) => i.caixas));
+
+  // Caso 2: Base com apenas 1 camada (12 cx < 24 capCx) -> topo apoia imediatamente sobre a 1ª camada (não na 2ª vazia!)
+  const saldosBase1Camada = new Map([
+    ['al-d4-base', { caixasEstoque: 12, caixasCapacidade: 24, estoqueTotalProdutoCx: 12, semSaldoInfo: false }],
+    ['al-d4-topo', { caixasEstoque: 6, caixasCapacidade: 6, estoqueTotalProdutoCx: 6, semSaldoInfo: false }],
+  ]);
+  const res1Camada = gerarLayoutVao3d({
+    posicao: posD4,
+    saldos: saldosBase1Camada,
+    caixaPorId: new Map(),
+    modoQtd: 'estoque',
+    usarAmarracao: true,
+    zBase: paleteH,
+    alturaMaxCaixasCm: 74,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  const maxZBase = Math.max(...res1Camada.itens[0].caixas.map((c) => c.z + c.dz));
+  const minZTopo = Math.min(...res1Camada.itens[1].caixas.map((c) => c.z));
+  assert.ok(minZTopo - maxZBase <= 1.0 && minZTopo >= maxZBase, `gap inesperado: ${minZTopo - maxZBase}`);
+  assertSemCaixasFlutuantes(res1Camada.itens.flatMap((i) => i.caixas));
+});
+
+test('ordenarCaixas3dPorCamera_rapida_em_volume_alto', () => {
+  const lote: Array<{ id: number; x: number; y: number; z: number; dx: number; dy: number; dz: number }> = [];
+  let id = 0;
+  for (let iz = 0; iz < 6; iz++) {
+    for (let iy = 0; iy < 6; iy++) {
+      for (let ix = 0; ix < 6; ix++) {
+        lote.push({
+          id: id++,
+          x: ix * 16,
+          y: iy * 20,
+          z: iz * 15,
+          dx: 15,
+          dy: 19,
+          dz: 14,
+        });
+      }
+    }
+  }
+  const t0 = performance.now();
+  const ordenado = ordenarCaixas3dPorCamera(lote, 35);
+  const dt = performance.now() - t0;
+  assert.equal(ordenado.length, 216);
+  // Nenhuma caixa pode aparecer antes de outra estritamente abaixo dela
+  const idxMap = new Map(ordenado.map((c, idx) => [c.id, idx]));
+  for (const c of lote) {
+    if (c.z > 0) {
+      const abaixo = lote.find((b) => b.x === c.x && b.y === c.y && b.z + b.dz < c.z);
+      if (abaixo) {
+        assert.ok((idxMap.get(abaixo.id) ?? 0) < (idxMap.get(c.id) ?? 0));
+      }
+    }
+  }
+  assert.ok(dt < 200, `ordenação demorou ${dt.toFixed(1)}ms`);
+});

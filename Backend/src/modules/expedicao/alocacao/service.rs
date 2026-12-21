@@ -16,15 +16,15 @@ use crate::modules::geral::auth::models::AuthContext;
 use super::calculo::{
     acesso_equipamento_por_cota, agrupar_insumos_caixa_nao_vinculados, aplicar_curva_abc, arred2,
     avaliar_estabilidade_vao, calcular_alvo_estoque_caixas, calcular_camadas_compat_vao,
-    calcular_cotas_base_andares, calcular_geometria_alocacao_com_modo_e_folga,
-    calcular_necessidades_caixas, calcular_peso_caixa_com_tara_kg,
+    calcular_cotas_base_andares, calcular_necessidades_caixas, calcular_peso_caixa_com_tara_kg,
     calcular_tarefas_reposicao_fefo, calcular_unidades_op, classificar_empilhamento,
     classificar_espaco_op, classificar_validade_fefo, definir_grupo_alocacao,
     diagnosticar_completude_caixa, e_cliente_atacadista, elegibilidade_abc_efetiva,
     extrair_campo_details_erp, normalizar_orientacao_modo, parse_unidades_details_erp,
-    produto_pertence_a_linhas, rotulo_e_ordem_status_erp, situacao_alocacao_produto_global,
-    status_erp_op_aberto, sugerir_alocacao_com_config, sugerir_validade_padrao_24m,
-    AlocacaoExistente, SugerirConfig, FOLGA_LARGURA_PALETE_PADRAO_CM, TARA_PALETE_PBR_KG,
+    produto_pertence_a_linhas, resolver_geometria_leitura, rotulo_e_ordem_status_erp,
+    situacao_alocacao_produto_global, status_erp_op_aberto, sugerir_alocacao_com_config,
+    sugerir_validade_padrao_24m, AlocacaoExistente, SugerirConfig, FOLGA_LARGURA_PALETE_PADRAO_CM,
+    TARA_PALETE_PBR_KG,
 };
 use super::models::*;
 
@@ -149,7 +149,23 @@ async fn excluir_em_2_passos(
     Ok(r)
 }
 
-async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
+struct EstruturaBaseRow {
+    id: String,
+    nome: String,
+    descricao: Option<String>,
+    galpao: String,
+    zona: String,
+    linhas_permitidas: Vec<String>,
+    estrado_largura_cm: f64,
+    estrado_comprimento_cm: f64,
+    folga_largura_palete_cm: f64,
+    picking_min_caixas: i32,
+    teto_caixas_sku: i32,
+    ordem: i32,
+    ativo: bool,
+}
+
+async fn carregar_estruturas_base(pool: &PgPool) -> Result<Vec<EstruturaBaseRow>, ErroApi> {
     let rows = sqlx::query(
         "SELECT id, nome, descricao, galpao, zona, linhas_permitidas, \
                 estrado_largura_cm, estrado_comprimento_cm, \
@@ -162,143 +178,44 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
     .fetch_all(pool)
     .await?;
 
-    let pos_rows = sqlx::query(
-        "SELECT p.id, p.estrutura_id, p.codigo, p.coluna, p.coluna_ordem, p.nivel, p.andar, p.lado, p.papel, \
-                p.largura_cm, p.comprimento_cm, p.altura_cm, COALESCE(p.altura_medida, FALSE) AS altura_medida, \
-                p.ativo, p.observacoes, \
-                COALESCE(p.tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
-                p.ocupacao_manual_pct, p.etiqueta_livre, p.reserva_motivo, p.reserva_ate, \
-                COALESCE(p.compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
-         FROM expedicao_posicoes p WHERE p.ativo = TRUE",
-    )
-    .fetch_all(pool)
-    .await?;
-
-    let folga_por_est: HashMap<String, f64> = rows
-        .iter()
-        .map(|r| (r.get("id"), r.get("folga_largura_palete_cm")))
-        .collect();
-
-    let mut pos_map: HashMap<String, Posicao> = HashMap::with_capacity(pos_rows.len());
-    for pr in pos_rows {
-        let p = Posicao {
-            id: pr.get("id"),
-            estrutura_id: pr.get("estrutura_id"),
-            codigo: pr.get("codigo"),
-            coluna: pr.get("coluna"),
-            coluna_ordem: pr.get("coluna_ordem"),
-            nivel: pr.get("nivel"),
-            andar: pr.get("andar"),
-            lado: pr.get("lado"),
-            papel: pr.get("papel"),
-            largura_cm: pr.get("largura_cm"),
-            comprimento_cm: pr.get("comprimento_cm"),
-            altura_cm: pr.get("altura_cm"),
-            altura_medida: pr.get("altura_medida"),
-            ativo: pr.get("ativo"),
-            observacoes: pr.get("observacoes"),
-            tipo_ocupacao: pr.get("tipo_ocupacao"),
-            ocupacao_manual_pct: pr.get("ocupacao_manual_pct"),
-            etiqueta_livre: pr.get("etiqueta_livre"),
-            reserva_motivo: pr.get("reserva_motivo"),
-            reserva_ate: pr.get("reserva_ate"),
-            compartilhado_fracionado: pr.get("compartilhado_fracionado"),
-        };
-        pos_map.insert(p.id.clone(), p);
-    }
-
-    // Bug A3 fix: resolve a caixa efetiva (manual + formula + kit) e orientação real para TODAS as estruturas
-    let aloc_rows = sqlx::query(
-        "SELECT a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, \
-                COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, a.empilhado_sobre \
-         FROM expedicao_alocacoes a \
-         JOIN expedicao_posicoes p ON p.id = a.posicao_id \
-         WHERE p.ativo = TRUE",
-    )
-    .fetch_all(pool)
-    .await?;
-
-    let prod_cods: Vec<String> = aloc_rows
-        .iter()
-        .map(|r| r.get::<String, _>("produto_codigo"))
-        .collect::<HashSet<_>>()
+    Ok(rows
         .into_iter()
-        .collect();
+        .map(|r| EstruturaBaseRow {
+            id: r.get("id"),
+            nome: r.get("nome"),
+            descricao: r.get("descricao"),
+            galpao: r.get("galpao"),
+            zona: r.get("zona"),
+            linhas_permitidas: r.get::<Option<Vec<String>>, _>("linhas_permitidas").unwrap_or_default(),
+            estrado_largura_cm: r.get("estrado_largura_cm"),
+            estrado_comprimento_cm: r.get("estrado_comprimento_cm"),
+            folga_largura_palete_cm: r.get("folga_largura_palete_cm"),
+            picking_min_caixas: r.get("picking_min_caixas"),
+            teto_caixas_sku: r.get("teto_caixas_sku"),
+            ordem: r.get("ordem"),
+            ativo: r.get("ativo"),
+        })
+        .collect())
+}
 
-    let mut conn = pool.acquire().await?;
-    let caixas_map = carregar_mapa_caixas_produtos_tx(&mut conn, &prod_cods).await?;
-    drop(conn);
-
-    let mut base_count_por_pos: HashMap<String, usize> = HashMap::new();
-    for r in &aloc_rows {
-        let emp_sobre: Option<String> = r.get("empilhado_sobre");
-        if emp_sobre.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none() {
-            let pid: String = r.get("posicao_id");
-            *base_count_por_pos.entry(pid).or_insert(0) += 1;
-        }
-    }
-
-    let mut larg_ocupada_pos: HashMap<String, f64> = HashMap::new();
-    let mut itens_count_pos: HashMap<String, i64> = HashMap::new();
-    for r in &aloc_rows {
-        let pid: String = r.get("posicao_id");
-        let prod_cod: String = r.get("produto_codigo");
-        let fil: i32 = r.get("fileiras_largura");
-        let cam: i32 = r.get("camadas_altura");
-        let ori = normalizar_orientacao_modo(Some(r.get::<String, _>("orientacao_modo").as_str()));
-        let emp_sobre: Option<String> = r.get("empilhado_sobre");
-        let eh_base = emp_sobre.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none();
-        *itens_count_pos.entry(pid.clone()).or_insert(0) += 1;
-        if !eh_base {
-            continue;
-        }
-        let Some(pos) = pos_map.get(&pid) else {
-            continue;
-        };
-        let cx_ref = caixas_map.get(&prod_cod);
-        let unico_base = base_count_por_pos.get(&pid).copied().unwrap_or(0) == 1;
-        let palete_inteiro = unico_base
-            && (ori == "amarracao" || ori == "auto" || ori == "normal")
-            && cx_ref.is_some_and(|c| {
-                let w_norm = (fil as f64) * c.largura_cm;
-                let max_fil = if c.largura_cm > 1e-6 {
-                    ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
-                } else {
-                    1
-                };
-                w_norm >= pos.largura_cm * 0.65 || fil >= max_fil
-            });
-        let modo_leitura = if (ori == "auto" || ori == "normal")
-            && cx_ref.is_some_and(|c| c.pode_girar)
-            && cam >= 2
-            && (palete_inteiro || fil >= 2)
-        {
-            "amarracao"
-        } else {
-            ori.as_str()
-        };
-        let folga = folga_por_est
-            .get(&pos.estrutura_id)
-            .copied()
-            .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
-        let geom = calcular_geometria_alocacao_com_modo_e_folga(
-            pos,
-            cx_ref,
-            fil,
-            cam,
-            None,
-            0.0,
-            modo_leitura,
-            palete_inteiro,
-            folga,
-        );
-        *larg_ocupada_pos.entry(pid).or_insert(0.0) += geom.largura_ocupada_cm;
-    }
-
+fn montar_estruturas_com_ocupacao(
+    est_rows: Vec<EstruturaBaseRow>,
+    todas_posicoes: &[Posicao],
+    itens_por_pos_global: &HashMap<String, Vec<AlocacaoItemView>>,
+) -> Vec<Estrutura> {
     let mut stats: HashMap<String, (usize, usize, f64, usize)> = HashMap::new();
-    for pos in pos_map.values() {
-        let itens_count = itens_count_pos.get(&pos.id).copied().unwrap_or(0);
-        let larg_ocupada = larg_ocupada_pos.get(&pos.id).copied().unwrap_or(0.0);
+    for pos in todas_posicoes {
+        if !pos.ativo {
+            continue;
+        }
+        let itens = itens_por_pos_global.get(&pos.id);
+        let itens_count = itens.map_or(0, Vec::len);
+        let larg_ocupada: f64 = itens.map_or(0.0, |v| {
+            v.iter()
+                .filter(|i| i.empilhado_sobre.is_none())
+                .map(|i| i.largura_ocupada_cm)
+                .sum()
+        });
         let pct = if itens_count == 0 && pos.tipo_ocupacao == "misto" {
             pos.ocupacao_manual_pct.unwrap_or(50.0).clamp(0.0, 100.0)
         } else if itens_count == 0 && pos.tipo_ocupacao == "reservado" {
@@ -319,38 +236,37 @@ async fn carregar_estruturas(pool: &PgPool) -> Result<Vec<Estrutura>, ErroApi> {
         }
     }
 
-    Ok(rows
+    est_rows
         .into_iter()
         .map(|r| {
-            let id: String = r.get("id");
             let (total_posicoes, posicoes_ocupadas, soma_pct, posicoes_altura_nao_medida) =
-                stats.get(&id).copied().unwrap_or((0, 0, 0.0, 0));
+                stats.get(&r.id).copied().unwrap_or((0, 0, 0.0, 0));
             let ocupacao_media_pct = if total_posicoes > 0 {
                 arred2(soma_pct / (total_posicoes as f64))
             } else {
                 0.0
             };
             Estrutura {
-                id,
-                nome: r.get("nome"),
-                descricao: r.get("descricao"),
-                galpao: r.get("galpao"),
-                zona: r.get("zona"),
-                linhas_permitidas: r.get::<Option<Vec<String>>, _>("linhas_permitidas").unwrap_or_default(),
-                estrado_largura_cm: r.get("estrado_largura_cm"),
-                estrado_comprimento_cm: r.get("estrado_comprimento_cm"),
-                folga_largura_palete_cm: r.get("folga_largura_palete_cm"),
-                picking_min_caixas: r.get("picking_min_caixas"),
-                teto_caixas_sku: r.get("teto_caixas_sku"),
-                ordem: r.get("ordem"),
-                ativo: r.get("ativo"),
+                id: r.id,
+                nome: r.nome,
+                descricao: r.descricao,
+                galpao: r.galpao,
+                zona: r.zona,
+                linhas_permitidas: r.linhas_permitidas,
+                estrado_largura_cm: r.estrado_largura_cm,
+                estrado_comprimento_cm: r.estrado_comprimento_cm,
+                folga_largura_palete_cm: r.folga_largura_palete_cm,
+                picking_min_caixas: r.picking_min_caixas,
+                teto_caixas_sku: r.teto_caixas_sku,
+                ordem: r.ordem,
+                ativo: r.ativo,
                 total_posicoes,
                 posicoes_ocupadas,
                 ocupacao_media_pct,
                 posicoes_altura_nao_medida,
             }
         })
-        .collect())
+        .collect()
 }
 
 async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posicao>, ErroApi> {
@@ -558,8 +474,8 @@ struct OpBrutaRow {
 }
 
 async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, ErroApi> {
-    // Fonte 1: Lotes abertos no ERP (stock_movements EN/PR/PP/PG 60d + programacao_envase)
-    let rows = sqlx::query(
+    // Fontes 1, 2 e 3 + árvore de categorias carregadas em paralelo
+    let fut_sm = sqlx::query(
         "SELECT DISTINCT ON (sm.document_number, TRIM(sm.item_code)) \
                 sm.document_number AS lote_number, \
                 TRIM(sm.item_code) AS item_code, \
@@ -603,11 +519,57 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
            AND (sm.date IS NULL OR sm.date = '' OR sm.date >= TO_CHAR(CURRENT_DATE - INTERVAL '60 days', 'YYYY-MM-DD')) \
          ORDER BY sm.document_number, TRIM(sm.item_code), sm.ctid DESC",
     )
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(pool);
 
-    let pais = carregar_pais_categorias(pool).await.unwrap_or_default();
-    let mut out = Vec::with_capacity(rows.len());
+    let fut_plan = sqlx::query(
+        "SELECT pps.id, \
+                TRIM(pps.codigo_produto) AS codigo_produto, \
+                COALESCE(NULLIF(TRIM(p.descricao), ''), NULLIF(TRIM(pps.descricao), ''), TRIM(pps.codigo_produto)) AS prod_desc, \
+                p.tipo AS prod_tipo, \
+                COALESCE(o.categoria_produto, '') AS prod_cat, \
+                COALESCE(o.status_produto, '') AS prod_status, \
+                COALESCE(pps.quantidade_planejada, 0)::double precision AS qtd_plan, \
+                LOWER(TRIM(COALESCE(pps.unidade, 'kg'))) AS unidade, \
+                to_char(pps.data_planejada, 'DD/MM/YYYY') AS data_prev, \
+                NULLIF(TRIM(pps.observacoes), '') AS motivo_espera \
+         FROM producao_planejamento_semanal pps \
+         LEFT JOIN produtos p ON p.codigo = TRIM(pps.codigo_produto) \
+         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo \
+         WHERE COALESCE(pps.ordem_status, 'planejado') NOT IN ('cancelado', 'concluido', 'concluído', 'finalizado') \
+           AND NULLIF(TRIM(COALESCE(pps.lote_erp, '')), '') IS NULL \
+           AND pps.data_planejada >= CURRENT_DATE - INTERVAL '14 days' \
+           AND COALESCE(pps.quantidade_planejada, 0) > 0 \
+         ORDER BY pps.data_planejada ASC, pps.id ASC",
+    )
+    .fetch_all(pool);
+
+    let fut_kit = sqlx::query(
+        "SELECT TRIM(k.order_number) AS order_number, \
+                TRIM(k.kit_product_code) AS kit_product_code, \
+                COALESCE(NULLIF(TRIM(p.descricao), ''), NULLIF(TRIM(k.kit_product_description), ''), TRIM(k.kit_product_code)) AS prod_desc, \
+                GREATEST(COALESCE(k.quantity, 0) - COALESCE(k.quantity_assembled, 0), 0)::double precision AS pendente, \
+                NULLIF(SUBSTRING(COALESCE(k.created_at, '') FROM 1 FOR 10), '') AS data_criacao, \
+                NULLIF(TRIM(k.observations), '') AS motivo_espera \
+         FROM kit_assembly_orders k \
+         LEFT JOIN produtos p ON p.codigo = TRIM(k.kit_product_code) \
+         WHERE UPPER(TRIM(COALESCE(k.status, ''))) NOT IN ('COMPLETED', 'CONCLUIDO', 'CONCLUÍDO', 'CANCELLED', 'CANCELADO', 'FINALIZADO') \
+           AND GREATEST(COALESCE(k.quantity, 0) - COALESCE(k.quantity_assembled, 0), 0) > 0 \
+         ORDER BY k.id DESC",
+    )
+    .fetch_all(pool);
+
+    let (rows, plan_rows, kit_rows, pais_res) = tokio::join!(
+        fut_sm,
+        fut_plan,
+        fut_kit,
+        carregar_pais_categorias(pool)
+    );
+    let rows = rows?;
+    let plan_rows = plan_rows?;
+    let kit_rows = kit_rows?;
+    let pais = pais_res.unwrap_or_default();
+
+    let mut out = Vec::with_capacity(rows.len() + plan_rows.len() + kit_rows.len());
     for r in rows {
         let details: String = r.get("details");
         let status_erp = extrair_campo_details_erp(&details, "Status")
@@ -652,30 +614,6 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
         });
     }
 
-    // Fonte 2: Quadro de Planejamento Semanal sem lote_erp ainda gerado no ERP
-    let plan_rows = sqlx::query(
-        "SELECT pps.id, \
-                TRIM(pps.codigo_produto) AS codigo_produto, \
-                COALESCE(NULLIF(TRIM(p.descricao), ''), NULLIF(TRIM(pps.descricao), ''), TRIM(pps.codigo_produto)) AS prod_desc, \
-                p.tipo AS prod_tipo, \
-                COALESCE(o.categoria_produto, '') AS prod_cat, \
-                COALESCE(o.status_produto, '') AS prod_status, \
-                COALESCE(pps.quantidade_planejada, 0)::double precision AS qtd_plan, \
-                LOWER(TRIM(COALESCE(pps.unidade, 'kg'))) AS unidade, \
-                to_char(pps.data_planejada, 'DD/MM/YYYY') AS data_prev, \
-                NULLIF(TRIM(pps.observacoes), '') AS motivo_espera \
-         FROM producao_planejamento_semanal pps \
-         LEFT JOIN produtos p ON p.codigo = TRIM(pps.codigo_produto) \
-         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo \
-         WHERE COALESCE(pps.ordem_status, 'planejado') NOT IN ('cancelado', 'concluido', 'concluído', 'finalizado') \
-           AND NULLIF(TRIM(COALESCE(pps.lote_erp, '')), '') IS NULL \
-           AND pps.data_planejada >= CURRENT_DATE - INTERVAL '14 days' \
-           AND COALESCE(pps.quantidade_planejada, 0) > 0 \
-         ORDER BY pps.data_planejada ASC, pps.id ASC",
-    )
-    .fetch_all(pool)
-    .await?;
-
     for r in plan_rows {
         let prod_tipo: Option<String> = r.get("prod_tipo");
         let prod_cat: String = r.get("prod_cat");
@@ -703,23 +641,6 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
             motivo_espera: r.get("motivo_espera"),
         });
     }
-
-    // Fonte 3: Ordens de Montagem de Kits em aberto
-    let kit_rows = sqlx::query(
-        "SELECT TRIM(k.order_number) AS order_number, \
-                TRIM(k.kit_product_code) AS kit_product_code, \
-                COALESCE(NULLIF(TRIM(p.descricao), ''), NULLIF(TRIM(k.kit_product_description), ''), TRIM(k.kit_product_code)) AS prod_desc, \
-                GREATEST(COALESCE(k.quantity, 0) - COALESCE(k.quantity_assembled, 0), 0)::double precision AS pendente, \
-                NULLIF(SUBSTRING(COALESCE(k.created_at, '') FROM 1 FOR 10), '') AS data_criacao, \
-                NULLIF(TRIM(k.observations), '') AS motivo_espera \
-         FROM kit_assembly_orders k \
-         LEFT JOIN produtos p ON p.codigo = TRIM(k.kit_product_code) \
-         WHERE UPPER(TRIM(COALESCE(k.status, ''))) NOT IN ('COMPLETED', 'CONCLUIDO', 'CONCLUÍDO', 'CANCELLED', 'CANCELADO', 'FINALIZADO') \
-           AND GREATEST(COALESCE(k.quantity, 0) - COALESCE(k.quantity_assembled, 0), 0) > 0 \
-         ORDER BY k.id DESC",
-    )
-    .fetch_all(pool)
-    .await?;
 
     for r in kit_rows {
         let order_number: String = r.get("order_number");
@@ -757,22 +678,188 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     let usar_meta_linha = q.usar_meta_linha.unwrap_or(true);
     let incluir_inativos = q.incluir_inativos.unwrap_or(false);
 
-    let estruturas = carregar_estruturas(pool).await?;
+    // Queries independentes executadas em paralelo (sem leitura duplicada de estruturas/alocações)
+    let (
+        est_rows,
+        todas_posicoes,
+        caixas,
+        mut atacadistas,
+        ops_brutas,
+        vendas_abertas_map,
+        items_caixa_erp_rows,
+        kits_vec,
+        linhas_rows,
+        form_rows,
+        kit_rows,
+        vendas_agg_rows,
+        pedidos_cli_rows,
+        pais_cat,
+        prod_rows,
+        aloc_rows,
+        lotes_todos,
+    ) = tokio::try_join!(
+        carregar_estruturas_base(pool),
+        carregar_posicoes(pool, "TODAS"),
+        carregar_caixas(pool),
+        carregar_atacadistas(pool),
+        carregar_ops_ativas_brutas(pool),
+        async {
+            Ok::<_, ErroApi>(
+                fetch_residual_map(pool, DEFAULT_SALES_FALTAS_DAYS)
+                    .await
+                    .unwrap_or_default(),
+            )
+        },
+        async {
+            sqlx::query(
+                "SELECT TRIM(code) AS code, \
+                        COALESCE(NULLIF(TRIM(description), ''), TRIM(code)) AS description, \
+                        largura_cm::float8 AS largura_cm, \
+                        comprimento_cm::float8 AS comprimento_cm, \
+                        altura_cm::float8 AS altura_cm, \
+                        peso_tara_kg::float8 AS peso_tara_kg \
+                 FROM items \
+                 WHERE TRIM(code) LIKE '9.04.%' OR TRIM(code) LIKE '9.33.%' OR TRIM(code) LIKE '9.36.%' \
+                    OR UPPER(COALESCE(description, '')) LIKE 'CAIXA%' \
+                    OR UPPER(COALESCE(description, '')) LIKE 'CX %' \
+                 ORDER BY TRIM(code) ASC",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query_scalar::<_, String>("SELECT DISTINCT kit_codigo FROM kit_composicao")
+                .fetch_all(pool)
+                .await
+                .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query_as::<_, (String, String)>("SELECT linha_prefix, nome_linha FROM config_linhas")
+                .fetch_all(pool)
+                .await
+                .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT f.product_code, TRIM(f.ingredient_code) AS ing_code, \
+                        COALESCE(NULLIF(TRIM(i.description), ''), NULLIF(TRIM(f.description), ''), TRIM(f.ingredient_code)) AS ing_desc \
+                 FROM formulations f \
+                 LEFT JOIN items i ON i.code = f.ingredient_code",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT kc.kit_codigo, TRIM(kc.componente_codigo) AS ing_code, \
+                        COALESCE(kc.quantidade, 1.0)::double precision AS comp_qtd, \
+                        p_comp.peso_bruto_kg::float8 AS comp_peso_bruto, \
+                        p_comp.conteudo_valor::float8 AS comp_cv, \
+                        p_comp.conteudo_unidade AS comp_cu, \
+                        COALESCE(NULLIF(TRIM(i.description), ''), NULLIF(TRIM(f_desc.description), ''), TRIM(kc.componente_codigo)) AS ing_desc \
+                 FROM kit_composicao kc \
+                 LEFT JOIN produtos p_comp ON p_comp.codigo = kc.componente_codigo \
+                 LEFT JOIN items i ON i.code = kc.componente_codigo \
+                 LEFT JOIN LATERAL (SELECT description FROM formulations WHERE ingredient_code = kc.componente_codigo LIMIT 1) f_desc ON TRUE",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT so.n_codigo, so.c_nome, soi.c_cod_prod, \
+                        SUM(CASE WHEN soi.n_qtde_fat > 0 THEN soi.n_qtde_fat ELSE soi.n_qtde END)::double precision AS qtd \
+                 FROM sales_order_items soi \
+                 JOIN sales_orders so ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
+                 WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
+                   AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - ($1::int * INTERVAL '1 month'), 'YYYY-MM-DD') \
+                 GROUP BY so.n_codigo, so.c_nome, soi.c_cod_prod",
+            )
+            .bind(janela_meses)
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT n_codigo, c_nome, COUNT(DISTINCT (n_pedido, d_pedido))::bigint AS pedidos \
+                 FROM sales_orders \
+                 WHERE COALESCE(status_nexus, 'aberto') <> 'cancelado' \
+                   AND LEFT(d_pedido, 10) >= to_char(CURRENT_DATE - ($1::int * INTERVAL '1 month'), 'YYYY-MM-DD') \
+                 GROUP BY n_codigo, c_nome",
+            )
+            .bind(janela_meses)
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async { carregar_pais_categorias(pool).await.map_err(ErroApi::from) },
+        async {
+            sqlx::query(
+                "SELECT p.codigo, p.descricao, p.codigo_barras, \
+                        p.tipo, p.familia, p.peso_bruto_kg::float8 AS peso_bruto_kg, \
+                        p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade, \
+                        COALESCE(NULLIF(o.linha_prefix_manual, ''), p.linha_prefix) AS linha_efetiva, \
+                        COALESCE(cl.nome_linha, 'Outros') AS nome_linha, \
+                        cl.linha_principal, \
+                        COALESCE(cl.estoque_ideal_mult, 2.0) AS estoque_ideal_mult, \
+                        COALESCE(cl.visivel, 1) AS linha_visivel, \
+                        cl.atendimento AS linha_atendimento, \
+                        o.visivel AS prod_visivel, \
+                        o.status_produto, \
+                        o.categoria_produto, \
+                        o.situacao, \
+                        o.atendimento AS prod_atendimento, \
+                        p.qtde_cx, \
+                        COALESCE(ea.estoque, 0.0) AS estoque_atual, \
+                        COALESCE(ea.producao, 0.0)::double precision AS erp_producao, \
+                        epc.caixa_id, \
+                        epc.qtde_cx_manual, \
+                        epc.camadas_override, \
+                        epc.incluir_abc \
+                 FROM produtos p \
+                 LEFT JOIN overrides_produtos o ON o.codigo = p.codigo \
+                 LEFT JOIN config_linhas cl ON cl.linha_prefix = COALESCE(NULLIF(o.linha_prefix_manual, ''), p.linha_prefix) \
+                 LEFT JOIN estoque_atual ea ON ea.codigo = p.codigo \
+                 LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = p.codigo \
+                 ORDER BY p.codigo ASC",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT a.id, a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, a.fixado, a.observacoes, \
+                        COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, a.empilhado_sobre \
+                 FROM expedicao_alocacoes a \
+                 JOIN expedicao_posicoes pos ON pos.id = a.posicao_id \
+                 ORDER BY pos.estrutura_id ASC, pos.andar ASC, pos.coluna_ordem ASC, pos.lado ASC, (a.empilhado_sobre IS NOT NULL) ASC, a.produto_codigo ASC",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        carregar_lotes_estrutura(pool, "TODAS"),
+    )?;
+
     let req_est = q.estrutura_id.as_deref().map(str::trim).unwrap_or("");
     let estrutura_ativa_id = if req_est.eq_ignore_ascii_case("TODAS") {
         "TODAS".to_string()
-    } else if !req_est.is_empty() && estruturas.iter().any(|e| e.id == req_est) {
+    } else if !req_est.is_empty() && est_rows.iter().any(|e| e.id == req_est) {
         req_est.to_string()
     } else {
-        estruturas
+        est_rows
             .iter()
             .find(|e| e.ativo)
             .map(|e| e.id.clone())
-            .or_else(|| estruturas.first().map(|e| e.id.clone()))
+            .or_else(|| est_rows.first().map(|e| e.id.clone()))
             .unwrap_or_default()
     };
 
-    let todas_posicoes = carregar_posicoes(pool, "TODAS").await?;
     let posicoes: Vec<Posicao> = if estrutura_ativa_id == "TODAS" {
         todas_posicoes.clone()
     } else {
@@ -782,34 +869,24 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             .cloned()
             .collect()
     };
-    let folga_por_est: HashMap<String, f64> = estruturas
+    let folga_por_est: HashMap<String, f64> = est_rows
         .iter()
         .map(|e| (e.id.clone(), e.folga_largura_palete_cm))
         .collect();
-    let est_nome_por_id: HashMap<String, String> = estruturas
+    let est_nome_por_id: HashMap<String, String> = est_rows
         .iter()
         .map(|e| (e.id.clone(), e.nome.clone()))
         .collect();
-    let teto_sku_padrao = estruturas
+    let teto_sku_padrao = est_rows
         .iter()
         .find(|e| e.id == estrutura_ativa_id)
         .map(|e| e.teto_caixas_sku)
         .unwrap_or(400);
-    let _folga_ativa = estruturas
-        .iter()
-        .find(|e| e.id == estrutura_ativa_id)
-        .map(|e| e.folga_largura_palete_cm)
-        .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
-    let caixas = carregar_caixas(pool).await?;
-    let mut atacadistas = carregar_atacadistas(pool).await?;
-    let ops_brutas = carregar_ops_ativas_brutas(pool).await?;
+
     let mut ops_por_prod: HashMap<String, Vec<&OpBrutaRow>> = HashMap::new();
     for op in &ops_brutas {
         ops_por_prod.entry(op.produto_codigo.clone()).or_default().push(op);
     }
-    let vendas_abertas_map = fetch_residual_map(pool, DEFAULT_SALES_FALTAS_DAYS)
-        .await
-        .unwrap_or_default();
 
     // Mapa código de insumo ERP -> caixa_id (aceita múltiplos códigos separados por vírgula)
     let mut insumo_para_caixa: HashMap<String, String> = HashMap::new();
@@ -829,22 +906,6 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     }
     let caixa_por_id: HashMap<String, &Caixa> = caixas.iter().map(|c| (c.id.clone(), c)).collect();
 
-    // Caixas ERP registradas em `items` (9.04.xxx, 9.33.xxx, 9.36.xxx ou descrição CAIXA/CX) para diagnóstico A5
-    let items_caixa_erp_rows = sqlx::query(
-        "SELECT TRIM(code) AS code, \
-                COALESCE(NULLIF(TRIM(description), ''), TRIM(code)) AS description, \
-                largura_cm::float8 AS largura_cm, \
-                comprimento_cm::float8 AS comprimento_cm, \
-                altura_cm::float8 AS altura_cm, \
-                peso_tara_kg::float8 AS peso_tara_kg \
-         FROM items \
-         WHERE TRIM(code) LIKE '9.04.%' OR TRIM(code) LIKE '9.33.%' OR TRIM(code) LIKE '9.36.%' \
-            OR UPPER(COALESCE(description, '')) LIKE 'CAIXA%' \
-            OR UPPER(COALESCE(description, '')) LIKE 'CX %' \
-         ORDER BY TRIM(code) ASC",
-    )
-    .fetch_all(pool)
-    .await?;
     let mut items_caixa_meta: HashMap<
         String,
         (String, Option<f64>, Option<f64>, Option<f64>, Option<f64>),
@@ -859,27 +920,8 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         items_caixa_meta.insert(cod.to_ascii_uppercase(), (desc, l, c, a, tara));
     }
 
-    // Kits existentes e mapa de nomes das linhas principais
-    let kits_vec: Vec<String> = sqlx::query_scalar("SELECT DISTINCT kit_codigo FROM kit_composicao")
-        .fetch_all(pool)
-        .await?;
     let kits_set: HashSet<String> = kits_vec.into_iter().collect();
-
-    let linhas_rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT linha_prefix, nome_linha FROM config_linhas")
-            .fetch_all(pool)
-            .await?;
     let nome_por_prefix: HashMap<String, String> = linhas_rows.into_iter().collect();
-
-    // Formulações para inferência automática de caixa e diagnóstico ERP
-    let form_rows = sqlx::query(
-        "SELECT f.product_code, TRIM(f.ingredient_code) AS ing_code, \
-                COALESCE(NULLIF(TRIM(i.description), ''), NULLIF(TRIM(f.description), ''), TRIM(f.ingredient_code)) AS ing_desc \
-         FROM formulations f \
-         LEFT JOIN items i ON i.code = f.ingredient_code",
-    )
-    .fetch_all(pool)
-    .await?;
 
     let mut caixa_por_formula: HashMap<String, String> = HashMap::new();
     let mut insumo_caixa_por_prod: HashMap<String, (String, String)> = HashMap::new();
@@ -904,22 +946,6 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             insumos_nao_vinculados.push((ing_code, ing_desc, p_code));
         }
     }
-
-    // Composição de kits (kit_composicao): fonte automática complementar para kits sem caixa na fórmula e peso automático
-    let kit_rows = sqlx::query(
-        "SELECT kc.kit_codigo, TRIM(kc.componente_codigo) AS ing_code, \
-                COALESCE(kc.quantidade, 1.0)::double precision AS comp_qtd, \
-                p_comp.peso_bruto_kg::float8 AS comp_peso_bruto, \
-                p_comp.conteudo_valor::float8 AS comp_cv, \
-                p_comp.conteudo_unidade AS comp_cu, \
-                COALESCE(NULLIF(TRIM(i.description), ''), NULLIF(TRIM(f_desc.description), ''), TRIM(kc.componente_codigo)) AS ing_desc \
-         FROM kit_composicao kc \
-         LEFT JOIN produtos p_comp ON p_comp.codigo = kc.componente_codigo \
-         LEFT JOIN items i ON i.code = kc.componente_codigo \
-         LEFT JOIN LATERAL (SELECT description FROM formulations WHERE ingredient_code = kc.componente_codigo LIMIT 1) f_desc ON TRUE",
-    )
-    .fetch_all(pool)
-    .await?;
 
     let mut caixa_por_kit_comp: HashMap<String, String> = HashMap::new();
     let mut peso_kit_map: HashMap<String, f64> = HashMap::new();
@@ -955,80 +981,32 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         }
     }
 
-    // Demanda Varejo × Atacado a partir de sales_orders + sales_order_items
-    let vendas_rows = sqlx::query(
-        "SELECT so.n_pedido, so.d_pedido, so.n_codigo, so.c_nome, soi.c_cod_prod, \
-                SUM(CASE WHEN soi.n_qtde_fat > 0 THEN soi.n_qtde_fat ELSE soi.n_qtde END)::double precision AS qtd \
-         FROM sales_order_items soi \
-         JOIN sales_orders so ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
-         WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
-           AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - ($1::int * INTERVAL '1 month'), 'YYYY-MM-DD') \
-         GROUP BY so.n_pedido, so.d_pedido, so.n_codigo, so.c_nome, soi.c_cod_prod",
-    )
-    .bind(janela_meses)
-    .fetch_all(pool)
-    .await?;
-
     let mut vendas_varejo_map: HashMap<String, f64> = HashMap::new();
     let mut vendas_atacado_map: HashMap<String, f64> = HashMap::new();
-    let mut pedidos_por_regra: HashMap<String, HashSet<(i32, String)>> = HashMap::new();
-
-    for r in vendas_rows {
-        let n_ped: i32 = r.get("n_pedido");
-        let d_ped: String = r.get("d_pedido");
+    for r in vendas_agg_rows {
         let n_cod: Option<i32> = r.get("n_codigo");
         let c_nome: Option<String> = r.get("c_nome");
         let prod_cod: String = r.get("c_cod_prod");
         let qtd: f64 = r.get::<Option<f64>, _>("qtd").unwrap_or(0.0).max(0.0);
-
-        if let Some(regra_id) = e_cliente_atacadista(n_cod, c_nome.as_deref(), &atacadistas) {
+        if e_cliente_atacadista(n_cod, c_nome.as_deref(), &atacadistas).is_some() {
             *vendas_atacado_map.entry(prod_cod).or_insert(0.0) += qtd;
-            pedidos_por_regra
-                .entry(regra_id)
-                .or_default()
-                .insert((n_ped, d_ped));
         } else {
             *vendas_varejo_map.entry(prod_cod).or_insert(0.0) += qtd;
         }
     }
 
-    for a in &mut atacadistas {
-        a.pedidos_encontrados = pedidos_por_regra.get(&a.id).map_or(0, |s| s.len() as i64);
+    let mut pedidos_por_regra: HashMap<String, i64> = HashMap::new();
+    for r in pedidos_cli_rows {
+        let n_cod: Option<i32> = r.get("n_codigo");
+        let c_nome: Option<String> = r.get("c_nome");
+        let pedidos: i64 = r.get::<Option<i64>, _>("pedidos").unwrap_or(0);
+        if let Some(regra_id) = e_cliente_atacadista(n_cod, c_nome.as_deref(), &atacadistas) {
+            *pedidos_por_regra.entry(regra_id).or_insert(0) += pedidos;
+        }
     }
-
-    // Produtos, linhas, estoque e overrides
-    let pais_cat = carregar_pais_categorias(pool).await?;
-    let prod_rows = sqlx::query(
-        "SELECT p.codigo, p.descricao, p.codigo_barras, \
-                p.tipo, p.familia, p.peso_bruto_kg::float8 AS peso_bruto_kg, \
-                p.conteudo_valor::float8 AS conteudo_valor, p.conteudo_unidade, \
-                COALESCE(NULLIF(o.linha_prefix_manual, ''), p.linha_prefix) AS linha_efetiva, \
-                COALESCE(cl.nome_linha, 'Outros') AS nome_linha, \
-                cl.linha_principal, \
-                COALESCE(cl.estoque_ideal_mult, 2.0) AS estoque_ideal_mult, \
-                COALESCE(cl.visivel, 1) AS linha_visivel, \
-                cl.atendimento AS linha_atendimento, \
-                o.visivel AS prod_visivel, \
-                o.status_produto, \
-                o.categoria_produto, \
-                o.situacao, \
-                o.atendimento AS prod_atendimento, \
-                p.qtde_cx, \
-                COALESCE(ea.estoque, 0.0) AS estoque_atual, \
-                COALESCE(ea.producao, 0.0)::double precision AS erp_producao, \
-                epc.caixa_id, \
-                epc.qtde_cx_manual, \
-                epc.camadas_override, \
-                epc.incluir_abc \
-         FROM produtos p \
-         LEFT JOIN overrides_produtos o ON o.codigo = p.codigo \
-         LEFT JOIN config_linhas cl ON cl.linha_prefix = COALESCE(NULLIF(o.linha_prefix_manual, ''), p.linha_prefix) \
-         LEFT JOIN estoque_atual ea ON ea.codigo = p.codigo \
-         LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = p.codigo \
-         ORDER BY p.codigo ASC",
-    )
-    .fetch_all(pool)
-    .await?;
+    for a in &mut atacadistas {
+        a.pedidos_encontrados = pedidos_por_regra.get(&a.id).copied().unwrap_or(0);
+    }
 
     struct ProdMetaFallback {
         descricao: String,
@@ -1387,7 +1365,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
     }
 
     for p in &mut produtos {
-        p.tem_estrutura_liberada = estruturas
+        p.tem_estrutura_liberada = est_rows
             .iter()
             .any(|e| e.ativo && produto_pertence_a_linhas(p, &e.linhas_permitidas));
 
@@ -1429,18 +1407,9 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
 
     aplicar_curva_abc(&mut produtos);
 
-    // Carregar alocações globalmente (TODAS as estruturas -> corrige A2/A3/TODAS)
+    // Processamento único de alocações globalmente (TODAS as estruturas)
     let pos_por_id_global: HashMap<String, &Posicao> =
         todas_posicoes.iter().map(|p| (p.id.clone(), p)).collect();
-    let aloc_rows = sqlx::query(
-        "SELECT a.id, a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, a.fixado, a.observacoes, \
-                COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, a.empilhado_sobre \
-         FROM expedicao_alocacoes a \
-         JOIN expedicao_posicoes pos ON pos.id = a.posicao_id \
-         ORDER BY pos.estrutura_id ASC, pos.andar ASC, pos.coluna_ordem ASC, pos.lado ASC, (a.empilhado_sobre IS NOT NULL) ASC, a.produto_codigo ASC",
-    )
-    .fetch_all(pool)
-    .await?;
 
     let mut base_count_por_pos: HashMap<String, usize> = HashMap::new();
     for r in &aloc_rows {
@@ -1481,31 +1450,9 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             .get(&pos.estrutura_id)
             .copied()
             .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
-        let unico_na_base = base_count_por_pos.get(&posicao_id).copied().unwrap_or(0) == 1 && empilhado_sobre.is_none();
-        let palete_inteiro = unico_na_base
-            && (orientacao_modo == "amarracao"
-                || orientacao_modo == "auto"
-                || orientacao_modo == "normal")
-            && cx_ref.is_some_and(|c| {
-                let w_norm = (fileiras_largura as f64) * c.largura_cm;
-                let max_fil = if c.largura_cm > 1e-6 {
-                    ((pos.largura_cm + 1e-6) / c.largura_cm).floor() as i32
-                } else {
-                    1
-                };
-                w_norm >= pos.largura_cm * 0.65 || fileiras_largura >= max_fil
-            });
-        let modo_leitura = if (orientacao_modo == "auto" || orientacao_modo == "normal")
-            && cx_ref.is_some_and(|c| c.pode_girar)
-            && camadas_altura >= 2
-            && (palete_inteiro || fileiras_largura >= 2)
-        {
-            "amarracao"
-        } else {
-            orientacao_modo.as_str()
-        };
+        let unico_na_base =
+            base_count_por_pos.get(&posicao_id).copied().unwrap_or(0) == 1 && empilhado_sobre.is_none();
 
-        // Itens empilhados sobre uma base calculam caixas_comp dentro da profundidade e largura reais da base.
         let pos_efetiva = if let Some(ref base_cod) = empilhado_sobre {
             if let Some(&(bw, bd)) = base_dims_por_pos.get(&(posicao_id.clone(), base_cod.clone())) {
                 Posicao {
@@ -1520,15 +1467,15 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             pos.clone()
         };
 
-        let geom = calcular_geometria_alocacao_com_modo_e_folga(
+        let geom = resolver_geometria_leitura(
             &pos_efetiva,
             cx_ref,
             fileiras_largura,
             camadas_altura,
             fb.qtde_cx,
             fb.media_total,
-            modo_leitura,
-            palete_inteiro,
+            &orientacao_modo,
+            unico_na_base,
             folga_est,
         );
 
@@ -1537,7 +1484,7 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
                 "rotacionado" => cx_ref.map(|c| c.largura_cm).unwrap_or(20.0),
                 _ => cx_ref.map(|c| c.comprimento_cm).unwrap_or(20.0),
             };
-            let base_d = if palete_inteiro && geom.amarrado {
+            let base_d = if geom.palete_inteiro && geom.amarrado {
                 pos.comprimento_cm
             } else {
                 ((geom.caixas_comp.max(1) as f64) * prof_cx).min(pos.comprimento_cm)
@@ -1605,7 +1552,15 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         itens_por_pos_global.entry(posicao_id).or_default().push(view);
     }
 
-    let lotes_est = carregar_lotes_estrutura(pool, &estrutura_ativa_id).await?;
+    let estruturas = montar_estruturas_com_ocupacao(est_rows, &todas_posicoes, &itens_por_pos_global);
+    let lotes_est: Vec<AlocacaoLoteView> = if estrutura_ativa_id == "TODAS" {
+        lotes_todos
+    } else {
+        lotes_todos
+            .into_iter()
+            .filter(|l| l.estrutura_id == estrutura_ativa_id)
+            .collect()
+    };
     let mut lotes_por_pos: HashMap<String, Vec<AlocacaoLoteView>> = HashMap::new();
     for l in &lotes_est {
         lotes_por_pos

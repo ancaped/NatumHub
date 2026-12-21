@@ -447,6 +447,26 @@ function melhorParticaoAmarracao(
   return melhorBruto;
 }
 
+const PALETIZACAO_CACHE = new Map<string, ResultadoPaletizacao>();
+const MAX_PALETIZACAO_CACHE = 400;
+
+function cloneLayoutPalete(l: LayoutPalete): LayoutPalete {
+  return {
+    ...l,
+    caixasImpar: l.caixasImpar.map((c) => ({ ...c })),
+    caixasPar: l.caixasPar.map((c) => ({ ...c })),
+  };
+}
+
+function cloneResultadoPaletizacao(r: ResultadoPaletizacao): ResultadoPaletizacao {
+  return {
+    ...r,
+    normal: cloneLayoutPalete(r.normal),
+    rotacionado: r.rotacionado ? cloneLayoutPalete(r.rotacionado) : null,
+    amarracao: cloneLayoutPalete(r.amarracao),
+  };
+}
+
 /**
  * Calcula arranjos proporcionais (normal 0°, girado 90° e amarração mista)
  * de uma caixa sobre o palete/estrado para base geométrica da expedição e FEFO.
@@ -467,6 +487,13 @@ export function calcularPaletizacao(
   const emp = Math.max(1, Math.round(caixa.empilhamentoMax ?? 4));
   const podeGirar = caixa.podeGirar !== false;
   const peso = caixa.pesoBrutoKg ?? null;
+
+  const cacheKey = `${larg}|${comp}|${alt}|${emp}|${podeGirar}|${peso ?? ''}|${wPal}|${dPal}|${hVao}`;
+  const cached = PALETIZACAO_CACHE.get(cacheKey);
+  if (cached) {
+    return cloneResultadoPaletizacao(cached);
+  }
+
   const areaCaixa = larg * comp;
 
   const caixasNormais = gradeUniforme(larg, comp, wPal, dPal, false);
@@ -527,7 +554,7 @@ export function calcularPaletizacao(
     melhorPadrao = 'amarracao';
   }
 
-  return {
+  const resultado: ResultadoPaletizacao = {
     paleteLarguraCm: wPal,
     paleteComprimentoCm: dPal,
     alturaVaoCm: hVao,
@@ -536,6 +563,12 @@ export function calcularPaletizacao(
     amarracao,
     melhorPadrao,
   };
+
+  if (PALETIZACAO_CACHE.size >= MAX_PALETIZACAO_CACHE) {
+    PALETIZACAO_CACHE.clear();
+  }
+  PALETIZACAO_CACHE.set(cacheKey, resultado);
+  return cloneResultadoPaletizacao(resultado);
 }
 
 /**

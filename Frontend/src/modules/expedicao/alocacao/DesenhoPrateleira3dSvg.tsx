@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   coresItemVao3d,
   distribuirEstoquePorAlocacao,
@@ -7,6 +7,7 @@ import {
   resumoTipoOcupacaoVao,
   type Caixa3dInstancia,
   type CoresItem3d,
+  type LayoutVao3d,
 } from './caixas3d';
 import type {
   Caixa,
@@ -32,6 +33,762 @@ interface CoresCaixa3d {
   side: string;
   stroke: string;
 }
+
+interface Fit3d {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  vw: number;
+  vh: number;
+  lblX: number;
+}
+
+interface LayoutGeo3d {
+  minAndar: number;
+  zBasePorAndar: Map<number, number>;
+  zTrayTopPorAndar: Map<number, number>;
+  altPorAndar: Map<number, number>;
+  totalZ: number;
+  xCols: Array<{ col: string; x0: number; x1: number; depthCm: number }>;
+  totalX: number;
+  maxDepth: number;
+  vigaH: number;
+}
+
+interface VaoCache3d {
+  layout: LayoutVao3d;
+  caixas: Array<Caixa3dInstancia & { cor: CoresItem3d }>;
+}
+
+const PALETE_H = 11;
+
+function projAxon(x: number, y: number, z: number, dirSign: 1 | -1) {
+  return {
+    x: x * 0.96 + dirSign * y * 0.62,
+    y: -z - y * 0.42,
+  };
+}
+
+function toPtFit(x: number, y: number, z: number, dirSign: 1 | -1, fit: Fit3d) {
+  const p = projAxon(x, y, z, dirSign);
+  return {
+    x: fit.offsetX + p.x * fit.scale,
+    y: fit.offsetY + p.y * fit.scale,
+  };
+}
+
+function polyStr(pts: Array<{ x: number; y: number }>) {
+  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+}
+
+function Box3D({
+  x,
+  y,
+  z,
+  dx,
+  dy,
+  dz,
+  colors,
+  dirSign,
+  fit,
+  strokeWidth = 0.85,
+  opacity = 1,
+  drawTopFlap = false,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  colors: CoresCaixa3d;
+  dirSign: 1 | -1;
+  fit: Fit3d;
+  strokeWidth?: number;
+  opacity?: number;
+  drawTopFlap?: boolean;
+}) {
+  const fbl = toPtFit(x, y, z, dirSign, fit);
+  const fbr = toPtFit(x + dx, y, z, dirSign, fit);
+  const ftl = toPtFit(x, y, z + dz, dirSign, fit);
+  const ftr = toPtFit(x + dx, y, z + dz, dirSign, fit);
+  const btl = toPtFit(x, y + dy, z + dz, dirSign, fit);
+  const btr = toPtFit(x + dx, y + dy, z + dz, dirSign, fit);
+
+  const sidePts =
+    dirSign === 1
+      ? [fbr, toPtFit(x + dx, y + dy, z, dirSign, fit), btr, ftr]
+      : [toPtFit(x, y + dy, z, dirSign, fit), fbl, ftl, btl];
+
+  const flapA =
+    dy >= dx
+      ? toPtFit(x + dx * 0.5, y + 1.2, z + dz, dirSign, fit)
+      : toPtFit(x + 1.2, y + dy * 0.5, z + dz, dirSign, fit);
+  const flapB =
+    dy >= dx
+      ? toPtFit(x + dx * 0.5, y + dy - 1.2, z + dz, dirSign, fit)
+      : toPtFit(x + dx - 1.2, y + dy * 0.5, z + dz, dirSign, fit);
+
+  return (
+    <g opacity={opacity}>
+      <polygon
+        points={polyStr(sidePts)}
+        fill={colors.side}
+        stroke={colors.stroke}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points={polyStr([ftl, ftr, btr, btl])}
+        fill={colors.top}
+        stroke={colors.stroke}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+      {drawTopFlap && (
+        <line
+          x1={flapA.x}
+          y1={flapA.y}
+          x2={flapB.x}
+          y2={flapB.y}
+          stroke={colors.stroke}
+          strokeWidth={0.45}
+          opacity={0.35}
+        />
+      )}
+      <polygon
+        points={polyStr([fbl, fbr, ftr, ftl])}
+        fill={colors.front}
+        stroke={colors.stroke}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+    </g>
+  );
+}
+
+/**
+ * Palete PBR 3D: versão enxuta (3 Box3D) no panorama geral e completa (tacos + ripas) em modo foco.
+ */
+function Palete3D({
+  x,
+  y,
+  z,
+  dx,
+  dy,
+  dz,
+  dirSign,
+  fit,
+  detalhado,
+}: {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  dirSign: 1 | -1;
+  fit: Fit3d;
+  detalhado: boolean;
+}) {
+  const hBot = 2;
+  const hDeck = 3;
+  const hTaco = Math.max(3, dz - hBot - hDeck);
+
+  const sombraVao: CoresCaixa3d = {
+    top: '#6e502f',
+    front: '#4a341b',
+    side: '#3b2814',
+    stroke: '#3b2814',
+  };
+  const baseCor: CoresCaixa3d = {
+    top: '#c9a36a',
+    front: '#a98047',
+    side: '#8c6735',
+    stroke: '#6e502f',
+  };
+  const tampoCor: CoresCaixa3d = {
+    top: '#ebd5b0',
+    front: '#d9b782',
+    side: '#be9558',
+    stroke: '#785d3b',
+  };
+
+  if (!detalhado) {
+    return (
+      <g>
+        <Box3D x={x} y={y} z={z} dx={dx} dy={dy} dz={hBot} colors={baseCor} dirSign={dirSign} fit={fit} strokeWidth={0.5} />
+        <Box3D
+          x={x + 2}
+          y={y + 4}
+          z={z + hBot}
+          dx={Math.max(8, dx - 4)}
+          dy={Math.max(10, dy - 8)}
+          dz={hTaco}
+          colors={sombraVao}
+          dirSign={dirSign}
+          fit={fit}
+          strokeWidth={0.45}
+        />
+        <Box3D x={x} y={y} z={z + hBot + hTaco} dx={dx} dy={dy} dz={hDeck} colors={tampoCor} dirSign={dirSign} fit={fit} strokeWidth={0.55} />
+      </g>
+    );
+  }
+
+  const wTaco = Math.max(7, Math.round(dx * 0.14));
+  const dTaco = Math.max(8, Math.round(dy * 0.13));
+  const blocoCor: CoresCaixa3d = {
+    top: '#cfa974',
+    front: '#b88f54',
+    side: '#9a733e',
+    stroke: '#6e502f',
+  };
+  const frontBlocksX = [x, x + (dx - wTaco) / 2, x + dx - wTaco];
+  const orderedFrontX = dirSign === 1 ? frontBlocksX : [...frontBlocksX].reverse();
+  const xSideFace = dirSign === 1 ? x + dx - wTaco : x;
+
+  return (
+    <g>
+      <Box3D x={x} y={y} z={z} dx={dx} dy={dy} dz={hBot} colors={baseCor} dirSign={dirSign} fit={fit} strokeWidth={0.55} />
+      <Box3D
+        x={x + 2}
+        y={y + 6}
+        z={z + hBot}
+        dx={Math.max(8, dx - 4)}
+        dy={Math.max(10, dy - 12)}
+        dz={hTaco}
+        colors={sombraVao}
+        dirSign={dirSign}
+        fit={fit}
+        strokeWidth={0.45}
+      />
+      <Box3D x={xSideFace} y={y + dy - dTaco} z={z + hBot} dx={wTaco} dy={dTaco} dz={hTaco} colors={blocoCor} dirSign={dirSign} fit={fit} strokeWidth={0.5} />
+      <Box3D x={xSideFace} y={y + (dy - dTaco) / 2} z={z + hBot} dx={wTaco} dy={dTaco} dz={hTaco} colors={blocoCor} dirSign={dirSign} fit={fit} strokeWidth={0.5} />
+      {orderedFrontX.map((bx, bIdx) => (
+        <Box3D key={`taco-f-${bIdx}`} x={bx} y={y} z={z + hBot} dx={wTaco} dy={dTaco} dz={hTaco} colors={blocoCor} dirSign={dirSign} fit={fit} strokeWidth={0.5} />
+      ))}
+      <Box3D x={x} y={y} z={z + hBot + hTaco} dx={dx} dy={dy} dz={hDeck} colors={tampoCor} dirSign={dirSign} fit={fit} strokeWidth={0.65} />
+      {[0.25, 0.5, 0.75].map((frac) => {
+        const a = toPtFit(x + 2, y + dy * frac, z + dz, dirSign, fit);
+        const b = toPtFit(x + dx - 2, y + dy * frac, z + dz, dirSign, fit);
+        return (
+          <line
+            key={`ripa-${frac}`}
+            x1={a.x}
+            y1={a.y}
+            x2={b.x}
+            y2={b.y}
+            stroke="#9a7b4f"
+            strokeWidth={0.5}
+            opacity={0.55}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
+interface PrateleiraSvgCenaProps {
+  estruturaNome: string;
+  posicoes: PosicaoComItens[];
+  andaresAsc: number[];
+  andarEfetivo: number | 'ALL';
+  emFoco: boolean;
+  nivelUnico: boolean;
+  dirSign: 1 | -1;
+  termo: string;
+  zoomMobile: 'inteira' | 'ampliar';
+  modoQtd: 'estoque' | 'fisico' | 'capacidade';
+  layoutGeo: LayoutGeo3d;
+  zViewMin: number;
+  zViewMax: number;
+  fit: Fit3d;
+  colsOrdered: Array<{ col: string; x0: number; x1: number; depthCm: number }>;
+  postXs: number[];
+  layoutsPorVao: Map<string, VaoCache3d>;
+  onSelectPosicao: (pos: PosicaoComItens) => void;
+  onSlotHover: (
+    e: React.MouseEvent<SVGGElement>,
+    pos: PosicaoComItens,
+    acessoTxt: string,
+  ) => void;
+}
+
+const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
+  estruturaNome,
+  posicoes,
+  andaresAsc,
+  andarEfetivo,
+  emFoco,
+  nivelUnico,
+  dirSign,
+  termo,
+  zoomMobile,
+  modoQtd,
+  layoutGeo,
+  zViewMin,
+  zViewMax,
+  fit,
+  colsOrdered,
+  postXs,
+  layoutsPorVao,
+  onSelectPosicao,
+  onSlotHover,
+}: PrateleiraSvgCenaProps) {
+  const postThick = 7;
+  const beamThick = layoutGeo.vigaH;
+
+  return (
+    <svg
+      viewBox={`0 0 ${fit.vw} ${fit.vh}`}
+      className={
+        zoomMobile === 'ampliar'
+          ? 'min-w-[820px] w-[820px] md:min-w-0 md:w-full h-auto'
+          : 'w-full h-auto'
+      }
+      role="img"
+      aria-label={`Modelo 3D isométrico da prateleira ${estruturaNome}`}
+    >
+      {/* Piso sob a prateleira (visível no panorama ou ao focar Andar 1) */}
+      {(andarEfetivo === 'ALL' || andarEfetivo === layoutGeo.minAndar) && (
+        <polygon
+          points={polyStr([
+            toPtFit(-18, -12, 0, dirSign, fit),
+            toPtFit(layoutGeo.totalX + 18, -12, 0, dirSign, fit),
+            toPtFit(layoutGeo.totalX + 18, layoutGeo.maxDepth + 16, 0, dirSign, fit),
+            toPtFit(-18, layoutGeo.maxDepth + 16, 0, dirSign, fit),
+          ])}
+          fill="#f4f4f5"
+          stroke="#d4d4d8"
+          strokeWidth={1}
+        />
+      )}
+
+      {/* Montantes traseiros azuis + diagonais laterais */}
+      {postXs.map((px, i) => {
+        const pBase = toPtFit(px, layoutGeo.maxDepth, zViewMin, dirSign, fit);
+        const pTop = toPtFit(px, layoutGeo.maxDepth, zViewMax, dirSign, fit);
+        return (
+          <g key={`post-back-${i}`}>
+            <line
+              x1={pBase.x}
+              y1={pBase.y}
+              x2={pTop.x}
+              y2={pTop.y}
+              stroke="#1e40af"
+              strokeWidth={2.6}
+            />
+            {(i === 0 || i === postXs.length - 1) &&
+              andaresAsc.map((a) => {
+                const zb = layoutGeo.zBasePorAndar.get(a) ?? 0;
+                const h = layoutGeo.altPorAndar.get(a) ?? 74;
+                const f1 = toPtFit(px, 0, zb, dirSign, fit);
+                const b2 = toPtFit(px, layoutGeo.maxDepth, zb + h, dirSign, fit);
+                const b1 = toPtFit(px, layoutGeo.maxDepth, zb, dirSign, fit);
+                const f2 = toPtFit(px, 0, zb + h, dirSign, fit);
+                return (
+                  <g key={`brace-${i}-${a}`} opacity={0.48}>
+                    <line x1={f1.x} y1={f1.y} x2={b2.x} y2={b2.y} stroke="#1d4ed8" strokeWidth={1} />
+                    <line x1={b1.x} y1={b1.y} x2={f2.x} y2={f2.y} stroke="#1d4ed8" strokeWidth={1} />
+                  </g>
+                );
+              })}
+          </g>
+        );
+      })}
+
+      {/* Andares (de baixo para cima; Andar 1 direto no chão sem longarina) */}
+      {andaresAsc.map((andar) => {
+        const zFloor = layoutGeo.zBasePorAndar.get(andar) ?? 0;
+        const zTrayTop = layoutGeo.zTrayTopPorAndar.get(andar) ?? zFloor;
+        const ehChao = andar === layoutGeo.minAndar;
+        const altVao = layoutGeo.altPorAndar.get(andar) ?? 74;
+        const posAndar = posicoes.filter((p) => p.andar === andar);
+        const refPos = posAndar[0];
+        const acessoTxt =
+          (refPos?.cotaBaseCm ?? zFloor) < 120 ? 'Manual' : 'Empilhadeira';
+
+        const pLbl = toPtFit(-20, 0, zFloor + altVao * 0.45, dirSign, fit);
+
+        return (
+          <g key={`andar-3d-${andar}`}>
+            {!ehChao && (
+              <Box3D
+                x={0}
+                y={layoutGeo.maxDepth - 6}
+                z={zFloor}
+                dx={layoutGeo.totalX}
+                dy={6}
+                dz={beamThick}
+                colors={{
+                  top: '#d97706',
+                  front: '#b45309',
+                  side: '#92400e',
+                  stroke: '#78350f',
+                }}
+                dirSign={dirSign}
+                fit={fit}
+                strokeWidth={0.5}
+              />
+            )}
+
+            {colsOrdered.map((colMeta) => {
+              const slots = posAndar
+                .filter((p) => p.coluna === colMeta.col)
+                .sort((a, b) => (dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel));
+
+              const totalColWidth = colMeta.x1 - colMeta.x0;
+              const slotCount = Math.max(1, slots.length);
+              const slotW = totalColWidth / slotCount;
+
+              return slots.map((pos, sIdx) => {
+                const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
+                const sx = colMeta.x0 + orderIdx * slotW;
+                const casaBusca =
+                  termo !== '' &&
+                  (pos.codigo.toLowerCase().includes(termo) ||
+                    (pos.etiquetaLivre ?? '').toLowerCase().includes(termo) ||
+                    (pos.reservaMotivo ?? '').toLowerCase().includes(termo) ||
+                    pos.itens.some(
+                      (it) =>
+                        it.produtoCodigo.toLowerCase().includes(termo) ||
+                        it.produtoDescricao.toLowerCase().includes(termo),
+                    ));
+                const apagado = termo !== '' && !casaBusca;
+                const opVao = apagado ? 0.25 : 1;
+
+                const {
+                  pctMisto,
+                  alturaMistoCm: altMisto,
+                  ehMistoVazio: slotMistoVazio,
+                  ehReservadoVazio: slotReservadoVazio,
+                } = resumoTipoOcupacaoVao(pos, PALETE_H);
+                const pesoTxt =
+                  (pos.pesoTotalComPaleteKg ?? 0) > 0
+                    ? ` · ~${Math.round(pos.pesoTotalComPaleteKg ?? 0)} kg`
+                    : '';
+                const pCodigo = toPtFit(sx + slotW * 0.24, 4, zTrayTop + 3, dirSign, fit);
+                const pMistoLbl = toPtFit(sx + slotW * 0.5, 4, zTrayTop + PALETE_H + altMisto * 0.5, dirSign, fit);
+                const pResLbl = toPtFit(sx + slotW * 0.5, pos.comprimentoCm * 0.32, zTrayTop + 4, dirSign, fit);
+                const cachedVao = layoutsPorVao.get(pos.id);
+
+                return (
+                  <g
+                    key={pos.id}
+                    onClick={() => onSelectPosicao(pos)}
+                    onMouseEnter={(e) => onSlotHover(e, pos, acessoTxt)}
+                    className="cursor-pointer"
+                    opacity={opVao}
+                  >
+                    <title>
+                      {`Vão ${pos.codigo} · ${nivelUnico ? 'Pátio' : `Andar ${pos.andar}`} (${acessoTxt}) · ${
+                        slotMistoVazio
+                          ? `Palete Misto ~${pctMisto.toFixed(0)}%${pos.etiquetaLivre ? ` (${pos.etiquetaLivre})` : ''}`
+                          : slotReservadoVazio
+                            ? `Reservado${pos.reservaMotivo ? `: ${pos.reservaMotivo}` : ''}`
+                            : `${pos.larguraOcupadaCm.toFixed(0)}/${pos.larguraCm}cm · ${pos.totalCaixas} cx${pesoTxt}`
+                      }`}
+                    </title>
+
+                    <polygon
+                      points={polyStr([
+                        toPtFit(sx + 1, 2, zTrayTop, dirSign, fit),
+                        toPtFit(sx + slotW - 1, 2, zTrayTop, dirSign, fit),
+                        toPtFit(sx + slotW - 1, pos.comprimentoCm, zTrayTop, dirSign, fit),
+                        toPtFit(sx + 1, pos.comprimentoCm, zTrayTop, dirSign, fit),
+                      ])}
+                      fill={
+                        pos.temEstouro
+                          ? '#fef2f2'
+                          : casaBusca || slotReservadoVazio
+                            ? '#fef3c7'
+                            : '#ffffff'
+                      }
+                      fillOpacity={
+                        slotReservadoVazio ? 0.72 : pos.itens.length > 0 || slotMistoVazio ? 0.45 : 0.28
+                      }
+                      stroke={
+                        casaBusca
+                          ? '#18181b'
+                          : slotReservadoVazio
+                            ? '#d97706'
+                            : pos.compartilhadoFracionado
+                              ? '#71717a'
+                              : '#d4d4d8'
+                      }
+                      strokeWidth={casaBusca ? 1.8 : slotReservadoVazio ? 1.1 : 0.65}
+                      strokeDasharray={
+                        slotReservadoVazio
+                          ? '3 2'
+                          : pos.compartilhadoFracionado
+                            ? '2 2'
+                            : undefined
+                      }
+                    />
+
+                    {slotMistoVazio ? (
+                      <>
+                        <Palete3D
+                          x={sx + 3}
+                          y={4}
+                          z={zTrayTop}
+                          dx={Math.max(20, slotW - 6)}
+                          dy={Math.max(40, pos.comprimentoCm - 8)}
+                          dz={PALETE_H}
+                          dirSign={dirSign}
+                          fit={fit}
+                          detalhado={emFoco}
+                        />
+                        <Box3D
+                          x={sx + 8}
+                          y={10}
+                          z={zTrayTop + PALETE_H}
+                          dx={Math.max(16, slotW - 16)}
+                          dy={Math.max(24, pos.comprimentoCm - 20)}
+                          dz={altMisto}
+                          colors={{
+                            top: '#e7e5e4',
+                            front: '#d6d3d1',
+                            side: '#a8a29e',
+                            stroke: '#57534e',
+                          }}
+                          dirSign={dirSign}
+                          fit={fit}
+                          strokeWidth={0.65}
+                          opacity={0.94}
+                        />
+                        <text
+                          x={pMistoLbl.x}
+                          y={pMistoLbl.y}
+                          textAnchor="middle"
+                          fontSize={6.5}
+                          fontFamily="ui-monospace, monospace"
+                          fontWeight={700}
+                          fill="#292524"
+                          className="pointer-events-none"
+                        >
+                          MISTO
+                        </text>
+                      </>
+                    ) : slotReservadoVazio ? (
+                      <text
+                        x={pResLbl.x}
+                        y={pResLbl.y}
+                        textAnchor="middle"
+                        fontSize={7.2}
+                        fontFamily="ui-monospace, monospace"
+                        fontWeight={700}
+                        fill="#b45309"
+                        className="pointer-events-none"
+                      >
+                        {!emFoco ? `${pos.codigo} · RES` : 'RESERVADO'}
+                      </text>
+                    ) : pos.itens.length === 0 ? (
+                      !emFoco && (
+                        <text
+                          x={pCodigo.x}
+                          y={pCodigo.y}
+                          fontSize={7.5}
+                          fontFamily="ui-monospace, monospace"
+                          fill="#a1a1aa"
+                        >
+                          {pos.codigo}
+                        </text>
+                      )
+                    ) : (
+                      <>
+                        <Palete3D
+                          x={sx + 3}
+                          y={4}
+                          z={zTrayTop}
+                          dx={Math.max(20, slotW - 6)}
+                          dy={Math.max(40, pos.comprimentoCm - 8)}
+                          dz={PALETE_H}
+                          dirSign={dirSign}
+                          fit={fit}
+                          detalhado={emFoco}
+                        />
+                        {cachedVao &&
+                        (modoQtd === 'estoque' || modoQtd === 'fisico') &&
+                        cachedVao.layout.totalEstoqueVao === 0 ? (
+                          <g>
+                            <polygon
+                              points={polyStr([
+                                toPtFit(sx + 6, 8, zTrayTop + PALETE_H, dirSign, fit),
+                                toPtFit(sx + slotW - 6, 8, zTrayTop + PALETE_H, dirSign, fit),
+                                toPtFit(sx + slotW - 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + PALETE_H, dirSign, fit),
+                                toPtFit(sx + 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + PALETE_H, dirSign, fit),
+                              ])}
+                              fill="none"
+                              stroke="#a1a1aa"
+                              strokeWidth={0.8}
+                              strokeDasharray="3 2"
+                            />
+                            <text
+                              x={toPtFit(sx + slotW * 0.46, pos.comprimentoCm * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).x}
+                              y={toPtFit(sx + slotW * 0.46, pos.comprimentoCm * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).y}
+                              textAnchor="middle"
+                              fontSize={6.6}
+                              fontFamily="ui-monospace, monospace"
+                              fontWeight={600}
+                              fill="#71717a"
+                            >
+                              0 cx
+                            </text>
+                          </g>
+                        ) : (
+                          <g>
+                            {(cachedVao?.caixas ?? []).map((box, bIdx) => (
+                              <Box3D
+                                key={`cx-${pos.id}-${bIdx}`}
+                                x={box.x}
+                                y={box.y}
+                                z={box.z}
+                                dx={box.dx}
+                                dy={box.dy}
+                                dz={box.dz}
+                                colors={box.cor}
+                                dirSign={dirSign}
+                                fit={fit}
+                                strokeWidth={emFoco ? 0.68 : 0.5}
+                                drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
+                              />
+                            ))}
+                          </g>
+                        )}
+                      </>
+                    )}
+                  </g>
+                );
+              });
+            })}
+
+            {!ehChao && (
+              <Box3D
+                x={0}
+                y={0}
+                z={zFloor}
+                dx={layoutGeo.totalX}
+                dy={6}
+                dz={beamThick}
+                colors={{
+                  top: '#fbbf24',
+                  front: '#f59e0b',
+                  side: '#d97706',
+                  stroke: '#b45309',
+                }}
+                dirSign={dirSign}
+                fit={fit}
+                strokeWidth={0.65}
+              />
+            )}
+
+            {emFoco &&
+              colsOrdered.map((colMeta) => {
+                const slots = posAndar
+                  .filter((p) => p.coluna === colMeta.col)
+                  .sort((a, b) => (dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel));
+                const totalColWidth = colMeta.x1 - colMeta.x0;
+                const slotCount = Math.max(1, slots.length);
+                const slotW = totalColWidth / slotCount;
+                return slots.map((pos, sIdx) => {
+                  const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
+                  const sx = colMeta.x0 + orderIdx * slotW;
+                  const ptSlot = ehChao
+                    ? toPtFit(sx + slotW * 0.5, -5, 0, dirSign, fit)
+                    : toPtFit(sx + slotW * 0.5, -0.4, zFloor + 2.2, dirSign, fit);
+                  return (
+                    <text
+                      key={`foco-lbl-${pos.id}`}
+                      x={ptSlot.x}
+                      y={ptSlot.y}
+                      textAnchor="middle"
+                      fontSize={8.2}
+                      fontFamily="ui-monospace, monospace"
+                      fontWeight={700}
+                      fill={ehChao ? '#3f3f46' : '#78350f'}
+                      className="pointer-events-none"
+                    >
+                      {pos.codigo}
+                    </text>
+                  );
+                });
+              })}
+
+            <text
+              x={fit.lblX}
+              y={pLbl.y}
+              textAnchor="end"
+              fontSize={8.8}
+              fontFamily="ui-sans-serif, system-ui, sans-serif"
+              fontWeight={700}
+              fill="#27272a"
+            >
+              {nivelUnico ? 'Pátio' : `Andar ${andar}`}
+            </text>
+            <text
+              x={fit.lblX}
+              y={pLbl.y + 10}
+              textAnchor="end"
+              fontSize={7.4}
+              fontFamily="ui-monospace, monospace"
+              fill={acessoTxt === 'Manual' ? '#15803d' : '#52525b'}
+            >
+              {acessoTxt}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Montantes frontais azuis */}
+      {postXs.map((px, i) => (
+        <Box3D
+          key={`post-front-${i}`}
+          x={px - postThick / 2}
+          y={-1}
+          z={zViewMin}
+          dx={postThick}
+          dy={7}
+          dz={Math.max(10, zViewMax - zViewMin)}
+          colors={{
+            top: '#3b82f6',
+            front: '#1d4ed8',
+            side: '#1e3a8a',
+            stroke: '#1e3a8a',
+          }}
+          dirSign={dirSign}
+          fit={fit}
+          strokeWidth={0.6}
+        />
+      ))}
+
+      {/* Rótulos das colunas acima da prateleira */}
+      {layoutGeo.xCols.map((c) => {
+        const pTop = toPtFit(
+          (c.x0 + c.x1) / 2,
+          layoutGeo.maxDepth * 0.65,
+          zViewMax + 34,
+          dirSign,
+          fit,
+        );
+        return (
+          <text
+            key={`col-lbl-${c.col}`}
+            x={pTop.x}
+            y={pTop.y}
+            textAnchor="middle"
+            fontSize={11.5}
+            fontFamily="ui-monospace, monospace"
+            fontWeight={700}
+            fill="#18181b"
+          >
+            {c.col}
+          </text>
+        );
+      })}
+    </svg>
+  );
+});
 
 /**
  * Modelo 3D isométrico/axonométrico em SVG leve da prateleira completa:
@@ -61,6 +818,7 @@ export function DesenhoPrateleira3dSvg({
     acessoTxt: string;
   } | null>(null);
   const svgContainerRef = useRef<HTMLDivElement | null>(null);
+  const tooltipWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const termo = termoBusca.trim().toLowerCase();
   const dirSign: 1 | -1 = angulo === 'dir' ? 1 : -1;
@@ -80,14 +838,12 @@ export function DesenhoPrateleira3dSvg({
     return m;
   }, [caixas]);
 
-  // Ordenar andares de baixo para cima (painter's algorithm)
   const andaresAsc = useMemo(() => {
     const asc = [...andares].sort((a, b) => a - b);
     return andarEfetivo === 'ALL' ? asc : asc.filter((a) => a === andarEfetivo);
   }, [andares, andarEfetivo]);
 
-  // Dimensões reais em cm; Andar 1 fica direto no chão (z=0, sem longarina embaixo)
-  const layoutGeo = useMemo(() => {
+  const layoutGeo = useMemo<LayoutGeo3d>(() => {
     const allAsc = [...andares].sort((a, b) => a - b);
     const minAndar = allAsc[0] ?? 1;
     const zBasePorAndar = new Map<number, number>();
@@ -145,7 +901,6 @@ export function DesenhoPrateleira3dSvg({
     };
   }, [andares, colunas, posicoes, estrutura]);
 
-  // Janela vertical para aplicar zoom automático ao focar 1 andar
   const { zViewMin, zViewMax } = useMemo(() => {
     if (andarEfetivo === 'ALL') {
       return { zViewMin: 0, zViewMax: layoutGeo.totalZ };
@@ -159,21 +914,13 @@ export function DesenhoPrateleira3dSvg({
     };
   }, [andarEfetivo, layoutGeo]);
 
-  // Projeção axonométrica nivelada para prateleiras largas
-  const proj = (x: number, y: number, z: number) => {
-    const px = x * 0.96 + dirSign * y * 0.62;
-    const py = -z - y * 0.42;
-    return { x: px, y: py };
-  };
-
-  // Ajustar bounding box ao viewBox fixo (980px largura, altura adaptativa)
-  const fit = useMemo(() => {
+  const fit = useMemo<Fit3d>(() => {
     const { totalX, maxDepth } = layoutGeo;
     const corners: Array<{ x: number; y: number }> = [];
     for (const x of [0, totalX]) {
       for (const y of [0, maxDepth]) {
         for (const z of [zViewMin, zViewMax]) {
-          corners.push(proj(x, y, z));
+          corners.push(projAxon(x, y, z, dirSign));
         }
       }
     }
@@ -201,253 +948,11 @@ export function DesenhoPrateleira3dSvg({
     return { scale: scaleFinal, offsetX, offsetY, vw: 980, vh: vhFinal, lblX };
   }, [layoutGeo, dirSign, zViewMin, zViewMax]);
 
-  const toPt = (x: number, y: number, z: number) => {
-    const p = proj(x, y, z);
-    return {
-      x: fit.offsetX + p.x * fit.scale,
-      y: fit.offsetY + p.y * fit.scale,
-    };
-  };
-
-  const poly = (pts: Array<{ x: number; y: number }>) =>
-    pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-  const Box3D = ({
-    x,
-    y,
-    z,
-    dx,
-    dy,
-    dz,
-    colors,
-    strokeWidth = 0.85,
-    opacity = 1,
-    drawTopFlap = false,
-  }: {
-    x: number;
-    y: number;
-    z: number;
-    dx: number;
-    dy: number;
-    dz: number;
-    colors: CoresCaixa3d;
-    strokeWidth?: number;
-    opacity?: number;
-    drawTopFlap?: boolean;
-  }) => {
-    const fbl = toPt(x, y, z);
-    const fbr = toPt(x + dx, y, z);
-    const ftl = toPt(x, y, z + dz);
-    const ftr = toPt(x + dx, y, z + dz);
-    const btl = toPt(x, y + dy, z + dz);
-    const btr = toPt(x + dx, y + dy, z + dz);
-
-    const sidePts =
-      dirSign === 1
-        ? [fbr, toPt(x + dx, y + dy, z), btr, ftr]
-        : [toPt(x, y + dy, z), fbl, ftl, btl];
-
-    const flapA =
-      dy >= dx
-        ? toPt(x + dx * 0.5, y + 1.2, z + dz)
-        : toPt(x + 1.2, y + dy * 0.5, z + dz);
-    const flapB =
-      dy >= dx
-        ? toPt(x + dx * 0.5, y + dy - 1.2, z + dz)
-        : toPt(x + dx - 1.2, y + dy * 0.5, z + dz);
-
-    return (
-      <g opacity={opacity}>
-        {/* Face lateral visível */}
-        <polygon
-          points={poly(sidePts)}
-          fill={colors.side}
-          stroke={colors.stroke}
-          strokeWidth={strokeWidth}
-          strokeLinejoin="round"
-        />
-        {/* Tampa / topo */}
-        <polygon
-          points={poly([ftl, ftr, btr, btl])}
-          fill={colors.top}
-          stroke={colors.stroke}
-          strokeWidth={strokeWidth}
-          strokeLinejoin="round"
-        />
-        {drawTopFlap && (
-          <line
-            x1={flapA.x}
-            y1={flapA.y}
-            x2={flapB.x}
-            y2={flapB.y}
-            stroke={colors.stroke}
-            strokeWidth={0.45}
-            opacity={0.35}
-          />
-        )}
-        {/* Face frontal */}
-        <polygon
-          points={poly([fbl, fbr, ftr, ftl])}
-          fill={colors.front}
-          stroke={colors.stroke}
-          strokeWidth={strokeWidth}
-          strokeLinejoin="round"
-        />
-      </g>
-    );
-  };
-
-  /**
-   * Palete PBR 3D realista com tábuas de base, 3 tacos com vãos de garfo vazados e tampo ripado.
-   */
-  const Palete3D = ({
-    x,
-    y,
-    z,
-    dx,
-    dy,
-    dz,
-  }: {
-    x: number;
-    y: number;
-    z: number;
-    dx: number;
-    dy: number;
-    dz: number;
-  }) => {
-    const hBot = 2;
-    const hDeck = 3;
-    const hTaco = Math.max(3, dz - hBot - hDeck);
-    const wTaco = Math.max(7, Math.round(dx * 0.14));
-    const dTaco = Math.max(8, Math.round(dy * 0.13));
-
-    const blocoCor: CoresCaixa3d = {
-      top: '#cfa974',
-      front: '#b88f54',
-      side: '#9a733e',
-      stroke: '#6e502f',
-    };
-    const sombraVao: CoresCaixa3d = {
-      top: '#6e502f',
-      front: '#4a341b',
-      side: '#3b2814',
-      stroke: '#3b2814',
-    };
-
-    const frontBlocksX = [x, x + (dx - wTaco) / 2, x + dx - wTaco];
-    const orderedFrontX = dirSign === 1 ? frontBlocksX : [...frontBlocksX].reverse();
-    const xSideFace = dirSign === 1 ? x + dx - wTaco : x;
-
-    return (
-      <g>
-        <Box3D
-          x={x}
-          y={y}
-          z={z}
-          dx={dx}
-          dy={dy}
-          dz={hBot}
-          colors={{
-            top: '#c9a36a',
-            front: '#a98047',
-            side: '#8c6735',
-            stroke: '#6e502f',
-          }}
-          strokeWidth={0.55}
-        />
-
-        <Box3D
-          x={x + 2}
-          y={y + 6}
-          z={z + hBot}
-          dx={Math.max(8, dx - 4)}
-          dy={Math.max(10, dy - 12)}
-          dz={hTaco}
-          colors={sombraVao}
-          strokeWidth={0.45}
-        />
-
-        <Box3D
-          x={xSideFace}
-          y={y + dy - dTaco}
-          z={z + hBot}
-          dx={wTaco}
-          dy={dTaco}
-          dz={hTaco}
-          colors={blocoCor}
-          strokeWidth={0.5}
-        />
-        <Box3D
-          x={xSideFace}
-          y={y + (dy - dTaco) / 2}
-          z={z + hBot}
-          dx={wTaco}
-          dy={dTaco}
-          dz={hTaco}
-          colors={blocoCor}
-          strokeWidth={0.5}
-        />
-
-        {orderedFrontX.map((bx, bIdx) => (
-          <Box3D
-            key={`taco-f-${bIdx}`}
-            x={bx}
-            y={y}
-            z={z + hBot}
-            dx={wTaco}
-            dy={dTaco}
-            dz={hTaco}
-            colors={blocoCor}
-            strokeWidth={0.5}
-          />
-        ))}
-
-        <Box3D
-          x={x}
-          y={y}
-          z={z + hBot + hTaco}
-          dx={dx}
-          dy={dy}
-          dz={hDeck}
-          colors={{
-            top: '#ebd5b0',
-            front: '#d9b782',
-            side: '#be9558',
-            stroke: '#785d3b',
-          }}
-          strokeWidth={0.65}
-        />
-
-        {[0.25, 0.5, 0.75].map((frac) => {
-          const a = toPt(x + 2, y + dy * frac, z + dz);
-          const b = toPt(x + dx - 2, y + dy * frac, z + dz);
-          return (
-            <line
-              key={`ripa-${frac}`}
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke="#9a7b4f"
-              strokeWidth={0.5}
-              opacity={0.55}
-            />
-          );
-        })}
-      </g>
-    );
-  };
-
-  // Ordem de desenho das colunas respeitando oclusão do ângulo escolhido
   const colsOrdered = useMemo(
     () => (dirSign === 1 ? layoutGeo.xCols : [...layoutGeo.xCols].reverse()),
     [layoutGeo.xCols, dirSign],
   );
 
-  const postThick = 7;
-  const beamThick = layoutGeo.vigaH;
-
-  // X das divisórias (montantes entre colunas)
   const postXs = useMemo(() => {
     const xs: number[] = [0];
     for (const c of layoutGeo.xCols) {
@@ -456,133 +961,121 @@ export function DesenhoPrateleira3dSvg({
     return dirSign === 1 ? xs : [...xs].reverse();
   }, [layoutGeo.xCols, dirSign]);
 
-  const tooltipWrapperRef = useRef<HTMLDivElement | null>(null);
+  // Pré-calcula layout 3D e ordenação de caixas de TODOS os vãos ocupados apenas quando dados/modo/ângulo mudam
+  const layoutsPorVao = useMemo(() => {
+    const mapa = new Map<string, VaoCache3d>();
+    const colGeoPorCol = new Map(layoutGeo.xCols.map((c) => [c.col, c]));
 
-  const handleSlotHover = (
-    e: React.MouseEvent<SVGGElement>,
-    pos: PosicaoComItens,
-    acessoTxt: string,
-  ) => {
-    const box = tooltipWrapperRef.current?.getBoundingClientRect();
-    if (!box || box.width === 0 || box.height === 0) return;
-    const relX = e.clientX - box.left;
-    const relY = e.clientY - box.top;
-    setHoveredSlot({
-      pos,
-      leftPx: Math.max(12, Math.min(box.width - 12, relX)),
-      topPx: Math.max(12, Math.min(box.height - 12, relY)),
-      flipLeft: relX > box.width * 0.6,
-      flipUp: relY > box.height * 0.45,
-      acessoTxt,
-    });
-  };
+    const porAndarCol = new Map<string, PosicaoComItens[]>();
+    for (const pos of posicoes) {
+      if (pos.itens.length === 0) continue;
+      const k = `${pos.andar}:${pos.coluna}`;
+      const arr = porAndarCol.get(k);
+      if (arr) arr.push(pos);
+      else porAndarCol.set(k, [pos]);
+    }
 
-  const renderSlotBoxes = (
-    pos: PosicaoComItens,
-    sx: number,
-    slotW: number,
-    zTrayTop: number,
-    paleteH: number,
-    altVao: number,
-  ) => {
-    const hDisp = Math.max(10, altVao - paleteH);
-    const layout = gerarLayoutVao3d({
-      posicao: pos,
-      saldos,
-      caixaPorId,
-      modoQtd,
-      usarAmarracao: true,
-      zBase: 0,
-      alturaMaxCaixasCm: hDisp,
-      aplicarCulling: true,
-      dirSign,
-    });
+    // Mapeia slots por (andar, coluna) considerando todos os vãos (inclusive vazios) para calcular sx e slotW corretos
+    const todosPorAndarCol = new Map<string, PosicaoComItens[]>();
+    for (const pos of posicoes) {
+      const k = `${pos.andar}:${pos.coluna}`;
+      const arr = todosPorAndarCol.get(k);
+      if (arr) arr.push(pos);
+      else todosPorAndarCol.set(k, [pos]);
+    }
 
-    if ((modoQtd === 'estoque' || modoQtd === 'fisico') && layout.totalEstoqueVao === 0) {
-      const pText = toPt(sx + slotW * 0.46, pos.comprimentoCm * 0.42, zTrayTop + paleteH + 2);
-      return (
-        <g>
-          <polygon
-            points={poly([
-              toPt(sx + 6, 8, zTrayTop + paleteH),
-              toPt(sx + slotW - 6, 8, zTrayTop + paleteH),
-              toPt(sx + slotW - 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + paleteH),
-              toPt(sx + 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + paleteH),
-            ])}
-            fill="none"
-            stroke="#a1a1aa"
-            strokeWidth={0.8}
-            strokeDasharray="3 2"
-          />
-          <text
-            x={pText.x}
-            y={pText.y}
-            textAnchor="middle"
-            fontSize={6.6}
-            fontFamily="ui-monospace, monospace"
-            fontWeight={600}
-            fill="#71717a"
-          >
-            0 cx
-          </text>
-        </g>
+    for (const [key, slotsOcupados] of porAndarCol.entries()) {
+      const slotsTodos = [...(todosPorAndarCol.get(key) ?? slotsOcupados)].sort((a, b) =>
+        dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel,
       );
-    }
+      const colMeta = colGeoPorCol.get(slotsOcupados[0].coluna);
+      if (!colMeta) continue;
+      const totalColWidth = colMeta.x1 - colMeta.x0;
+      const slotCount = Math.max(1, slotsTodos.length);
+      const slotW = totalColWidth / slotCount;
+      const zTrayTop = layoutGeo.zTrayTopPorAndar.get(slotsOcupados[0].andar) ?? 0;
+      const altVao = layoutGeo.altPorAndar.get(slotsOcupados[0].andar) ?? 74;
+      const hDisp = Math.max(10, altVao - PALETE_H);
 
-    const visW = Math.max(20, slotW - 6);
-    const visD = Math.max(30, pos.comprimentoCm - 10);
-    const scaleX = visW / layout.wVao;
-    const scaleY = visD / layout.dVao;
-
-    const todasCaixas: Array<Caixa3dInstancia & { cor: CoresItem3d }> = [];
-    for (const itemLayout of layout.itens) {
-      const prodMeta = prodPorCodigo.get(itemLayout.item.produtoCodigo);
-      const estouro = itemLayout.item.estouroAltura || pos.temEstouro;
-      for (const box of itemLayout.caixas) {
-        todasCaixas.push({
-          ...box,
-          x: sx + 3 + box.x * scaleX,
-          y: 5 + box.y * scaleY,
-          z: zTrayTop + paleteH + box.z,
-          dx: box.dx * scaleX,
-          dy: box.dy * scaleY,
-          dz: box.dz,
-          cor: coresItemVao3d(
-            itemLayout.itemIndex,
-            layout.itens.length,
-            estouro,
-            Boolean(prodMeta?.ehColoracao),
-            Boolean(prodMeta?.ehKit),
-            box.rotacionada,
-          ),
+      slotsTodos.forEach((pos, sIdx) => {
+        if (pos.itens.length === 0) return;
+        const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
+        const sx = colMeta.x0 + orderIdx * slotW;
+        const layout = gerarLayoutVao3d({
+          posicao: pos,
+          saldos,
+          caixaPorId,
+          modoQtd,
+          usarAmarracao: true,
+          zBase: 0,
+          alturaMaxCaixasCm: hDisp,
+          aplicarCulling: true,
+          dirSign,
         });
-      }
+
+        const visW = Math.max(20, slotW - 6);
+        const visD = Math.max(30, pos.comprimentoCm - 10);
+        const scaleX = visW / layout.wVao;
+        const scaleY = visD / layout.dVao;
+
+        const todasCaixas: Array<Caixa3dInstancia & { cor: CoresItem3d }> = [];
+        for (const itemLayout of layout.itens) {
+          const prodMeta = prodPorCodigo.get(itemLayout.item.produtoCodigo);
+          const estouro = itemLayout.item.estouroAltura || pos.temEstouro;
+          for (const box of itemLayout.caixas) {
+            todasCaixas.push({
+              ...box,
+              x: sx + 3 + box.x * scaleX,
+              y: 5 + box.y * scaleY,
+              z: zTrayTop + PALETE_H + box.z,
+              dx: box.dx * scaleX,
+              dy: box.dy * scaleY,
+              dz: box.dz,
+              cor: coresItemVao3d(
+                itemLayout.itemIndex,
+                layout.itens.length,
+                estouro,
+                Boolean(prodMeta?.ehColoracao),
+                Boolean(prodMeta?.ehKit),
+                box.rotacionada,
+              ),
+            });
+          }
+        }
+
+        mapa.set(pos.id, {
+          layout,
+          caixas: ordenarCaixas3dPorCamera(todasCaixas, dirSign === 1 ? 35 : -35),
+        });
+      });
     }
 
-    const ordenadas = ordenarCaixas3dPorCamera(
-      todasCaixas,
-      dirSign === 1 ? 35 : -35,
-    );
+    return mapa;
+  }, [posicoes, saldos, caixaPorId, modoQtd, dirSign, layoutGeo, prodPorCodigo]);
 
-    return (
-      <g>
-        {ordenadas.map((box, bIdx) => (
-          <Box3D
-            key={`cx-${pos.id}-${bIdx}`}
-            x={box.x}
-            y={box.y}
-            z={box.z}
-            dx={box.dx}
-            dy={box.dy}
-            dz={box.dz}
-            colors={box.cor}
-            strokeWidth={emFoco ? 0.68 : 0.5}
-            drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
-          />
-        ))}
-      </g>
-    );
-  };
+  const handleSlotHover = useCallback(
+    (
+      e: React.MouseEvent<SVGGElement>,
+      pos: PosicaoComItens,
+      acessoTxt: string,
+    ) => {
+      const box = tooltipWrapperRef.current?.getBoundingClientRect();
+      if (!box || box.width === 0 || box.height === 0) return;
+      const relX = e.clientX - box.left;
+      const relY = e.clientY - box.top;
+      setHoveredSlot({
+        pos,
+        leftPx: Math.max(12, Math.min(box.width - 12, relX)),
+        topPx: Math.max(12, Math.min(box.height - 12, relY)),
+        flipLeft: relX > box.width * 0.6,
+        flipUp: relY > box.height * 0.45,
+        acessoTxt,
+      });
+    },
+    [],
+  );
+
+  const hoverLayout = hoveredSlot ? layoutsPorVao.get(hoveredSlot.pos.id)?.layout : undefined;
 
   return (
     <div className="panel-card !p-3 space-y-2">
@@ -713,412 +1206,27 @@ export function DesenhoPrateleira3dSvg({
             zoomMobile === 'ampliar' ? 'overflow-x-auto md:overflow-hidden' : 'overflow-hidden'
           }`}
         >
-        <svg
-          viewBox={`0 0 ${fit.vw} ${fit.vh}`}
-          className={
-            zoomMobile === 'ampliar'
-              ? 'min-w-[820px] w-[820px] md:min-w-0 md:w-full h-auto'
-              : 'w-full h-auto'
-          }
-          role="img"
-          aria-label={`Modelo 3D isométrico da prateleira ${estrutura?.nome ?? ''}`}
-        >
-          {/* Piso sob a prateleira (visível no panorama ou ao focar Andar 1) */}
-          {(andarEfetivo === 'ALL' || andarEfetivo === layoutGeo.minAndar) && (
-            <polygon
-              points={poly([
-                toPt(-18, -12, 0),
-                toPt(layoutGeo.totalX + 18, -12, 0),
-                toPt(layoutGeo.totalX + 18, layoutGeo.maxDepth + 16, 0),
-                toPt(-18, layoutGeo.maxDepth + 16, 0),
-              ])}
-              fill="#f4f4f5"
-              stroke="#d4d4d8"
-              strokeWidth={1}
-            />
-          )}
-
-          {/* Montantes traseiros azuis + diagonais laterais */}
-          {postXs.map((px, i) => {
-            const pBase = toPt(px, layoutGeo.maxDepth, zViewMin);
-            const pTop = toPt(px, layoutGeo.maxDepth, zViewMax);
-            return (
-              <g key={`post-back-${i}`}>
-                <line
-                  x1={pBase.x}
-                  y1={pBase.y}
-                  x2={pTop.x}
-                  y2={pTop.y}
-                  stroke="#1e40af"
-                  strokeWidth={2.6}
-                />
-                {(i === 0 || i === postXs.length - 1) &&
-                  andaresAsc.map((a) => {
-                    const zb = layoutGeo.zBasePorAndar.get(a) ?? 0;
-                    const h = layoutGeo.altPorAndar.get(a) ?? 74;
-                    const f1 = toPt(px, 0, zb);
-                    const b2 = toPt(px, layoutGeo.maxDepth, zb + h);
-                    const b1 = toPt(px, layoutGeo.maxDepth, zb);
-                    const f2 = toPt(px, 0, zb + h);
-                    return (
-                      <g key={`brace-${i}-${a}`} opacity={0.48}>
-                        <line
-                          x1={f1.x}
-                          y1={f1.y}
-                          x2={b2.x}
-                          y2={b2.y}
-                          stroke="#1d4ed8"
-                          strokeWidth={1}
-                        />
-                        <line
-                          x1={b1.x}
-                          y1={b1.y}
-                          x2={f2.x}
-                          y2={f2.y}
-                          stroke="#1d4ed8"
-                          strokeWidth={1}
-                        />
-                      </g>
-                    );
-                  })}
-              </g>
-            );
-          })}
-
-          {/* Andares (de baixo para cima; Andar 1 direto no chão sem longarina) */}
-          {andaresAsc.map((andar) => {
-            const zFloor = layoutGeo.zBasePorAndar.get(andar) ?? 0;
-            const zTrayTop = layoutGeo.zTrayTopPorAndar.get(andar) ?? zFloor;
-            const ehChao = andar === layoutGeo.minAndar;
-            const altVao = layoutGeo.altPorAndar.get(andar) ?? 74;
-            const posAndar = posicoes.filter((p) => p.andar === andar);
-            const refPos = posAndar[0];
-            const acessoTxt =
-              (refPos?.cotaBaseCm ?? zFloor) < 120 ? 'Manual' : 'Empilhadeira';
-
-            const pLbl = toPt(-20, 0, zFloor + altVao * 0.45);
-
-            return (
-              <g key={`andar-3d-${andar}`}>
-                {/* Longarina traseira somente a partir do Andar 2 */}
-                {!ehChao && (
-                  <Box3D
-                    x={0}
-                    y={layoutGeo.maxDepth - 6}
-                    z={zFloor}
-                    dx={layoutGeo.totalX}
-                    dy={6}
-                    dz={beamThick}
-                    colors={{
-                      top: '#d97706',
-                      front: '#b45309',
-                      side: '#92400e',
-                      stroke: '#78350f',
-                    }}
-                    strokeWidth={0.5}
-                  />
-                )}
-
-                {/* Vãos por coluna na ordem de oclusão */}
-                {colsOrdered.map((colMeta) => {
-                  const slots = posAndar
-                    .filter((p) => p.coluna === colMeta.col)
-                    .sort((a, b) => (dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel));
-
-                  const totalColWidth = colMeta.x1 - colMeta.x0;
-                  const slotCount = Math.max(1, slots.length);
-                  const slotW = totalColWidth / slotCount;
-
-                  return slots.map((pos, sIdx) => {
-                    const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
-                    const sx = colMeta.x0 + orderIdx * slotW;
-                    const casaBusca =
-                      termo !== '' &&
-                      (pos.codigo.toLowerCase().includes(termo) ||
-                        (pos.etiquetaLivre ?? '').toLowerCase().includes(termo) ||
-                        (pos.reservaMotivo ?? '').toLowerCase().includes(termo) ||
-                        pos.itens.some(
-                          (it) =>
-                            it.produtoCodigo.toLowerCase().includes(termo) ||
-                            it.produtoDescricao.toLowerCase().includes(termo),
-                        ));
-                    const apagado = termo !== '' && !casaBusca;
-                    const opVao = apagado ? 0.25 : 1;
-
-                    const paleteH = 11;
-                    const {
-                      pctMisto,
-                      alturaMistoCm: altMisto,
-                      ehMistoVazio: slotMistoVazio,
-                      ehReservadoVazio: slotReservadoVazio,
-                    } = resumoTipoOcupacaoVao(pos, paleteH);
-                    const pesoTxt =
-                      (pos.pesoTotalComPaleteKg ?? 0) > 0
-                        ? ` · ~${Math.round(pos.pesoTotalComPaleteKg ?? 0)} kg`
-                        : '';
-                    const pCodigo = toPt(sx + slotW * 0.24, 4, zTrayTop + 3);
-                    const pMistoLbl = toPt(sx + slotW * 0.5, 4, zTrayTop + paleteH + altMisto * 0.5);
-                    const pResLbl = toPt(sx + slotW * 0.5, pos.comprimentoCm * 0.32, zTrayTop + 4);
-
-                    return (
-                      <g
-                        key={pos.id}
-                        onClick={() => onSelectPosicao(pos)}
-                        onMouseEnter={(e) => handleSlotHover(e, pos, acessoTxt)}
-                        onMouseMove={(e) => handleSlotHover(e, pos, acessoTxt)}
-                        className="cursor-pointer"
-                        opacity={opVao}
-                      >
-                        <title>
-                          {`Vão ${pos.codigo} · ${nivelUnico ? 'Pátio' : `Andar ${pos.andar}`} (${acessoTxt}) · ${
-                            slotMistoVazio
-                              ? `Palete Misto ~${pctMisto.toFixed(0)}%${pos.etiquetaLivre ? ` (${pos.etiquetaLivre})` : ''}`
-                              : slotReservadoVazio
-                                ? `Reservado${pos.reservaMotivo ? `: ${pos.reservaMotivo}` : ''}`
-                                : `${pos.larguraOcupadaCm.toFixed(0)}/${pos.larguraCm}cm · ${pos.totalCaixas} cx${pesoTxt}`
-                          }`}
-                        </title>
-
-                        {/* Contorno do vão */}
-                        <polygon
-                          points={poly([
-                            toPt(sx + 1, 2, zTrayTop),
-                            toPt(sx + slotW - 1, 2, zTrayTop),
-                            toPt(sx + slotW - 1, pos.comprimentoCm, zTrayTop),
-                            toPt(sx + 1, pos.comprimentoCm, zTrayTop),
-                          ])}
-                          fill={
-                            pos.temEstouro
-                              ? '#fef2f2'
-                              : casaBusca || slotReservadoVazio
-                                ? '#fef3c7'
-                                : '#ffffff'
-                          }
-                          fillOpacity={
-                            slotReservadoVazio ? 0.72 : pos.itens.length > 0 || slotMistoVazio ? 0.45 : 0.28
-                          }
-                          stroke={
-                            casaBusca
-                              ? '#18181b'
-                              : slotReservadoVazio
-                                ? '#d97706'
-                                : pos.compartilhadoFracionado
-                                  ? '#71717a'
-                                  : '#d4d4d8'
-                          }
-                          strokeWidth={casaBusca ? 1.8 : slotReservadoVazio ? 1.1 : 0.65}
-                          strokeDasharray={
-                            slotReservadoVazio
-                              ? '3 2'
-                              : pos.compartilhadoFracionado
-                                ? '2 2'
-                                : undefined
-                          }
-                        />
-
-                        {slotMistoVazio ? (
-                          <>
-                            <Palete3D
-                              x={sx + 3}
-                              y={4}
-                              z={zTrayTop}
-                              dx={Math.max(20, slotW - 6)}
-                              dy={Math.max(40, pos.comprimentoCm - 8)}
-                              dz={paleteH}
-                            />
-                            <Box3D
-                              x={sx + 8}
-                              y={10}
-                              z={zTrayTop + paleteH}
-                              dx={Math.max(16, slotW - 16)}
-                              dy={Math.max(24, pos.comprimentoCm - 20)}
-                              dz={altMisto}
-                              colors={{
-                                top: '#e7e5e4',
-                                front: '#d6d3d1',
-                                side: '#a8a29e',
-                                stroke: '#57534e',
-                              }}
-                              strokeWidth={0.65}
-                              opacity={0.94}
-                            />
-                            <text
-                              x={pMistoLbl.x}
-                              y={pMistoLbl.y}
-                              textAnchor="middle"
-                              fontSize={6.5}
-                              fontFamily="ui-monospace, monospace"
-                              fontWeight={700}
-                              fill="#292524"
-                              className="pointer-events-none"
-                            >
-                              MISTO
-                            </text>
-                          </>
-                        ) : slotReservadoVazio ? (
-                          <text
-                            x={pResLbl.x}
-                            y={pResLbl.y}
-                            textAnchor="middle"
-                            fontSize={7.2}
-                            fontFamily="ui-monospace, monospace"
-                            fontWeight={700}
-                            fill="#b45309"
-                            className="pointer-events-none"
-                          >
-                            {!emFoco ? `${pos.codigo} · RES` : 'RESERVADO'}
-                          </text>
-                        ) : pos.itens.length === 0 ? (
-                          !emFoco && (
-                            <text
-                              x={pCodigo.x}
-                              y={pCodigo.y}
-                              fontSize={7.5}
-                              fontFamily="ui-monospace, monospace"
-                              fill="#a1a1aa"
-                            >
-                              {pos.codigo}
-                            </text>
-                          )
-                        ) : (
-                          <>
-                            <Palete3D
-                              x={sx + 3}
-                              y={4}
-                              z={zTrayTop}
-                              dx={Math.max(20, slotW - 6)}
-                              dy={Math.max(40, pos.comprimentoCm - 8)}
-                              dz={paleteH}
-                            />
-                            {renderSlotBoxes(pos, sx, slotW, zTrayTop, paleteH, altVao)}
-                          </>
-                        )}
-                      </g>
-                    );
-                  });
-                })}
-
-                {/* Longarina frontal laranja somente a partir do Andar 2 */}
-                {!ehChao && (
-                  <Box3D
-                    x={0}
-                    y={0}
-                    z={zFloor}
-                    dx={layoutGeo.totalX}
-                    dy={6}
-                    dz={beamThick}
-                    colors={{
-                      top: '#fbbf24',
-                      front: '#f59e0b',
-                      side: '#d97706',
-                      stroke: '#b45309',
-                    }}
-                    strokeWidth={0.65}
-                  />
-                )}
-
-                {/* Em modo foco (1 andar), exibir código de todos os vãos na borda frontal */}
-                {emFoco &&
-                  colsOrdered.map((colMeta) => {
-                    const slots = posAndar
-                      .filter((p) => p.coluna === colMeta.col)
-                      .sort((a, b) => (dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel));
-                    const totalColWidth = colMeta.x1 - colMeta.x0;
-                    const slotCount = Math.max(1, slots.length);
-                    const slotW = totalColWidth / slotCount;
-                    return slots.map((pos, sIdx) => {
-                      const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
-                      const sx = colMeta.x0 + orderIdx * slotW;
-                      const ptSlot = ehChao
-                        ? toPt(sx + slotW * 0.5, -5, 0)
-                        : toPt(sx + slotW * 0.5, -0.4, zFloor + 2.2);
-                      return (
-                        <text
-                          key={`foco-lbl-${pos.id}`}
-                          x={ptSlot.x}
-                          y={ptSlot.y}
-                          textAnchor="middle"
-                          fontSize={8.2}
-                          fontFamily="ui-monospace, monospace"
-                          fontWeight={700}
-                          fill={ehChao ? '#3f3f46' : '#78350f'}
-                          className="pointer-events-none"
-                        >
-                          {pos.codigo}
-                        </text>
-                      );
-                    });
-                  })}
-
-                {/* Rótulo do Andar + acesso à esquerda */}
-                <text
-                  x={fit.lblX}
-                  y={pLbl.y}
-                  textAnchor="end"
-                  fontSize={8.8}
-                  fontFamily="ui-sans-serif, system-ui, sans-serif"
-                  fontWeight={700}
-                  fill="#27272a"
-                >
-                  {nivelUnico ? 'Pátio' : `Andar ${andar}`}
-                </text>
-                <text
-                  x={fit.lblX}
-                  y={pLbl.y + 10}
-                  textAnchor="end"
-                  fontSize={7.4}
-                  fontFamily="ui-monospace, monospace"
-                  fill={acessoTxt === 'Manual' ? '#15803d' : '#52525b'}
-                >
-                  {acessoTxt}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Montantes frontais azuis */}
-          {postXs.map((px, i) => (
-            <Box3D
-              key={`post-front-${i}`}
-              x={px - postThick / 2}
-              y={-1}
-              z={zViewMin}
-              dx={postThick}
-              dy={7}
-              dz={Math.max(10, zViewMax - zViewMin)}
-              colors={{
-                top: '#3b82f6',
-                front: '#1d4ed8',
-                side: '#1e3a8a',
-                stroke: '#1e3a8a',
-              }}
-              strokeWidth={0.6}
-            />
-          ))}
-
-          {/* Rótulos das colunas acima da prateleira */}
-          {layoutGeo.xCols.map((c) => {
-            const pTop = toPt(
-              (c.x0 + c.x1) / 2,
-              layoutGeo.maxDepth * 0.65,
-              zViewMax + 34,
-            );
-            return (
-              <text
-                key={`col-lbl-${c.col}`}
-                x={pTop.x}
-                y={pTop.y}
-                textAnchor="middle"
-                fontSize={11.5}
-                fontFamily="ui-monospace, monospace"
-                fontWeight={700}
-                fill="#18181b"
-              >
-                {c.col}
-              </text>
-            );
-          })}
-        </svg>
+          <PrateleiraSvgCena
+            estruturaNome={estrutura?.nome ?? ''}
+            posicoes={posicoes}
+            andaresAsc={andaresAsc}
+            andarEfetivo={andarEfetivo}
+            emFoco={emFoco}
+            nivelUnico={nivelUnico}
+            dirSign={dirSign}
+            termo={termo}
+            zoomMobile={zoomMobile}
+            modoQtd={modoQtd}
+            layoutGeo={layoutGeo}
+            zViewMin={zViewMin}
+            zViewMax={zViewMax}
+            fit={fit}
+            colsOrdered={colsOrdered}
+            postXs={postXs}
+            layoutsPorVao={layoutsPorVao}
+            onSelectPosicao={onSelectPosicao}
+            onSlotHover={handleSlotHover}
+          />
         </div>
 
         {/* Tooltip flutuante no hover (Desktop) */}
@@ -1167,52 +1275,40 @@ export function DesenhoPrateleira3dSvg({
               )
             ) : (
               <div className="mt-1.5 space-y-1">
-                {(() => {
-                  const hoverLayout = gerarLayoutVao3d({
-                    posicao: hoveredSlot.pos,
-                    saldos,
-                    caixaPorId,
-                    modoQtd,
-                    usarAmarracao: true,
-                    aplicarCulling: true,
-                    dirSign,
-                  });
-                  const totalItens = hoverLayout.itens.length;
-                  return hoverLayout.itens.slice(0, 4).map((itL) => {
-                    const it = itL.item;
-                    const prodMeta = prodPorCodigo.get(it.produtoCodigo);
-                    const corTip = coresItemVao3d(
-                      itL.itemIndex,
-                      totalItens,
-                      it.estouroAltura || hoveredSlot.pos.temEstouro,
-                      Boolean(prodMeta?.ehColoracao),
-                      Boolean(prodMeta?.ehKit),
-                      false,
-                    );
-                    return (
-                      <div key={`tip-${it.id}`} className="text-[11px] leading-snug">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-semibold text-zinc-100 inline-flex items-center gap-1.5">
-                            <span
-                              className="inline-block w-2.5 h-2.5 rounded-xs shrink-0 border border-white/25"
-                              style={{ backgroundColor: corTip.swatch }}
-                            />
-                            {it.produtoCodigo}
-                            {itL.amarrado && (
-                              <span className="font-sans text-[11px] font-normal text-zinc-400">
-                                · Amarração
-                              </span>
-                            )}
-                          </span>
-                          <span className="font-mono text-zinc-300 shrink-0">
-                            {itL.estCx}/{itL.capCx} cx
-                          </span>
-                        </div>
-                        <div className="truncate text-zinc-300">{it.produtoDescricao}</div>
+                {(hoverLayout?.itens ?? []).slice(0, 4).map((itL) => {
+                  const it = itL.item;
+                  const prodMeta = prodPorCodigo.get(it.produtoCodigo);
+                  const corTip = coresItemVao3d(
+                    itL.itemIndex,
+                    hoverLayout?.itens.length ?? hoveredSlot.pos.itens.length,
+                    it.estouroAltura || hoveredSlot.pos.temEstouro,
+                    Boolean(prodMeta?.ehColoracao),
+                    Boolean(prodMeta?.ehKit),
+                    false,
+                  );
+                  return (
+                    <div key={`tip-${it.id}`} className="text-[11px] leading-snug">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-zinc-100 inline-flex items-center gap-1.5">
+                          <span
+                            className="inline-block w-2.5 h-2.5 rounded-xs shrink-0 border border-white/25"
+                            style={{ backgroundColor: corTip.swatch }}
+                          />
+                          {it.produtoCodigo}
+                          {itL.amarrado && (
+                            <span className="font-sans text-[11px] font-normal text-zinc-400">
+                              · Amarração
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono text-zinc-300 shrink-0">
+                          {itL.estCx}/{itL.capCx} cx
+                        </span>
                       </div>
-                    );
-                  });
-                })()}
+                      <div className="truncate text-zinc-300">{it.produtoDescricao}</div>
+                    </div>
+                  );
+                })}
                 {hoveredSlot.pos.itens.length > 4 && (
                   <div className="text-[11px] text-zinc-400">
                     +{hoveredSlot.pos.itens.length - 4} itens neste vão
