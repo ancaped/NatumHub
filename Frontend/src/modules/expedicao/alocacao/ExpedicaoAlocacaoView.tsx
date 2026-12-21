@@ -395,6 +395,7 @@ export default function ExpedicaoAlocacaoView({
               canEdit={canEdit}
               onSaved={carregar}
               onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
+              onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
               avisar={avisar}
               pedirPrevia={pedirPrevia}
             />
@@ -530,6 +531,8 @@ export default function ExpedicaoAlocacaoView({
           setOperacaoFefoOpen(false);
           setProdutoCodigoSelecionado(codigo);
         }}
+        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+        onAbrirLoteErp={(lote) => setLoteDetalheNum(lote)}
         avisar={avisar}
       />
 

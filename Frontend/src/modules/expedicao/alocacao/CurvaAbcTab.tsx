@@ -61,6 +61,29 @@ function abcVariante(curva: string): VarianteBadge {
   return 'descontinuado';
 }
 
+function formatarNumeroCurto(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0';
+  return n >= 10 || Number.isInteger(n) ? String(Math.round(n)) : n.toFixed(1);
+}
+
+function estabilidadeBadge(
+  est?: string,
+  temPicking?: boolean,
+): { label: string; variante: VarianteBadge } | null {
+  switch (est) {
+    case 'revisar':
+      return { label: 'Revisar', variante: 'aguardando' };
+    case 'saindo':
+      return { label: 'Saindo', variante: 'aguardando' };
+    case 'lancamento':
+      return { label: 'Lançamento', variante: 'ordem' };
+    case 'estavel':
+      return temPicking ? { label: 'Estável', variante: 'saudavel' } : null;
+    default:
+      return null;
+  }
+}
+
 export function CurvaAbcTab({
   produtos,
   linhasConfigs,
@@ -159,7 +182,11 @@ export function CurvaAbcTab({
       ) {
         return false;
       }
-      if (situacaoAlocFiltro !== 'ALL' && p.situacaoAlocacao !== situacaoAlocFiltro) return false;
+      if (situacaoAlocFiltro === 'revisar_picking') {
+        if (p.estabilidadePicking !== 'revisar') return false;
+      } else if (situacaoAlocFiltro !== 'ALL' && p.situacaoAlocacao !== situacaoAlocFiltro) {
+        return false;
+      }
       if (situacaoCatalogo === 'ativos' && p.situacao !== 'ativo') return false;
       if (situacaoCatalogo === 'lancamento' && p.situacao !== 'lancamento') return false;
       if (situacaoCatalogo === 'saindo_de_linha' && p.situacao !== 'saindo_de_linha') return false;
@@ -321,6 +348,7 @@ export function CurvaAbcTab({
           opcoes={[
             { valor: 'ALL', rotulo: 'Alocação: Todas' },
             { valor: 'ok', rotulo: 'OK' },
+            { valor: 'revisar_picking', rotulo: 'Revisar Picking' },
             { valor: 'sem_endereco', rotulo: 'Sem endereço' },
             { valor: 'sem_caixa', rotulo: 'Sem caixa' },
             { valor: 'sem_qtde_cx', rotulo: 'Sem un./cx' },
@@ -466,7 +494,7 @@ export function CurvaAbcTab({
               <th>Produto</th>
               <th>Linha</th>
               <th className="text-center">Curva</th>
-              <th className="text-right whitespace-nowrap">Giro/mês</th>
+              <th className="text-right whitespace-nowrap">Giro / Pedidos</th>
               <th className="text-center whitespace-nowrap">Caixa / Un./cx</th>
               <th>Endereços</th>
               <th className="text-center">Na curva</th>
@@ -545,13 +573,26 @@ export function CurvaAbcTab({
                       )}
                     </td>
                     <td className="text-right font-mono whitespace-nowrap">
-                      <div className="font-bold text-zinc-900">{p.mediaTotal.toFixed(1)}</div>
-                      <div
-                        className="text-[11px] text-zinc-500"
-                        title="V = Varejo (andares manuais) · A = Atacado (pulmão)"
-                      >
-                        {p.mediaVarejo.toFixed(0)} Var · {p.mediaAtacado.toFixed(0)} Atac
+                      <div className="font-bold text-zinc-900">
+                        {formatarNumeroCurto(p.mediaTotal)} un/mês
                       </div>
+                      {((p.frequenciaPedidosMes ?? 0) > 0 || (p.demandaPicoP85Mes ?? 0) > 0) && (
+                        <div
+                          className="text-[11px] text-zinc-500"
+                          title={`Varejo: ${p.mediaVarejo.toFixed(0)} un/mês · Atacado: ${p.mediaAtacado.toFixed(0)} un/mês`}
+                        >
+                          {[
+                            (p.frequenciaPedidosMes ?? 0) > 0
+                              ? `${formatarNumeroCurto(p.frequenciaPedidosMes!)} ped/mês`
+                              : null,
+                            (p.demandaPicoP85Mes ?? 0) > 0
+                              ? `pico ${Math.round(p.demandaPicoP85Mes!)}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      )}
                     </td>
                     <td className="text-center font-mono text-xs whitespace-nowrap">
                       <div>
@@ -573,9 +614,20 @@ export function CurvaAbcTab({
                     </td>
                     <td>
                       {enderecos.length === 0 ? (
-                        <StatusBadge variante={st.variante}>{st.label}</StatusBadge>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <StatusBadge variante={st.variante}>{st.label}</StatusBadge>
+                          {(() => {
+                            const eb = estabilidadeBadge(
+                              p.estabilidadePicking,
+                              p.enderecosPicking.length > 0,
+                            );
+                            return eb && eb.label !== st.label ? (
+                              <StatusBadge variante={eb.variante}>{eb.label}</StatusBadge>
+                            ) : null;
+                          })()}
+                        </div>
                       ) : (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           {p.enderecosPicking.map((e) =>
                             onAbrirPosicaoCodigo ? (
                               <button
@@ -614,6 +666,15 @@ export function CurvaAbcTab({
                               </span>
                             ),
                           )}
+                          {(() => {
+                            const eb = estabilidadeBadge(
+                              p.estabilidadePicking,
+                              p.enderecosPicking.length > 0,
+                            );
+                            return eb ? (
+                              <StatusBadge variante={eb.variante}>{eb.label}</StatusBadge>
+                            ) : null;
+                          })()}
                         </div>
                       )}
                     </td>
@@ -678,6 +739,15 @@ export function CurvaAbcTab({
                       <span className="font-mono font-bold text-zinc-900">{p.codigo}</span>
                       <StatusBadge variante={abcVariante(p.curvaAbc)}>{p.curvaAbc}</StatusBadge>
                       <StatusBadge variante={st.variante}>{st.label}</StatusBadge>
+                      {(() => {
+                        const eb = estabilidadeBadge(
+                          p.estabilidadePicking,
+                          p.enderecosPicking.length > 0,
+                        );
+                        return eb && eb.label !== st.label ? (
+                          <StatusBadge variante={eb.variante}>{eb.label}</StatusBadge>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="font-semibold text-zinc-800 truncate mt-0.5">
                       {p.descricao}
@@ -719,8 +789,13 @@ export function CurvaAbcTab({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-100 text-[11px] font-mono">
                   <span>
-                    Giro: {p.mediaTotal.toFixed(0)}/m ({p.mediaVarejo.toFixed(0)}V/
-                    {p.mediaAtacado.toFixed(0)}A)
+                    {formatarNumeroCurto(p.mediaTotal)} un/mês
+                    {(p.frequenciaPedidosMes ?? 0) > 0
+                      ? ` · ${formatarNumeroCurto(p.frequenciaPedidosMes!)} ped/mês`
+                      : ''}
+                    {(p.demandaPicoP85Mes ?? 0) > 0
+                      ? ` · pico ${Math.round(p.demandaPicoP85Mes!)}`
+                      : ''}
                   </span>
                   <span>
                     {p.caixaCodigo ? `CX ${p.caixaCodigo}` : 'Sem CX'} · Est.{' '}

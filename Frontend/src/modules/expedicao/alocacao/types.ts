@@ -249,6 +249,10 @@ export interface ProdutoDimensao {
   sugestaoCaixaCodigo?: string | null;
   sugestaoInsumoErp?: string | null;
   motivoSugestaoCaixa?: string | null;
+  frequenciaPedidosMes?: number;
+  demandaPicoP85Mes?: number;
+  estabilidadePicking?: string;
+  afinidadeTop?: string[];
 }
 
 export interface InsumoCaixaErpNaoVinculado {
@@ -376,6 +380,7 @@ export interface SugestaoResumo {
   itensPulmaoZeradosSemEstoque?: number;
   pickingMinCaixas?: number;
   tetoCaixasSku?: number;
+  pickingsMantidosEstaveis?: number;
 }
 
 export interface OpChegandoItem {

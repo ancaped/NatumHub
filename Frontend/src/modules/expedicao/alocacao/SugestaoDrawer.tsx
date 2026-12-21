@@ -26,6 +26,27 @@ interface SugestaoDrawerProps {
   avisar: (msg: string, tipo?: TipoAviso) => void;
 }
 
+function rotuloTipoOperacao(tipo: string): string {
+  switch (tipo) {
+    case 'organizar_sugestao':
+      return 'Organização automática';
+    case 'mover_alocacao':
+      return 'Movimentação manual';
+    case 'desfazer_organizacao':
+      return 'Organização desfeita';
+    case 'importar_mapa':
+      return 'Importação de planilha';
+    case 'salvar_alocacao':
+      return 'Ajuste manual';
+    case 'remover_alocacao':
+      return 'Remoção manual';
+    default: {
+      const limpo = tipo.replace(/_/g, ' ').trim();
+      return limpo ? limpo.charAt(0).toUpperCase() + limpo.slice(1) : 'Operação';
+    }
+  }
+}
+
 export function SugestaoDrawer({
   open,
   estruturaId,
@@ -245,7 +266,7 @@ export function SugestaoDrawer({
       onClose={onClose}
       size="lg"
       title="Sugerir Alocação Automática"
-      subtitle="Cubagem e amarração inteligente: Varejo (manuais) × Pulmão (atacado/OPs) com empilhamento misto seguro"
+      subtitle="Picking estável por pedidos/mês e pico P85 · Pulmão elástico"
       footer={
         <div className="flex justify-end gap-2">
           <button
@@ -381,7 +402,7 @@ export function SugestaoDrawer({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-zinc-900">{h.estruturaNome}</span>
                           <StatusBadge variante={h.desfeitoEm ? 'descontinuado' : 'saudavel'}>
-                            {h.desfeitoEm ? 'Desfeito' : h.tipoOperacao}
+                            {h.desfeitoEm ? 'Desfeito' : rotuloTipoOperacao(h.tipoOperacao)}
                           </StatusBadge>
                           <span className="font-mono text-[11px] text-zinc-500">
                             {h.antesCount} → {h.depoisCount} alocações
@@ -469,7 +490,7 @@ export function SugestaoDrawer({
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
-                    <span className="font-semibold text-zinc-600 block">Picking mín. (cx)</span>
+                    <span className="font-semibold text-zinc-600 block">Mínimo no varejo (cx)</span>
                     <input
                       type="number"
                       min={0}
@@ -482,7 +503,7 @@ export function SugestaoDrawer({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="font-semibold text-zinc-600 block">Teto SKU (cx)</span>
+                    <span className="font-semibold text-zinc-600 block">Teto por produto (cx)</span>
                     <input
                       type="number"
                       min={1}
@@ -571,6 +592,32 @@ export function SugestaoDrawer({
                       </span>
                     )}
                   </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-1 px-2.5 rounded-lg bg-zinc-50 border border-zinc-200 text-xs">
+                    <span>
+                      Mantidos (estáveis):{' '}
+                      <strong className="font-mono text-zinc-900">
+                        {previa.resumo.pickingsMantidosEstaveis ?? 0}
+                      </strong>
+                    </span>
+                    <span>
+                      Propostos:{' '}
+                      <strong className="font-mono text-zinc-900">
+                        {previa.resumo.propostasCount}
+                      </strong>
+                    </span>
+                    <span className="text-emerald-700 font-semibold">
+                      Amarrados:{' '}
+                      <strong className="font-mono">
+                        {previa.resumo.itensAmarradosCount ?? previa.resumo.paletesAmarradosCount ?? 0}
+                      </strong>
+                    </span>
+                    <span className="text-zinc-800 font-semibold">
+                      Com OP/Kit:{' '}
+                      <strong className="font-mono">
+                        {previa.resumo.produtosComOpCobertos ?? 0}
+                      </strong>
+                    </span>
+                  </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600">
                     <span>
                       Largura útil:{' '}
@@ -592,50 +639,41 @@ export function SugestaoDrawer({
                       </strong>
                     </span>
                     <span>
-                      Acesso manual (varejo):{' '}
+                      Varejo (manual):{' '}
                       <strong className="font-mono text-zinc-900">
                         {previa.resumo.propostasManualCount ?? 0}
                       </strong>
                     </span>
                     <span>
-                      Empilhadeira (pulmão):{' '}
+                      Pulmão (empilh.):{' '}
                       <strong className="font-mono text-zinc-900">
                         {previa.resumo.propostasEmpilhadeiraCount ?? 0}
                       </strong>
                     </span>
-                    <span className="text-emerald-700 font-semibold">
-                      Amarrados:{' '}
-                      <strong className="font-mono">
-                        {previa.resumo.itensAmarradosCount ?? previa.resumo.paletesAmarradosCount ?? 0}
-                      </strong>
-                    </span>
-                    <span className="text-zinc-800 font-semibold">
+                    <span>
                       Girados:{' '}
                       <strong className="font-mono">{previa.resumo.itensGiradosCount ?? 0}</strong>
                     </span>
-                    <span className="text-zinc-700 font-semibold">
+                    <span>
                       Alinhados:{' '}
                       <strong className="font-mono">{previa.resumo.itensAlinhadosCount ?? 0}</strong>
                     </span>
-                    <span className="text-amber-800 font-semibold">
-                      Pulmão zerado (estoque ≤ 0):{' '}
-                      <strong className="font-mono">
-                        {previa.resumo.itensPulmaoZeradosSemEstoque ?? 0}
-                      </strong>
-                    </span>
+                    {(previa.resumo.itensPulmaoZeradosSemEstoque ?? 0) > 0 && (
+                      <span className="text-amber-800 font-semibold">
+                        Sem estoque no pulmão:{' '}
+                        <strong className="font-mono">
+                          {previa.resumo.itensPulmaoZeradosSemEstoque}
+                        </strong>
+                      </span>
+                    )}
                     {(previa.resumo.itensEmpilhadosMistosCount ?? 0) > 0 && (
-                      <span className="text-zinc-800 font-semibold">
+                      <span>
                         {previa.resumo.itensEmpilhadosMistosCount} empilhamento(s) misto(s)
                       </span>
                     )}
                     {(previa.resumo.itensSoAtacadoNoPulmao ?? 0) > 0 && (
-                      <span className="text-zinc-700 font-semibold">
-                        {previa.resumo.itensSoAtacadoNoPulmao} só atacado direto no Pulmão
-                      </span>
-                    )}
-                    {(previa.resumo.produtosComOpCobertos ?? 0) > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-zinc-100 border border-zinc-300 text-zinc-800 font-semibold">
-                        {previa.resumo.produtosComOpCobertos} SKUs c/ produção futura (OP/Quadro/Kit)
+                      <span>
+                        {previa.resumo.itensSoAtacadoNoPulmao} só atacado no Pulmão
                       </span>
                     )}
                   </div>
@@ -695,6 +733,13 @@ export function SugestaoDrawer({
                         const modoPed = p.modoPedido || p.orientacaoModo || 'auto';
                         const modoApl = p.modoAplicado || (p.amarrado ? 'amarracao' : 'normal');
                         const amarradoReal = Boolean(p.amarrado) && modoApl === 'amarracao';
+                        const labelModo = (m: string) => {
+                          if (m === 'amarracao') return 'Amarração';
+                          if (m === 'rotacionado') return 'Girado 90°';
+                          if (m === 'normal') return 'Normal';
+                          if (m === 'auto') return 'Auto';
+                          return m;
+                        };
                         return (
                           <div
                             key={`${p.posicaoId}-${p.produtoCodigo}-${idx}`}
@@ -718,9 +763,15 @@ export function SugestaoDrawer({
                                     Amarrado
                                   </span>
                                 )}
-                                <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono">
-                                  {modoPed} → {modoApl}
-                                </span>
+                                {modoPed !== modoApl ? (
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-medium">
+                                    {labelModo(modoPed)} → {labelModo(modoApl)}
+                                  </span>
+                                ) : !amarradoReal ? (
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-medium">
+                                    {labelModo(modoApl)}
+                                  </span>
+                                ) : null}
                                 {p.empilhadoSobre && (
                                   <span className="text-[11px] px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
                                     Sobre {p.empilhadoSobre}

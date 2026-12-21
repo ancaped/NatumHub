@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Box, CheckCircle2, Eye, Plus, Search, Wrench } from 'lucide-react';
+import { Box, CheckCircle2, Eye, FileText, Plus, Search, Wrench } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import {
   BotaoAcao,
@@ -50,6 +50,7 @@ interface CaixasTabProps {
   canEdit: boolean;
   onSaved: () => Promise<void>;
   onAbrirProduto: (p: ProdutoDimensao) => void;
+  onAbrirFichaProduto?: (codigo: string) => void;
   avisar: (msg: string, tipo?: TipoAviso) => void;
   pedirPrevia: (p: PedidoPrevia) => Promise<void>;
 }
@@ -62,6 +63,7 @@ export function CaixasTab({
   canEdit,
   onSaved,
   onAbrirProduto,
+  onAbrirFichaProduto,
   avisar,
   pedirPrevia,
 }: CaixasTabProps) {
@@ -506,19 +508,19 @@ export function CaixasTab({
           abas={[
             {
               id: 'caixas',
-              label: 'Caixas & Medidas',
+              label: 'Caixas',
               icone: <Box className="h-3.5 w-3.5" />,
               contagem: caixas.length,
             },
             {
               id: 'conferencia',
-              label: 'Conferência ERP & Lote',
+              label: 'Pendências ERP',
               icone: <CheckCircle2 className="h-3.5 w-3.5" />,
               contagem: todasPendencias.length,
             },
             {
               id: 'erp_nao_cadastradas',
-              label: 'Caixas ERP n/ Cadastradas',
+              label: 'Não cadastradas',
               icone: <Wrench className="h-3.5 w-3.5" />,
               contagem: caixasErpNaoCadastradas.length,
             },
@@ -535,8 +537,8 @@ export function CaixasTab({
       {sub === 'caixas' && (
         <>
           {caixasIncompletasCount > 0 && (
-            <div className="panel-card !p-3 border-amber-200 bg-amber-50/70 text-xs text-amber-900">
-              <strong>{caixasIncompletasCount}</strong> caixa(s) com cadastro incompleto (medidas, tara ou código ERP 9.04.xxx pendentes). Clique na linha para completar.
+            <div className="panel-card !px-3 !py-2 border-amber-200 bg-amber-50/70 text-xs text-amber-900">
+              <strong>{caixasIncompletasCount}</strong> caixa(s) com tara / medidas pendentes — clique na linha para completar.
             </div>
           )}
 
@@ -545,11 +547,11 @@ export function CaixasTab({
               <thead>
                 <tr>
                   <th>Código</th>
-                  <th>Nome / Completude</th>
-                  <th className="text-right">Alt × Comp × Larg (cm)</th>
-                  <th className="text-center">Empilh. máx.</th>
-                  <th className="text-right">Lastro (100×120)</th>
-                  <th>Insumo ERP</th>
+                  <th>Nome</th>
+                  <th className="text-right">Dimensões (cm)</th>
+                  <th className="text-center">Empilh.</th>
+                  <th className="text-right">Por camada (100×120)</th>
+                  <th>Código ERP</th>
                   <th className="text-right">Ações</th>
                 </tr>
               </thead>
@@ -575,7 +577,7 @@ export function CaixasTab({
                         </div>
                         {c.cadastroIncompleto && (c.camposPendentes?.length ?? 0) > 0 && (
                           <div className="text-[11px] text-amber-800 mt-0.5">
-                            Pendente: {c.camposPendentes!.join(', ')}
+                            Tara / Medidas pendentes: {c.camposPendentes!.join(', ')}
                           </div>
                         )}
                       </td>
@@ -655,7 +657,7 @@ export function CaixasTab({
                       </div>
                       {c.cadastroIncompleto && (c.camposPendentes?.length ?? 0) > 0 && (
                         <div className="text-[11px] text-amber-800 mt-0.5">
-                          Pendente: {c.camposPendentes!.join(', ')}
+                          Tara / Medidas pendentes: {c.camposPendentes!.join(', ')}
                         </div>
                       )}
                     </div>
@@ -679,8 +681,8 @@ export function CaixasTab({
                     </div>
                   </div>
                   <div className="font-mono text-[11px] text-zinc-500">
-                    {c.alturaCm}×{c.comprimentoCm}×{c.larguraCm} cm · Lastro {best.caixasPorLastro} cx (
-                    {Math.round(best.aproveitamentoAreaPct)}%) · Empilh. máx. {c.empilhamentoMax}
+                    {c.alturaCm}×{c.comprimentoCm}×{c.larguraCm} cm · {best.caixasPorLastro} cx/camada (
+                    {Math.round(best.aproveitamentoAreaPct)}%) · Empilh. {c.empilhamentoMax}
                     {c.insumoErpCodigo ? ` · ERP ${c.insumoErpCodigo}` : ''}
                   </div>
                 </div>
@@ -695,10 +697,10 @@ export function CaixasTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-zinc-900">
-                Caixas do ERP não cadastradas no Nexus ({caixasErpNaoCadastradas.length})
+                Caixas do ERP não cadastradas ({caixasErpNaoCadastradas.length})
               </h3>
               <p className="text-[11px] text-zinc-500">
-                Insumos de caixa detectados no ERP (itens 9.04.xxx / fichas técnicas) sem registro correspondente em Caixas & Medidas.
+                Códigos ERP (9.04.xxx / fichas técnicas) sem caixa cadastrada.
               </p>
             </div>
           </div>
@@ -989,7 +991,19 @@ export function CaixasTab({
                             </button>
                           </td>
                           <td>
-                            <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                        {onAbrirFichaProduto && (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirFichaProduto(p.codigo)}
+                            className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <FileText className="h-3 w-3" />
+                            Ficha
+                          </button>
+                        )}
+                        <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
+                      </div>
                           </td>
                           <td className="font-mono text-xs text-zinc-500 space-y-1">
                             <div>{p.insumoCaixaErp ?? '—'}</div>
@@ -1058,15 +1072,28 @@ export function CaixasTab({
                             </div>
                           </td>
                           <td className="text-right">
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={() => void salvarInlineProduto(p)}
-                                className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-bold cursor-pointer"
-                              >
-                                Salvar
-                              </button>
-                            )}
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {onAbrirFichaProduto && (
+                                <button
+                                  type="button"
+                                  onClick={() => onAbrirFichaProduto(p.codigo)}
+                                  title="Abrir ficha do produto"
+                                  className="px-2 py-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <FileText className="h-3 w-3" />
+                                  Ficha
+                                </button>
+                              )}
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => void salvarInlineProduto(p)}
+                                  className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  Salvar
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1100,7 +1127,19 @@ export function CaixasTab({
                           {p.codigo} — {p.descricao}
                         </span>
                       </label>
-                      <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onAbrirFichaProduto && (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirFichaProduto(p.codigo)}
+                            className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <FileText className="h-3 w-3" />
+                            Ficha
+                          </button>
+                        )}
+                        <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
+                      </div>
                     </div>
                     {p.sugestaoCaixaCodigo && !p.caixaId && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
@@ -1166,7 +1205,7 @@ export function CaixasTab({
               : `Caixa ${cxCod} · Desenho Técnico`
             : 'Nova Caixa de Embarque'
         }
-        subtitle="Dimensões proporcionais, arranjo no palete (0°, 90° e amarração) e vínculo 9.04.xxx"
+        subtitle="Dimensões, arranjo por camada (100×120) e código ERP 9.04.xxx"
         footer={
           <div className="flex justify-end gap-2">
             <button
@@ -1467,7 +1506,7 @@ export function CaixasTab({
 
             <label className="space-y-1 block">
               <span className="font-semibold text-zinc-600 block">
-                Insumo ERP (fórmula ou composição de kit, ex.: 9.04.063)
+                Código ERP (9.04.xxx)
               </span>
               <input
                 disabled={!canEdit}

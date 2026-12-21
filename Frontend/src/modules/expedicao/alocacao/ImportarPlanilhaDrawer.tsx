@@ -120,13 +120,13 @@ export function ImportarPlanilhaDrawer({
       onClose={onClose}
       size="lg"
       title="Importar mapa (.xlsx)"
-      subtitle={`Destino: ${estruturaNome || estruturaId} — compatível com Mapas_0309 e planilhas exportadas do Nexus`}
+      subtitle={`Destino: ${estruturaNome || estruturaId} · Planilha visual ou exportada do Nexus`}
       footer={
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-2 text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+            className="px-3 py-2 min-h-[44px] sm:min-h-[38px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
           >
             Cancelar
           </button>
@@ -134,23 +134,24 @@ export function ImportarPlanilhaDrawer({
             type="button"
             disabled={simulando || aplicando || !previa || previa.validos === 0}
             onClick={aplicar}
-            className="px-4 py-2 text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 min-h-[44px] sm:min-h-[38px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
           >
             <Check className="h-4 w-4" />
-            {aplicando ? 'Importando...' : 'Aplicar Importação'}
+            {aplicando ? 'Importando...' : 'Aplicar importação'}
           </button>
         </div>
       }
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
         <div className="panel-card !p-4 space-y-3">
+          <div className="font-bold text-zinc-900">1. Selecionar arquivo (.xlsx ou .xls)</div>
           <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50/70 p-5 text-center cursor-pointer hover:border-zinc-500 transition-colors">
             <Upload className="h-6 w-6 text-zinc-500" />
             <span className="font-bold text-zinc-800">
-              {nomeArquivo ? nomeArquivo : 'Clique para selecionar um arquivo .xlsx ou .xls'}
+              {nomeArquivo ? nomeArquivo : 'Escolher arquivo .xlsx ou .xls'}
             </span>
             <span className="text-[11px] text-zinc-500">
-              Aceita o modelo visual (Mapas_0309) ou a planilha exportada do Nexus (Dimensionamento ABC)
+              Grade visual ou planilha exportada do Nexus
             </span>
             <input
               type="file"
@@ -160,13 +161,13 @@ export function ImportarPlanilhaDrawer({
             />
           </label>
 
-          <label className="flex items-center gap-2 cursor-pointer text-zinc-700">
+          <label className="flex items-center gap-2 cursor-pointer text-zinc-700 min-h-[36px]">
             <input
               type="checkbox"
               checked={substituir}
               onChange={(e) => setSubstituir(e.target.checked)}
             />
-            <span>Substituir todas as alocações atuais desta estante antes de importar</span>
+            <span>Substituir mapa atual antes de importar</span>
           </label>
         </div>
 
@@ -174,24 +175,23 @@ export function ImportarPlanilhaDrawer({
           <div className="panel-card !p-3 space-y-1.5">
             <div className="flex items-center gap-2 font-bold text-zinc-900">
               <FileSpreadsheet className="h-4 w-4" />
-              Leitura: {parsed.abaUsada ?? '—'} (
+              {parsed.abaUsada ?? 'Planilha'} ·{' '}
               {parsed.formato === 'nexus_dim'
                 ? 'Formato Nexus'
                 : parsed.formato === 'mapas_0309'
-                  ? 'Formato Grade Visual'
-                  : 'Não reconhecido'}
-              )
+                  ? 'Grade visual'
+                  : 'Formato não reconhecido'}
             </div>
             <div className="text-zinc-600">
-              <strong>{parsed.itens.length}</strong> endereçamentos lidos ·{' '}
-              <strong>{parsed.produtosUnicos}</strong> produtos únicos
+              <strong>{parsed.itens.length}</strong> endereçamentos ·{' '}
+              <strong>{parsed.produtosUnicos}</strong> produtos
             </div>
           </div>
         )}
 
         {simulando && (
           <div className="p-6 text-center text-zinc-500 font-semibold">
-            Conferindo posições e produtos no ERP...
+            Validando posições e produtos...
           </div>
         )}
 
@@ -199,14 +199,14 @@ export function ImportarPlanilhaDrawer({
           <div className="space-y-3">
             <div className="panel-card !p-3 space-y-1">
               <div className="font-bold text-zinc-900">
-                Prévia no servidor: {previa.validos} alocações válidas prontas para gravar
+                2. Prévia: {previa.validos} alocações válidas
               </div>
               <div className="text-zinc-600 flex flex-wrap gap-3">
                 {previa.removidosAtuais > 0 && (
-                  <span>Substitui {previa.removidosAtuais} alocações atuais</span>
+                  <span>Substitui {previa.removidosAtuais} atuais</span>
                 )}
-                <span>Ignorados por posição inexistente: {previa.ignoradosPosicao}</span>
-                <span>Ignorados por produto fora do ERP: {previa.ignoradosProduto}</span>
+                <span>Posição inexistente: {previa.ignoradosPosicao}</span>
+                <span>Fora do ERP: {previa.ignoradosProduto}</span>
               </div>
             </div>
 

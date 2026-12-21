@@ -27,10 +27,16 @@ interface OperacaoDiariaDrawerProps {
   onSaved: () => Promise<void>;
   onAbrirPosicaoId: (posicaoId: string) => void;
   onAbrirProdutoCodigo: (codigo: string) => void;
+  onAbrirFichaProduto?: (codigo: string) => void;
+  onAbrirLoteErp?: (lote: string) => void;
   avisar: (msg: string, tipo?: TipoAviso) => void;
 }
 
 type AbaOperacao = 'tarefas' | 'lotes' | 'alertas';
+
+function ehLoteErpReal(lote: string): boolean {
+  return Boolean(lote.trim()) && !/^(?:PLAN|KIT)-/i.test(lote.trim());
+}
 
 function badgeValidade(l: Pick<AlocacaoLoteView, 'statusValidade' | 'diasParaVencer' | 'dataValidade'>) {
   if (l.statusValidade === 'vencido') {
@@ -64,6 +70,8 @@ export function OperacaoDiariaDrawer({
   onSaved,
   onAbrirPosicaoId,
   onAbrirProdutoCodigo,
+  onAbrirFichaProduto,
+  onAbrirLoteErp,
   avisar,
 }: OperacaoDiariaDrawerProps) {
   const [dados, setDados] = useState<ReposicaoFefoResponse | null>(null);
@@ -543,7 +551,7 @@ export function OperacaoDiariaDrawer({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="flex flex-col gap-2">
           <div className="relative flex-1 min-w-0">
             <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -564,7 +572,7 @@ export function OperacaoDiariaDrawer({
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
               }`}
             >
-              Reposição & FEFO ({dados?.tarefas.length ?? 0})
+              Repor Picking ({dados?.tarefas.length ?? 0})
             </button>
             <button
               type="button"
@@ -575,7 +583,7 @@ export function OperacaoDiariaDrawer({
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
               }`}
             >
-              Lotes FEFO ({resumo?.totalLotes ?? 0})
+              Lotes no galpão ({resumo?.totalLotes ?? 0})
             </button>
             <button
               type="button"
@@ -586,7 +594,7 @@ export function OperacaoDiariaDrawer({
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
               }`}
             >
-              Validade próx. ({totalAlertasVal})
+              Alertas FEFO ({totalAlertasVal})
             </button>
           </div>
         </div>
@@ -614,14 +622,38 @@ export function OperacaoDiariaDrawer({
                         <StatusBadge variante={t.tipo === 'violacao_fefo' ? 'critico' : 'aguardando'}>
                           {t.tipo === 'violacao_fefo' ? 'FEFO' : 'Reposição'}
                         </StatusBadge>
-                        <span className="font-mono font-bold text-zinc-900">Lote #{t.lote}</span>
+                        {ehLoteErpReal(t.lote) && onAbrirLoteErp ? (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirLoteErp(t.lote)}
+                            className="font-mono font-bold text-zinc-900 underline hover:text-zinc-600 cursor-pointer"
+                            title="Ver detalhes do lote no ERP"
+                          >
+                            Lote #{t.lote}
+                          </button>
+                        ) : (
+                          <span className="font-mono font-bold text-zinc-900">Lote #{t.lote}</span>
+                        )}
                         <span className="font-mono text-[11px] text-zinc-500">
                           Val. {formatarDataBr(t.dataValidade)}
                         </span>
+                        {ehLoteErpReal(t.lote) && onAbrirLoteErp && (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirLoteErp(t.lote)}
+                            className="px-2 py-0.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                          >
+                            Ver lote
+                          </button>
+                        )}
                       </div>
                       <button
                         type="button"
-                        onClick={() => onAbrirProdutoCodigo(t.produtoCodigo)}
+                        onClick={() =>
+                          onAbrirFichaProduto
+                            ? onAbrirFichaProduto(t.produtoCodigo)
+                            : onAbrirProdutoCodigo(t.produtoCodigo)
+                        }
                         className="text-left hover:underline cursor-pointer block max-w-full"
                       >
                         <span className="font-mono font-semibold text-zinc-800">{t.produtoCodigo}</span>{' '}
@@ -697,7 +729,18 @@ export function OperacaoDiariaDrawer({
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono font-bold text-zinc-900">Lote #{l.lote}</span>
+                    {ehLoteErpReal(l.lote) && onAbrirLoteErp ? (
+                      <button
+                        type="button"
+                        onClick={() => onAbrirLoteErp(l.lote)}
+                        className="font-mono font-bold text-zinc-900 underline hover:text-zinc-600 cursor-pointer"
+                        title="Ver detalhes do lote no ERP"
+                      >
+                        Lote #{l.lote}
+                      </button>
+                    ) : (
+                      <span className="font-mono font-bold text-zinc-900">Lote #{l.lote}</span>
+                    )}
                     {badgeValidade(l)}
                     <button
                       type="button"
@@ -707,10 +750,23 @@ export function OperacaoDiariaDrawer({
                       <MapPin className="h-2.5 w-2.5" />
                       {l.posicaoCodigo} ({l.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
                     </button>
+                    {ehLoteErpReal(l.lote) && onAbrirLoteErp && (
+                      <button
+                        type="button"
+                        onClick={() => onAbrirLoteErp(l.lote)}
+                        className="px-2 py-0.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                      >
+                        Ver lote
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => onAbrirProdutoCodigo(l.produtoCodigo)}
+                    onClick={() =>
+                      onAbrirFichaProduto
+                        ? onAbrirFichaProduto(l.produtoCodigo)
+                        : onAbrirProdutoCodigo(l.produtoCodigo)
+                    }
                     className="text-left hover:underline cursor-pointer block max-w-full truncate"
                   >
                     <span className="font-mono font-semibold text-zinc-800">{l.produtoCodigo}</span>{' '}

@@ -1372,6 +1372,63 @@ pub fn calcular_necessidades_caixas(
     (picking, pulmao, picking + pulmao)
 }
 
+/// Necessidade estável de Picking (em caixas) considerando pico P85 na proporção de varejo.
+pub fn necessidade_picking_estavel(prod: &ProdutoDimensao) -> i32 {
+    if prod.caixas_necessarias_picking <= 0 && prod.media_atacado > 0.0 {
+        return 0;
+    }
+    let Some(q) = prod.qtde_cx_efetiva.filter(|&q| q > 0) else {
+        return prod.caixas_necessarias_picking.max(0);
+    };
+    let mv = if prod.media_varejo.is_finite() { prod.media_varejo.max(0.0) } else { 0.0 };
+    let mt = if prod.media_total.is_finite() { prod.media_total.max(0.0) } else { 0.0 };
+    let p85 = if prod.demanda_pico_p85_mes.is_finite() { prod.demanda_pico_p85_mes.max(0.0) } else { 0.0 };
+    let meta = if prod.meta_meses_efetiva.is_finite() { prod.meta_meses_efetiva.max(0.0) } else { 0.0 };
+
+    let mut base = mv;
+    if p85 > mt && mt > EPS {
+        let prop_var = (mv / mt).clamp(0.0, 1.0);
+        base = base.max(p85 * prop_var * 0.85);
+    }
+    if base > 0.0 {
+        ((base * meta) / (q as f64)).ceil().max(1.0) as i32
+    } else if prod.caixas_necessarias_picking > 0 {
+        prod.caixas_necessarias_picking
+    } else {
+        0
+    }
+}
+
+/// Classifica a estabilidade do Picking atual com banda de histerese ±30% sobre a necessidade estável.
+pub fn classificar_estabilidade_picking(prod: &ProdutoDimensao, cap_pick_atual: i32) -> &'static str {
+    if prod.situacao == "saindo_de_linha" {
+        return "saindo";
+    }
+    if prod.situacao == "lancamento" && cap_pick_atual <= 0 {
+        return "lancamento";
+    }
+    if cap_pick_atual <= 0 {
+        return if prod.caixas_necessarias_picking > 0 {
+            "sem_picking"
+        } else {
+            "estavel"
+        };
+    }
+    let alvo = necessidade_picking_estavel(prod);
+    if alvo <= 0 {
+        return "revisar";
+    }
+    let alvo_f = alvo as f64;
+    let cap_f = cap_pick_atual as f64;
+    let lo = (alvo_f * 0.70).max(1.0);
+    let hi = (alvo_f * 1.30).max(1.0);
+    if cap_f >= lo - EPS && cap_f <= hi + EPS {
+        "estavel"
+    } else {
+        "revisar"
+    }
+}
+
 /// Dimensionamento real por estoque físico + OPs chegando − vendas em aberto (com teto por SKU).
 pub fn calcular_alvo_estoque_caixas(
     estoque_atual: f64,
@@ -2104,6 +2161,7 @@ struct EstadoSugestao {
     picking_fixo_caixas: HashMap<String, i32>,
     pulmao_fixo_caixas: HashMap<String, i32>,
     picking_colunas_por_prod: HashMap<String, HashSet<i32>>,
+    picking_coords_por_prod: HashMap<String, Vec<(i32, i32, i32)>>,
     picking_pos_por_familia: HashMap<(String, &'static str), Vec<(i32, i32, i32)>>,
     picking_pos_por_familia_caixa: HashMap<(String, &'static str, String), Vec<(i32, i32, i32)>>,
     pulmao_pos_do_prod: HashMap<String, Vec<(i32, i32, i32)>>,
@@ -2133,6 +2191,7 @@ impl EstadoSugestao {
             picking_fixo_caixas: HashMap::new(),
             pulmao_fixo_caixas: HashMap::new(),
             picking_colunas_por_prod: HashMap::new(),
+            picking_coords_por_prod: HashMap::new(),
             picking_pos_por_familia: HashMap::new(),
             picking_pos_por_familia_caixa: HashMap::new(),
             pulmao_pos_do_prod: HashMap::new(),
@@ -2283,6 +2342,10 @@ impl EstadoSugestao {
                 .entry(prod.codigo.clone())
                 .or_default()
                 .insert(pos.coluna_ordem);
+            self.picking_coords_por_prod
+                .entry(prod.codigo.clone())
+                .or_default()
+                .push(coord);
             if eh_base {
                 self.picking_pos_por_familia.entry((lg.clone(), fam)).or_default().push(coord);
                 self.picking_pos_por_familia_caixa
@@ -2362,6 +2425,12 @@ fn filtrar_e_ordenar_candidatos<'a>(
         "B" => 1,
         _ => 2,
     };
+    let situacao_rank = |s: &str| match s {
+        "ativo" => 0,
+        "lancamento" => 1,
+        "saindo_de_linha" => 2,
+        _ => 3,
+    };
 
     candidatos.sort_by(|a, b| {
         let (ba, bb) = (base_key(a), base_key(b));
@@ -2382,6 +2451,12 @@ fn filtrar_e_ordenar_candidatos<'a>(
             .then_with(|| fa.cmp(fb))
             .then_with(|| dfcb.partial_cmp(&dfca).unwrap_or(std::cmp::Ordering::Equal))
             .then_with(|| ca.cmp(cb))
+            .then_with(|| situacao_rank(&a.situacao).cmp(&situacao_rank(&b.situacao)))
+            .then_with(|| {
+                b.frequencia_pedidos_mes
+                    .partial_cmp(&a.frequencia_pedidos_mes)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .then_with(|| abc_rank(&a.curva_abc).cmp(&abc_rank(&b.curva_abc)))
             .then_with(|| b.media_total.partial_cmp(&a.media_total).unwrap_or(std::cmp::Ordering::Equal))
             .then_with(|| a.codigo.cmp(&b.codigo))
@@ -2442,8 +2517,40 @@ fn pontuar_vao_sugestao(
             0
         };
         let score_viz = score_vizinhanca_picking(estado.picking_pos_por_familia.get(&key_fam), pos) + bonus_cx;
+        let score_afinidade = if prod.afinidade_top.is_empty() {
+            0
+        } else {
+            let mut melhor_af = 0;
+            for comp in &prod.afinidade_top {
+                if let Some(coords) = estado.picking_coords_por_prod.get(comp) {
+                    for &(_, c0, _) in coords {
+                        let dc = (pos.coluna_ordem - c0).abs();
+                        let s = if dc == 0 {
+                            -4
+                        } else if dc == 1 {
+                            -2
+                        } else {
+                            0
+                        };
+                        if s < melhor_af {
+                            melhor_af = s;
+                        }
+                    }
+                }
+            }
+            melhor_af
+        };
+        let score_porta = if prod.frequencia_pedidos_mes >= 10.0 {
+            (pos.coluna_ordem - 1).clamp(0, 4)
+        } else if prod.situacao == "saindo_de_linha" || prod.situacao == "lancamento" {
+            (4 - pos.coluna_ordem).clamp(0, 3)
+        } else {
+            0
+        };
         let prio = score_conteudo
             + score_viz
+            + score_afinidade
+            + score_porta
             + score_compartilhado(prod, pos)
             + score_ergonomia_paleteira(prod, cota, "picking")
             + if cabe_pick { 0 } else { 10 };
@@ -2802,6 +2909,124 @@ pub fn sugerir_alocacao_com_config(
     let mut produtos_com_proposta: HashSet<String> = HashSet::new();
     let mut itens_so_atacado_no_pulmao = 0usize;
     let mut itens_pulmao_zerados_sem_estoque = 0usize;
+    let mut pickings_mantidos_estaveis = 0usize;
+
+    // Histerese ±30% no Picking: preserva pickings não-fixados estáveis ao replanejar
+    if limpar_nao_fixados && manter_fixados {
+        let pos_map_hist: HashMap<&str, &Posicao> = posicoes.iter().map(|p| (p.id.as_str(), p)).collect();
+        for ex in existentes {
+            if ex.fixado || ex.empilhado_sobre.is_some() {
+                continue;
+            }
+            let Some(pos) = pos_map_hist.get(ex.posicao_id.as_str()).copied() else {
+                continue;
+            };
+            if !vao_elegivel_sugestao(pos, "picking") {
+                continue;
+            }
+            let Some(prod) = prod_map.get(ex.produto_codigo.as_str()).copied() else {
+                continue;
+            };
+            if !prod.incluir_abc_efetivo
+                || !produto_pertence_a_linhas(prod, linhas_permitidas)
+                || prod.situacao == "saindo_de_linha"
+            {
+                continue;
+            }
+            if estado.picking_fixo_caixas.contains_key(&prod.codigo)
+                || estado.pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone()))
+            {
+                continue;
+            }
+            let Some(cid) = prod.caixa_id.as_deref() else {
+                continue;
+            };
+            let Some(cx) = caixa_map.get(cid).copied() else {
+                continue;
+            };
+            let usada = estado.largura_usada.get(&pos.id).copied().unwrap_or(0.0);
+            let unico_na_base = usada <= EPS;
+            let g = resolver_geometria_leitura(
+                pos,
+                Some(cx),
+                ex.fileiras_largura,
+                ex.camadas_altura,
+                prod.qtde_cx_efetiva,
+                prod.media_total,
+                &ex.orientacao_modo,
+                unico_na_base,
+                folga_efetiva_cm,
+            );
+            if g.estouro_altura
+                || g.total_caixas <= 0
+                || (usada + g.largura_ocupada_cm > pos.largura_cm + EPS)
+            {
+                continue;
+            }
+            if necessidade_picking_estavel(prod) <= 0
+                || classificar_estabilidade_picking(prod, g.total_caixas) != "estavel"
+            {
+                continue;
+            }
+            let prof_cx = if g.orientacao_efetiva == "rotacionado" {
+                cx.largura_cm
+            } else {
+                cx.comprimento_cm
+            };
+            let base_d = if g.palete_inteiro && g.amarrado {
+                pos.comprimento_cm
+            } else {
+                ((g.caixas_comp.max(1) as f64) * prof_cx).min(pos.comprimento_cm)
+            };
+            *estado.picking_fixo_caixas.entry(prod.codigo.clone()).or_insert(0) += g.total_caixas;
+            estado.produtos_ja_alocados.insert(prod.codigo.clone());
+            estado.registrar_alocacao(
+                pos,
+                prod,
+                cid,
+                g.largura_ocupada_cm.min(pos.largura_cm),
+                base_d,
+                g.altura_ocupada_cm,
+                g.volume_ocupado_m3,
+                true,
+                true,
+            );
+            if estado.removidas_count > 0 {
+                estado.removidas_count -= 1;
+            }
+            let cota = cotas_base.get(&pos.andar).copied().unwrap_or(0.0);
+            let acesso = acesso_equipamento_por_cota(cota).to_string();
+            let estabilidade_status = if g.amarrado { "amarrado" } else { "estavel" }.to_string();
+            propostas.push(SugestaoProposta {
+                produto_codigo: prod.codigo.clone(),
+                produto_descricao: prod.descricao.clone(),
+                curva_abc: prod.curva_abc.clone(),
+                linha_prefix: prod.linha_prefix.clone(),
+                posicao_id: pos.id.clone(),
+                posicao_codigo: pos.codigo.clone(),
+                papel: pos.papel.clone(),
+                acesso_equipamento: acesso,
+                motivo_escolha: "Picking mantido (estável ±30%)".into(),
+                fileiras_largura: ex.fileiras_largura,
+                caixas_comprimento: g.caixas_comp,
+                camadas_altura: ex.camadas_altura,
+                total_caixas: g.total_caixas,
+                total_unidades: g.total_unidades,
+                largura_ocupada_cm: g.largura_ocupada_cm,
+                orientacao_modo: ex.orientacao_modo.clone(),
+                modo_pedido: g.modo_pedido,
+                modo_aplicado: g.modo_aplicado,
+                motivo_aplicacao: g.motivo_aplicacao,
+                estabilidade_status,
+                apoio_pct: None,
+                empilhado_sobre: None,
+                amarrado: g.amarrado,
+                volume_ocupado_m3: g.volume_ocupado_m3,
+            });
+            produtos_com_proposta.insert(prod.codigo.clone());
+            pickings_mantidos_estaveis += 1;
+        }
+    }
 
     for prod in candidatos {
         let cid = prod.caixa_id.as_ref().unwrap();
@@ -3110,6 +3335,7 @@ pub fn sugerir_alocacao_com_config(
         teto_sku_cfg,
         itens_so_atacado_no_pulmao,
         itens_pulmao_zerados_sem_estoque,
+        pickings_mantidos_estaveis,
     );
 
     SugestaoResultado {
@@ -3133,6 +3359,7 @@ fn compilar_resumo_sugestao(
     teto_sku_cfg: i32,
     itens_so_atacado_no_pulmao: usize,
     itens_pulmao_zerados_sem_estoque: usize,
+    pickings_mantidos_estaveis: usize,
 ) -> SugestaoResumo {
     let ativas: Vec<&Posicao> = posicoes.iter().filter(|p| p.ativo).collect();
     let mut posicoes_usadas = 0usize;
@@ -3191,6 +3418,7 @@ fn compilar_resumo_sugestao(
         itens_alinhados_count: propostas.iter().filter(|p| p.modo_aplicado == "normal").count(),
         itens_pulmao_zerados_sem_estoque,
         motivos_orientacao,
+        pickings_mantidos_estaveis,
     }
 }
 
@@ -3629,6 +3857,10 @@ mod tests {
             sugestao_caixa_codigo: None,
             sugestao_insumo_erp: None,
             motivo_sugestao_caixa: None,
+            frequencia_pedidos_mes: 0.0,
+            demanda_pico_p85_mes: 0.0,
+            estabilidade_picking: "estavel".into(),
+            afinidade_top: vec![],
         };
         let mut prods = vec![mk("p1", 700.0), mk("p2", 200.0), mk("p3", 100.0)];
         aplicar_curva_abc(&mut prods);
@@ -3732,6 +3964,10 @@ mod tests {
             sugestao_caixa_codigo: None,
             sugestao_insumo_erp: None,
             motivo_sugestao_caixa: None,
+            frequencia_pedidos_mes: 0.0,
+            demanda_pico_p85_mes: 0.0,
+            estabilidade_picking: "estavel".into(),
+            afinidade_top: vec![],
         };
         let p_kit = ProdutoDimensao {
             codigo: "2.12.052".into(),
@@ -3808,6 +4044,10 @@ mod tests {
             sugestao_caixa_codigo: None,
             sugestao_insumo_erp: None,
             motivo_sugestao_caixa: None,
+            frequencia_pedidos_mes: 0.0,
+            demanda_pico_p85_mes: 0.0,
+            estabilidade_picking: "estavel".into(),
+            afinidade_top: vec![],
         };
         let res = sugerir_alocacao(
             "est",
@@ -3946,6 +4186,10 @@ mod tests {
             sugestao_caixa_codigo: None,
             sugestao_insumo_erp: None,
             motivo_sugestao_caixa: None,
+            frequencia_pedidos_mes: 0.0,
+            demanda_pico_p85_mes: 0.0,
+            estabilidade_picking: "estavel".into(),
+            afinidade_top: vec![],
         }
     }
 
@@ -5917,5 +6161,149 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn slotting_inteligente_frequencia_histerese_afinidade_e_saindo() {
+        let cx = caixa_exemplo("9", 22.5, 19.5, 14.7, 4);
+
+        // 1) Estabilidade ±30% e saindo_de_linha
+        let mut p_est = prod_teste_abc("2.11.100", "Item Estavel", "2.11", Some("2"), 1200.0, None);
+        p_est.caixas_necessarias_picking = 10;
+        p_est.meta_meses_efetiva = 1.2; // 100 un/mes * 1.2 / 12 = 10 cx
+        assert_eq!(necessidade_picking_estavel(&p_est), 10);
+        assert_eq!(classificar_estabilidade_picking(&p_est, 10), "estavel");
+        assert_eq!(classificar_estabilidade_picking(&p_est, 7), "estavel");
+        assert_eq!(classificar_estabilidade_picking(&p_est, 13), "estavel");
+        assert_eq!(classificar_estabilidade_picking(&p_est, 6), "revisar");
+        assert_eq!(classificar_estabilidade_picking(&p_est, 14), "revisar");
+        p_est.situacao = "saindo_de_linha".into();
+        assert_eq!(classificar_estabilidade_picking(&p_est, 10), "saindo");
+
+        // 2) Ordenação: ativo com maior frequência de pedidos vence volume concentrado em 1 pedido,
+        //    e saindo_de_linha fica depois dos ativos dentro do mesmo bloco.
+        let mut p_concentrado = prod_teste_abc("2.11.201", "Concentrado 1 Pedido", "2.11", Some("2"), 6000.0, None);
+        p_concentrado.curva_abc = "A".into();
+        p_concentrado.frequencia_pedidos_mes = 1.0;
+
+        let mut p_frequente = prod_teste_abc("2.11.202", "Campeao Frequente", "2.11", Some("2"), 1200.0, None);
+        p_frequente.curva_abc = "B".into();
+        p_frequente.frequencia_pedidos_mes = 45.0;
+
+        let mut p_saindo = prod_teste_abc("2.11.203", "Saindo", "2.11", Some("2"), 9000.0, None);
+        p_saindo.curva_abc = "A".into();
+        p_saindo.situacao = "saindo_de_linha".into();
+        p_saindo.frequencia_pedidos_mes = 60.0;
+
+        let posicoes = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1),
+            pos_exemplo("B1", 2, 1, "picking", 74.1),
+            pos_exemplo("C1", 3, 1, "picking", 74.1),
+            pos_exemplo("D1", 4, 1, "picking", 74.1),
+        ];
+        // Força cada item ocupar 1 vão inteiro (60 cm sem girar) para testar ordem das colunas A1 -> B1 -> C1
+        let mut cx_larga = caixa_exemplo("L", 22.5, 60.0, 60.0, 4);
+        cx_larga.pode_girar = false;
+        for p in [&mut p_concentrado, &mut p_frequente, &mut p_saindo] {
+            p.caixa_id = Some("L".into());
+            p.caixa_codigo = Some("L".into());
+            p.caixa_comprimento_cm = Some(60.0);
+            p.caixa_largura_cm = Some(60.0);
+        }
+        let res_ord = sugerir_alocacao(
+            "est",
+            &posicoes,
+            &[cx_larga.clone()],
+            &[],
+            &[p_concentrado, p_frequente, p_saindo],
+            &[],
+            true,
+            true,
+            false,
+        );
+        let pos_por_cod: HashMap<&str, &str> = res_ord
+            .propostas
+            .iter()
+            .map(|pr| (pr.produto_codigo.as_str(), pr.posicao_codigo.as_str()))
+            .collect();
+        assert_eq!(pos_por_cod.get("2.11.202"), Some(&"A1")); // maior frequência vai para A1
+        assert_eq!(pos_por_cod.get("2.11.201"), Some(&"B1")); // menor frequência depois
+        assert_eq!(pos_por_cod.get("2.11.203"), Some(&"C1")); // saindo_de_linha vai por último
+
+        // 3) Afinidade de pedido aproxima companheiro de cesta no Picking
+        let ex_base = vec![AlocacaoExistente {
+            id: "fix-base".into(),
+            posicao_id: "est:D1".into(),
+            produto_codigo: "2.11.301".into(),
+            fileiras_largura: 1,
+            camadas_altura: 3,
+            fixado: true,
+            largura_ocupada_cm: 60.0,
+            orientacao_modo: "normal".into(),
+            empilhado_sobre: None,
+        }];
+        let pos_af2 = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1),
+            pos_exemplo("C1", 3, 1, "picking", 74.1),
+            pos_exemplo("D1", 4, 1, "picking", 74.1),
+        ];
+        let mut p_base2 = prod_teste_abc("2.11.301", "Base Cesta", "2.11", Some("2"), 2400.0, None);
+        p_base2.caixa_id = Some("L".into());
+        p_base2.caixa_comprimento_cm = Some(60.0);
+        p_base2.caixa_largura_cm = Some(60.0);
+        let mut p_comp2 = prod_teste_abc("2.11.302", "Companheiro Cesta", "2.11", Some("2"), 600.0, None);
+        p_comp2.caixa_id = Some("L".into());
+        p_comp2.caixa_comprimento_cm = Some(60.0);
+        p_comp2.caixa_largura_cm = Some(60.0);
+        p_comp2.afinidade_top = vec!["2.11.301".into()];
+        let res_af2 = sugerir_alocacao(
+            "est",
+            &pos_af2,
+            &[cx_larga],
+            &ex_base,
+            &[p_base2, p_comp2],
+            &[],
+            true,
+            true,
+            false,
+        );
+        assert_eq!(res_af2.propostas[0].posicao_codigo, "C1");
+
+        // 4) Histerese ±30% mantém picking não-fixado estável durante replanejamento
+        let mut p_hist = prod_teste_abc("2.11.401", "Picking Estavel", "2.11", Some("2"), 1440.0, None);
+        // 1440/12 = 120 un/m -> meta 2m -> 240 un / 12 = 20 cx
+        p_hist.meta_meses_efetiva = 2.0;
+        p_hist.caixas_necessarias_picking = 20;
+        p_hist.frequencia_pedidos_mes = 15.0;
+        // B1 tem 1 fileira × 6 comp × 3 cam = 18 cx (dentro de ±30% de 20 cx: [14..26])
+        let pos_hist = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1),
+            pos_exemplo("B1", 2, 1, "picking", 74.1),
+        ];
+        let ex_nao_fix = vec![AlocacaoExistente {
+            id: "nf1".into(),
+            posicao_id: "est:B1".into(),
+            produto_codigo: "2.11.401".into(),
+            fileiras_largura: 1,
+            camadas_altura: 3,
+            fixado: false,
+            largura_ocupada_cm: 14.7,
+            orientacao_modo: "normal".into(),
+            empilhado_sobre: None,
+        }];
+        let res_hist = sugerir_alocacao(
+            "est",
+            &pos_hist,
+            &[cx],
+            &ex_nao_fix,
+            &[p_hist],
+            &[],
+            true,
+            true,
+            false,
+        );
+        assert_eq!(res_hist.resumo.pickings_mantidos_estaveis, 1);
+        assert_eq!(res_hist.resumo.removidas_count, 0);
+        assert!(res_hist.propostas.iter().any(|pr| pr.posicao_codigo == "B1" && pr.produto_codigo == "2.11.401"));
     }
 }

@@ -262,6 +262,14 @@ pub struct ProdutoDimensao {
     pub sugestao_insumo_erp: Option<String>,
     #[serde(default)]
     pub motivo_sugestao_caixa: Option<String>,
+    #[serde(default)]
+    pub frequencia_pedidos_mes: f64,
+    #[serde(default)]
+    pub demanda_pico_p85_mes: f64,
+    #[serde(default)]
+    pub estabilidade_picking: String,
+    #[serde(default)]
+    pub afinidade_top: Vec<String>,
 }
 
 fn default_true_bool() -> bool {
@@ -581,6 +589,8 @@ pub struct SugestaoResumo {
     pub picking_min_caixas: i32,
     #[serde(default = "default_teto_caixas_sku")]
     pub teto_caixas_sku: i32,
+    #[serde(default)]
+    pub pickings_mantidos_estaveis: usize,
 }
 
 #[derive(Debug, Deserialize)]

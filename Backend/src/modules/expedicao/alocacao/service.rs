@@ -18,7 +18,8 @@ use super::calculo::{
     avaliar_estabilidade_vao, calcular_alvo_estoque_caixas, calcular_camadas_compat_vao,
     calcular_cotas_base_andares, calcular_necessidades_caixas, calcular_peso_caixa_com_tara_kg,
     calcular_tarefas_reposicao_fefo, calcular_unidades_op, classificar_empilhamento,
-    classificar_espaco_op, classificar_validade_fefo, definir_grupo_alocacao,
+    classificar_espaco_op, classificar_estabilidade_picking, classificar_validade_fefo,
+    definir_grupo_alocacao,
     diagnosticar_completude_caixa, e_cliente_atacadista, elegibilidade_abc_efetiva,
     extrair_campo_details_erp, normalizar_orientacao_modo, parse_unidades_details_erp,
     produto_pertence_a_linhas, resolver_geometria_leitura, rotulo_e_ordem_status_erp,
@@ -692,6 +693,9 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         form_rows,
         kit_rows,
         vendas_agg_rows,
+        vendas_freq_rows,
+        vendas_pico_rows,
+        afinidade_rows,
         pedidos_cli_rows,
         pais_cat,
         prod_rows,
@@ -779,6 +783,63 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
                  GROUP BY so.n_codigo, so.c_nome, soi.c_cod_prod",
             )
             .bind(janela_meses)
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT soi.c_cod_prod, \
+                        COUNT(DISTINCT (so.n_pedido, so.d_pedido))::bigint AS pedidos_distintos \
+                 FROM sales_order_items soi \
+                 JOIN sales_orders so ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
+                 WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
+                   AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - ($1::int * INTERVAL '1 month'), 'YYYY-MM-DD') \
+                 GROUP BY soi.c_cod_prod",
+            )
+            .bind(janela_meses)
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "SELECT c_cod_prod, \
+                        PERCENTILE_CONT(0.85) WITHIN GROUP (ORDER BY qtd_mes)::double precision AS pico_p85 \
+                 FROM ( \
+                     SELECT soi.c_cod_prod, \
+                            LEFT(so.d_pedido, 7) AS ym, \
+                            SUM(CASE WHEN soi.n_qtde_fat > 0 THEN soi.n_qtde_fat ELSE soi.n_qtde END)::double precision AS qtd_mes \
+                     FROM sales_order_items soi \
+                     JOIN sales_orders so ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
+                     WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
+                       AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - ($1::int * INTERVAL '1 month'), 'YYYY-MM-DD') \
+                     GROUP BY soi.c_cod_prod, LEFT(so.d_pedido, 7) \
+                 ) t \
+                 GROUP BY c_cod_prod",
+            )
+            .bind(janela_meses)
+            .fetch_all(pool)
+            .await
+            .map_err(ErroApi::from)
+        },
+        async {
+            sqlx::query(
+                "WITH itens AS ( \
+                     SELECT DISTINCT (so.n_pedido || '|' || so.d_pedido) AS ped, soi.c_cod_prod AS cod \
+                     FROM sales_order_items soi \
+                     JOIN sales_orders so ON so.n_pedido = soi.n_pedido AND so.d_pedido = soi.d_pedido \
+                     WHERE COALESCE(so.status_nexus, 'aberto') <> 'cancelado' \
+                       AND LEFT(so.d_pedido, 10) >= to_char(CURRENT_DATE - INTERVAL '6 months', 'YYYY-MM-DD') \
+                 ) \
+                 SELECT a.cod AS cod_a, b.cod AS cod_b, COUNT(*)::bigint AS juntos \
+                 FROM itens a \
+                 JOIN itens b ON a.ped = b.ped AND a.cod < b.cod \
+                 GROUP BY a.cod, b.cod \
+                 HAVING COUNT(*) >= 3 \
+                 ORDER BY juntos DESC \
+                 LIMIT 800",
+            )
             .fetch_all(pool)
             .await
             .map_err(ErroApi::from)
@@ -992,6 +1053,34 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             *vendas_atacado_map.entry(prod_cod).or_insert(0.0) += qtd;
         } else {
             *vendas_varejo_map.entry(prod_cod).or_insert(0.0) += qtd;
+        }
+    }
+
+    let mut freq_pedidos_map: HashMap<String, i64> = HashMap::new();
+    for r in vendas_freq_rows {
+        let cod: String = r.get("c_cod_prod");
+        let ped: i64 = r.get::<Option<i64>, _>("pedidos_distintos").unwrap_or(0).max(0);
+        freq_pedidos_map.insert(cod, ped);
+    }
+
+    let mut pico_p85_map: HashMap<String, f64> = HashMap::new();
+    for r in vendas_pico_rows {
+        let cod: String = r.get("c_cod_prod");
+        let p85: f64 = r.get::<Option<f64>, _>("pico_p85").unwrap_or(0.0).max(0.0);
+        pico_p85_map.insert(cod, p85);
+    }
+
+    let mut afinidade_map: HashMap<String, Vec<String>> = HashMap::new();
+    for r in afinidade_rows {
+        let cod_a: String = r.get("cod_a");
+        let cod_b: String = r.get("cod_b");
+        let entry_a = afinidade_map.entry(cod_a.clone()).or_default();
+        if entry_a.len() < 5 && !entry_a.contains(&cod_b) {
+            entry_a.push(cod_b.clone());
+        }
+        let entry_b = afinidade_map.entry(cod_b).or_default();
+        if entry_b.len() < 5 && !entry_b.contains(&cod_a) {
+            entry_b.push(cod_a);
         }
     }
 
@@ -1344,6 +1433,14 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             sugestao_caixa_codigo: None,
             sugestao_insumo_erp: None,
             motivo_sugestao_caixa: None,
+            frequencia_pedidos_mes: arred2(
+                (freq_pedidos_map.get(&codigo).copied().unwrap_or(0) as f64) / janela_f.max(1.0),
+            ),
+            demanda_pico_p85_mes: arred2(
+                pico_p85_map.get(&codigo).copied().unwrap_or(0.0).max(media_total),
+            ),
+            estabilidade_picking: "estavel".into(),
+            afinidade_top: afinidade_map.remove(&codigo).unwrap_or_default(),
         });
     }
 
@@ -1769,7 +1866,13 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
             p.total_caixas_alocadas_global,
             teto_sku_padrao,
         );
+        let cap_pick: i32 = alocs_global
+            .iter()
+            .filter(|a| a.papel == "picking")
+            .map(|a| a.total_caixas)
+            .sum();
         p.alocacoes = alocs;
+        p.estabilidade_picking = classificar_estabilidade_picking(p, cap_pick).to_string();
 
         if !p.estruturas_alocadas.is_empty() {
             alocados += 1;

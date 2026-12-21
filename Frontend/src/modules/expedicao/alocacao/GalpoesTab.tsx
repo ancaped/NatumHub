@@ -400,15 +400,15 @@ export function GalpoesTab({
                     <td>
                       <div className="font-bold text-zinc-900">{e.nome}</div>
                       <div className="text-[11px] font-mono text-zinc-500">
-                        Estrado {e.estradoLarguraCm}×{e.estradoComprimentoCm} cm · útil{' '}
-                        {Math.max(1, e.estradoLarguraCm - (e.folgaLarguraPaleteCm ?? 5)).toFixed(0)}{' '}
-                        cm · Pick mín. {e.pickingMinCaixas ?? 1} cx · Teto {e.tetoCaixasSku ?? 240} cx
+                        {e.estradoLarguraCm}×{e.estradoComprimentoCm} cm · Folga{' '}
+                        {e.folgaLarguraPaleteCm ?? 5} cm · Pick mín. {e.pickingMinCaixas ?? 1} ·{' '}
+                        <span className="whitespace-nowrap">Teto {e.tetoCaixasSku ?? 240}</span>
                       </div>
                     </td>
                     <td>
                       <span className="text-zinc-800">{e.galpao}</span>
                       <span className="text-[11px] text-zinc-500 ml-1.5">
-                        · {e.zona === 'afastado' ? 'Secundária' : 'Nobre'}
+                        · {e.zona === 'afastado' ? 'Apoio / Pátio' : 'Principal'}
                       </span>
                     </td>
                     <td>
@@ -446,7 +446,7 @@ export function GalpoesTab({
                           onClick={() => onVerNoMapa(e.id)}
                           className="text-xs font-bold text-zinc-700 hover:underline cursor-pointer"
                         >
-                          Ver mapa
+                          Abrir mapa
                         </button>
                         {canEdit && (
                           <>
@@ -481,17 +481,19 @@ export function GalpoesTab({
                   <div className="min-w-0">
                     <div className="font-bold text-zinc-900 truncate">{e.nome}</div>
                     <div className="text-[11px] text-zinc-500">
-                      {e.galpao} · {e.posicoesOcupadas}/{e.totalPosicoes} vãos ({Math.round(e.ocupacaoMediaPct ?? 0)}%)
+                      {e.nome.toLowerCase().includes(e.galpao.toLowerCase()) ? '' : `${e.galpao} · `}
+                      {e.posicoesOcupadas}/{e.totalPosicoes} vãos ({Math.round(e.ocupacaoMediaPct ?? 0)}%)
                       {(e.posicoesAlturaNaoMedida ?? 0) > 0
                         ? ` · ${e.posicoesAlturaNaoMedida} s/ trena`
                         : ''}
                     </div>
                     <div className="text-[11px] font-mono text-zinc-500">
-                      Pick mín. {e.pickingMinCaixas ?? 1} cx · Teto {e.tetoCaixasSku ?? 240} cx
+                      Folga {e.folgaLarguraPaleteCm ?? 5} cm · Pick mín. {e.pickingMinCaixas ?? 1} · Teto{' '}
+                      {e.tetoCaixasSku ?? 240}
                     </div>
                   </div>
                   <StatusBadge variante={e.zona === 'afastado' ? 'aguardando' : 'saudavel'}>
-                    {e.zona === 'afastado' ? 'Secundária' : 'Nobre'}
+                    {e.zona === 'afastado' ? 'Apoio / Pátio' : 'Principal'}
                   </StatusBadge>
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -511,7 +513,7 @@ export function GalpoesTab({
                     onClick={() => onVerNoMapa(e.id)}
                     className="px-3 py-2 min-h-[40px] rounded-lg border border-zinc-200 bg-white font-semibold"
                   >
-                    Mapa 2D
+                    Abrir mapa
                   </button>
                   {canEdit && (
                     <>
@@ -547,7 +549,7 @@ export function GalpoesTab({
                   Clientes Atacadistas ({atacadistas.length})
                 </h3>
                 <p className="text-[11px] text-zinc-500">
-                  Sincronizado com Vendas › Clientes (perfil atacadista).
+                  Clientes considerados atacado (perfil em Vendas).
                 </p>
               </div>
               <button
@@ -757,8 +759,8 @@ export function GalpoesTab({
                 onChange={(e) => setEstZona(e.target.value === 'afastado' ? 'afastado' : 'nobre')}
                 className="w-full px-2.5 py-2 border border-zinc-200 rounded-lg bg-white font-semibold"
               >
-                <option value="nobre">Área Nobre (saída alta)</option>
-                <option value="afastado">Área Secundária (afastada)</option>
+                <option value="nobre">Principal (saída alta)</option>
+                <option value="afastado">Apoio / Pátio</option>
               </select>
             </label>
             <label className="space-y-1">
