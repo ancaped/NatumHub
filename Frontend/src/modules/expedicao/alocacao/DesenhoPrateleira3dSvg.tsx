@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  coresCaixaFuturo,
   coresItemVao3d,
   distribuirEstoquePorAlocacao,
   gerarLayoutVao3d,
@@ -94,6 +95,8 @@ function Box3D({
   strokeWidth = 0.85,
   opacity = 1,
   drawTopFlap = false,
+  strokeDasharray,
+  dataOrigem,
 }: {
   x: number;
   y: number;
@@ -107,6 +110,8 @@ function Box3D({
   strokeWidth?: number;
   opacity?: number;
   drawTopFlap?: boolean;
+  strokeDasharray?: string;
+  dataOrigem?: 'fisico' | 'futuro';
 }) {
   const fbl = toPtFit(x, y, z, dirSign, fit);
   const fbr = toPtFit(x + dx, y, z, dirSign, fit);
@@ -130,12 +135,13 @@ function Box3D({
       : toPtFit(x + dx - 1.2, y + dy * 0.5, z + dz, dirSign, fit);
 
   return (
-    <g opacity={opacity}>
+    <g opacity={opacity} data-origem={dataOrigem}>
       <polygon
         points={polyStr(sidePts)}
         fill={colors.side}
         stroke={colors.stroke}
         strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
         strokeLinejoin="round"
       />
       <polygon
@@ -143,6 +149,7 @@ function Box3D({
         fill={colors.top}
         stroke={colors.stroke}
         strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
         strokeLinejoin="round"
       />
       {drawTopFlap && (
@@ -161,6 +168,7 @@ function Box3D({
         fill={colors.front}
         stroke={colors.stroke}
         strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
         strokeLinejoin="round"
       />
     </g>
@@ -475,6 +483,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                 return (
                   <g
                     key={pos.id}
+                    data-slot={pos.codigo}
                     onClick={() => onSelectPosicao(pos)}
                     onMouseEnter={(e) => onSlotHover(e, pos, acessoTxt)}
                     className="cursor-pointer"
@@ -651,6 +660,9 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                                 dirSign={dirSign}
                                 fit={fit}
                                 strokeWidth={emFoco ? 0.68 : 0.5}
+                                opacity={box.origem === 'futuro' ? 0.78 : 1}
+                                strokeDasharray={box.origem === 'futuro' ? '2.5 1.5' : undefined}
+                                dataOrigem={box.origem}
                                 drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
                               />
                             ))}
@@ -1031,14 +1043,17 @@ export function DesenhoPrateleira3dSvg({
               dx: box.dx * scaleX,
               dy: box.dy * scaleY,
               dz: box.dz,
-              cor: coresItemVao3d(
-                itemLayout.itemIndex,
-                layout.itens.length,
-                estouro,
-                Boolean(prodMeta?.ehColoracao),
-                Boolean(prodMeta?.ehKit),
-                box.rotacionada,
-              ),
+              cor:
+                box.origem === 'futuro'
+                  ? coresCaixaFuturo()
+                  : coresItemVao3d(
+                      itemLayout.itemIndex,
+                      layout.itens.length,
+                      estouro,
+                      Boolean(prodMeta?.ehColoracao),
+                      Boolean(prodMeta?.ehKit),
+                      box.rotacionada,
+                    ),
             });
           }
         }
@@ -1302,7 +1317,9 @@ export function DesenhoPrateleira3dSvg({
                           )}
                         </span>
                         <span className="font-mono text-zinc-300 shrink-0">
-                          {itL.estCx}/{itL.capCx} cx
+                          {itL.futCx > 0
+                            ? `Fís. ${itL.fisCx} · Prev. +${itL.futCx} / ${itL.capCx} cx`
+                            : `${itL.estCx}/${itL.capCx} cx`}
                         </span>
                       </div>
                       <div className="truncate text-zinc-300">{it.produtoDescricao}</div>
@@ -1368,6 +1385,9 @@ export function DesenhoPrateleira3dSvg({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-2.5 bg-[#f2e4cc] border border-[#8c6d46] rounded-xs" /> Caixas
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-3 h-2.5 bg-sky-200 border border-dashed border-sky-700 rounded-xs" /> Previsto (OP/Kit)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-2.5 bg-zinc-200 border border-zinc-700 rounded-xs" /> Kits

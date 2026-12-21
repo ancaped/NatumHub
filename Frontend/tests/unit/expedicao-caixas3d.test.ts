@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  coresCaixaFuturo,
   coresItemVao3d,
   distribuirEstoquePorAlocacao,
   gerarCaixasItem3d,
@@ -829,8 +830,32 @@ test('nao_gera_caixa_flutuante_quando_base_vazia_ou_parcial_em_D4', () => {
 
   // Caso 1: Base com estCx = 0 e topo com estCx = 6 -> topo apoia direto no palete (z = paleteH), nunca suspenso no ar
   const saldosBaseVazia = new Map([
-    ['al-d4-base', { caixasEstoque: 0, caixasCapacidade: 24, estoqueTotalProdutoCx: 0, semSaldoInfo: false }],
-    ['al-d4-topo', { caixasEstoque: 6, caixasCapacidade: 6, estoqueTotalProdutoCx: 6, semSaldoInfo: false }],
+    [
+      'al-d4-base',
+      {
+        caixasEstoque: 0,
+        caixasFisico: 0,
+        caixasFuturo: 0,
+        caixasCapacidade: 24,
+        estoqueTotalProdutoCx: 0,
+        fisicoTotalProdutoCx: 0,
+        futuroTotalProdutoCx: 0,
+        semSaldoInfo: false,
+      },
+    ],
+    [
+      'al-d4-topo',
+      {
+        caixasEstoque: 6,
+        caixasFisico: 6,
+        caixasFuturo: 0,
+        caixasCapacidade: 6,
+        estoqueTotalProdutoCx: 6,
+        fisicoTotalProdutoCx: 6,
+        futuroTotalProdutoCx: 0,
+        semSaldoInfo: false,
+      },
+    ],
   ]);
   const resVazia = gerarLayoutVao3d({
     posicao: posD4,
@@ -850,8 +875,32 @@ test('nao_gera_caixa_flutuante_quando_base_vazia_ou_parcial_em_D4', () => {
 
   // Caso 2: Base com apenas 1 camada (12 cx < 24 capCx) -> topo apoia imediatamente sobre a 1ª camada (não na 2ª vazia!)
   const saldosBase1Camada = new Map([
-    ['al-d4-base', { caixasEstoque: 12, caixasCapacidade: 24, estoqueTotalProdutoCx: 12, semSaldoInfo: false }],
-    ['al-d4-topo', { caixasEstoque: 6, caixasCapacidade: 6, estoqueTotalProdutoCx: 6, semSaldoInfo: false }],
+    [
+      'al-d4-base',
+      {
+        caixasEstoque: 12,
+        caixasFisico: 12,
+        caixasFuturo: 0,
+        caixasCapacidade: 24,
+        estoqueTotalProdutoCx: 12,
+        fisicoTotalProdutoCx: 12,
+        futuroTotalProdutoCx: 0,
+        semSaldoInfo: false,
+      },
+    ],
+    [
+      'al-d4-topo',
+      {
+        caixasEstoque: 6,
+        caixasFisico: 6,
+        caixasFuturo: 0,
+        caixasCapacidade: 6,
+        estoqueTotalProdutoCx: 6,
+        fisicoTotalProdutoCx: 6,
+        futuroTotalProdutoCx: 0,
+        semSaldoInfo: false,
+      },
+    ],
   ]);
   const res1Camada = gerarLayoutVao3d({
     posicao: posD4,
@@ -903,4 +952,154 @@ test('ordenarCaixas3dPorCamera_rapida_em_volume_alto', () => {
     }
   }
   assert.ok(dt < 200, `ordenação demorou ${dt.toFixed(1)}ms`);
+});
+
+test('distribuirEstoquePorAlocacao_separa_fisico_e_futuro_sem_misturar', () => {
+  const itemPick = makeItem({
+    id: 'al-sep-pick',
+    posicaoId: 'pos-a1',
+    posicaoCodigo: 'A1',
+    papel: 'picking',
+    andar: 1,
+    produtoCodigo: '2.15.001',
+    totalCaixas: 12,
+  });
+  const itemPulm = makeItem({
+    id: 'al-sep-pulm',
+    posicaoId: 'pos-a5',
+    posicaoCodigo: 'A5',
+    papel: 'pulmao',
+    andar: 3,
+    produtoCodigo: '2.15.001',
+    totalCaixas: 24,
+  });
+  const posicoes = [
+    makePos('pos-a5', 'A5', 'pulmao', 3, [itemPulm]),
+    makePos('pos-a1', 'A1', 'picking', 1, [itemPick]),
+  ];
+  const prods = new Map<string, ProdutoDimensao>([
+    [
+      '2.15.001',
+      makeProd({
+        codigo: '2.15.001',
+        estoqueAtual: 240,
+        estoqueCaixas: 10,
+        opPendenteUnidades: 240,
+        opPendenteCaixas: 10,
+      }),
+    ],
+  ]);
+
+  const saldos = distribuirEstoquePorAlocacao(posicoes, prods, true);
+  const sPick = saldos.get('al-sep-pick');
+  const sPulm = saldos.get('al-sep-pulm');
+
+  // Picking (cap 12): 10 físico + 2 futuro = 12
+  assert.equal(sPick?.caixasFisico, 10);
+  assert.equal(sPick?.caixasFuturo, 2);
+  assert.equal(sPick?.caixasEstoque, 12);
+  assert.equal(sPick?.fisicoTotalProdutoCx, 10);
+  assert.equal(sPick?.futuroTotalProdutoCx, 10);
+
+  // Pulmão (cap 24): 0 físico + 8 futuro restante = 8
+  assert.equal(sPulm?.caixasFisico, 0);
+  assert.equal(sPulm?.caixasFuturo, 8);
+  assert.equal(sPulm?.caixasEstoque, 8);
+  assert.equal(sPulm?.semSaldoInfo, false);
+
+  // Sem produção futura: só físico (10 no picking, 0 no pulmão)
+  const saldosFis = distribuirEstoquePorAlocacao(posicoes, prods, false);
+  assert.equal(saldosFis.get('al-sep-pick')?.caixasFisico, 10);
+  assert.equal(saldosFis.get('al-sep-pick')?.caixasFuturo, 0);
+  assert.equal(saldosFis.get('al-sep-pulm')?.caixasFisico, 0);
+  assert.equal(saldosFis.get('al-sep-pulm')?.caixasFuturo, 0);
+});
+
+test('gerarLayoutVao3d_marca_caixas_fisicas_e_futuras_corretamente', () => {
+  const item = makeItem({
+    id: 'al-vis-1',
+    posicaoId: 'p-vis',
+    posicaoCodigo: 'B1',
+    papel: 'picking',
+    andar: 1,
+    produtoCodigo: '2.15.002',
+    fileirasLargura: 2,
+    caixasComprimento: 3,
+    camadasAltura: 2,
+    caixaLarguraCm: 22,
+    caixaComprimentoCm: 35,
+    caixaAlturaCm: 20,
+    larguraOcupadaCm: 44,
+    alturaOcupadaCm: 40,
+    totalCaixas: 12,
+  });
+  const pos = makePos('p-vis', 'B1', 'picking', 1, [item]);
+  const prods = new Map<string, ProdutoDimensao>([
+    [
+      '2.15.002',
+      makeProd({
+        codigo: '2.15.002',
+        estoqueAtual: 144,
+        estoqueCaixas: 6,
+        opPendenteUnidades: 144,
+        opPendenteCaixas: 6,
+      }),
+    ],
+  ]);
+
+  const saldos = distribuirEstoquePorAlocacao([pos], prods, true);
+
+  // 1) Modo 'estoque': 6 físicas (camada inferior z=0) + 6 futuras (camada superior)
+  const layoutEstoque = gerarLayoutVao3d({
+    posicao: pos,
+    saldos,
+    caixaPorId: new Map(),
+    modoQtd: 'estoque',
+    usarAmarracao: false,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(layoutEstoque.itens[0].fisCx, 6);
+  assert.equal(layoutEstoque.itens[0].futCx, 6);
+  const caixasEst = layoutEstoque.itens[0].caixas;
+  assert.equal(caixasEst.length, 12);
+  const fisicasEst = caixasEst.filter((c) => c.origem === 'fisico');
+  const futurasEst = caixasEst.filter((c) => c.origem === 'futuro');
+  assert.equal(fisicasEst.length, 6);
+  assert.equal(futurasEst.length, 6);
+  const maxZFis = Math.max(...fisicasEst.map((c) => c.z));
+  const minZFut = Math.min(...futurasEst.map((c) => c.z));
+  assert.ok(maxZFis < minZFut, 'caixas físicas devem ficar nas camadas inferiores');
+
+  // 2) Modo 'fisico': apenas 6 caixas, todas 'fisico'
+  const layoutFisico = gerarLayoutVao3d({
+    posicao: pos,
+    saldos,
+    caixaPorId: new Map(),
+    modoQtd: 'fisico',
+    usarAmarracao: false,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(layoutFisico.itens[0].futCx, 0);
+  assert.equal(layoutFisico.itens[0].caixas.length, 6);
+  assert.ok(layoutFisico.itens[0].caixas.every((c) => c.origem === 'fisico'));
+
+  // 3) Modo 'capacidade': 12 caixas, todas 'fisico' (sem filtro futuro)
+  const layoutCap = gerarLayoutVao3d({
+    posicao: pos,
+    saldos,
+    caixaPorId: new Map(),
+    modoQtd: 'capacidade',
+    usarAmarracao: false,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(layoutCap.itens[0].futCx, 0);
+  assert.equal(layoutCap.itens[0].caixas.length, 12);
+  assert.ok(layoutCap.itens[0].caixas.every((c) => c.origem === 'fisico'));
+
+  // Confere coresCaixaFuturo
+  const corFut = coresCaixaFuturo();
+  assert.equal(corFut.stroke, '#0369a1');
 });

@@ -477,16 +477,17 @@ export function calcularPaletizacao(
   paleteComprimentoCm = 120,
   alturaVaoCm = 74.1,
 ): ResultadoPaletizacao {
-  const wPal = paleteLarguraCm > 0 ? paleteLarguraCm : 100;
-  const dPal = paleteComprimentoCm > 0 ? paleteComprimentoCm : 120;
-  const hVao = alturaVaoCm > 0 ? alturaVaoCm : 74.1;
+  const wPal = Number.isFinite(paleteLarguraCm) && paleteLarguraCm > 0 ? paleteLarguraCm : 100;
+  const dPal = Number.isFinite(paleteComprimentoCm) && paleteComprimentoCm > 0 ? paleteComprimentoCm : 120;
+  const hVao = Number.isFinite(alturaVaoCm) && alturaVaoCm > 0 ? alturaVaoCm : 74.1;
 
-  const alt = caixa.alturaCm > 0 ? caixa.alturaCm : 1;
-  const comp = caixa.comprimentoCm > 0 ? caixa.comprimentoCm : 1;
-  const larg = caixa.larguraCm > 0 ? caixa.larguraCm : 1;
-  const emp = Math.max(1, Math.round(caixa.empilhamentoMax ?? 4));
+  const alt = Number.isFinite(caixa.alturaCm) && caixa.alturaCm > 0 ? caixa.alturaCm : 1;
+  const comp = Number.isFinite(caixa.comprimentoCm) && caixa.comprimentoCm > 0 ? caixa.comprimentoCm : 1;
+  const larg = Number.isFinite(caixa.larguraCm) && caixa.larguraCm > 0 ? caixa.larguraCm : 1;
+  const empRaw = caixa.empilhamentoMax ?? 4;
+  const emp = Math.max(1, Math.round(Number.isFinite(empRaw) ? empRaw : 4));
   const podeGirar = caixa.podeGirar !== false;
-  const peso = caixa.pesoBrutoKg ?? null;
+  const peso = caixa.pesoBrutoKg != null && Number.isFinite(caixa.pesoBrutoKg) ? caixa.pesoBrutoKg : null;
 
   const cacheKey = `${larg}|${comp}|${alt}|${emp}|${podeGirar}|${peso ?? ''}|${wPal}|${dPal}|${hVao}`;
   const cached = PALETIZACAO_CACHE.get(cacheKey);
@@ -579,9 +580,9 @@ export function calcularPlantaVao(
   posicao: PosicaoComItens,
   gruposPorCodigo?: Map<string, { ehKit?: boolean; ehColoracao?: boolean }>,
 ): PlantaVaoResultado {
-  const wVao = posicao.larguraCm > 0 ? posicao.larguraCm : 100;
-  const dVao = posicao.comprimentoCm > 0 ? posicao.comprimentoCm : 120;
-  const hVao = posicao.alturaCm > 0 ? posicao.alturaCm : 74.1;
+  const wVao = Number.isFinite(posicao.larguraCm) && posicao.larguraCm > 0 ? posicao.larguraCm : 100;
+  const dVao = Number.isFinite(posicao.comprimentoCm) && posicao.comprimentoCm > 0 ? posicao.comprimentoCm : 120;
+  const hVao = Number.isFinite(posicao.alturaCm) && posicao.alturaCm > 0 ? posicao.alturaCm : 74.1;
 
   let cursorX = 0;
   const bases = new Map<string, { x: number; w: number; h: number }>();

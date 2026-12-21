@@ -24,6 +24,7 @@ import {
   salvarAlocacaoPosicao,
   salvarLotePosicao,
 } from './api';
+import { distribuirEstoquePorAlocacao } from './caixas3d';
 import { DesenhoPalete3dGiravel } from './DesenhoPalete3dGiravel';
 import type {
   Caixa,
@@ -257,6 +258,31 @@ export function PosicaoDrawer({
     }
     setNovoFileiras(Math.max(1, fileirasCalc));
   }, [posicao, produtoEscolhido]);
+
+  const prodPorCodigo = useMemo(() => {
+    const m = new Map<string, ProdutoDimensao>();
+    for (const p of produtos) m.set(p.codigo, p);
+    return m;
+  }, [produtos]);
+
+  const saldosVao = useMemo(
+    () => distribuirEstoquePorAlocacao(posicoes, prodPorCodigo, true),
+    [posicoes, prodPorCodigo],
+  );
+
+  const resumoSaldoVao = useMemo(() => {
+    if (!posicao || posicao.itens.length === 0) return null;
+    let fis = 0;
+    let fut = 0;
+    let cap = 0;
+    for (const it of posicao.itens) {
+      const s = saldosVao.get(it.id);
+      fis += s?.caixasFisico ?? it.totalCaixas;
+      fut += s?.caixasFuturo ?? 0;
+      cap += s?.caixasCapacidade ?? it.totalCaixas;
+    }
+    return { fis, fut, cap };
+  }, [posicao, saldosVao]);
 
   if (!posicao) return null;
 
@@ -582,14 +608,32 @@ export function PosicaoDrawer({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-zinc-700">
-                  Ocupação na largura: {posicao.larguraOcupadaCm.toFixed(1)} / {posicao.larguraCm} cm (
+                  Largura: {posicao.larguraOcupadaCm.toFixed(1)} / {posicao.larguraCm} cm (
                   {posicao.ocupacaoPct.toFixed(0)}%)
                 </span>
                 <span className="font-mono text-zinc-500">
-                  Livre: {posicao.larguraLivreCm.toFixed(1)} cm · {posicao.totalCaixas} cx ·{' '}
-                  {posicao.totalUnidades.toLocaleString('pt-BR')} un
+                  Livre {posicao.larguraLivreCm.toFixed(1)} cm
                 </span>
               </div>
+              {resumoSaldoVao && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono">
+                  <span className="text-zinc-800">
+                    Físico: <strong>{resumoSaldoVao.fis} cx</strong>
+                  </span>
+                  <span
+                    className={
+                      resumoSaldoVao.fut > 0
+                        ? 'text-sky-700 font-semibold'
+                        : 'text-zinc-500'
+                    }
+                  >
+                    Previsto (+OP): <strong>+{resumoSaldoVao.fut} cx</strong>
+                  </span>
+                  <span className="text-zinc-600">
+                    Capacidade: <strong>{resumoSaldoVao.cap} cx</strong>
+                  </span>
+                </div>
+              )}
               <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden">
                 <div
                   className={`h-full transition-all ${
@@ -650,6 +694,11 @@ export function PosicaoDrawer({
               </span>
             )}
           </div>
+          {!posicao.alturaMedida && (
+            <div className="text-[11px] text-amber-700">
+              Altura estimada — confirme na trena abaixo.
+            </div>
+          )}
           {posicao.temEstouro && (
             <div className="flex items-center gap-1.5 text-red-700 font-semibold">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />

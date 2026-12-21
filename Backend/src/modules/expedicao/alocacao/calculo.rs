@@ -14,8 +14,17 @@ pub const FOLGA_LARGURA_PALETE_PADRAO_CM: f64 = 5.0;
 /// Largura útil disponível no palete/vão descontando a folga operacional lateral/manuseio.
 /// Em paletes de 100 cm com folga padrão de 5 cm, retorna 95 cm úteis.
 pub fn largura_util_vao(largura_nominal_cm: f64, folga_largura_cm: f64) -> f64 {
-    let nominal = largura_nominal_cm.max(0.0);
-    let folga = folga_largura_cm.max(0.0).min((nominal - 10.0).max(0.0));
+    let nominal = if largura_nominal_cm.is_finite() {
+        largura_nominal_cm.max(0.0)
+    } else {
+        0.0
+    };
+    let folga_raw = if folga_largura_cm.is_finite() {
+        folga_largura_cm.max(0.0)
+    } else {
+        0.0
+    };
+    let folga = folga_raw.min((nominal - 10.0).max(0.0));
     (nominal - folga).max(0.0)
 }
 
@@ -108,7 +117,11 @@ pub fn e_cliente_atacadista(
 
 /// Quantas caixas cabem na profundidade (`comprimento_vao_cm / caixa_comprimento_cm`).
 pub fn caixas_comprimento(comprimento_vao_cm: f64, caixa_comprimento_cm: f64) -> i32 {
-    if comprimento_vao_cm <= 0.0 || caixa_comprimento_cm <= 0.0 {
+    if !comprimento_vao_cm.is_finite()
+        || !caixa_comprimento_cm.is_finite()
+        || comprimento_vao_cm <= 0.0
+        || caixa_comprimento_cm <= 0.0
+    {
         return 0;
     }
     ((comprimento_vao_cm + EPS) / caixa_comprimento_cm).floor() as i32
@@ -116,7 +129,11 @@ pub fn caixas_comprimento(comprimento_vao_cm: f64, caixa_comprimento_cm: f64) ->
 
 /// Quantas camadas cabem na altura livre do vão, respeitando `empilhamento_max`.
 pub fn max_camadas(altura_vao_cm: f64, caixa_altura_cm: f64, empilhamento_max: i32) -> i32 {
-    if altura_vao_cm <= 0.0 || caixa_altura_cm <= 0.0 {
+    if !altura_vao_cm.is_finite()
+        || !caixa_altura_cm.is_finite()
+        || altura_vao_cm <= 0.0
+        || caixa_altura_cm <= 0.0
+    {
         return 0;
     }
     let cabem = ((altura_vao_cm + EPS) / caixa_altura_cm).floor() as i32;
@@ -602,16 +619,17 @@ pub fn resolver_geometria_leitura(
     folga_largura_cm: f64,
 ) -> GeometriaAlocacao {
     let ori = normalizar_orientacao_modo(Some(orientacao_modo));
+    let larg_util = largura_util_vao(pos.largura_cm, folga_largura_cm);
     let palete_inteiro = unico_na_base
         && matches!(ori.as_str(), "amarracao" | "auto" | "normal")
         && cx_ref.is_some_and(|c| {
             let w_norm = (fileiras_largura as f64) * c.largura_cm;
             let max_fil = if c.largura_cm > EPS {
-                ((pos.largura_cm + EPS) / c.largura_cm).floor() as i32
+                ((larg_util + EPS) / c.largura_cm).floor() as i32
             } else {
                 1
             };
-            w_norm >= pos.largura_cm * 0.65 || fileiras_largura >= max_fil
+            w_norm >= pos.largura_cm * 0.65 || fileiras_largura >= max_fil.max(1)
         });
     let modo_leitura = if (ori == "auto" || ori == "normal")
         && cx_ref.is_some_and(|c| c.pode_girar)
@@ -1332,18 +1350,22 @@ pub fn calcular_necessidades_caixas(
         return (0, 0, 0);
     };
     let qf = q as f64;
-    let picking = if media_varejo > 0.0 {
-        ((media_varejo * meta_meses) / qf).ceil().max(1.0) as i32
-    } else if media_atacado > 0.0 {
+    let mv = if media_varejo.is_finite() { media_varejo.max(0.0) } else { 0.0 };
+    let ma = if media_atacado.is_finite() { media_atacado.max(0.0) } else { 0.0 };
+    let mt = if media_total.is_finite() { media_total.max(0.0) } else { 0.0 };
+    let meta = if meta_meses.is_finite() { meta_meses.max(0.0) } else { 0.0 };
+    let picking = if mv > 0.0 {
+        ((mv * meta) / qf).ceil().max(1.0) as i32
+    } else if ma > 0.0 {
         // Item 100% atacado vai direto para o Pulmão sem ocupar andares manuais de varejo
         0
-    } else if media_total > 0.0 {
+    } else if mt > 0.0 {
         1
     } else {
         0
     };
-    let pulmao = if media_atacado > 0.0 {
-        ((media_atacado * meta_meses) / qf).ceil().max(1.0) as i32
+    let pulmao = if ma > 0.0 {
+        ((ma * meta) / qf).ceil().max(1.0) as i32
     } else {
         0
     };
@@ -1362,7 +1384,11 @@ pub fn calcular_alvo_estoque_caixas(
     let Some(q) = qtde_cx.filter(|&q| q > 0) else {
         return 0;
     };
-    let est_fisico = estoque_atual.max(0.0);
+    let est_fisico = if estoque_atual.is_finite() {
+        estoque_atual.max(0.0)
+    } else {
+        0.0
+    };
     let vendas_abertas = vendas_abertas_unidades.max(0) as f64;
     let op_un = if considerar_ops {
         op_pendente_unidades.max(0) as f64
@@ -2731,7 +2757,11 @@ pub fn sugerir_alocacao_com_config(
     let caixa_map: HashMap<&str, &Caixa> = caixas.iter().map(|c| (c.id.as_str(), c)).collect();
     let prod_map: HashMap<&str, &ProdutoDimensao> = produtos.iter().map(|p| (p.codigo.as_str(), p)).collect();
     let cotas_base = calcular_cotas_base_andares(posicoes);
-    let folga_efetiva_cm = cfg.folga_largura_palete_cm.clamp(0.0, 30.0);
+    let folga_efetiva_cm = if cfg.folga_largura_palete_cm.is_finite() {
+        cfg.folga_largura_palete_cm.clamp(0.0, 30.0)
+    } else {
+        FOLGA_LARGURA_PALETE_PADRAO_CM
+    };
     let picking_min_cfg = cfg.picking_min_caixas.clamp(0, 50);
     let teto_sku_cfg = cfg.teto_caixas_sku.clamp(1, 2000);
 
@@ -5700,6 +5730,192 @@ mod tests {
             );
             assert_eq!(g.total_caixas, pr.total_caixas);
             assert_eq!(g.amarrado, pr.amarrado);
+        }
+    }
+
+    #[test]
+    fn matriz_parametrica_medidas_arbitrarias_sem_estouro_nem_nan() {
+        let vaos_specs: &[(f64, f64, f64)] = &[
+            (80.0, 100.0, 55.0),
+            (100.0, 120.0, 74.0),
+            (100.0, 120.0, 100.0),
+            (120.0, 140.0, 110.0),
+            (200.0, 120.0, 180.0),
+        ];
+        let folgas: &[f64] = &[0.0, 3.0, 5.0, 8.0];
+        let caixas_specs: &[(&str, f64, f64, f64, i32, bool)] = &[
+            ("cx_pq", 8.0, 10.0, 10.0, 6, true),
+            ("cx_pq_fix", 8.0, 10.0, 10.0, 6, false),
+            ("cx_132", 17.6, 26.4, 26.4, 4, true),
+            ("cx_132_fix", 17.6, 26.4, 26.4, 4, false),
+            ("cx_12", 32.3, 30.3, 20.3, 4, true),
+            ("cx_12_fix", 32.3, 30.3, 20.3, 4, false),
+            ("cx_gg", 35.0, 50.0, 40.0, 3, true),
+            ("cx_gg_fix", 35.0, 50.0, 40.0, 3, false),
+        ];
+
+        for &(w_vao, d_vao, h_vao) in vaos_specs {
+            let mk_pos = |cod: &str, col: i32, nivel: i32, andar: i32, papel: &str| Posicao {
+                id: format!("est:{cod}"),
+                estrutura_id: "est".into(),
+                codigo: cod.into(),
+                coluna: format!("C{col}"),
+                coluna_ordem: col,
+                nivel,
+                andar,
+                lado: 1,
+                papel: papel.into(),
+                largura_cm: w_vao,
+                comprimento_cm: d_vao,
+                altura_cm: h_vao,
+                ativo: true,
+                observacoes: None,
+                tipo_ocupacao: "padrao".into(),
+                ocupacao_manual_pct: None,
+                etiqueta_livre: None,
+                reserva_motivo: None,
+                reserva_ate: None,
+                compartilhado_fracionado: false,
+                altura_medida: true,
+            };
+
+            let posicoes = vec![
+                mk_pos("A1", 1, 1, 1, "picking"),
+                mk_pos("B1", 2, 1, 1, "picking"),
+                mk_pos("A3", 1, 3, 2, "pulmao"),
+                mk_pos("B3", 2, 3, 2, "pulmao"),
+                mk_pos("A5", 1, 5, 3, "pulmao"),
+            ];
+
+            for &folga in folgas {
+                let larg_util = largura_util_vao(w_vao, folga);
+                assert!(larg_util.is_finite() && larg_util >= 0.0 && larg_util <= w_vao + EPS);
+
+                for &(cx_id, h_cx, d_cx, l_cx, emp, pode_girar) in caixas_specs {
+                    let mut cx = caixa_exemplo(cx_id, h_cx, d_cx, l_cx, emp);
+                    cx.pode_girar = pode_girar;
+
+                    // 5 perfis: zero, negativo, só varejo, só atacado, só produção futura
+                    let mut p_zero = prod_teste_abc("2.11.001", "ZERO", "2.11", Some("2"), 0.0, Some(true));
+                    p_zero.estoque_atual = 0.0;
+                    p_zero.estoque_caixas = Some(0);
+                    p_zero.caixas_necessarias_picking = 4;
+                    p_zero.caixas_necessarias_pulmao = 0;
+
+                    let mut p_neg = prod_teste_abc("2.11.002", "NEGATIVO", "2.11", Some("2"), 600.0, None);
+                    p_neg.estoque_atual = -150.0;
+                    p_neg.estoque_caixas = Some(-12);
+                    p_neg.caixas_necessarias_picking = 6;
+                    p_neg.caixas_necessarias_pulmao = 12;
+
+                    let mut p_var = prod_teste_abc("2.11.003", "SO VAREJO", "2.11", Some("2"), 900.0, None);
+                    p_var.estoque_atual = 360.0;
+                    p_var.estoque_caixas = Some(30);
+                    p_var.vendas_varejo = 900.0;
+                    p_var.media_varejo = 75.0;
+                    p_var.vendas_atacado = 0.0;
+                    p_var.media_atacado = 0.0;
+                    p_var.caixas_necessarias_picking = 15;
+                    p_var.caixas_necessarias_pulmao = 0;
+
+                    let mut p_ata = prod_teste_abc("2.11.004", "SO ATACADO", "2.11", Some("2"), 1200.0, None);
+                    p_ata.estoque_atual = 720.0;
+                    p_ata.estoque_caixas = Some(60);
+                    p_ata.vendas_varejo = 0.0;
+                    p_ata.media_varejo = 0.0;
+                    p_ata.vendas_atacado = 1200.0;
+                    p_ata.media_atacado = 100.0;
+                    p_ata.caixas_necessarias_picking = 0;
+                    p_ata.caixas_necessarias_pulmao = 32;
+
+                    let mut p_fut = prod_teste_abc("2.11.005", "SO FUTURO", "2.11", Some("2"), 0.0, Some(true));
+                    p_fut.estoque_atual = 0.0;
+                    p_fut.estoque_caixas = Some(0);
+                    p_fut.vendas_varejo = 0.0;
+                    p_fut.media_varejo = 0.0;
+                    p_fut.vendas_atacado = 0.0;
+                    p_fut.media_atacado = 0.0;
+                    p_fut.op_pendente_unidades = 240;
+                    p_fut.op_pendente_caixas = 20;
+                    p_fut.caixas_necessarias_picking = 0;
+                    p_fut.caixas_necessarias_pulmao = 0;
+
+                    let mut prods = vec![p_zero, p_neg, p_var, p_ata, p_fut];
+                    for p in &mut prods {
+                        p.caixa_id = Some(cx.id.clone());
+                        p.caixa_codigo = Some(cx.codigo.clone());
+                        p.caixa_altura_cm = Some(cx.altura_cm);
+                        p.caixa_comprimento_cm = Some(cx.comprimento_cm);
+                        p.caixa_largura_cm = Some(cx.largura_cm);
+                        p.empilhamento_max = Some(cx.empilhamento_max);
+                    }
+                    aplicar_curva_abc(&mut prods);
+
+                    let res = sugerir_alocacao_com_config(
+                        "est",
+                        &posicoes,
+                        &[cx.clone()],
+                        &[],
+                        &prods,
+                        &[],
+                        false,
+                        true,
+                        true,
+                        SugerirConfig {
+                            folga_largura_palete_cm: folga,
+                            picking_min_caixas: 1,
+                            teto_caixas_sku: 240,
+                            dimensionar_por_estoque: true,
+                        },
+                    );
+
+                    let mut larg_por_pos: HashMap<&str, f64> = HashMap::new();
+                    let mut h_base_por_pos: HashMap<(&str, &str), f64> = HashMap::new();
+                    for pr in &res.propostas {
+                        assert!(
+                            pr.largura_ocupada_cm.is_finite() && pr.largura_ocupada_cm >= 0.0,
+                            "largura inválida em {w_vao}x{d_vao}x{h_vao} f={folga} {cx_id}"
+                        );
+                        assert!(
+                            pr.volume_ocupado_m3.is_finite() && pr.volume_ocupado_m3 >= 0.0,
+                            "volume inválido em {w_vao}x{d_vao}x{h_vao} f={folga} {cx_id}"
+                        );
+                        if pr.empilhado_sobre.is_none() {
+                            *larg_por_pos.entry(pr.posicao_id.as_str()).or_insert(0.0) += pr.largura_ocupada_cm;
+                            h_base_por_pos.insert(
+                                (pr.posicao_id.as_str(), pr.produto_codigo.as_str()),
+                                (pr.camadas_altura as f64) * cx.altura_cm,
+                            );
+                        }
+                        if pr.camadas_altura >= 2 && pode_girar {
+                            assert!(
+                                pr.amarrado && pr.modo_aplicado == "amarracao",
+                                "multicamada sem amarração em {w_vao}x{d_vao}x{h_vao} f={folga} {cx_id}: {:?}",
+                                pr
+                            );
+                        }
+                        if !pode_girar {
+                            assert!(!pr.amarrado && pr.modo_aplicado == "normal");
+                        }
+                        let h_prop = (pr.camadas_altura as f64) * cx.altura_cm;
+                        let h_base = pr
+                            .empilhado_sobre
+                            .as_deref()
+                            .and_then(|b| h_base_por_pos.get(&(pr.posicao_id.as_str(), b)).copied())
+                            .unwrap_or(0.0);
+                        assert!(
+                            h_base + h_prop <= h_vao + EPS,
+                            "estouro de altura em {w_vao}x{d_vao}x{h_vao} f={folga} {cx_id}: {h_base} + {h_prop} > {h_vao}"
+                        );
+                    }
+                    for (pid, soma) in larg_por_pos {
+                        assert!(
+                            soma <= larg_util + 0.05,
+                            "estouro de largura útil em {pid} ({w_vao}x{d_vao}x{h_vao} f={folga} {cx_id}): {soma} > {larg_util}"
+                        );
+                    }
+                }
+            }
         }
     }
 }

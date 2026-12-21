@@ -73,8 +73,12 @@ import type {
 
 export interface SaldoAlocacao {
   caixasEstoque: number;
+  caixasFisico: number;
+  caixasFuturo: number;
   caixasCapacidade: number;
   estoqueTotalProdutoCx: number | null;
+  fisicoTotalProdutoCx: number | null;
+  futuroTotalProdutoCx: number;
   semSaldoInfo: boolean;
 }
 
@@ -90,6 +94,7 @@ export interface Caixa3dInstancia {
   iz: number;
   rotacionada: boolean;
   camada?: number;
+  origem?: 'fisico' | 'futuro';
 }
 
 export interface GerarCaixasItem3dParams {
@@ -108,6 +113,7 @@ export interface GerarCaixasItem3dParams {
   caixaComprimentoCm: number | null;
   caixaAlturaCm: number | null;
   qtdCaixasAlvo: number;
+  qtdCaixasFisico?: number;
   dirSign: 1 | -1;
   modoDetalhe: 'panorama' | 'foco';
   usarAmarracao?: boolean;
@@ -358,36 +364,57 @@ export function distribuirEstoquePorAlocacao(
         : 0;
     const opCx = incluirProducaoFutura ? opCxBruto : 0;
 
-    let estoqueTotalProdutoCx: number | null = null;
-    if (fisicoCx !== null) {
-      estoqueTotalProdutoCx = fisicoCx + opCx;
-    } else if (opCx > 0) {
-      estoqueTotalProdutoCx = opCx;
+    const semSaldoInfo = fisicoCx === null && opCx <= 0;
+    const fisicoTotalProdutoCx = fisicoCx;
+    const futuroTotalProdutoCx = opCx;
+    const estoqueTotalProdutoCx: number | null = semSaldoInfo
+      ? null
+      : (fisicoCx ?? 0) + opCx;
+
+    let restFisico = fisicoCx ?? 0;
+    const fisPorItem: number[] = [];
+    for (const { item } of entradas) {
+      const cap = Math.max(1, item.totalCaixas || 1);
+      if (semSaldoInfo) {
+        fisPorItem.push(cap);
+      } else {
+        const usadoFis = Math.min(cap, Math.max(0, restFisico));
+        restFisico = Math.max(0, restFisico - usadoFis);
+        fisPorItem.push(usadoFis);
+      }
     }
 
-    const semSaldoInfo = estoqueTotalProdutoCx === null;
-    let restante = estoqueTotalProdutoCx ?? 0;
-
-    for (const { item } of entradas) {
+    let restFuturo = opCx;
+    entradas.forEach(({ item }, idx) => {
       const cap = Math.max(1, item.totalCaixas || 1);
       if (semSaldoInfo) {
         resultado.set(item.id, {
           caixasEstoque: cap,
+          caixasFisico: cap,
+          caixasFuturo: 0,
           caixasCapacidade: cap,
           estoqueTotalProdutoCx: null,
+          fisicoTotalProdutoCx: null,
+          futuroTotalProdutoCx: 0,
           semSaldoInfo: true,
         });
       } else {
-        const usado = Math.min(cap, Math.max(0, restante));
-        restante = Math.max(0, restante - usado);
+        const usadoFis = fisPorItem[idx];
+        const capRestante = Math.max(0, cap - usadoFis);
+        const usadoFut = Math.min(capRestante, Math.max(0, restFuturo));
+        restFuturo = Math.max(0, restFuturo - usadoFut);
         resultado.set(item.id, {
-          caixasEstoque: usado,
+          caixasEstoque: usadoFis + usadoFut,
+          caixasFisico: usadoFis,
+          caixasFuturo: usadoFut,
           caixasCapacidade: cap,
           estoqueTotalProdutoCx,
+          fisicoTotalProdutoCx,
+          futuroTotalProdutoCx,
           semSaldoInfo: false,
         });
       }
-    }
+    });
   }
 
   return resultado;
@@ -416,6 +443,7 @@ export function gerarCaixasItem3d(
     caixaComprimentoCm,
     caixaAlturaCm,
     qtdCaixasAlvo,
+    qtdCaixasFisico,
     dirSign,
     modoDetalhe,
     usarAmarracao = true,
@@ -423,9 +451,15 @@ export function gerarCaixasItem3d(
     aplicarCulling = true,
   } = params;
 
-  const rawNx = Math.max(1, Math.round(fileirasLargura || 1));
-  const rawNy = Math.max(1, Math.round(caixasComprimento || 1));
-  const rawNz = Math.max(1, Math.round(camadasAltura || 1));
+  const maxWLim = Number.isFinite(maxWidthCm) && maxWidthCm > 0 ? maxWidthCm : 100;
+  const maxDLim = Number.isFinite(slotDepthCm) && slotDepthCm > 0 ? slotDepthCm : 120;
+  const maxHLim = Number.isFinite(maxHeightCm) && maxHeightCm > 0 ? maxHeightCm : 74;
+  const largOcLim = Number.isFinite(larguraOcupadaCm) ? larguraOcupadaCm : 0;
+  const altOcLim = Number.isFinite(alturaOcupadaCm) ? alturaOcupadaCm : 0;
+
+  const rawNx = Math.max(1, Math.round(Number.isFinite(fileirasLargura) && fileirasLargura > 0 ? fileirasLargura : 1));
+  const rawNy = Math.max(1, Math.round(Number.isFinite(caixasComprimento) && caixasComprimento > 0 ? caixasComprimento : 1));
+  const rawNz = Math.max(1, Math.round(Number.isFinite(camadasAltura) && camadasAltura > 0 ? camadasAltura : 1));
 
   const capX = modoDetalhe === 'panorama' ? 5 : 8;
   const capY = modoDetalhe === 'panorama' ? 4 : 6;
@@ -436,29 +470,29 @@ export function gerarCaixasItem3d(
   const nz = aplicarCulling ? Math.min(rawNz, capZ) : rawNz;
 
   const rawW =
-    caixaLarguraCm && caixaLarguraCm > 0
+    caixaLarguraCm && Number.isFinite(caixaLarguraCm) && caixaLarguraCm > 0
       ? rawNx * caixaLarguraCm
-      : larguraOcupadaCm || 25;
+      : largOcLim || 25;
   const rawD =
-    caixaComprimentoCm && caixaComprimentoCm > 0
+    caixaComprimentoCm && Number.isFinite(caixaComprimentoCm) && caixaComprimentoCm > 0
       ? rawNy * caixaComprimentoCm
-      : Math.min(slotDepthCm, rawNy * 28);
+      : Math.min(maxDLim, rawNy * 28);
   const rawH =
-    caixaAlturaCm && caixaAlturaCm > 0
+    caixaAlturaCm && Number.isFinite(caixaAlturaCm) && caixaAlturaCm > 0
       ? rawNz * caixaAlturaCm
-      : alturaOcupadaCm || maxHeightCm * 0.7;
+      : altOcLim || maxHLim * 0.7;
 
   const footprintW = Math.min(
-    maxWidthCm,
-    Math.max(8, larguraOcupadaCm > 0 ? larguraOcupadaCm : rawW),
+    maxWLim,
+    Math.max(Math.min(8, maxWLim), largOcLim > 0 ? largOcLim : rawW),
   );
-  const footprintDBase = Math.min(slotDepthCm, Math.max(14, rawD));
+  const footprintDBase = Math.min(maxDLim, Math.max(Math.min(14, maxDLim), rawD));
   const heightPlanejada = Math.min(
-    maxHeightCm,
-    Math.max(8, alturaOcupadaCm > 0 ? alturaOcupadaCm : rawH),
+    maxHLim,
+    Math.max(Math.min(8, maxHLim), altOcLim > 0 ? altOcLim : rawH),
   );
 
-  const qtdAlvoLimpo = Math.max(0, Math.round(qtdCaixasAlvo));
+  const qtdAlvoLimpo = Math.max(0, Math.round(Number.isFinite(qtdCaixasAlvo) ? qtdCaixasAlvo : 0));
   if (qtdAlvoLimpo === 0) {
     return {
       caixas: [],
@@ -472,8 +506,16 @@ export function gerarCaixasItem3d(
     };
   }
 
+  const calcQtdFisicoVisual = (qtdVisual: number): number => {
+    if (qtdCaixasFisico === undefined) return qtdVisual;
+    if (qtdAlvoLimpo <= 0 || qtdVisual <= 0) return 0;
+    const fisLimpo = Number.isFinite(qtdCaixasFisico) ? Math.max(0, qtdCaixasFisico) : 0;
+    const prop = Math.round((fisLimpo / qtdAlvoLimpo) * qtdVisual);
+    return Math.max(0, Math.min(qtdVisual, prop));
+  };
+
   const gapZ = nz > 1 ? Math.min(1.4, (heightPlanejada / nz) * 0.08) : 0;
-  const boxH = Math.max(2.2, (heightPlanejada - gapZ * (nz - 1)) / nz);
+  const boxH = Math.max(0.5, (heightPlanejada - gapZ * (nz - 1)) / nz);
 
   // Tenta calcular amarração real quando a caixa tem dimensões válidas e pode girar
   let camadaImpar: CaixaNoPalete[] | null = null;
@@ -489,7 +531,7 @@ export function gerarCaixasItem3d(
     caixaComprimentoCm &&
     caixaComprimentoCm > 0
   ) {
-    const depthDisponivel = Math.max(footprintDBase, slotDepthCm);
+    const depthDisponivel = Math.max(footprintDBase, maxDLim);
     const resPal = calcularPaletizacao(
       {
         alturaCm: caixaAlturaCm && caixaAlturaCm > 0 ? caixaAlturaCm : boxH,
@@ -570,6 +612,7 @@ export function gerarCaixasItem3d(
             Math.max(1, Math.round((qtdAlvoLimpo / capBruto) * capAmarradoTotal)),
           )
         : Math.min(capAmarradoTotal, qtdAlvoLimpo);
+    const qtdFisicoVisual = calcQtdFisicoVisual(qtdVisual);
 
     const brutas: Caixa3dInstancia[] = [];
     let restantes = qtdVisual;
@@ -595,18 +638,21 @@ export function gerarCaixasItem3d(
         curLayerMold.push(moldRect);
         const insetX = Math.min(0.75, c.w * 0.045);
         const insetY = Math.min(0.75, c.h * 0.045);
+        const origem: 'fisico' | 'futuro' =
+          brutas.length < qtdFisicoVisual ? 'fisico' : 'futuro';
         brutas.push({
           x: xStart + c.x + insetX,
           y: yStart + c.y + insetY,
           z: zBase + iz * (boxH + gapZ),
-          dx: Math.max(2.2, c.w - 2 * insetX),
-          dy: Math.max(2.6, c.h - 2 * insetY),
+          dx: Math.max(0.5, c.w - 2 * insetX),
+          dy: Math.max(0.5, c.h - 2 * insetY),
           dz: boxH,
           ix: idx,
           iy: 0,
           iz,
           rotacionada: c.rotacionada,
           camada: iz + 1,
+          origem,
         });
         restantes--;
       }
@@ -639,23 +685,31 @@ export function gerarCaixasItem3d(
           Math.max(1, Math.round((qtdAlvoLimpo / capRaw) * capVisual)),
         )
       : Math.min(capVisual, qtdAlvoLimpo);
+  const qtdFisicoVisual = calcQtdFisicoVisual(qtdVisual);
 
   const gapX = nx > 1 ? Math.min(1.8, (footprintW / nx) * 0.1) : 0;
   const gapY = ny > 1 ? Math.min(2.0, (footprintD / ny) * 0.1) : 0;
 
-  const boxW = Math.max(2.2, (footprintW - gapX * (nx - 1)) / nx);
-  const boxD = Math.max(2.6, (footprintD - gapY * (ny - 1)) / ny);
+  const boxW = Math.max(0.5, (footprintW - gapX * (nx - 1)) / nx);
+  const boxD = Math.max(0.5, (footprintD - gapY * (ny - 1)) / ny);
 
   const occ: boolean[][][] = Array.from({ length: nz }, () =>
     Array.from({ length: ny }, () => Array<boolean>(nx).fill(false)),
   );
+  const origemGrid: Array<Array<Array<'fisico' | 'futuro'>>> = Array.from(
+    { length: nz },
+    () => Array.from({ length: ny }, () => Array<'fisico' | 'futuro'>(nx).fill('fisico')),
+  );
 
   let restantes = qtdVisual;
+  let emitidas = 0;
   for (let iz = 0; iz < nz && restantes > 0; iz++) {
     for (let iy = 0; iy < ny && restantes > 0; iy++) {
       for (let ix = 0; ix < nx && restantes > 0; ix++) {
         if (iz > 0 && !occ[iz - 1][iy][ix]) continue;
         occ[iz][iy][ix] = true;
+        origemGrid[iz][iy][ix] = emitidas < qtdFisicoVisual ? 'fisico' : 'futuro';
+        emitidas++;
         restantes--;
       }
     }
@@ -689,6 +743,7 @@ export function gerarCaixasItem3d(
           iz,
           rotacionada: false,
           camada: iz + 1,
+          origem: origemGrid[iz][iy][ix],
         });
       }
     }
@@ -750,6 +805,16 @@ const PALETA_MULTI_ITEM: Array<{
  * Paleta 3D compartilhada entre a Prateleira 3D e o Palete 3D no vão.
  * Vãos com 1 produto preservam o estilo clássico; vãos multi-produto recebem tons sóbrios distintos.
  */
+export function coresCaixaFuturo(): CoresItem3d {
+  return {
+    top: '#e0f2fe',
+    front: '#bae6fd',
+    side: '#7dd3fc',
+    stroke: '#0369a1',
+    swatch: '#bae6fd',
+  };
+}
+
 export function coresItemVao3d(
   itemIndex: number,
   totalItensNoVao: number,
@@ -876,6 +941,8 @@ export interface ItemVao3dLayout {
   item: AlocacaoItemView;
   itemIndex: number;
   estCx: number;
+  fisCx: number;
+  futCx: number;
   capCx: number;
   amarrado: boolean;
   caixas: Caixa3dInstancia[];
@@ -1048,9 +1115,9 @@ export function gerarLayoutVao3d(params: {
     dirSign = 1,
   } = params;
 
-  const wVao = posicao.larguraCm > 0 ? posicao.larguraCm : 100;
-  const dVao = posicao.comprimentoCm > 0 ? posicao.comprimentoCm : 120;
-  const hVao = posicao.alturaCm > 0 ? posicao.alturaCm : 74;
+  const wVao = Number.isFinite(posicao.larguraCm) && posicao.larguraCm > 0 ? posicao.larguraCm : 100;
+  const dVao = Number.isFinite(posicao.comprimentoCm) && posicao.comprimentoCm > 0 ? posicao.comprimentoCm : 120;
+  const hVao = Number.isFinite(posicao.alturaCm) && posicao.alturaCm > 0 ? posicao.alturaCm : 74;
   const hBase = alturaMaxCaixasCm ?? hVao;
   const gap = posicao.itens.length > 1 ? 1.2 : 0;
 
@@ -1100,10 +1167,12 @@ export function gerarLayoutVao3d(params: {
 
     const saldo = saldos.get(item.id);
     const estCx = saldo?.caixasEstoque ?? item.totalCaixas;
+    const fisCx = saldo?.caixasFisico ?? estCx;
+    const futCx = modoQtd === 'estoque' ? (saldo?.caixasFuturo ?? 0) : 0;
     const capCx = saldo?.caixasCapacidade ?? item.totalCaixas;
-    totalEstoqueVao += estCx;
-
-    const qtdAlvo = modoQtd === 'capacidade' ? capCx : estCx;
+    const qtdAlvo =
+      modoQtd === 'capacidade' ? capCx : modoQtd === 'fisico' ? fisCx : estCx;
+    totalEstoqueVao += modoQtd === 'fisico' ? fisCx : estCx;
     const cxPodeGirar = caixaPorId.get(item.caixaId ?? '')?.podeGirar !== false;
     const camadasEfetivas = item.camadasAltura ?? 1;
     const forcouSemAmarracao =
@@ -1174,6 +1243,7 @@ export function gerarLayoutVao3d(params: {
       caixaComprimentoCm: cxComp,
       caixaAlturaCm: item.caixaAlturaCm,
       qtdCaixasAlvo: qtdAlvo,
+      qtdCaixasFisico: modoQtd === 'capacidade' ? capCx : fisCx,
       dirSign,
       modoDetalhe: 'foco',
       usarAmarracao: usarAmarracaoItem,
@@ -1189,6 +1259,8 @@ export function gerarLayoutVao3d(params: {
       item,
       itemIndex,
       estCx,
+      fisCx,
+      futCx,
       capCx,
       amarrado: res.amarrado,
       caixas: caixasFinais,

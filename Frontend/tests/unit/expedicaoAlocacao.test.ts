@@ -8,8 +8,18 @@ import {
   calcularPlantaVao,
   verificarApoioCamada,
 } from '../../src/modules/expedicao/alocacao/paletizacao';
-import { resumoTipoOcupacaoVao } from '../../src/modules/expedicao/alocacao/caixas3d';
-import type { PainelAlocacaoResponse, PosicaoComItens } from '../../src/modules/expedicao/alocacao/types';
+import {
+  distribuirEstoquePorAlocacao,
+  gerarLayoutVao3d,
+  resumoTipoOcupacaoVao,
+} from '../../src/modules/expedicao/alocacao/caixas3d';
+import type {
+  AlocacaoItemView,
+  Caixa,
+  PainelAlocacaoResponse,
+  PosicaoComItens,
+  ProdutoDimensao,
+} from '../../src/modules/expedicao/alocacao/types';
 
 test('montarWorkbookAlocacao gera as 4 abas esperadas com dados reais do painel', () => {
   const painel: PainelAlocacaoResponse = {
@@ -433,4 +443,233 @@ test('calcularPaletizacao aplica amarração por transpasse em caixa quadrada Cx
   assert.equal(resG1.amarracao.temAmarracaoReal, true);
   assert.equal(verificarApoioCamada(resG1.amarracao.caixasImpar, resG1.amarracao.caixasPar, 0.75), true);
   assert.equal(verificarApoioCamada(resG1.amarracao.caixasPar, resG1.amarracao.caixasImpar, 0.75), true);
+});
+
+test('matriz_parametrica_paletizacao_e_3d_sem_nan_nem_flutuar', () => {
+  const vaos = [
+    { w: 80, d: 100, h: 55 },
+    { w: 100, d: 120, h: 74 },
+    { w: 120, d: 140, h: 110 },
+    { w: 200, d: 120, h: 180 },
+  ];
+  const caixasSpec = [
+    { id: 'c1', alt: 8, comp: 10, larg: 10, emp: 6, podeGirar: true },
+    { id: 'c2', alt: 17.6, comp: 26.4, larg: 26.4, emp: 4, podeGirar: true },
+    { id: 'c3', alt: 32.3, comp: 30.3, larg: 20.3, emp: 4, podeGirar: false },
+    { id: 'c4', alt: 35, comp: 50, larg: 40, emp: 3, podeGirar: true },
+  ];
+  const paleteH = 11;
+
+  for (const vao of vaos) {
+    for (const cx of caixasSpec) {
+      const pal = calcularPaletizacao(
+        {
+          alturaCm: cx.alt,
+          comprimentoCm: cx.comp,
+          larguraCm: cx.larg,
+          empilhamentoMax: cx.emp,
+          podeGirar: cx.podeGirar,
+          pesoBrutoKg: 5,
+        },
+        vao.w,
+        vao.d,
+        vao.h,
+      );
+
+      for (const lay of [pal.normal, pal.amarracao, ...(pal.rotacionado ? [pal.rotacionado] : [])]) {
+        assert.ok(Number.isFinite(lay.aproveitamentoAreaPct));
+        assert.ok(Number.isFinite(lay.alturaPilhaCm));
+        assert.ok(Number.isFinite(lay.sobraLarguraCm));
+        assert.ok(Number.isFinite(lay.sobraComprimentoCm));
+        for (const r of [...lay.caixasImpar, ...lay.caixasPar]) {
+          assert.ok(Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.w) && Number.isFinite(r.h));
+          assert.ok(r.x >= -1e-6 && r.x + r.w <= vao.w + 1e-6, `estouro X em ${vao.w}x${vao.d}`);
+          assert.ok(r.y >= -1e-6 && r.y + r.h <= vao.d + 1e-6, `estouro Y em ${vao.w}x${vao.d}`);
+        }
+      }
+
+      const fil = Math.max(1, Math.floor(vao.w / cx.larg));
+      const comp = Math.max(1, Math.floor(vao.d / cx.comp));
+      const cam = Math.max(1, Math.min(cx.emp, Math.floor(vao.h / cx.alt)));
+      const totalCx = fil * comp * cam;
+      const item: AlocacaoItemView = {
+        id: `it-${vao.w}-${cx.id}`,
+        posicaoId: 'pos-mat',
+        posicaoCodigo: 'M1',
+        estruturaId: 'est',
+        papel: 'picking',
+        andar: 1,
+        nivel: 1,
+        produtoCodigo: '2.99.001',
+        produtoDescricao: 'ITEM MATRIZ',
+        linhaPrefix: '2',
+        nomeLinha: 'Hair',
+        fileirasLargura: fil,
+        camadasAltura: cam,
+        fixado: false,
+        observacoes: null,
+        caixaId: cx.id,
+        caixaCodigo: cx.id,
+        caixaAlturaCm: cx.alt,
+        caixaComprimentoCm: cx.comp,
+        caixaLarguraCm: cx.larg,
+        caixasComprimento: comp,
+        maxCamadas: cam,
+        totalCaixas: totalCx,
+        qtdeCx: 12,
+        totalUnidades: totalCx * 12,
+        larguraOcupadaCm: Math.min(vao.w, fil * cx.larg),
+        alturaOcupadaCm: Math.min(vao.h, cam * cx.alt),
+        alturaVaoCm: vao.h,
+        estouroAltura: false,
+        coberturaMeses: 1,
+        orientacaoModo: 'auto',
+        orientacaoEfetiva: 'normal',
+      };
+      const pos: PosicaoComItens = {
+        id: 'pos-mat',
+        estruturaId: 'est',
+        codigo: 'M1',
+        coluna: 'M',
+        colunaOrdem: 1,
+        nivel: 1,
+        andar: 1,
+        lado: 1,
+        papel: 'picking',
+        larguraCm: vao.w,
+        comprimentoCm: vao.d,
+        alturaCm: vao.h,
+        ativo: true,
+        observacoes: null,
+        itens: [item],
+        larguraOcupadaCm: item.larguraOcupadaCm,
+        larguraLivreCm: Math.max(0, vao.w - item.larguraOcupadaCm),
+        ocupacaoPct: 50,
+        temEstouro: false,
+        totalCaixas: totalCx,
+        totalUnidades: totalCx * 12,
+      };
+      const prod: ProdutoDimensao = {
+        codigo: '2.99.001',
+        descricao: 'ITEM MATRIZ',
+        codigoBarras: null,
+        linhaPrefix: '2',
+        nomeLinha: 'Hair',
+        linhaPrincipal: null,
+        situacao: 'A',
+        incluirAbcOverride: null,
+        incluirAbcEfetivo: true,
+        motivoForaAbc: null,
+        atendimento: 'estoque',
+        ehKit: false,
+        ehColoracao: false,
+        grupoAlocacao: '2',
+        grupoAlocacaoNome: 'Hair',
+        estoqueAtual: 120,
+        estoqueCaixas: Math.max(1, Math.floor(totalCx / 2)),
+        opPendenteCaixas: Math.max(1, Math.floor(totalCx / 2)),
+        qtdeCxErp: 12,
+        qtdeCxEfetiva: 12,
+        qtdeCxOrigem: 'erp',
+        caixaId: cx.id,
+        caixaCodigo: cx.id,
+        caixaNome: cx.id,
+        caixaOrigem: 'manual',
+        caixaAlturaCm: cx.alt,
+        caixaComprimentoCm: cx.comp,
+        caixaLarguraCm: cx.larg,
+        empilhamentoMax: cx.emp,
+        insumoCaixaErp: null,
+        insumoCaixaErpDesc: null,
+        camadasOverride: null,
+        vendasVarejo: 10,
+        mediaVarejo: 10,
+        vendasAtacado: 0,
+        mediaAtacado: 0,
+        vendasTotal: 10,
+        mediaTotal: 10,
+        percentualAbc: 100,
+        acumuladoAbc: 100,
+        curvaAbc: 'A',
+        metaMesesEfetiva: 2,
+        caixasNecessariasPicking: totalCx,
+        caixasNecessariasPulmao: 0,
+        caixasNecessariasTotal: totalCx,
+        alocacoes: [],
+        enderecosPicking: ['M1'],
+        enderecosPulmao: [],
+        totalCaixasAlocadas: totalCx,
+        totalUnidadesAlocadas: totalCx * 12,
+        coberturaMesesAlocada: 1,
+        situacaoAlocacao: 'ok',
+      };
+      const cxMap = new Map<string, Caixa>([
+        [
+          cx.id,
+          {
+            id: cx.id,
+            codigo: cx.id,
+            nome: cx.id,
+            alturaCm: cx.alt,
+            comprimentoCm: cx.comp,
+            larguraCm: cx.larg,
+            empilhamentoMax: cx.emp,
+            insumoErpCodigo: null,
+            podeGirar: cx.podeGirar,
+            ativo: true,
+            observacoes: null,
+          },
+        ],
+      ]);
+      const saldos = distribuirEstoquePorAlocacao([pos], new Map([[prod.codigo, prod]]), true);
+
+      for (const modoQtd of ['estoque', 'fisico', 'capacidade'] as const) {
+        const layout = gerarLayoutVao3d({
+          posicao: pos,
+          saldos,
+          caixaPorId: cxMap,
+          modoQtd,
+          usarAmarracao: true,
+          zBase: paleteH,
+          alturaMaxCaixasCm: vao.h,
+          aplicarCulling: false,
+          dirSign: 1,
+        });
+        const caixas3d = layout.itens[0]?.caixas ?? [];
+        for (const b of caixas3d) {
+          assert.ok(
+            Number.isFinite(b.x) &&
+              Number.isFinite(b.y) &&
+              Number.isFinite(b.z) &&
+              Number.isFinite(b.dx) &&
+              Number.isFinite(b.dy) &&
+              Number.isFinite(b.dz),
+            `NaN em 3D ${vao.w}x${vao.d}x${vao.h} ${cx.id} ${modoQtd}`,
+          );
+          assert.ok(b.x >= -1e-6 && b.x + b.dx <= vao.w + 1e-6, `estouro X 3D em ${vao.w}x${vao.d}`);
+          assert.ok(b.y >= -1e-6 && b.y + b.dy <= vao.d + 1e-6, `estouro Y 3D em ${vao.w}x${vao.d}`);
+          assert.ok(
+            b.z >= paleteH - 1e-6 && b.z + b.dz <= paleteH + vao.h + 0.05,
+            `estouro Z 3D em ${vao.w}x${vao.d}x${vao.h}`,
+          );
+          if (b.z > paleteH + 0.05) {
+            const abaixo = caixas3d.filter(
+              (o) => o !== b && o.z + o.dz <= b.z + 0.1 && b.z - (o.z + o.dz) <= 2.5,
+            );
+            assert.ok(abaixo.length > 0, `caixa flutuante em z=${b.z} (${vao.w}x${vao.d}x${vao.h})`);
+            let overlap = 0;
+            for (const o of abaixo) {
+              const ix = Math.max(0, Math.min(b.x + b.dx, o.x + o.dx) - Math.max(b.x, o.x));
+              const iy = Math.max(0, Math.min(b.y + b.dy, o.y + o.dy) - Math.max(b.y, o.y));
+              overlap += ix * iy;
+            }
+            assert.ok(
+              overlap / Math.max(1e-6, b.dx * b.dy) >= 0.7,
+              `apoio insuficiente em ${vao.w}x${vao.d}x${vao.h}`,
+            );
+          }
+        }
+      }
+    }
+  }
 });

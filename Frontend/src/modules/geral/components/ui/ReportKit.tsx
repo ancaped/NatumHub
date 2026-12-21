@@ -26,6 +26,7 @@ export function BotaoAcao({
   disabled,
   title,
   className,
+  'aria-label': ariaLabel,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
@@ -33,12 +34,14 @@ export function BotaoAcao({
   disabled?: boolean;
   title?: string;
   className?: string;
+  'aria-label'?: string;
 }) {
   return (
     <button
       type="button"
       className={`tab-btn ${className ?? ''}`}
       title={title}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
       style={{

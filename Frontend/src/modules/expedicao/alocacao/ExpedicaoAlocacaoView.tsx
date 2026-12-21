@@ -175,15 +175,17 @@ export default function ExpedicaoAlocacaoView({
   );
 
   const resumo = painel?.resumo;
-  const totalAlertasHeader = resumo
-    ? (resumo.caixasIncompletasCount ?? 0) +
-      (resumo.caixasErpNaoCadastradasCount ?? 0) +
-      (resumo.semCaixaAcabadosKits ?? 0) +
-      (resumo.produtosSemEstoqueAlocados ?? 0) +
-      (resumo.linhaSemEstrutura ?? 0) +
+  const alertasOperacionaisHeader = resumo
+    ? (resumo.produtosSemEstoqueAlocados ?? 0) +
       (resumo.opsComAlertaEspaco ?? 0) +
       (resumo.alertasFefoCount ?? 0) +
-      (resumo.vaosAlturaNaoMedidaCount ?? 0)
+      (resumo.linhaSemEstrutura ?? 0)
+    : 0;
+  const pendenciasCadastroHeader = resumo
+    ? (resumo.vaosAlturaNaoMedidaCount ?? 0) +
+      (resumo.caixasErpNaoCadastradasCount ?? 0) +
+      (resumo.semCaixaAcabadosKits ?? 0) +
+      (resumo.caixasIncompletasCount ?? 0)
     : 0;
   const emVisaoGeral = (painel?.estruturaAtivaId ?? estruturaId) === 'TODAS';
 
@@ -213,7 +215,12 @@ export default function ExpedicaoAlocacaoView({
                 title="Abrir controle de lotes por validade (FEFO) e reposição Pulmão → Picking"
               >
                 <CalendarClock className="h-3.5 w-3.5" />
-                FEFO ({resumo.lotesAlocadosCount ?? 0})
+                FEFO
+                {(resumo.lotesAlocadosCount ?? 0) > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-700 font-mono text-[11px] font-bold">
+                    {resumo.lotesAlocadosCount}
+                  </span>
+                )}
                 {(resumo.alertasFefoCount ?? 0) > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
                     {resumo.alertasFefoCount}
@@ -227,7 +234,12 @@ export default function ExpedicaoAlocacaoView({
                 title="Ver lotes chegando da Produção e comparar com espaço nos vãos"
               >
                 <Factory className="h-3.5 w-3.5" />
-                OPs ({resumo.opsChegandoCount ?? 0})
+                OPs
+                {(resumo.opsChegandoCount ?? 0) > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-zinc-100 text-zinc-700 font-mono text-[11px] font-bold">
+                    {resumo.opsChegandoCount}
+                  </span>
+                )}
                 {(resumo.opsComAlertaEspaco ?? 0) > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
                     {resumo.opsComAlertaEspaco} alerta
@@ -239,19 +251,24 @@ export default function ExpedicaoAlocacaoView({
             {painel && (
               <BotaoAcao
                 onClick={() => setAlertasOpen(true)}
-                title="Abrir central única de alertas operacionais (vãos, caixas, OPs, FEFO e linhas)"
+                title={
+                  pendenciasCadastroHeader > 0
+                    ? `Abrir central de alertas (${alertasOperacionaisHeader} operacionais · ${pendenciasCadastroHeader} pendências de cadastro/trena)`
+                    : 'Abrir central única de alertas operacionais (vãos, caixas, OPs, FEFO e linhas)'
+                }
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
                 Alertas
-                {totalAlertasHeader > 0 && (
+                {alertasOperacionaisHeader > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
-                    {totalAlertasHeader}
+                    {alertasOperacionaisHeader}
                   </span>
                 )}
               </BotaoAcao>
             )}
             {canEdit && painel && (
               <BotaoAcao
+                primario={!emVisaoGeral}
                 onClick={() => {
                   if (emVisaoGeral) {
                     avisar(
@@ -273,13 +290,17 @@ export default function ExpedicaoAlocacaoView({
                 Organizar
               </BotaoAcao>
             )}
-            <BotaoAcao onClick={exportarExcel} disabled={!painel} primario>
+            <BotaoAcao onClick={exportarExcel} disabled={!painel}>
               <Download className="h-3.5 w-3.5" />
               Exportar .xlsx
             </BotaoAcao>
-            <BotaoAcao onClick={() => void carregar()} disabled={carregando} title="Atualizar">
+            <BotaoAcao
+              onClick={() => void carregar()}
+              disabled={carregando}
+              aria-label="Atualizar"
+              title="Atualizar"
+            >
               <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} />
-              Atualizar
             </BotaoAcao>
           </div>
         }

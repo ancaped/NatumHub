@@ -250,58 +250,68 @@ export function OpsChegandoDrawer({
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
         {resumo && (
-          <div className="panel-card !p-3 flex flex-wrap items-center justify-between gap-2 text-zinc-700">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-1 font-bold text-zinc-900">
-                <Factory className="h-3.5 w-3.5" />
-                {resumo.totalOps} lotes ativos
-              </span>
-              <span>
-                Envase (EN): <strong className="font-mono">{resumo.emEnvaseRotulagem}</strong>
-              </span>
-              <span>
-                Produção (PR): <strong className="font-mono">{resumo.liberadoEnvase}</strong>
-              </span>
-              <span>
-                Pesagem/Pré (PG/PP): <strong className="font-mono">{resumo.produzido}</strong>
-              </span>
-              <span>
-                Montagem Kit (KT): <strong className="font-mono">{resumo.montagemKits ?? 0}</strong>
-              </span>
-              <span>
-                Planejado (Quadro): <strong className="font-mono">{resumo.planejadoQuadro ?? 0}</strong>
-              </span>
-              <span>
-                Em outra estrutura:{' '}
-                <strong className="font-mono text-zinc-900">
-                  {resumo.alocadoOutraEstrutura ?? 0}
-                </strong>
-              </span>
-              <span>
-                Linha sem estrutura:{' '}
-                <strong className="font-mono text-red-700">
-                  {resumo.linhaSemEstrutura ?? 0}
-                </strong>
-              </span>
-              <span>
-                Sem endereço: <strong className="font-mono text-red-700">{resumo.semEndereco}</strong>
-              </span>
-              <span>
-                Falta espaço: <strong className="font-mono text-amber-800">{resumo.faltaEspaco}</strong>
-              </span>
+          <div className="panel-card !p-3 space-y-2 text-zinc-700">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1 font-bold text-zinc-900">
+                  <Factory className="h-3.5 w-3.5" />
+                  {resumo.totalOps} previstos
+                </span>
+                <span className="text-sky-800">
+                  Em Produção ERP:{' '}
+                  <strong className="font-mono">
+                    {resumo.emEnvaseRotulagem + resumo.liberadoEnvase + resumo.produzido}
+                  </strong>
+                  <span className="text-zinc-500 text-[11px] ml-1">
+                    ({resumo.emEnvaseRotulagem} EN · {resumo.liberadoEnvase} PR · {resumo.produzido} PG/PP)
+                  </span>
+                </span>
+                <span>
+                  Montagem Kits: <strong className="font-mono">{resumo.montagemKits ?? 0}</strong>
+                </span>
+                <span>
+                  Planejado Quadro: <strong className="font-mono">{resumo.planejadoQuadro ?? 0}</strong>
+                </span>
+              </div>
+              {canEdit && totalAlertas > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onAbrirSugestao();
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Organizar pulmão
+                </button>
+              )}
             </div>
-            {canEdit && totalAlertas > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onAbrirSugestao();
-                }}
-                className="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Organizar pulmão
-              </button>
+            {(totalAlertas > 0 || (resumo.alocadoOutraEstrutura ?? 0) > 0) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 border-t border-zinc-100 text-[11px]">
+                {resumo.semEndereco > 0 && (
+                  <span>
+                    Sem end.: <strong className="font-mono text-red-700">{resumo.semEndereco}</strong>
+                  </span>
+                )}
+                {resumo.faltaEspaco > 0 && (
+                  <span>
+                    Falta espaço: <strong className="font-mono text-amber-800">{resumo.faltaEspaco}</strong>
+                  </span>
+                )}
+                {(resumo.linhaSemEstrutura ?? 0) > 0 && (
+                  <span>
+                    Linha s/ estante:{' '}
+                    <strong className="font-mono text-red-700">{resumo.linhaSemEstrutura}</strong>
+                  </span>
+                )}
+                {(resumo.alocadoOutraEstrutura ?? 0) > 0 && (
+                  <span>
+                    Outra estante:{' '}
+                    <strong className="font-mono text-zinc-900">{resumo.alocadoOutraEstrutura}</strong>
+                  </span>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -336,39 +346,69 @@ export function OpsChegandoDrawer({
             />
           </div>
           <div className="flex flex-wrap gap-1">
-            {(
-              [
-                { id: 'TODAS', rotulo: 'Todas' },
-                { id: 'ALERTAS', rotulo: `Alertas (${totalAlertas})` },
-                {
-                  id: 'OUTRA_EST',
-                  rotulo: `Outra estante (${resumo?.alocadoOutraEstrutura ?? 0})`,
-                },
-                {
-                  id: 'LINHA_SEM_EST',
-                  rotulo: `Linha s/ estante (${resumo?.linhaSemEstrutura ?? 0})`,
-                },
-                { id: 'SEM_END', rotulo: `Sem end. (${resumo?.semEndereco ?? 0})` },
-                { id: 'ENVASE', rotulo: 'Envase (EN)' },
-                { id: 'LIBERADO', rotulo: 'Produção (PR)' },
-                { id: 'PRODUZIDO', rotulo: 'Pesagem/Pré' },
-                { id: 'KITS', rotulo: `Montagem Kit (${resumo?.montagemKits ?? 0})` },
-                { id: 'PLANEJADO', rotulo: `Planejado (${resumo?.planejadoQuadro ?? 0})` },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFiltro(f.id)}
-                className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer transition-colors ${
-                  filtro === f.id
-                    ? 'bg-zinc-900 text-white border-zinc-900'
-                    : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
-                }`}
-              >
-                {f.rotulo}
-              </button>
-            ))}
+            {[
+              { id: 'TODAS' as const, rotulo: 'Todas', visivel: true },
+              {
+                id: 'ALERTAS' as const,
+                rotulo: `Com alerta (${totalAlertas})`,
+                visivel: totalAlertas > 0,
+              },
+              {
+                id: 'ENVASE' as const,
+                rotulo: `Envase (EN) (${resumo?.emEnvaseRotulagem ?? 0})`,
+                visivel: (resumo?.emEnvaseRotulagem ?? 0) > 0,
+              },
+              {
+                id: 'LIBERADO' as const,
+                rotulo: `Produção (PR) (${resumo?.liberadoEnvase ?? 0})`,
+                visivel: (resumo?.liberadoEnvase ?? 0) > 0,
+              },
+              {
+                id: 'PRODUZIDO' as const,
+                rotulo: `Pesagem/Pré (${resumo?.produzido ?? 0})`,
+                visivel: (resumo?.produzido ?? 0) > 0,
+              },
+              {
+                id: 'KITS' as const,
+                rotulo: `Montagem Kit (KT) (${resumo?.montagemKits ?? 0})`,
+                visivel: (resumo?.montagemKits ?? 0) > 0,
+              },
+              {
+                id: 'PLANEJADO' as const,
+                rotulo: `Planejado (PL) (${resumo?.planejadoQuadro ?? 0})`,
+                visivel: (resumo?.planejadoQuadro ?? 0) > 0,
+              },
+              {
+                id: 'OUTRA_EST' as const,
+                rotulo: `Outra estante (${resumo?.alocadoOutraEstrutura ?? 0})`,
+                visivel: (resumo?.alocadoOutraEstrutura ?? 0) > 0,
+              },
+              {
+                id: 'LINHA_SEM_EST' as const,
+                rotulo: `Linha s/ estante (${resumo?.linhaSemEstrutura ?? 0})`,
+                visivel: (resumo?.linhaSemEstrutura ?? 0) > 0,
+              },
+              {
+                id: 'SEM_END' as const,
+                rotulo: `Sem end. (${resumo?.semEndereco ?? 0})`,
+                visivel: (resumo?.semEndereco ?? 0) > 0,
+              },
+            ]
+              .filter((f) => f.visivel || filtro === f.id)
+              .map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFiltro(f.id)}
+                  className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer transition-colors ${
+                    filtro === f.id
+                      ? 'bg-zinc-900 text-white border-zinc-900'
+                      : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+                  }`}
+                >
+                  {f.rotulo}
+                </button>
+              ))}
           </div>
         </div>
 
@@ -382,7 +422,6 @@ export function OpsChegandoDrawer({
           <div className="space-y-2">
             {itensFiltrados.map((it) => {
               const enderecos = [...it.enderecosPicking, ...it.enderecosPulmao];
-              const estMaisOp = (it.estoqueCaixas ?? 0) + it.caixasChegando;
               return (
                 <div
                   key={`${it.loteNumber}-${it.produtoCodigo}`}
@@ -421,21 +460,25 @@ export function OpsChegandoDrawer({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600 pt-1 border-t border-zinc-100">
-                    <div className="font-mono flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                      <span>{Math.round(it.quantidadeKg)} kg</span>
-                      <span>
+                    <div className="font-mono flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span className="text-zinc-800">
+                        Físico: <strong>{it.estoqueCaixas ?? 0} cx</strong>
+                      </span>
+                      <span>·</span>
+                      <span className="font-bold text-sky-800">
+                        Chegando: +{it.caixasChegando} cx
+                      </span>
+                      <span>·</span>
+                      <span className="text-zinc-600">
+                        Cap.: <strong>{it.capacidadeAlocadaCaixas} cx</strong>
+                      </span>
+                      <span className="text-zinc-400">
+                        ({Math.round(it.quantidadeKg)} kg
                         {it.unidadesEstimadas > 0
-                          ? `~${it.unidadesEstimadas.toLocaleString('pt-BR')} un`
-                          : 'un n/d'}
+                          ? ` · ~${it.unidadesEstimadas.toLocaleString('pt-BR')} un`
+                          : ''}
+                        )
                       </span>
-                      <span className="font-bold text-zinc-900">
-                        +{it.caixasChegando} cx chegando
-                      </span>
-                      {it.qtdeCxEfetiva && (
-                        <span className="text-zinc-500">
-                          Est+OP {estMaisOp} cx / Cap. {it.capacidadeAlocadaCaixas} cx
-                        </span>
-                      )}
                     </div>
 
                     {enderecos.length > 0 && (

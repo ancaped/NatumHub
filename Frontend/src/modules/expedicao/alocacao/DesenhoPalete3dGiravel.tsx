@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, RotateCcw, RotateCw } from 'lucide-react';
 import {
+  coresCaixaFuturo,
   coresItemVao3d,
   criarCamera3d,
   distribuirEstoquePorAlocacao,
@@ -112,6 +113,8 @@ export function DesenhoPalete3dGiravel({
       item: AlocacaoItemView;
       itemIndex: number;
       estCx: number;
+      fisCx: number;
+      futCx: number;
       capCx: number;
       amarrado: boolean;
       swatch: string;
@@ -136,6 +139,8 @@ export function DesenhoPalete3dGiravel({
         item: entry.item,
         itemIndex: entry.itemIndex,
         estCx: entry.estCx,
+        fisCx: entry.fisCx,
+        futCx: entry.futCx,
         capCx: entry.capCx,
         amarrado: entry.amarrado,
         swatch: baseCor.swatch,
@@ -146,14 +151,17 @@ export function DesenhoPalete3dGiravel({
         if (camadaEfetiva !== 'ALL' && (b.camada ?? b.iz + 1) > camadaEfetiva) {
           continue;
         }
-        const c = coresItemVao3d(
-          entry.itemIndex,
-          totalItens,
-          estouro,
-          ehColoracao,
-          ehKit,
-          b.rotacionada,
-        );
+        const c =
+          b.origem === 'futuro'
+            ? coresCaixaFuturo()
+            : coresItemVao3d(
+                entry.itemIndex,
+                totalItens,
+                estouro,
+                ehColoracao,
+                ehKit,
+                b.rotacionada,
+              );
         boxes.push({
           ...b,
           itemId: entry.item.id,
@@ -276,6 +284,8 @@ export function DesenhoPalete3dGiravel({
     const z0 = b.z;
     const z1 = b.z + b.dz;
 
+    const ehFuturo = !b.isPalete && b.origem === 'futuro';
+    const dash = ehFuturo ? '2.5 1.6' : undefined;
     const faces: React.ReactElement[] = [];
 
     if (cam.wx > 1e-4) {
@@ -291,6 +301,7 @@ export function DesenhoPalete3dGiravel({
           fill={b.cor.frontX}
           stroke={b.cor.stroke}
           strokeWidth={strokeW}
+          strokeDasharray={dash}
           strokeLinejoin="round"
         />,
       );
@@ -307,6 +318,7 @@ export function DesenhoPalete3dGiravel({
           fill={b.cor.frontX}
           stroke={b.cor.stroke}
           strokeWidth={strokeW}
+          strokeDasharray={dash}
           strokeLinejoin="round"
         />,
       );
@@ -325,6 +337,7 @@ export function DesenhoPalete3dGiravel({
           fill={b.cor.frontY}
           stroke={b.cor.stroke}
           strokeWidth={strokeW}
+          strokeDasharray={dash}
           strokeLinejoin="round"
         />,
       );
@@ -341,6 +354,7 @@ export function DesenhoPalete3dGiravel({
           fill={b.cor.frontY}
           stroke={b.cor.stroke}
           strokeWidth={strokeW}
+          strokeDasharray={dash}
           strokeLinejoin="round"
         />,
       );
@@ -367,6 +381,7 @@ export function DesenhoPalete3dGiravel({
           fill={b.cor.top}
           stroke={b.cor.stroke}
           strokeWidth={strokeW}
+          strokeDasharray={dash}
           strokeLinejoin="round"
         />,
       );
@@ -386,15 +401,17 @@ export function DesenhoPalete3dGiravel({
       }
     }
 
-    const op =
+    const focusOp =
       !b.isPalete && activeFocusId && b.itemId && activeFocusId !== b.itemId
         ? 0.2
         : 1;
+    const op = ehFuturo ? focusOp * 0.78 : focusOp;
 
     return (
       <g
         key={key}
         opacity={op}
+        data-origem={!b.isPalete ? b.origem : undefined}
         onClick={
           b.itemId
             ? (e) => {
@@ -992,7 +1009,9 @@ export function DesenhoPalete3dGiravel({
                         selecionado ? 'text-zinc-300' : 'text-zinc-500'
                       }`}
                     >
-                      {info.estCx}/{info.capCx}cx
+                      {info.futCx > 0
+                        ? `${info.fisCx} fís · +${info.futCx} prev / ${info.capCx} cx`
+                        : `${info.estCx}/${info.capCx} cx`}
                     </span>
                     {usarAmarracao && info.amarrado && (
                       <span
@@ -1053,6 +1072,10 @@ export function DesenhoPalete3dGiravel({
                       : 'Estável'}
               </span>
             )}
+            <span className="inline-flex items-center gap-1 text-sky-700 font-medium">
+              <span className="inline-block w-2.5 h-2.5 bg-sky-200 border border-dashed border-sky-700 rounded-xs" />
+              Tracejado = previsto (OP/Quadro/Kit)
+            </span>
             <span className="text-zinc-400">
               {posicao.compartilhadoFracionado ? 'Compartilhado · ' : ''}
               {itensInfo.length >= 2 ? 'Clique no item para isolar · ' : ''}
