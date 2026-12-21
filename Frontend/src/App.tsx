@@ -15,6 +15,7 @@ const MontagemKitsView = lazy(() => import('./modules/producao/montagem_kits/Mon
 const MicrobiologiaView = lazy(() => import('./modules/producao/microbiologia/MicrobiologiaView'));
 const FiscoQuimicaView = lazy(() => import('./modules/producao/fisco_quimica/FiscoQuimicaView'));
 const ComprasView = lazy(() => import('./modules/compras/planejamento/ComprasView'));
+const QuotationManager = lazy(() => import('./modules/compras/planejamento/components/QuotationManager').then(m => ({ default: m.QuotationManager })));
 const EstoqueView = lazy(() => import('./modules/estoque/estoque_geral/EstoqueView'));
 const EquipamentosView = lazy(() => import('./modules/estoque/equipamentos/EquipamentosView'));
 const AlmoxEstoqueView = lazy(() => import('./modules/estoque/almoxarifado/AlmoxEstoqueView'));
@@ -453,6 +454,16 @@ export default function App() {
       return (
         <ErrorBoundary onReset={() => setView('compras_hub')} fallbackTitle="Erro no módulo de Material de Apoio">
           <ComprasView key="apoio" mode="apoio" onBackToHub={() => setView('compras_hub')} />
+        </ErrorBoundary>
+      );
+    }
+
+    if (view === 'compras_quotations') {
+      return (
+        <ErrorBoundary onReset={() => setView('compras_hub')} fallbackTitle="Erro no módulo de Cotações">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 2xl:p-6 bg-zinc-50/50">
+            <QuotationManager active />
+          </div>
         </ErrorBoundary>
       );
     }

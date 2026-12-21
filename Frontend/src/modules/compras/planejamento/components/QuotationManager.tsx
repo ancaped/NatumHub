@@ -33,7 +33,7 @@ export function QuotationManager({ active = false }: { active?: boolean }) {
     setLoading(true);
     try {
       const data = await api.getQuotations(statusFilter || undefined);
-      setQuotations(data);
+      setQuotations(Array.isArray(data) ? data : []);
     } catch (e) {
       console.error(e);
     } finally {
@@ -74,9 +74,9 @@ export function QuotationManager({ active = false }: { active?: boolean }) {
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col h-[calc(100vh-6.25rem)]">
+    <div className="bg-white rounded-xl shadow-sm border border-zinc-200 overflow-hidden flex flex-col h-[calc(100dvh-6.25rem)]">
       {/* Tab Navigation */}
-      <div className="flex border-b border-zinc-200 bg-zinc-50/50 shrink-0 px-4 pt-2 gap-1">
+      <div className="flex border-b border-zinc-200 bg-zinc-50/50 shrink-0 px-3 sm:px-4 pt-2 gap-1 overflow-x-auto scrollbar-none">
         {[
           { id: 'materia_prima', label: 'Matéria-Prima' },
           { id: 'embalagens', label: 'Embalagens' },
@@ -87,7 +87,7 @@ export function QuotationManager({ active = false }: { active?: boolean }) {
             key={tab.id}
             onClick={() => setActiveQuotationTab(tab.id as any)}
             className={cn(
-              "px-4 py-2 text-xs font-bold border-t border-x rounded-t-lg transition-all focus:outline-none",
+              "px-3 sm:px-4 py-2 text-xs font-bold border-t border-x rounded-t-lg transition-all focus:outline-none whitespace-nowrap shrink-0 cursor-pointer",
               activeQuotationTab === tab.id
                 ? "bg-white border-zinc-200 text-zinc-950 -mb-[1px] relative z-10 font-extrabold"
                 : "border-transparent text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/50"

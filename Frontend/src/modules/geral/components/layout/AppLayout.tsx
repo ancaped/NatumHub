@@ -218,15 +218,19 @@ export default function AppLayout({
         )}>
           {!hasMobileTabs && (
             <div className="no-print flex lg:hidden items-center justify-between mb-3 bg-white border border-zinc-200 p-2.5 rounded-xl shadow-sm shrink-0">
-              {!globalNav && (
+              {!globalNav ? (
                 <button
                   onClick={onBackToHub}
                   className="flex items-center gap-1 px-2.5 py-1.5 border border-zinc-200 rounded-lg text-xs font-bold text-zinc-650 hover:bg-zinc-50 cursor-pointer bg-white shrink-0"
                 >
                   <ArrowLeft className="h-4 w-4" /> Hub
                 </button>
+              ) : (
+                <span className="text-xs font-bold text-zinc-600 uppercase tracking-wider truncate pr-2">
+                  {moduleTitle}
+                </span>
               )}
-              <div className={cn('flex items-center gap-1.5', globalNav && 'ml-auto w-full justify-end')}>
+              <div className="flex items-center gap-1.5 shrink-0">
                 {headerActions}
                 <button
                   onClick={() => setMobileMenuOpen(true)}

@@ -674,6 +674,21 @@ async function run() {
     { name: 'balanca-1024x768', path: '/?module=ferramentas_balanca', width: 1024, height: 768, auth: true },
     { name: 'relatorios-1024x768', path: '/?module=ferramentas_relatorios', width: 1024, height: 768, auth: true },
     { name: 'financeiro-1024x768', path: '/?module=financeiro', width: 1024, height: 768, auth: true },
+    // Rodada 4 — últimos módulos descobertos + mobile/768p adicionais
+    { name: 'cotacoes-768x1024', path: '/?module=compras_quotations', width: 768, height: 1024, auth: true },
+    { name: 'pedidos-compra-768x1024', path: '/?module=compras_pedidos', width: 768, height: 1024, auth: true },
+    { name: 'notas-compra-768x1024', path: '/?module=compras_notas', width: 768, height: 1024, auth: true },
+    { name: 'simulador-compra-768x1024', path: '/?module=compras_simulation', width: 768, height: 1024, auth: true },
+    { name: 'acabados-768x1024', path: '/?module=estoque_produtos', width: 768, height: 1024, auth: true },
+    { name: 'ecommerce-768x1024', path: '/?module=expedicao_ecommerce', width: 768, height: 1024, auth: true },
+    { name: 'ecommerce-mobile', path: '/?module=expedicao_ecommerce', width: 390, height: 844, auth: true },
+    { name: 'admin-rel-768x1024', path: '/?module=admin_produtos_ativos_relatorios', width: 768, height: 1024, auth: true },
+    { name: 'producao-768x1024', path: '/?module=producao', width: 768, height: 1024, auth: true },
+    { name: 'financeiro-768x1024', path: '/?module=financeiro', width: 768, height: 1024, auth: true },
+    { name: 'financeiro-mobile', path: '/?module=financeiro', width: 390, height: 844, auth: true },
+    { name: 'fisco-mobile', path: '/?module=fisco_quimica', width: 390, height: 844, auth: true },
+    { name: 'vendas-mobile', path: '/?module=vendas', width: 390, height: 844, auth: true },
+    { name: 'avarias-mobile', path: '/?module=qualidade_avarias', width: 390, height: 844, auth: true },
   ];
 
   const failures = [];
@@ -753,6 +768,7 @@ async function run() {
             scrollContainersCount: scrollContainers.length,
             scrollContainers: scrollContainers.slice(0, 3),
             text: (document.body.innerText || '').trim(),
+            mainTextLen: main ? (main.innerText || '').trim().length : (document.body.innerText || '').trim().length,
           };
         })()`,
         returnByValue: true,
@@ -770,6 +786,7 @@ async function run() {
         scrollContainersCount,
         scrollContainers,
         text,
+        mainTextLen,
       } = metrics.result.value;
       const shot = await cdp('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(OUT_DIR, `${item.name}.png`), Buffer.from(shot.data, 'base64'));
@@ -788,6 +805,9 @@ async function run() {
       }
       if (text.length < 25) {
         failures.push(`${item.name}: conteúdo vazio/tela branca (${text.length} chars)`);
+      }
+      if (item.auth && mainTextLen < 15) {
+        failures.push(`${item.name}: área principal (<main>) vazia/tela branca (${mainTextLen} chars)`);
       }
       if (text.includes('Ocorreu um erro inesperado')) {
         failures.push(`${item.name}: ErrorBoundary disparado`);
