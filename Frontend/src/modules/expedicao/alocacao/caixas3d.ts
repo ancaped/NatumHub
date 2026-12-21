@@ -807,11 +807,11 @@ const PALETA_MULTI_ITEM: Array<{
  */
 export function coresCaixaFuturo(): CoresItem3d {
   return {
-    top: '#e0f2fe',
-    front: '#bae6fd',
-    side: '#7dd3fc',
-    stroke: '#0369a1',
-    swatch: '#bae6fd',
+    top: 'hsl(204 94% 94%)',
+    front: 'hsl(201 94% 86%)',
+    side: 'hsl(199 95% 74%)',
+    stroke: 'hsl(201 96% 32%)',
+    swatch: 'hsl(201 94% 86%)',
   };
 }
 

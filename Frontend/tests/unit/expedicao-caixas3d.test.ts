@@ -1101,5 +1101,5 @@ test('gerarLayoutVao3d_marca_caixas_fisicas_e_futuras_corretamente', () => {
 
   // Confere coresCaixaFuturo
   const corFut = coresCaixaFuturo();
-  assert.equal(corFut.stroke, '#0369a1');
+  assert.equal(corFut.stroke, 'hsl(201 96% 32%)');
 });
