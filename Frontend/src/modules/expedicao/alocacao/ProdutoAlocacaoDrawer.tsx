@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { MapPin, Package, Plus, Save } from 'lucide-react';
+import { FileText, MapPin, Package, Plus, Save } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
+import { rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import { salvarAlocacaoPosicao, salvarVinculoProdutoCaixa } from './api';
 import type { Caixa, PosicaoComItens, ProdutoDimensao } from './types';
 
@@ -10,11 +11,14 @@ interface ProdutoAlocacaoDrawerProps {
   produto: ProdutoDimensao | null;
   caixas: Caixa[];
   posicoes: PosicaoComItens[];
+  linhasConfigs?: LinhaBase[];
   janelaMeses: number;
   canEdit: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onAbrirPosicao: (posicaoId: string) => void;
+  onAbrirFichaProduto?: (codigo: string) => void;
+  onAbrirKit?: (codigo: string, descricao: string) => void;
   avisar: (msg: string, tipo?: TipoAviso) => void;
 }
 
@@ -22,11 +26,14 @@ export function ProdutoAlocacaoDrawer({
   produto,
   caixas,
   posicoes,
+  linhasConfigs = [],
   janelaMeses,
   canEdit,
   onClose,
   onSaved,
   onAbrirPosicao,
+  onAbrirFichaProduto,
+  onAbrirKit,
   avisar,
 }: ProdutoAlocacaoDrawerProps) {
   const [caixaId, setCaixaId] = useState('');
@@ -118,16 +125,45 @@ export function ProdutoAlocacaoDrawer({
     }
   };
 
+  const nomeLinhaFormatado =
+    rotuloLinha(linhasConfigs, produto.linhaPrefix) !== produto.linhaPrefix
+      ? rotuloLinha(linhasConfigs, produto.linhaPrefix)
+      : produto.nomeLinha;
+
   return (
     <Drawer
       isOpen={Boolean(produto)}
       onClose={onClose}
       size="md"
       title={produto.descricao}
-      subtitle={`${produto.codigo} · ${produto.linhaPrefix} — ${produto.nomeLinha}`}
+      subtitle={`${produto.codigo} · ${nomeLinhaFormatado}`}
       badge={<StatusBadge variante={produto.curvaAbc === 'A' ? 'saudavel' : produto.curvaAbc === 'B' ? 'ordem' : 'aguardando'}>Curva {produto.curvaAbc}</StatusBadge>}
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
+        {(onAbrirFichaProduto || (produto.ehKit && onAbrirKit)) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {onAbrirFichaProduto && (
+              <button
+                type="button"
+                onClick={() => onAbrirFichaProduto(produto.codigo)}
+                className="px-3 py-2 min-h-[36px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Abrir ficha completa
+              </button>
+            )}
+            {produto.ehKit && onAbrirKit && (
+              <button
+                type="button"
+                onClick={() => onAbrirKit(produto.codigo, produto.descricao)}
+                className="px-3 py-2 min-h-[36px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Package className="h-3.5 w-3.5" />
+                Ver composição do kit
+              </button>
+            )}
+          </div>
+        )}
         {/* Endereços atuais */}
         <div className="panel-card !p-3 space-y-2">
           <div className="flex items-center gap-1.5 font-bold text-zinc-800">
@@ -250,7 +286,7 @@ export function ProdutoAlocacaoDrawer({
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
               <span className="text-zinc-500 font-semibold block">
-                Qtde/Cx manual (ERP: {produto.qtdeCxErp ?? '—'})
+                Un./cx manual (ERP: {produto.qtdeCxErp ?? '—'})
               </span>
               <input
                 type="number"

@@ -1,5 +1,5 @@
 import { apiJson } from '../../geral/lib/http';
-import { rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
+import { prefixosDaLinha, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import type {
   AlertasAlocacaoResponse,
   ClienteSugestao,
@@ -47,6 +47,58 @@ export function produtoForaDasLinhasDaEstante(
       prod.linhaPrincipal === allowed ||
       prod.linhaPrefix.startsWith(`${allowed}.`),
   );
+}
+
+/** Verifica se um item/produto pertence ao filtro rápido de Linha do Nexus (incluindo Kits e Coloração). */
+export function itemCorrespondeLinhaFiltro(
+  _produtoCodigo: string,
+  linhaPrefixItem: string,
+  prodMeta: ProdutoDimensao | undefined,
+  linhaFiltro: string,
+  linhasConfigs: LinhaBase[],
+): boolean {
+  if (!linhaFiltro || linhaFiltro === 'ALL') return true;
+  if (linhaFiltro === 'kits') return Boolean(prodMeta?.ehKit);
+  if (linhaFiltro === 'coloracao') return Boolean(prodMeta?.ehColoracao);
+  if (linhaFiltro.startsWith('kits:')) {
+    const base = linhaFiltro.slice(5);
+    const pref = prodMeta?.linhaPrefix ?? linhaPrefixItem;
+    return (
+      Boolean(prodMeta?.ehKit) &&
+      (prodMeta?.grupoAlocacao === linhaFiltro ||
+        prodMeta?.linhaPrincipal === base ||
+        pref === base ||
+        pref.startsWith(`${base}.`))
+    );
+  }
+  if (prodMeta?.ehKit || prodMeta?.ehColoracao) return false;
+  const prefixos = new Set(prefixosDaLinha(linhasConfigs, linhaFiltro));
+  const pref = prodMeta?.linhaPrefix ?? linhaPrefixItem;
+  return (
+    prefixos.has(pref) ||
+    prodMeta?.linhaPrincipal === linhaFiltro ||
+    prodMeta?.grupoAlocacao === linhaFiltro ||
+    pref === linhaFiltro ||
+    pref.startsWith(`${linhaFiltro}.`)
+  );
+}
+
+/** Nome limpo da linha do produto usando `config_linhas` (`rotuloLinha`). */
+export function rotuloLinhaLimpo(
+  linhaPrefix: string | null | undefined,
+  prodMeta: ProdutoDimensao | undefined,
+  linhasConfigs: LinhaBase[],
+): string {
+  if (prodMeta?.ehColoracao) return 'Coloração';
+  const pref = prodMeta?.linhaPrefix || linhaPrefix || '';
+  const base = prodMeta?.linhaPrincipal || pref;
+  if (prodMeta?.ehKit) {
+    const rot = base ? rotuloLinha(linhasConfigs, base) : '';
+    return rot && rot !== base ? `Kits · ${rot}` : 'Kits';
+  }
+  const rot = pref ? rotuloLinha(linhasConfigs, pref) : '';
+  if (!rot || rot === pref) return prodMeta?.nomeLinha || pref || 'Linha';
+  return rot;
 }
 
 export interface PainelParams {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  corLinhaVao3d,
   coresCaixaFuturo,
   coresItemVao3d,
   distribuirEstoquePorAlocacao,
@@ -1102,4 +1103,24 @@ test('gerarLayoutVao3d_marca_caixas_fisicas_e_futuras_corretamente', () => {
   // Confere coresCaixaFuturo
   const corFut = coresCaixaFuturo();
   assert.equal(corFut.stroke, 'hsl(201 96% 32%)');
+});
+
+test('corLinhaVao3d usa apenas HSL para linhas, kits e coloração sem hex literais', () => {
+  const corL2 = corLinhaVao3d('2', false, false, false);
+  const corL2Rot = corLinhaVao3d('2', false, false, true);
+  const corKit = corLinhaVao3d('2', true, false, false);
+  const corColoracao = corLinhaVao3d('5', false, true, false);
+  const corEstouro = corLinhaVao3d('2', false, false, false, true);
+
+  for (const c of [corL2, corL2Rot, corKit, corColoracao]) {
+    for (const val of [c.top, c.front, c.side, c.stroke, c.swatch]) {
+      assert.ok(val.startsWith('hsl('), `esperado hsl(...) em ${val}`);
+      assert.equal(val.includes('#'), false, `não deve conter hex em ${val}`);
+    }
+  }
+  assert.notEqual(corL2.front, corL2Rot.front);
+  assert.notEqual(corKit.front, corL2.front);
+  assert.notEqual(corColoracao.front, corL2.front);
+  assert.equal(corEstouro.stroke, '#dc2626');
+  assert.equal(corLinhaVao3d('2', false, false).swatch, corLinhaVao3d('2', false, false).swatch);
 });

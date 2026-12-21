@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Factory, MapPin, PackagePlus, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { Factory, FileText, MapPin, PackagePlus, RefreshCw, Search, Sparkles } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
@@ -15,6 +15,8 @@ interface OpsChegandoDrawerProps {
   onSaved?: () => Promise<void>;
   onAbrirPosicaoCodigo: (codigo: string) => void;
   onAbrirProdutoCodigo: (codigo: string) => void;
+  onAbrirFichaProduto?: (codigo: string) => void;
+  onAbrirLoteErp?: (lote: string) => void;
   onAbrirSugestao: () => void;
   avisar: (msg: string, tipo?: TipoAviso) => void;
 }
@@ -79,7 +81,7 @@ function badgeEspaco(item: OpChegandoItem) {
     return <StatusBadge variante="critico">Sem endereço</StatusBadge>;
   }
   if (item.situacaoEspaco === 'sem_qtde_cx') {
-    return <StatusBadge variante="critico">Sem qtde/cx</StatusBadge>;
+    return <StatusBadge variante="critico">Sem un./cx</StatusBadge>;
   }
   if (item.situacaoEspaco === 'falta_espaco') {
     return <StatusBadge variante="aguardando">Falta +{item.deficitCaixas} cx</StatusBadge>;
@@ -96,6 +98,8 @@ export function OpsChegandoDrawer({
   onSaved,
   onAbrirPosicaoCodigo,
   onAbrirProdutoCodigo,
+  onAbrirFichaProduto,
+  onAbrirLoteErp,
   onAbrirSugestao,
   avisar,
 }: OpsChegandoDrawerProps) {
@@ -422,6 +426,11 @@ export function OpsChegandoDrawer({
           <div className="space-y-2">
             {itensFiltrados.map((it) => {
               const enderecos = [...it.enderecosPicking, ...it.enderecosPulmao];
+              const statusSigla = (it.statusErp ?? '').toUpperCase();
+              const ehLoteErp =
+                statusSigla !== 'PL' &&
+                statusSigla !== 'KT' &&
+                !/^(?:PLAN|KIT)-/i.test(it.loteNumber.trim());
               return (
                 <div
                   key={`${it.loteNumber}-${it.produtoCodigo}`}
@@ -430,9 +439,20 @@ export function OpsChegandoDrawer({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-bold text-zinc-900">
-                          Lote #{it.loteNumber}
-                        </span>
+                        {ehLoteErp && onAbrirLoteErp ? (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirLoteErp(it.loteNumber)}
+                            className="font-mono font-bold text-zinc-900 underline hover:text-zinc-600 cursor-pointer"
+                            title="Abrir detalhes do lote na Produção"
+                          >
+                            Lote #{it.loteNumber}
+                          </button>
+                        ) : (
+                          <span className="font-mono font-bold text-zinc-900">
+                            Lote #{it.loteNumber}
+                          </span>
+                        )}
                         {badgeEtapa(it.etapa, it.statusErp)}
                         {it.dataLote && (
                           <span className="font-mono text-[11px] text-zinc-500">
@@ -447,7 +467,11 @@ export function OpsChegandoDrawer({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onAbrirProdutoCodigo(it.produtoCodigo)}
+                        onClick={() =>
+                          onAbrirFichaProduto
+                            ? onAbrirFichaProduto(it.produtoCodigo)
+                            : onAbrirProdutoCodigo(it.produtoCodigo)
+                        }
                         className="text-left hover:underline cursor-pointer block max-w-full"
                       >
                         <span className="font-mono font-semibold text-zinc-800">
@@ -520,16 +544,36 @@ export function OpsChegandoDrawer({
                         )}
                       </div>
                     )}
-                    {canEdit && posicoesAtivas.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {onAbrirFichaProduto && (
+                        <button
+                          type="button"
+                          onClick={() => onAbrirFichaProduto(it.produtoCodigo)}
+                          className="px-2 py-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <FileText className="h-3 w-3" />
+                          Ver ficha
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => abrirEntradaOp(it)}
-                        className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        onClick={() => onAbrirProdutoCodigo(it.produtoCodigo)}
+                        className="px-2 py-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <PackagePlus className="h-3 w-3" />
-                        Dar entrada
+                        <MapPin className="h-3 w-3" />
+                        Endereço
                       </button>
-                    )}
+                      {canEdit && posicoesAtivas.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => abrirEntradaOp(it)}
+                          className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <PackagePlus className="h-3 w-3" />
+                          Dar entrada
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {entradaKey === `${it.loteNumber}-${it.produtoCodigo}` && (

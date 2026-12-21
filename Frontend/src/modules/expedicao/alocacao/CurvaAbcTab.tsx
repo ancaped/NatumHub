@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckSquare, SlidersHorizontal, Sparkles, Square } from 'lucide-react';
+import { AlertTriangle, CheckSquare, FileText, SlidersHorizontal, Sparkles, Square } from 'lucide-react';
 import {
   BotaoAcao,
   FilterBar,
@@ -10,8 +10,8 @@ import {
 } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import type { PedidoPrevia } from '../../producao/lib/usePreviaServidor';
-import { agruparLinhas, type LinhaBase } from '../../geral/lib/linhas';
-import { atualizarAbcLote } from './api';
+import { agruparLinhas, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
+import { atualizarAbcLote, rotuloGrupoAlocacao } from './api';
 import type { ProdutoDimensao } from './types';
 
 interface CurvaAbcTabProps {
@@ -26,6 +26,8 @@ interface CurvaAbcTabProps {
   onChangeMeta: (metaMeses: number, usarLinha: boolean) => void;
   onChangeIncluirInativos: (v: boolean) => void;
   onAbrirProduto: (p: ProdutoDimensao) => void;
+  onAbrirFichaProduto?: (codigo: string) => void;
+  onAbrirPosicaoCodigo?: (codigo: string) => void;
   onAbrirSugestao: () => void;
   onSaved: () => Promise<void>;
   avisar: (msg: string, tipo?: TipoAviso) => void;
@@ -40,7 +42,7 @@ function situacaoBadge(s: string): { label: string; variante: VarianteBadge } {
     case 'sem_caixa':
       return { label: 'Sem caixa', variante: 'critico' };
     case 'sem_qtde_cx':
-      return { label: 'Sem qtde/cx', variante: 'critico' };
+      return { label: 'Sem un./cx', variante: 'critico' };
     case 'sem_endereco':
       return { label: 'Sem endereço', variante: 'ordem' };
     case 'estoque_acima_capacidade':
@@ -71,6 +73,8 @@ export function CurvaAbcTab({
   onChangeMeta,
   onChangeIncluirInativos,
   onAbrirProduto,
+  onAbrirFichaProduto,
+  onAbrirPosicaoCodigo,
   onAbrirSugestao,
   onSaved,
   avisar,
@@ -92,7 +96,8 @@ export function CurvaAbcTab({
     const mapa = new Map<string, { chave: string; rotulo: string; naAbc: number }>();
     for (const p of produtos) {
       const ch = p.grupoAlocacao || p.linhaPrincipal || p.linhaPrefix;
-      const rot = p.grupoAlocacaoNome || p.nomeLinha || ch;
+      const rotGrupo = rotuloGrupoAlocacao(ch, linhasConfigs);
+      const rot = rotGrupo !== ch ? rotGrupo : p.grupoAlocacaoNome || p.nomeLinha || ch;
       const cur = mapa.get(ch) ?? { chave: ch, rotulo: rot, naAbc: 0 };
       if (p.incluirAbcEfetivo) cur.naAbc += 1;
       mapa.set(ch, cur);
@@ -302,8 +307,8 @@ export function CurvaAbcTab({
           value={curvaFiltro}
           onChange={setCurvaFiltro}
           opcoes={[
-            { valor: 'NA_ABC', rotulo: 'Curva A/B/C' },
-            { valor: 'FORA', rotulo: 'Fora da ABC' },
+            { valor: 'NA_ABC', rotulo: 'Na curva (A/B/C)' },
+            { valor: 'FORA', rotulo: 'Fora da curva' },
             { valor: 'ALL', rotulo: 'Todas (incl. Fora)' },
             { valor: 'A', rotulo: 'Curva A' },
             { valor: 'B', rotulo: 'Curva B' },
@@ -318,7 +323,7 @@ export function CurvaAbcTab({
             { valor: 'ok', rotulo: 'OK' },
             { valor: 'sem_endereco', rotulo: 'Sem endereço' },
             { valor: 'sem_caixa', rotulo: 'Sem caixa' },
-            { valor: 'sem_qtde_cx', rotulo: 'Sem qtde/cx' },
+            { valor: 'sem_qtde_cx', rotulo: 'Sem un./cx' },
             { valor: 'estoque_acima_capacidade', rotulo: 'Acima cap.' },
             { valor: 'estouro_vao', rotulo: 'Estouro vão' },
           ]}
@@ -459,12 +464,12 @@ export function CurvaAbcTab({
                 </th>
               )}
               <th>Produto</th>
-              <th>Grupo ABC</th>
+              <th>Linha</th>
               <th className="text-center">Curva</th>
               <th className="text-right whitespace-nowrap">Giro/mês</th>
-              <th className="text-center whitespace-nowrap">Caixa / Est.</th>
+              <th className="text-center whitespace-nowrap">Caixa / Un./cx</th>
               <th>Endereços</th>
-              <th className="text-center">Elegível ABC</th>
+              <th className="text-center">Na curva</th>
             </tr>
           </thead>
           <tbody>
@@ -493,26 +498,43 @@ export function CurvaAbcTab({
                       </td>
                     )}
                     <td>
-                      <button
-                        type="button"
-                        onClick={() => onAbrirProduto(p)}
-                        className="text-left cursor-pointer hover:underline"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-zinc-900">{p.codigo}</span>
-                          {p.situacao === 'saindo_de_linha' && (
-                            <span className="px-1.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold">
-                              Saindo
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-zinc-600 max-w-[230px] truncate">
-                          {p.descricao}
-                        </div>
-                      </button>
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onAbrirProduto(p)}
+                          className="text-left cursor-pointer hover:underline min-w-0"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-zinc-900">{p.codigo}</span>
+                            {p.situacao === 'saindo_de_linha' && (
+                              <span className="px-1.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold">
+                                Saindo
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-zinc-600 max-w-[210px] truncate">
+                            {p.descricao}
+                          </div>
+                        </button>
+                        {onAbrirFichaProduto && (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirFichaProduto(p.codigo)}
+                            title="Abrir ficha completa do produto"
+                            className="px-1.5 py-0.5 rounded border border-zinc-200 bg-white hover:bg-zinc-50 text-[11px] font-semibold text-zinc-600 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                          >
+                            <FileText className="h-3 w-3" />
+                            Ficha
+                          </button>
+                        )}
+                      </div>
                     </td>
-                    <td className="text-xs text-zinc-600 max-w-[140px] truncate">
-                      {p.grupoAlocacaoNome || p.nomeLinha}
+                    <td className="text-xs text-zinc-600 max-w-[160px] truncate">
+                      {p.ehKit || p.ehColoracao
+                        ? rotuloGrupoAlocacao(p.grupoAlocacao, linhasConfigs)
+                        : rotuloLinha(linhasConfigs, p.linhaPrefix) !== p.linhaPrefix
+                          ? rotuloLinha(linhasConfigs, p.linhaPrefix)
+                          : p.nomeLinha}
                     </td>
                     <td className="text-center whitespace-nowrap">
                       <StatusBadge variante={abcVariante(p.curvaAbc)}>{p.curvaAbc}</StatusBadge>
@@ -554,22 +576,44 @@ export function CurvaAbcTab({
                         <StatusBadge variante={st.variante}>{st.label}</StatusBadge>
                       ) : (
                         <div className="flex flex-wrap gap-1">
-                          {p.enderecosPicking.map((e) => (
-                            <span
-                              key={`pk-${e}`}
-                              className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold"
-                            >
-                              {e}
-                            </span>
-                          ))}
-                          {p.enderecosPulmao.map((e) => (
-                            <span
-                              key={`pl-${e}`}
-                              className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] font-bold"
-                            >
-                              {e}
-                            </span>
-                          ))}
+                          {p.enderecosPicking.map((e) =>
+                            onAbrirPosicaoCodigo ? (
+                              <button
+                                key={`pk-${e}`}
+                                type="button"
+                                onClick={() => onAbrirPosicaoCodigo(e)}
+                                className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-mono text-[11px] font-bold cursor-pointer"
+                              >
+                                {e}
+                              </button>
+                            ) : (
+                              <span
+                                key={`pk-${e}`}
+                                className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold"
+                              >
+                                {e}
+                              </span>
+                            ),
+                          )}
+                          {p.enderecosPulmao.map((e) =>
+                            onAbrirPosicaoCodigo ? (
+                              <button
+                                key={`pl-${e}`}
+                                type="button"
+                                onClick={() => onAbrirPosicaoCodigo(e)}
+                                className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 hover:bg-zinc-200 font-mono text-[11px] font-bold cursor-pointer"
+                              >
+                                {e}
+                              </button>
+                            ) : (
+                              <span
+                                key={`pl-${e}`}
+                                className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] font-bold"
+                              >
+                                {e}
+                              </span>
+                            ),
+                          )}
                         </div>
                       )}
                     </td>
@@ -594,7 +638,7 @@ export function CurvaAbcTab({
                           : p.incluirAbcEfetivo
                             ? p.incluirAbcOverride === true
                               ? 'Manual: Sim'
-                              : 'Na ABC'
+                              : 'Na curva'
                             : p.incluirAbcOverride === false
                               ? 'Manual: Fora'
                               : 'Fora'}
@@ -639,23 +683,38 @@ export function CurvaAbcTab({
                       {p.descricao}
                     </div>
                     <div className="text-[11px] text-zinc-500">
-                      {p.grupoAlocacaoNome || p.nomeLinha}
+                      {p.ehKit || p.ehColoracao
+                        ? rotuloGrupoAlocacao(p.grupoAlocacao, linhasConfigs)
+                        : rotuloLinha(linhasConfigs, p.linhaPrefix) !== p.linhaPrefix
+                          ? rotuloLinha(linhasConfigs, p.linhaPrefix)
+                          : p.nomeLinha}
                     </div>
                   </button>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      disabled={salvandoCodigo === p.codigo}
-                      onClick={() => void alternarIndividual(p)}
-                      className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold border shrink-0 cursor-pointer ${
-                        p.incluirAbcEfetivo
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-zinc-100 text-zinc-600 border-zinc-200'
-                      }`}
-                    >
-                      {p.incluirAbcEfetivo ? 'Na ABC' : 'Fora'}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onAbrirFichaProduto && (
+                      <button
+                        type="button"
+                        onClick={() => onAbrirFichaProduto(p.codigo)}
+                        className="px-2.5 py-2 min-h-[44px] rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 cursor-pointer"
+                      >
+                        Ficha
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={salvandoCodigo === p.codigo}
+                        onClick={() => void alternarIndividual(p)}
+                        className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold border cursor-pointer ${
+                          p.incluirAbcEfetivo
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-zinc-100 text-zinc-600 border-zinc-200'
+                        }`}
+                      >
+                        {p.incluirAbcEfetivo ? 'Na curva' : 'Fora'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-100 text-[11px] font-mono">
@@ -675,22 +734,44 @@ export function CurvaAbcTab({
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-1 text-[11px] font-mono">
-                    {p.enderecosPicking.map((e) => (
-                      <span
-                        key={`mpk-${e}`}
-                        className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold"
-                      >
-                        Pick {e}
-                      </span>
-                    ))}
-                    {p.enderecosPulmao.map((e) => (
-                      <span
-                        key={`mpl-${e}`}
-                        className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-bold"
-                      >
-                        Pulm {e}
-                      </span>
-                    ))}
+                    {p.enderecosPicking.map((e) =>
+                      onAbrirPosicaoCodigo ? (
+                        <button
+                          key={`mpk-${e}`}
+                          type="button"
+                          onClick={() => onAbrirPosicaoCodigo(e)}
+                          className="px-2 py-1 min-h-[32px] rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold"
+                        >
+                          Pick {e}
+                        </button>
+                      ) : (
+                        <span
+                          key={`mpk-${e}`}
+                          className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold"
+                        >
+                          Pick {e}
+                        </span>
+                      ),
+                    )}
+                    {p.enderecosPulmao.map((e) =>
+                      onAbrirPosicaoCodigo ? (
+                        <button
+                          key={`mpl-${e}`}
+                          type="button"
+                          onClick={() => onAbrirPosicaoCodigo(e)}
+                          className="px-2 py-1 min-h-[32px] rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-bold"
+                        >
+                          Pulm {e}
+                        </button>
+                      ) : (
+                        <span
+                          key={`mpl-${e}`}
+                          className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-bold"
+                        >
+                          Pulm {e}
+                        </span>
+                      ),
+                    )}
                   </div>
                 )}
               </div>

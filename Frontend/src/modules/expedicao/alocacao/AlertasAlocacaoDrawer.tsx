@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, MapPin, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, FileText, MapPin, RefreshCw, Search } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
@@ -12,6 +12,7 @@ interface AlertasAlocacaoDrawerProps {
   onClose: () => void;
   onAbrirPosicaoId: (posicaoId: string) => void;
   onAbrirProdutoCodigo: (codigo: string) => void;
+  onAbrirFichaProduto?: (codigo: string) => void;
   onIrParaCaixas: () => void;
   onIrParaGalpoes: () => void;
   avisar: (msg: string, tipo?: TipoAviso) => void;
@@ -54,6 +55,7 @@ export function AlertasAlocacaoDrawer({
   onClose,
   onAbrirPosicaoId,
   onAbrirProdutoCodigo,
+  onAbrirFichaProduto,
   onIrParaCaixas,
   onIrParaGalpoes,
   avisar,
@@ -415,11 +417,17 @@ export function AlertasAlocacaoDrawer({
                       <button
                         type="button"
                         onClick={() => {
-                          onClose();
-                          onAbrirProdutoCodigo(it.produtoCodigo!);
+                          if (onAbrirFichaProduto) {
+                            onAbrirFichaProduto(it.produtoCodigo!);
+                          } else {
+                            onClose();
+                            onAbrirProdutoCodigo(it.produtoCodigo!);
+                          }
                         }}
-                        className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 font-mono font-semibold text-zinc-700 cursor-pointer"
+                        title="Abrir ficha do produto"
+                        className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 font-mono font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
                       >
+                        <FileText className="h-3 w-3" />
                         {it.produtoCodigo}
                       </button>
                     )}

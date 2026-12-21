@@ -1,5 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import type { LinhaBase } from '../../geral/lib/linhas';
+import { itemCorrespondeLinhaFiltro, rotuloLinhaLimpo } from './api';
 import {
+  corLinhaVao3d,
   coresCaixaFuturo,
   coresItemVao3d,
   distribuirEstoquePorAlocacao,
@@ -24,7 +27,11 @@ interface DesenhoPrateleira3dSvgProps {
   andares: number[];
   prodPorCodigo: Map<string, ProdutoDimensao>;
   caixas?: Caixa[];
+  linhasConfigs?: LinhaBase[];
   termoBusca: string;
+  linhaFiltro?: string;
+  colorirPorLinha?: boolean;
+  semCard?: boolean;
   onSelectPosicao: (pos: PosicaoComItens) => void;
 }
 
@@ -58,7 +65,7 @@ interface LayoutGeo3d {
 
 interface VaoCache3d {
   layout: LayoutVao3d;
-  caixas: Array<Caixa3dInstancia & { cor: CoresItem3d }>;
+  caixas: Array<Caixa3dInstancia & { cor: CoresItem3d; produtoCodigo: string }>;
 }
 
 const PALETE_H = 11;
@@ -305,6 +312,7 @@ interface PrateleiraSvgCenaProps {
   nivelUnico: boolean;
   dirSign: 1 | -1;
   termo: string;
+  produtosNoFiltro: Set<string> | null;
   zoomMobile: 'inteira' | 'ampliar';
   modoQtd: 'estoque' | 'fisico' | 'capacidade';
   layoutGeo: LayoutGeo3d;
@@ -331,6 +339,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
   nivelUnico,
   dirSign,
   termo,
+  produtosNoFiltro,
   zoomMobile,
   modoQtd,
   layoutGeo,
@@ -462,8 +471,11 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                         it.produtoCodigo.toLowerCase().includes(termo) ||
                         it.produtoDescricao.toLowerCase().includes(termo),
                     ));
-                const apagado = termo !== '' && !casaBusca;
-                const opVao = apagado ? 0.25 : 1;
+                const apagadoBusca = termo !== '' && !casaBusca;
+                const apagadoLinha =
+                  produtosNoFiltro !== null &&
+                  !pos.itens.some((it) => produtosNoFiltro.has(it.produtoCodigo));
+                const opVao = apagadoBusca ? 0.25 : apagadoLinha ? 0.18 : 1;
 
                 const {
                   pctMisto,
@@ -647,25 +659,34 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           </g>
                         ) : (
                           <g>
-                            {(cachedVao?.caixas ?? []).map((box, bIdx) => (
-                              <Box3D
-                                key={`cx-${pos.id}-${bIdx}`}
-                                x={box.x}
-                                y={box.y}
-                                z={box.z}
-                                dx={box.dx}
-                                dy={box.dy}
-                                dz={box.dz}
-                                colors={box.cor}
-                                dirSign={dirSign}
-                                fit={fit}
-                                strokeWidth={emFoco ? 0.68 : 0.5}
-                                opacity={box.origem === 'futuro' ? 0.78 : 1}
-                                strokeDasharray={box.origem === 'futuro' ? '2.5 1.5' : undefined}
-                                dataOrigem={box.origem}
-                                drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
-                              />
-                            ))}
+                            {(cachedVao?.caixas ?? []).map((box, bIdx) => {
+                              const foraLinha =
+                                produtosNoFiltro !== null && !produtosNoFiltro.has(box.produtoCodigo);
+                              const opBox = foraLinha
+                                ? 0.18
+                                : box.origem === 'futuro'
+                                  ? 0.78
+                                  : 1;
+                              return (
+                                <Box3D
+                                  key={`cx-${pos.id}-${bIdx}`}
+                                  x={box.x}
+                                  y={box.y}
+                                  z={box.z}
+                                  dx={box.dx}
+                                  dy={box.dy}
+                                  dz={box.dz}
+                                  colors={box.cor}
+                                  dirSign={dirSign}
+                                  fit={fit}
+                                  strokeWidth={emFoco ? 0.68 : 0.5}
+                                  opacity={opBox}
+                                  strokeDasharray={box.origem === 'futuro' ? '2.5 1.5' : undefined}
+                                  dataOrigem={box.origem}
+                                  drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
+                                />
+                              );
+                            })}
                           </g>
                         )}
                       </>
@@ -814,7 +835,11 @@ export function DesenhoPrateleira3dSvg({
   andares,
   prodPorCodigo,
   caixas = [],
+  linhasConfigs = [],
   termoBusca,
+  linhaFiltro = 'ALL',
+  colorirPorLinha = true,
+  semCard = false,
   onSelectPosicao,
 }: DesenhoPrateleira3dSvgProps) {
   const [angulo, setAngulo] = useState<'dir' | 'esq'>('dir');
@@ -1030,13 +1055,16 @@ export function DesenhoPrateleira3dSvg({
         const scaleX = visW / layout.wVao;
         const scaleY = visD / layout.dVao;
 
-        const todasCaixas: Array<Caixa3dInstancia & { cor: CoresItem3d }> = [];
+        const todasCaixas: Array<Caixa3dInstancia & { cor: CoresItem3d; produtoCodigo: string }> = [];
         for (const itemLayout of layout.itens) {
           const prodMeta = prodPorCodigo.get(itemLayout.item.produtoCodigo);
           const estouro = itemLayout.item.estouroAltura || pos.temEstouro;
+          const linhaKey =
+            prodMeta?.linhaPrincipal || prodMeta?.linhaPrefix || itemLayout.item.linhaPrefix;
           for (const box of itemLayout.caixas) {
             todasCaixas.push({
               ...box,
+              produtoCodigo: itemLayout.item.produtoCodigo,
               x: sx + 3 + box.x * scaleX,
               y: 5 + box.y * scaleY,
               z: zTrayTop + PALETE_H + box.z,
@@ -1046,14 +1074,21 @@ export function DesenhoPrateleira3dSvg({
               cor:
                 box.origem === 'futuro'
                   ? coresCaixaFuturo()
-                  : coresItemVao3d(
-                      itemLayout.itemIndex,
-                      layout.itens.length,
-                      estouro,
-                      Boolean(prodMeta?.ehColoracao),
-                      Boolean(prodMeta?.ehKit),
-                      box.rotacionada,
-                    ),
+                  : colorirPorLinha && !estouro
+                    ? corLinhaVao3d(
+                        linhaKey,
+                        Boolean(prodMeta?.ehKit),
+                        Boolean(prodMeta?.ehColoracao),
+                        box.rotacionada,
+                      )
+                    : coresItemVao3d(
+                        itemLayout.itemIndex,
+                        layout.itens.length,
+                        estouro,
+                        Boolean(prodMeta?.ehColoracao),
+                        Boolean(prodMeta?.ehKit),
+                        box.rotacionada,
+                      ),
             });
           }
         }
@@ -1066,7 +1101,29 @@ export function DesenhoPrateleira3dSvg({
     }
 
     return mapa;
-  }, [posicoes, saldos, caixaPorId, modoQtd, dirSign, layoutGeo, prodPorCodigo]);
+  }, [posicoes, saldos, caixaPorId, modoQtd, dirSign, layoutGeo, prodPorCodigo, colorirPorLinha]);
+
+  const produtosNoFiltro = useMemo(() => {
+    if (!linhaFiltro || linhaFiltro === 'ALL') return null;
+    const set = new Set<string>();
+    for (const pos of posicoes) {
+      for (const it of pos.itens) {
+        const prodMeta = prodPorCodigo.get(it.produtoCodigo);
+        if (
+          itemCorrespondeLinhaFiltro(
+            it.produtoCodigo,
+            it.linhaPrefix,
+            prodMeta,
+            linhaFiltro,
+            linhasConfigs,
+          )
+        ) {
+          set.add(it.produtoCodigo);
+        }
+      }
+    }
+    return set;
+  }, [linhaFiltro, posicoes, prodPorCodigo, linhasConfigs]);
 
   const handleSlotHover = useCallback(
     (
@@ -1093,17 +1150,8 @@ export function DesenhoPrateleira3dSvg({
   const hoverLayout = hoveredSlot ? layoutsPorVao.get(hoveredSlot.pos.id)?.layout : undefined;
 
   return (
-    <div className="panel-card !p-3 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-zinc-900">
-            {estrutura?.nome ?? 'Prateleira'}
-          </span>
-          <span className="font-mono text-[11px] text-zinc-500">
-            {(layoutGeo.totalZ / 100).toFixed(2)} m · {colunas.length} col.
-          </span>
-        </div>
-
+    <div className={semCard ? 'space-y-2' : 'panel-card !p-3 space-y-2'}>
+      <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-[11px]">
             <button
@@ -1230,6 +1278,7 @@ export function DesenhoPrateleira3dSvg({
             nivelUnico={nivelUnico}
             dirSign={dirSign}
             termo={termo}
+            produtosNoFiltro={produtosNoFiltro}
             zoomMobile={zoomMobile}
             modoQtd={modoQtd}
             layoutGeo={layoutGeo}
@@ -1293,14 +1342,24 @@ export function DesenhoPrateleira3dSvg({
                 {(hoverLayout?.itens ?? []).slice(0, 4).map((itL) => {
                   const it = itL.item;
                   const prodMeta = prodPorCodigo.get(it.produtoCodigo);
-                  const corTip = coresItemVao3d(
-                    itL.itemIndex,
-                    hoverLayout?.itens.length ?? hoveredSlot.pos.itens.length,
-                    it.estouroAltura || hoveredSlot.pos.temEstouro,
-                    Boolean(prodMeta?.ehColoracao),
-                    Boolean(prodMeta?.ehKit),
-                    false,
-                  );
+                  const estouro = it.estouroAltura || hoveredSlot.pos.temEstouro;
+                  const corTip =
+                    colorirPorLinha && !estouro
+                      ? corLinhaVao3d(
+                          prodMeta?.linhaPrincipal || prodMeta?.linhaPrefix || it.linhaPrefix,
+                          Boolean(prodMeta?.ehKit),
+                          Boolean(prodMeta?.ehColoracao),
+                          false,
+                        )
+                      : coresItemVao3d(
+                          itL.itemIndex,
+                          hoverLayout?.itens.length ?? hoveredSlot.pos.itens.length,
+                          estouro,
+                          Boolean(prodMeta?.ehColoracao),
+                          Boolean(prodMeta?.ehKit),
+                          false,
+                        );
+                  const linhaNome = rotuloLinhaLimpo(it.linhaPrefix, prodMeta, linhasConfigs);
                   return (
                     <div key={`tip-${it.id}`} className="text-[11px] leading-snug">
                       <div className="flex items-center justify-between gap-2">
@@ -1319,10 +1378,11 @@ export function DesenhoPrateleira3dSvg({
                         <span className="font-mono text-zinc-300 shrink-0">
                           {itL.futCx > 0
                             ? `Fís. ${itL.fisCx} · Prev. +${itL.futCx} / ${itL.capCx} cx`
-                            : `${itL.estCx}/${itL.capCx} cx`}
+                            : `Fís. ${itL.fisCx} / ${itL.capCx} cx`}
                         </span>
                       </div>
                       <div className="truncate text-zinc-300">{it.produtoDescricao}</div>
+                      <div className="truncate text-zinc-400">{linhaNome}</div>
                     </div>
                   );
                 })}
@@ -1375,31 +1435,20 @@ export function DesenhoPrateleira3dSvg({
 
       <div className="flex flex-wrap items-center gap-3.5 pt-0.5 text-[11px] text-zinc-500">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-2 bg-blue-700 rounded-xs" /> Montante
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-1.5 bg-amber-500 rounded-xs" /> Longarina
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-2 bg-[#d9b782] border border-[#8c6d46] rounded-xs" /> Palete
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-2.5 bg-[#f2e4cc] border border-[#8c6d46] rounded-xs" /> Caixas
+          <span
+            className="inline-block w-3 h-2.5 rounded-xs border"
+            style={{ backgroundColor: 'hsl(34 50% 78%)', borderColor: 'hsl(30 40% 35%)' }}
+          />{' '}
+          Físico (por linha)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-2.5 bg-sky-200 border border-dashed border-sky-700 rounded-xs" /> Previsto (OP/Kit)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-2.5 bg-zinc-200 border border-zinc-700 rounded-xs" /> Kits
+          <span className="inline-block w-3 h-2.5 bg-zinc-200 border border-zinc-700 rounded-xs" /> Kit
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-2.5 bg-amber-100 border border-amber-500 rounded-xs" /> Coloração
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-2.5 bg-[#d6d3d1] border border-[#57534e] rounded-xs" /> Misto
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-2.5 bg-[#fef3c7] border border-dashed border-[#d97706] rounded-xs" /> Reservado
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-2.5 bg-red-50 border border-red-500 rounded-xs" /> Estouro

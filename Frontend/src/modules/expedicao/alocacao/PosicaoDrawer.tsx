@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Lock,
-  Unlock,
-  Plus,
-  Trash2,
-  Save,
   AlertTriangle,
   ArrowRight,
-  Copy,
   CalendarClock,
+  ChevronDown,
+  Copy,
+  FileText,
+  Lock,
+  Package,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+  Unlock,
 } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
@@ -49,8 +53,17 @@ interface PosicaoDrawerProps {
     destinoPosicaoId: string,
     copiar: boolean,
   ) => Promise<void>;
+  onAbrirFichaProduto?: (codigo: string) => void;
+  onAbrirLoteErp?: (lote: string) => void;
+  onAbrirKit?: (codigo: string, descricao: string) => void;
   avisar: (msg: string, tipo?: TipoAviso) => void;
   pedirPrevia: (p: PedidoPrevia) => Promise<void>;
+}
+
+type AbaPosicao = 'resumo' | 'lotes' | 'config';
+
+function ehLoteErpReal(lote: string): boolean {
+  return Boolean(lote.trim()) && !/^(?:PLAN|KIT)-/i.test(lote.trim());
 }
 
 export function PosicaoDrawer({
@@ -64,9 +77,15 @@ export function PosicaoDrawer({
   onClose,
   onSaved,
   onMoverAlocacao,
+  onAbrirFichaProduto,
+  onAbrirLoteErp,
+  onAbrirKit,
   avisar,
   pedirPrevia,
 }: PosicaoDrawerProps) {
+  const [aba, setAba] = useState<AbaPosicao>('resumo');
+  const prevPosIdRef = useRef<string | null>(null);
+
   const [alturaCm, setAlturaCm] = useState('74');
   const [larguraCm, setLarguraCm] = useState('100');
   const [comprimentoCm, setComprimentoCm] = useState('120');
@@ -83,6 +102,7 @@ export function PosicaoDrawer({
   const [compartilhadoFracionado, setCompartilhadoFracionado] = useState(false);
   const [salvandoUso, setSalvandoUso] = useState(false);
 
+  const [formAddAberto, setFormAddAberto] = useState(false);
   const [buscaProd, setBuscaProd] = useState('');
   const [prodSelecionado, setProdSelecionado] = useState('');
   const [novoFileiras, setNovoFileiras] = useState(1);
@@ -113,14 +133,23 @@ export function PosicaoDrawer({
         fileiras: number;
         camadas: number;
         fixado: boolean;
-        orientacaoModo: string;
-        empilhadoSobre: string | null;
+        amarracao: string;
+        apoiadoSobre: string | null;
       }
     >
   >({});
 
   useEffect(() => {
-    if (!posicao) return;
+    if (!posicao) {
+      prevPosIdRef.current = null;
+      return;
+    }
+    if (prevPosIdRef.current !== posicao.id) {
+      setAba('resumo');
+      setFormAddAberto(false);
+      setFormLoteAberto(false);
+      prevPosIdRef.current = posicao.id;
+    }
     setAlturaCm(String(posicao.alturaCm));
     setLarguraCm(String(posicao.larguraCm));
     setComprimentoCm(String(posicao.comprimentoCm));
@@ -145,7 +174,6 @@ export function PosicaoDrawer({
     setNovoCamadas(1);
     setNovoFixado(true);
     setDestinoMover({});
-    setFormLoteAberto(false);
     setLoteProdCodigo(posicao.itens[0]?.produtoCodigo ?? '');
     setLoteNum('');
     setLoteCaixas(Math.max(1, posicao.itens[0]?.totalCaixas ?? 1));
@@ -159,8 +187,8 @@ export function PosicaoDrawer({
         fileiras: number;
         camadas: number;
         fixado: boolean;
-        orientacaoModo: string;
-        empilhadoSobre: string | null;
+        amarracao: string;
+        apoiadoSobre: string | null;
       }
     > = {};
     for (const item of posicao.itens) {
@@ -168,8 +196,8 @@ export function PosicaoDrawer({
         fileiras: item.fileirasLargura,
         camadas: item.camadasAltura,
         fixado: item.fixado,
-        orientacaoModo: item.orientacaoModo ?? 'auto',
-        empilhadoSobre: item.empilhadoSobre ?? null,
+        amarracao: item.orientacaoModo ?? 'auto',
+        apoiadoSobre: item.empilhadoSobre ?? null,
       };
     }
     setEdicoes(map);
@@ -226,7 +254,6 @@ export function PosicaoDrawer({
     [produtos, prodSelecionado],
   );
 
-  // Cálculo automático de camadas e fileiras ideais ao selecionar o produto
   useEffect(() => {
     if (!posicao || !produtoEscolhido) return;
     const altCx = produtoEscolhido.caixaAlturaCm ?? 0;
@@ -362,8 +389,8 @@ export function PosicaoDrawer({
           camadasAltura: Math.max(1, ed.camadas),
           fixado: ed.fixado,
           observacoes: null,
-          orientacaoModo: ed.orientacaoModo,
-          empilhadoSobre: ed.empilhadoSobre,
+          orientacaoModo: ed.amarracao,
+          empilhadoSobre: ed.apoiadoSobre,
         },
         true,
       );
@@ -504,6 +531,7 @@ export function PosicaoDrawer({
       );
       avisar(`${produtoEscolhido.codigo} alocado em ${posicao.codigo}.`, 'sucesso');
       setProdSelecionado('');
+      setFormAddAberto(false);
       await onSaved();
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao alocar produto.', 'erro');
@@ -529,6 +557,7 @@ export function PosicaoDrawer({
     posicao.tipoOcupacao === 'misto' || posicao.tipoOcupacao === 'reservado'
       ? posicao.tipoOcupacao
       : 'padrao';
+  const qtdLotes = posicao.lotes?.length ?? 0;
 
   return (
     <Drawer
@@ -536,14 +565,11 @@ export function PosicaoDrawer({
       onClose={onClose}
       size="lg"
       title={`Vão ${posicao.codigo}`}
-      subtitle={`${rotuloAndarSub} · Vão ${posicao.nivel} · Palete ${posicao.larguraCm}×${posicao.comprimentoCm} cm · Vão livre ${posicao.alturaCm} cm`}
+      subtitle={`${rotuloAndarSub} · Palete ${posicao.larguraCm}×${posicao.comprimentoCm} cm · Vão livre ${posicao.alturaCm} cm`}
       badge={
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge variante={posicao.papel === 'pulmao' ? 'aguardando' : 'saudavel'}>
             {posicao.papel === 'pulmao' ? 'Pulmão · Atacado' : 'Varejo · Manual'}
-          </StatusBadge>
-          <StatusBadge variante={posicao.alturaMedida ? 'saudavel' : 'aguardando'}>
-            {posicao.alturaMedida ? 'Medido na trena' : 'Padrão estimado'}
           </StatusBadge>
           {tipoVaoAtual === 'misto' && (
             <StatusBadge variante="descontinuado">Palete Misto</StatusBadge>
@@ -556,1026 +582,1034 @@ export function PosicaoDrawer({
           )}
         </div>
       }
+      tabs={[
+        { id: 'resumo', label: 'Resumo', icon: Package },
+        {
+          id: 'lotes',
+          label: 'Lotes',
+          icon: CalendarClock,
+          badge: qtdLotes > 0 ? qtdLotes : undefined,
+        },
+        { id: 'config', label: 'Configuração', icon: SlidersHorizontal },
+      ]}
+      activeTab={aba}
+      onTabChange={(id) => setAba(id as AbaPosicao)}
     >
-      <div className="p-4 sm:p-5 space-y-5 text-xs">
-        {/* Ocupação atual */}
-        <div className="panel-card !p-3 space-y-2">
-          {posicao.itens.length === 0 && tipoVaoAtual === 'misto' ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-zinc-800">
-                  Palete Misto · ocupação estimada ~{(posicao.ocupacaoManualPct ?? 50).toFixed(0)}%
-                </span>
-                <span className="font-mono text-zinc-500">Sem SKU fixo</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden">
-                <div
-                  className="h-full transition-all bg-zinc-600"
-                  style={{
-                    width: `${Math.min(100, Math.max(0, posicao.ocupacaoManualPct ?? 50))}%`,
-                  }}
-                />
-              </div>
-              {posicao.etiquetaLivre && (
-                <p className="text-[11px] text-zinc-700 font-medium">
-                  {posicao.etiquetaLivre}
-                </p>
+      <div className="p-4 sm:p-5 space-y-4 text-xs">
+        {aba === 'resumo' && (
+          <>
+            {/* Barra compacta de ocupação */}
+            <div className="panel-card !p-3 space-y-2">
+              {posicao.itens.length === 0 && tipoVaoAtual === 'misto' ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-zinc-800">
+                      Palete Misto · ~{(posicao.ocupacaoManualPct ?? 50).toFixed(0)}%
+                    </span>
+                    <span className="font-mono text-zinc-500">Sem SKU fixo</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden">
+                    <div
+                      className="h-full bg-zinc-600"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, posicao.ocupacaoManualPct ?? 50))}%`,
+                      }}
+                    />
+                  </div>
+                  {posicao.etiquetaLivre && (
+                    <p className="text-[11px] text-zinc-700 font-medium">{posicao.etiquetaLivre}</p>
+                  )}
+                </>
+              ) : posicao.itens.length === 0 && tipoVaoAtual === 'reservado' ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-amber-900">Vão reservado</span>
+                    {posicao.reservaAte && (
+                      <span className="font-mono text-[11px] font-semibold text-amber-800">
+                        Prev. {posicao.reservaAte}
+                      </span>
+                    )}
+                  </div>
+                  {posicao.reservaMotivo && (
+                    <p className="text-[11px] text-zinc-800 font-medium">{posicao.reservaMotivo}</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-zinc-800">
+                      Largura {posicao.larguraOcupadaCm.toFixed(0)}/{posicao.larguraCm} cm (
+                      {posicao.ocupacaoPct.toFixed(0)}%)
+                    </span>
+                    {resumoSaldoVao ? (
+                      <span className="font-mono text-[11px] text-zinc-700 flex flex-wrap items-center gap-x-2">
+                        <span>
+                          Físico <strong>{resumoSaldoVao.fis}</strong>
+                        </span>
+                        <span className={resumoSaldoVao.fut > 0 ? 'text-sky-700 font-semibold' : 'text-zinc-500'}>
+                          · Previsto <strong>+{resumoSaldoVao.fut}</strong>
+                        </span>
+                        <span className="text-zinc-500">
+                          · Cap. <strong>{resumoSaldoVao.cap} cx</strong>
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="font-mono text-zinc-500">
+                        Livre {posicao.larguraLivreCm.toFixed(0)} cm
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${
+                        posicao.temEstouro
+                          ? 'bg-red-500'
+                          : posicao.ocupacaoPct >= 90
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, posicao.ocupacaoPct))}%` }}
+                    />
+                  </div>
+                </>
               )}
-              <p className="text-[11px] text-zinc-500">
-                Vão marcado para carga mista / aleatória; ignorado pela sugestão automática.
-              </p>
-            </>
-          ) : posicao.itens.length === 0 && tipoVaoAtual === 'reservado' ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-amber-900">Vão reservado</span>
-                {posicao.reservaAte && (
-                  <span className="font-mono text-[11px] font-semibold text-amber-800">
-                    Prev. {posicao.reservaAte}
-                  </span>
-                )}
-              </div>
-              {posicao.reservaMotivo && (
-                <p className="text-[11px] text-zinc-800 font-medium">
-                  {posicao.reservaMotivo}
-                </p>
-              )}
-              <p className="text-[11px] text-zinc-500">
-                Não é consumido pela sugestão automática enquanto estiver reservado.
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-zinc-700">
-                  Largura: {posicao.larguraOcupadaCm.toFixed(1)} / {posicao.larguraCm} cm (
-                  {posicao.ocupacaoPct.toFixed(0)}%)
-                </span>
-                <span className="font-mono text-zinc-500">
-                  Livre {posicao.larguraLivreCm.toFixed(1)} cm
-                </span>
-              </div>
-              {resumoSaldoVao && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono">
-                  <span className="text-zinc-800">
-                    Físico: <strong>{resumoSaldoVao.fis} cx</strong>
-                  </span>
-                  <span
-                    className={
-                      resumoSaldoVao.fut > 0
-                        ? 'text-sky-700 font-semibold'
-                        : 'text-zinc-500'
-                    }
+
+              {!posicao.alturaMedida && (
+                <div className="text-[11px] text-amber-700 flex items-center justify-between gap-2">
+                  <span>Altura estimada — confirme na trena em Configuração.</span>
+                  <button
+                    type="button"
+                    onClick={() => setAba('config')}
+                    className="underline font-semibold cursor-pointer shrink-0"
                   >
-                    Previsto (+OP): <strong>+{resumoSaldoVao.fut} cx</strong>
-                  </span>
-                  <span className="text-zinc-600">
-                    Capacidade: <strong>{resumoSaldoVao.cap} cx</strong>
-                  </span>
+                    Configurar
+                  </button>
                 </div>
               )}
-              <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden">
-                <div
-                  className={`h-full transition-all ${
-                    posicao.temEstouro
-                      ? 'bg-red-500'
-                      : posicao.ocupacaoPct >= 90
-                        ? 'bg-amber-500'
-                        : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, posicao.ocupacaoPct))}%` }}
-                />
+
+              {posicao.temEstouro && (
+                <div className="flex items-center gap-1.5 text-red-700 font-semibold text-[11px]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  Há estouro de largura ou altura neste vão.
+                </div>
+              )}
+            </div>
+
+            {/* Palete 3D girável 360° */}
+            <div className="panel-card !p-3 space-y-2">
+              <DesenhoPalete3dGiravel
+                posicao={posicao}
+                posicoes={posicoes}
+                produtos={produtos}
+                caixas={caixas}
+              />
+            </div>
+
+            {/* Lista compacta de itens do vão */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
+                  Produtos no vão ({posicao.itens.length})
+                </h4>
+                {canEdit && (tipoVaoAtual === 'padrao' || posicao.itens.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setFormAddAberto((v) => !v)}
+                    className="px-2.5 py-1.5 min-h-[34px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {formAddAberto ? 'Fechar' : 'Adicionar produto'}
+                  </button>
+                )}
               </div>
-              {(posicao.volumeVaoM3 ?? 0) > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5">
-                  <span className="font-mono text-zinc-700">
-                    Cubagem:{' '}
-                    <strong>
-                      {(posicao.volumeOcupadoM3 ?? 0).toFixed(2)} /{' '}
-                      {(posicao.volumeVaoM3 ?? 0).toFixed(2)} m³ (
-                      {(posicao.cubagemPct ?? 0).toFixed(0)}%)
-                    </strong>{' '}
-                    · Área lastro {(posicao.areaOcupadaPct ?? 0).toFixed(0)}%
-                  </span>
-                  {posicao.estabilidadeResumo && posicao.estabilidadeStatus !== 'vazio' && (
-                    <span
-                      className={`font-semibold ${
-                        posicao.estabilidadeStatus === 'alerta'
-                          ? 'text-red-700'
-                          : 'text-emerald-700'
-                      }`}
-                    >
-                      {posicao.estabilidadeResumo}
-                    </span>
+
+              {canEdit && formAddAberto && (
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 space-y-2.5">
+                  <input
+                    type="text"
+                    value={buscaProd}
+                    onChange={(e) => setBuscaProd(e.target.value)}
+                    placeholder="Buscar por código, nome ou código de barras..."
+                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs bg-white"
+                  />
+                  <select
+                    value={prodSelecionado}
+                    onChange={(e) => setProdSelecionado(e.target.value)}
+                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs bg-white"
+                  >
+                    <option value="">Selecione um produto ({candidatos.length})...</option>
+                    {candidatos.map((p) => (
+                      <option key={p.codigo} value={p.codigo}>
+                        {p.codigo} — {p.descricao}
+                        {p.caixaCodigo ? ` [CX ${p.caixaCodigo}]` : ' [Sem caixa]'}
+                      </option>
+                    ))}
+                  </select>
+
+                  {produtoEscolhido && (
+                    <div className="space-y-2 bg-white border border-zinc-200 rounded-xl p-2.5">
+                      {!produtoEscolhido.caixaId && (
+                        <div className="text-amber-800 font-semibold text-[11px]">
+                          Produto ainda sem caixa vinculada (vincule em Caixas & Dimensões).
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="flex items-center gap-1.5">
+                          <span className="font-semibold text-zinc-600">Fileiras:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={novoFileiras}
+                            onChange={(e) =>
+                              setNovoFileiras(Math.max(1, parseInt(e.target.value || '1', 10)))
+                            }
+                            className="w-16 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1.5">
+                          <span className="font-semibold text-zinc-600">Camadas:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={novoCamadas}
+                            onChange={(e) =>
+                              setNovoCamadas(Math.max(1, parseInt(e.target.value || '1', 10)))
+                            }
+                            className="w-16 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={novoFixado}
+                            onChange={(e) => setNovoFixado(e.target.checked)}
+                          />
+                          <span className="font-semibold text-zinc-700">Fixar</span>
+                        </label>
+                      </div>
+                      {previaLarguraNovo !== null && (
+                        <div className="text-[11px] text-zinc-700 font-mono">
+                          {novoFileiras} fil. × {novoCamadas} cam. · {previaLarguraNovo.toFixed(1)} cm
+                          {previaCaixasNovo !== null ? ` · ${previaCaixasNovo} cx` : ''} (livre:{' '}
+                          {posicao.larguraLivreCm.toFixed(1)} cm)
+                        </div>
+                      )}
+                      {produtoForaDasLinhasDaEstante(produtoEscolhido, estruturaAtiva) && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-1.5">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+                          <span>
+                            Esta prateleira é dedicada às linhas{' '}
+                            <strong>
+                              {(estruturaAtiva?.linhasPermitidas ?? [])
+                                .map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs))
+                                .join(', ')}
+                            </strong>
+                            .
+                          </span>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={salvandoNovo}
+                        onClick={adicionarProduto}
+                        className="w-full py-2 min-h-[40px] rounded-xl bg-zinc-900 text-white font-bold flex items-center justify-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Plus className="h-4 w-4" />
+                        {salvandoNovo ? 'Adicionando...' : `Adicionar em ${posicao.codigo}`}
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
-            </>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600 pt-0.5">
-            <span>
-              Acesso:{' '}
-              <strong className="text-zinc-900">
-                {posicao.acessoEquipamento === 'empilhadeira'
-                  ? 'Empilhadeira / Paleteira'
-                  : 'Manual (a pé)'}
-              </strong>{' '}
-              <span className="font-mono text-zinc-500">
-                (base {((posicao.cotaBaseCm ?? 0) / 100).toFixed(2)} m)
-              </span>
-              {posicao.compartilhadoFracionado && (
-                <span className="ml-2 text-zinc-500">· Compartilhado / Fracionado</span>
+
+              {posicao.itens.length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-zinc-300 text-zinc-500 text-center">
+                  Vão vazio.
+                  {canEdit && tipoVaoAtual !== 'padrao' && (
+                    <span className="block mt-1">
+                      Uso atual: <strong>{tipoVaoAtual === 'misto' ? 'Palete Misto' : 'Reservado'}</strong> (altere em Configuração para alocar SKUs).
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {posicao.itens.map((item) => {
+                    const ed = edicoes[item.id] ?? {
+                      fileiras: item.fileirasLargura,
+                      camadas: item.camadasAltura,
+                      fixado: item.fixado,
+                      amarracao: item.orientacaoModo ?? 'auto',
+                      apoiadoSobre: item.empilhadoSobre ?? null,
+                    };
+                    const cx = item.caixaId ? caixaMap.get(item.caixaId) : undefined;
+                    const largPrev = cx ? ed.fileiras * cx.larguraCm : item.larguraOcupadaCm;
+                    const altPrev = cx ? ed.camadas * cx.alturaCm : item.alturaOcupadaCm;
+                    const totalCxPrev = cx
+                      ? ed.fileiras * item.caixasComprimento * ed.camadas
+                      : item.totalCaixas;
+                    const totalUnPrev = item.qtdeCx ? totalCxPrev * item.qtdeCx : item.totalUnidades;
+                    const estouroPrev = cx ? altPrev > posicao.alturaCm + 1e-6 : item.estouroAltura;
+                    const prodItem = prodPorCodigo.get(item.produtoCodigo);
+                    const outrasBases = posicao.itens.filter(
+                      (o) => o.produtoCodigo !== item.produtoCodigo && !o.empilhadoSobre,
+                    );
+                    const cxPodeGirar = cx?.podeGirar !== false;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-bold text-zinc-900">
+                                {item.produtoCodigo}
+                              </span>
+                              {item.caixaCodigo && (
+                                <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
+                                  CX {item.caixaCodigo}
+                                </span>
+                              )}
+                              {item.amarrado && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
+                                  Amarrado
+                                </span>
+                              )}
+                              {!item.amarrado && item.orientacaoEfetiva === 'rotacionado' && (
+                                <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
+                                  Girado 90°
+                                </span>
+                              )}
+                              {item.empilhadoSobre && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px]">
+                                  Apoiado sobre {item.empilhadoSobre}
+                                </span>
+                              )}
+                              {(prodItem?.opPendenteCaixas ?? 0) > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 font-semibold text-[11px]">
+                                  +{prodItem?.opPendenteCaixas} cx prev.
+                                </span>
+                              )}
+                              {estouroPrev && <StatusBadge variante="critico">Estouro vão</StatusBadge>}
+                            </div>
+                            <p className="text-zinc-700 font-medium truncate mt-0.5">
+                              {item.produtoDescricao}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1 shrink-0">
+                            {onAbrirFichaProduto && (
+                              <button
+                                type="button"
+                                onClick={() => onAbrirFichaProduto(item.produtoCodigo)}
+                                className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <FileText className="h-3 w-3" /> Ficha
+                              </button>
+                            )}
+                            {prodItem?.ehKit && onAbrirKit && (
+                              <button
+                                type="button"
+                                onClick={() => onAbrirKit(item.produtoCodigo, item.produtoDescricao)}
+                                className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Package className="h-3 w-3" /> Kit
+                              </button>
+                            )}
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEdicoes((prev) => ({
+                                    ...prev,
+                                    [item.id]: { ...ed, fixado: !ed.fixado },
+                                  }))
+                                }
+                                title={
+                                  ed.fixado
+                                    ? 'Fixado (organização automática não move)'
+                                    : 'Livre (organização automática pode ajustar)'
+                                }
+                                className={`px-2 py-1 min-h-[32px] rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                                  ed.fixado
+                                    ? 'bg-zinc-900 text-white border-zinc-900'
+                                    : 'bg-white text-zinc-600 border-zinc-200'
+                                }`}
+                              >
+                                {ed.fixado ? (
+                                  <Lock className="h-3 w-3" />
+                                ) : (
+                                  <Unlock className="h-3 w-3" />
+                                )}
+                                {ed.fixado ? 'Fixo' : 'Livre'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="flex items-center gap-1">
+                              <span className="text-zinc-500 font-semibold">Fileiras:</span>
+                              <input
+                                type="number"
+                                min={1}
+                                disabled={!canEdit}
+                                value={ed.fileiras}
+                                onChange={(e) =>
+                                  setEdicoes((prev) => ({
+                                    ...prev,
+                                    [item.id]: {
+                                      ...ed,
+                                      fileiras: Math.max(1, parseInt(e.target.value || '1', 10)),
+                                    },
+                                  }))
+                                }
+                                className="w-14 px-2 py-1 border border-zinc-200 rounded-lg font-mono text-zinc-900"
+                              />
+                            </label>
+                            <label className="flex items-center gap-1">
+                              <span className="text-zinc-500 font-semibold">Camadas:</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={Math.max(1, item.maxCamadas || 10)}
+                                disabled={!canEdit}
+                                value={ed.camadas}
+                                onChange={(e) =>
+                                  setEdicoes((prev) => ({
+                                    ...prev,
+                                    [item.id]: {
+                                      ...ed,
+                                      camadas: Math.max(1, parseInt(e.target.value || '1', 10)),
+                                    },
+                                  }))
+                                }
+                                className="w-14 px-2 py-1 border border-zinc-200 rounded-lg font-mono text-zinc-900"
+                              />
+                            </label>
+                            <span className="text-zinc-600 font-mono text-[11px]">
+                              {largPrev.toFixed(0)} cm · {totalCxPrev} cx ·{' '}
+                              {totalUnPrev.toLocaleString('pt-BR')} un
+                            </span>
+                          </div>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => salvarItemExistente(item.id, item.produtoCodigo)}
+                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Save className="h-3.5 w-3.5" /> Salvar
+                            </button>
+                          )}
+                        </div>
+
+                        {canEdit && (
+                          <details className="pt-1.5 border-t border-zinc-100 group">
+                            <summary className="cursor-pointer list-none text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 inline-flex items-center gap-1">
+                              <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
+                              Ajustar amarração, mover ou remover
+                            </summary>
+                            <div className="mt-2.5 space-y-2.5">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <label className="flex items-center gap-1.5">
+                                  <span className="text-zinc-500 font-semibold shrink-0">
+                                    Amarração:
+                                  </span>
+                                  <select
+                                    aria-label={`Amarração de ${item.produtoCodigo}`}
+                                    value={ed.amarracao}
+                                    onChange={(e) =>
+                                      setEdicoes((prev) => ({
+                                        ...prev,
+                                        [item.id]: { ...ed, amarracao: e.target.value },
+                                      }))
+                                    }
+                                    className="flex-1 min-w-0 px-2 py-1 border border-zinc-200 rounded-lg bg-zinc-50 text-xs"
+                                  >
+                                    <option value="auto">Automática</option>
+                                    <option value="normal">Alinhado (0°)</option>
+                                    <option value="rotacionado" disabled={!cxPodeGirar}>
+                                      Girado 90°
+                                    </option>
+                                    <option value="amarracao" disabled={!cxPodeGirar}>
+                                      Amarração cruzada
+                                    </option>
+                                  </select>
+                                </label>
+                                {outrasBases.length > 0 && (
+                                  <label className="flex items-center gap-1.5">
+                                    <span className="text-zinc-500 font-semibold shrink-0">
+                                      Apoiado sobre:
+                                    </span>
+                                    <select
+                                      aria-label={`Apoio vertical de ${item.produtoCodigo}`}
+                                      value={ed.apoiadoSobre ?? ''}
+                                      onChange={(e) =>
+                                        setEdicoes((prev) => ({
+                                          ...prev,
+                                          [item.id]: {
+                                            ...ed,
+                                            apoiadoSobre: e.target.value || null,
+                                          },
+                                        }))
+                                      }
+                                      className="flex-1 min-w-0 px-2 py-1 border border-zinc-200 rounded-lg bg-zinc-50 text-xs font-mono"
+                                    >
+                                      <option value="">Base do palete</option>
+                                      {outrasBases.map((b) => (
+                                        <option key={`bs-${b.id}`} value={b.produtoCodigo}>
+                                          Sobre {b.produtoCodigo}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <select
+                                  aria-label={`Destino para mover ${item.produtoCodigo}`}
+                                  value={destinoMover[item.id] ?? ''}
+                                  onChange={(e) =>
+                                    setDestinoMover((m) => ({ ...m, [item.id]: e.target.value }))
+                                  }
+                                  className="flex-1 min-w-[140px] px-2 py-1.5 border border-zinc-200 rounded-lg bg-zinc-50 text-xs font-mono"
+                                >
+                                  <option value="">Mover / duplicar para vão...</option>
+                                  {destinosDisponiveis.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                      {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Pick'} · livre{' '}
+                                      {d.larguraLivreCm.toFixed(0)}cm)
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={!destinoMover[item.id] || movendoId === item.id}
+                                  onClick={() => moverOuDuplicarItem(item.id, false)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <ArrowRight className="h-3 w-3" /> Mover
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!destinoMover[item.id] || movendoId === item.id}
+                                  onClick={() => moverOuDuplicarItem(item.id, true)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Copy className="h-3 w-3" /> Duplicar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removerItem(item.id, item.produtoCodigo)}
+                                  className="ml-auto px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" /> Remover
+                                </button>
+                              </div>
+                            </div>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-            </span>
-            {(posicao.pesoCargaKg ?? 0) > 0 && (
-              <span className="font-mono text-zinc-700">
-                Carga ~{Math.round(posicao.pesoCargaKg ?? 0)} kg · c/ palete ~
-                {Math.round(posicao.pesoTotalComPaleteKg ?? 0)} kg
-              </span>
-            )}
-          </div>
-          {!posicao.alturaMedida && (
-            <div className="text-[11px] text-amber-700">
-              Altura estimada — confirme na trena abaixo.
             </div>
-          )}
-          {posicao.temEstouro && (
-            <div className="flex items-center gap-1.5 text-red-700 font-semibold">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              Há estouro de largura ou altura neste vão.
-            </div>
-          )}
-        </div>
+          </>
+        )}
 
-        {/* Palete 3D girável 360° do vão */}
-        <div className="panel-card !p-3 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
-              Palete 3D no vão
-            </h4>
-            <span className="font-mono text-[11px] text-zinc-500">
-              {posicao.larguraCm}×{posicao.comprimentoCm} cm (Alt. livre {posicao.alturaCm} cm)
-            </span>
-          </div>
-          <DesenhoPalete3dGiravel
-            posicao={posicao}
-            posicoes={posicoes}
-            produtos={produtos}
-            caixas={caixas}
-          />
-        </div>
-
-        {/* Tipo de uso / ocupação do vão */}
-        {canEdit && (
-          <div className="panel-card !p-3 space-y-3">
+        {aba === 'lotes' && (
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
-                Uso do vão
+              <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px] inline-flex items-center gap-1.5">
+                <CalendarClock className="h-3.5 w-3.5" />
+                Lotes neste vão — FEFO ({qtdLotes})
               </h4>
-              {posicao.itens.length > 0 && tipoOcupacao !== 'padrao' && (
-                <span className="text-[11px] text-amber-700 font-semibold">
-                  Há itens vinculados: eles seguem visíveis até serem removidos.
-                </span>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setFormLoteAberto((v) => !v)}
+                  className="px-3 py-1.5 min-h-[36px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {formLoteAberto ? 'Fechar formulário' : 'Dar entrada / Registrar lote'}
+                </button>
               )}
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: 'padrao', rotulo: 'Padrão' },
-                  { id: 'misto', rotulo: 'Palete Misto' },
-                  { id: 'reservado', rotulo: 'Reservado' },
-                ] as const
-              ).map((op) => {
-                const ativo = tipoOcupacao === op.id;
-                return (
-                  <button
-                    key={op.id}
-                    type="button"
-                    onClick={() => setTipoOcupacao(op.id)}
-                    className={`px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                      ativo
-                        ? 'bg-zinc-900 text-white border-zinc-900'
-                        : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
-                    }`}
-                  >
-                    {op.rotulo}
-                  </button>
-                );
-              })}
-            </div>
-
-            {tipoOcupacao === 'misto' && (
-              <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-2.5">
+            {canEdit && formLoteAberto && (
+              <div className="panel-card !p-3 space-y-2.5 bg-zinc-50/70">
                 <label className="block space-y-1">
-                  <span className="font-semibold text-zinc-600 block">
-                    Descrição livre do palete
-                  </span>
-                  <input
-                    type="text"
-                    value={etiquetaLivre}
-                    onChange={(e) => setEtiquetaLivre(e.target.value)}
-                    placeholder="Ex.: Sobras de lote + material feira"
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white text-xs"
-                  />
+                  <span className="font-semibold text-zinc-600 block">Produto</span>
+                  <select
+                    value={loteProdCodigo}
+                    onChange={(e) => setLoteProdCodigo(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white text-xs"
+                  >
+                    <option value="">Selecione o produto...</option>
+                    {posicao.itens.map((it) => (
+                      <option key={`lp-it-${it.id}`} value={it.produtoCodigo}>
+                        {it.produtoCodigo} — {it.produtoDescricao}
+                      </option>
+                    ))}
+                    {candidatos.slice(0, 60).map((p) => (
+                      <option key={`lp-cd-${p.codigo}`} value={p.codigo}>
+                        {p.codigo} — {p.descricao}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <div className="space-y-1">
-                  <span className="font-semibold text-zinc-600 block">
-                    Ocupação estimada do vão
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[25, 50, 75, 100].map((pct) => {
-                      const sel = Math.round(ocupacaoManualPct) === pct;
-                      return (
+
+                {loteProdCodigo && (carregandoLotesErp || lotesErp.length > 0) && (
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold text-zinc-500 block">
+                      {carregandoLotesErp
+                        ? 'Buscando lotes do ERP...'
+                        : 'Lotes recentes do ERP (clique para preencher):'}
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {lotesErp.map((le) => (
                         <button
-                          key={`pct-${pct}`}
+                          key={`erp-l-${le.lote}`}
                           type="button"
-                          onClick={() => setOcupacaoManualPct(pct)}
-                          className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border font-mono text-xs font-semibold cursor-pointer ${
-                            sel
-                              ? 'bg-zinc-900 text-white border-zinc-900'
-                              : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100'
-                          }`}
+                          onClick={() => {
+                            setLoteNum(le.lote);
+                            setLoteDataFab(le.dataFabricacao ?? '');
+                            setLoteDataVal(le.dataValidadeSugerida ?? '');
+                          }}
+                          className="px-2 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer inline-flex items-center gap-1"
                         >
-                          {pct}%
+                          <span>
+                            #{le.lote}
+                            {le.dataValidadeSugerida ? ` · val. ${le.dataValidadeSugerida}` : ''}
+                          </span>
+                          {le.statusErp && (
+                            <span
+                              className={`text-[11px] font-bold ${
+                                le.statusErp === 'EA' ? 'text-emerald-700' : 'text-zinc-500'
+                              }`}
+                            >
+                              {le.statusErp}
+                            </span>
+                          )}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <label className="space-y-1">
+                    <span className="font-semibold text-zinc-600 block">Lote</span>
+                    <input
+                      type="text"
+                      value={loteNum}
+                      onChange={(e) => setLoteNum(e.target.value)}
+                      placeholder="Ex.: 15885"
+                      className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-zinc-600 block">Caixas</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={loteCaixas}
+                      onChange={(e) =>
+                        setLoteCaixas(Math.max(1, parseInt(e.target.value || '1', 10)))
+                      }
+                      className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-zinc-600 block">Fabricação</span>
+                    <input
+                      type="date"
+                      value={loteDataFab}
+                      onChange={(e) => setLoteDataFab(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-zinc-600 block">Validade</span>
+                    <input
+                      type="date"
+                      value={loteDataVal}
+                      onChange={(e) => setLoteDataVal(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
+                    />
+                  </label>
+                </div>
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFormLoteAberto(false)}
+                    className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={salvandoLote}
+                    onClick={salvarNovoLote}
+                    className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    {salvandoLote ? 'Salvando...' : 'Salvar lote'}
+                  </button>
                 </div>
               </div>
             )}
 
-            {tipoOcupacao === 'reservado' && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-2.5">
-                <label className="sm:col-span-2 space-y-1">
-                  <span className="font-semibold text-zinc-700 block">Motivo da reserva</span>
-                  <input
-                    type="text"
-                    value={reservaMotivo}
-                    onChange={(e) => setReservaMotivo(e.target.value)}
-                    placeholder="Ex.: Pedido Coloração #26936"
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white text-xs"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="font-semibold text-zinc-700 block">Previsão (opcional)</span>
-                  <input
-                    type="text"
-                    value={reservaAte}
-                    onChange={(e) => setReservaAte(e.target.value)}
-                    placeholder="Ex.: 05/12"
-                    className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white text-xs font-mono"
-                  />
-                </label>
+            {qtdLotes === 0 ? (
+              <div className="p-6 rounded-xl border border-dashed border-zinc-300 text-center text-zinc-500">
+                Nenhum lote registrado neste vão.
               </div>
-            )}
-
-            <label className="flex items-start gap-2 text-zinc-700 cursor-pointer pt-0.5">
-              <input
-                type="checkbox"
-                checked={compartilhadoFracionado}
-                onChange={(e) => setCompartilhadoFracionado(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                <strong className="text-zinc-800">Compartilhado / Fracionado</strong>
-                <span className="block text-[11px] text-zinc-500">
-                  Prioriza Curva C, caixas abertas ou múltiplas nuances sem travar por soma rígida de largura.
-                </span>
-              </span>
-            </label>
-
-            <button
-              type="button"
-              disabled={salvandoUso}
-              onClick={salvarUsoVao}
-              className="px-3 py-2 min-h-[38px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
-            >
-              {salvandoUso ? 'Salvando uso...' : 'Salvar uso do vão'}
-            </button>
-          </div>
-        )}
-
-        {/* Itens alocados */}
-        <div className="space-y-2">
-          <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
-            Produtos neste vão ({posicao.itens.length})
-          </h4>
-          {posicao.itens.length === 0 ? (
-            <div className="p-4 rounded-xl border border-dashed border-zinc-300 text-zinc-500 text-center">
-              Vão vazio. Adicione um produto abaixo ou rode a sugestão automática.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {posicao.itens.map((item) => {
-                const ed = edicoes[item.id] ?? {
-                  fileiras: item.fileirasLargura,
-                  camadas: item.camadasAltura,
-                  fixado: item.fixado,
-                  orientacaoModo: item.orientacaoModo ?? 'auto',
-                  empilhadoSobre: item.empilhadoSobre ?? null,
-                };
-                const cx = item.caixaId ? caixaMap.get(item.caixaId) : undefined;
-                const largPrev = cx ? ed.fileiras * cx.larguraCm : item.larguraOcupadaCm;
-                const altPrev = cx ? ed.camadas * cx.alturaCm : item.alturaOcupadaCm;
-                const totalCxPrev = cx
-                  ? ed.fileiras * item.caixasComprimento * ed.camadas
-                  : item.totalCaixas;
-                const totalUnPrev = item.qtdeCx ? totalCxPrev * item.qtdeCx : item.totalUnidades;
-                const estouroPrev = cx ? altPrev > posicao.alturaCm + 1e-6 : item.estouroAltura;
-                const prodItem = produtos.find((p) => p.codigo === item.produtoCodigo);
-                const outrasBases = posicao.itens.filter(
-                  (o) => o.produtoCodigo !== item.produtoCodigo && !o.empilhadoSobre,
-                );
-                const cxPodeGirar = cx?.podeGirar !== false;
-
-                return (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+            ) : (
+              <div className="space-y-2">
+                {(posicao.lotes ?? []).map((l) => {
+                  const varBadge =
+                    l.statusValidade === 'vencido' || l.statusValidade === 'critico_90d'
+                      ? 'critico'
+                      : l.statusValidade === 'atencao_180d'
+                        ? 'aguardando'
+                        : l.dataValidade
+                          ? 'saudavel'
+                          : 'descontinuado';
+                  const lblBadge =
+                    l.statusValidade === 'vencido'
+                      ? 'Vencido'
+                      : l.diasParaVencer != null && l.diasParaVencer <= 180
+                        ? `${l.diasParaVencer}d`
+                        : l.dataValidade
+                          ? 'OK'
+                          : 'Sem data';
+                  const loteReal = ehLoteErpReal(l.lote);
+                  return (
+                    <div
+                      key={l.id}
+                      className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-bold text-zinc-900">
-                            {item.produtoCodigo}
+                          {loteReal && onAbrirLoteErp ? (
+                            <button
+                              type="button"
+                              onClick={() => onAbrirLoteErp(l.lote)}
+                              className="font-mono font-bold text-zinc-900 underline hover:text-zinc-600 cursor-pointer"
+                              title="Abrir detalhes do lote no ERP"
+                            >
+                              Lote #{l.lote}
+                            </button>
+                          ) : (
+                            <span className="font-mono font-bold text-zinc-900">
+                              Lote #{l.lote}
+                            </span>
+                          )}
+                          <span className="font-mono text-zinc-600">{l.produtoCodigo}</span>
+                          <StatusBadge variante={varBadge}>{lblBadge}</StatusBadge>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold text-zinc-800">
+                            {l.caixas} cx · Val.{' '}
+                            {l.dataValidade
+                              ? l.dataValidade.split('-').reverse().join('/')
+                              : '—'}
                           </span>
-                          {item.caixaCodigo && (
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
-                              CX {item.caixaCodigo}
-                            </span>
-                          )}
-                          {item.amarrado && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
-                              Amarrado
-                            </span>
-                          )}
-                          {!item.amarrado && item.orientacaoEfetiva === 'rotacionado' && (
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px]">
-                              Girado 90°
-                            </span>
-                          )}
-                          {item.modoAplicado && (
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-mono text-[11px]">
-                              {item.modoPedido ? `${item.modoPedido} → ` : ''}
-                              {item.modoAplicado}
-                            </span>
-                          )}
-                          {item.empilhadoSobre && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px]">
-                              Sobre {item.empilhadoSobre}
-                              {item.apoioPct != null ? ` · apoio ${Math.round(item.apoioPct)}%` : ''}
-                            </span>
-                          )}
-                          {(prodItem?.opPendenteCaixas ?? 0) > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px]">
-                              +{prodItem?.opPendenteCaixas} cx em OP ({prodItem?.opProximaEtapa ?? 'Produção'})
-                            </span>
-                          )}
-                          {estouroPrev && (
-                            <StatusBadge variante="critico">Estouro vão</StatusBadge>
+                          {loteReal && onAbrirLoteErp && (
+                            <button
+                              type="button"
+                              onClick={() => onAbrirLoteErp(l.lote)}
+                              className="px-2 py-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                            >
+                              Ver lote
+                            </button>
                           )}
                         </div>
-                        <p className="text-zinc-600 font-medium truncate">
-                          {item.produtoDescricao}
-                        </p>
-                        {item.motivoAplicacao && (
-                          <p className="text-[11px] text-zinc-500 mt-0.5">
-                            {item.motivoAplicacao}
-                          </p>
-                        )}
-                        {item.alertaEstabilidade && (
-                          <p className="text-[11px] font-semibold text-red-700 mt-0.5">
-                            {item.alertaEstabilidade}
-                          </p>
-                        )}
                       </div>
+
                       {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEdicoes((prev) => ({
-                              ...prev,
-                              [item.id]: { ...ed, fixado: !ed.fixado },
-                            }))
-                          }
-                          title={
-                            ed.fixado
-                              ? 'Travado (sugestão automática não move)'
-                              : 'Destravado (sugestão automática pode reorganizar)'
-                          }
-                          className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 ${
-                            ed.fixado
-                              ? 'bg-zinc-900 text-white border-zinc-900'
-                              : 'bg-white text-zinc-600 border-zinc-200'
-                          }`}
-                        >
-                          {ed.fixado ? (
-                            <Lock className="h-3 w-3" />
-                          ) : (
-                            <Unlock className="h-3 w-3" />
-                          )}
-                          {ed.fixado ? 'Fixo' : 'Livre'}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <label className="flex items-center gap-1.5">
-                        <span className="text-zinc-500 font-semibold">Fileiras larg.:</span>
-                        <input
-                          type="number"
-                          min={1}
-                          disabled={!canEdit}
-                          value={ed.fileiras}
-                          onChange={(e) =>
-                            setEdicoes((prev) => ({
-                              ...prev,
-                              [item.id]: {
-                                ...ed,
-                                fileiras: Math.max(1, parseInt(e.target.value || '1', 10)),
-                              },
-                            }))
-                          }
-                          className="w-16 px-2 py-1 border border-zinc-200 rounded-lg font-mono text-zinc-900"
-                        />
-                      </label>
-                      <label className="flex items-center gap-1.5">
-                        <span className="text-zinc-500 font-semibold">Camadas:</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={Math.max(1, item.maxCamadas || 10)}
-                          disabled={!canEdit}
-                          value={ed.camadas}
-                          onChange={(e) =>
-                            setEdicoes((prev) => ({
-                              ...prev,
-                              [item.id]: {
-                                ...ed,
-                                camadas: Math.max(1, parseInt(e.target.value || '1', 10)),
-                              },
-                            }))
-                          }
-                          className="w-16 px-2 py-1 border border-zinc-200 rounded-lg font-mono text-zinc-900"
-                        />
-                      </label>
-                      <span className="text-zinc-600 font-mono text-[11px]">
-                        {largPrev.toFixed(1)} cm · {totalCxPrev} cx ·{' '}
-                        {totalUnPrev.toLocaleString('pt-BR')} un
-                        {(item.volumeOcupadoM3 ?? 0) > 0
-                          ? ` · ${(item.volumeOcupadoM3 ?? 0).toFixed(2)} m³`
-                          : ''}
-                        {item.pesoEstimadoKg != null && item.pesoEstimadoKg > 0
-                          ? ` · ~${Math.round(item.pesoEstimadoKg)} kg`
-                          : ''}
-                        {item.coberturaMeses != null
-                          ? ` · ${item.coberturaMeses.toFixed(1)} m`
-                          : ''}
-                      </span>
-                    </div>
-
-                    {canEdit && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                        <label className="flex items-center gap-1.5">
-                          <span className="text-zinc-500 font-semibold shrink-0">Orientação:</span>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-100">
                           <select
-                            aria-label={`Orientação de ${item.produtoCodigo}`}
-                            value={ed.orientacaoModo}
+                            aria-label={`Destino para mover lote ${l.lote}`}
+                            value={destinoMoverLote[l.id] ?? ''}
                             onChange={(e) =>
-                              setEdicoes((prev) => ({
-                                ...prev,
-                                [item.id]: { ...ed, orientacaoModo: e.target.value },
-                              }))
+                              setDestinoMoverLote((m) => ({ ...m, [l.id]: e.target.value }))
                             }
-                            className="flex-1 min-w-0 px-2 py-1 border border-zinc-200 rounded-lg bg-zinc-50 text-xs"
+                            className="flex-1 min-w-[130px] px-2 py-1 border border-zinc-200 rounded-lg bg-zinc-50 font-mono text-[11px]"
                           >
-                            <option value="auto">Automática</option>
-                            <option value="normal">Normal (0°)</option>
-                            <option value="rotacionado" disabled={!cxPodeGirar}>
-                              Girado (90°)
-                            </option>
-                            <option value="amarracao" disabled={!cxPodeGirar}>
-                              Amarração cruzada
-                            </option>
-                          </select>
-                        </label>
-                        {outrasBases.length > 0 && (
-                          <label className="flex items-center gap-1.5">
-                            <span className="text-zinc-500 font-semibold shrink-0">Empilhar:</span>
-                            <select
-                              aria-label={`Base vertical de ${item.produtoCodigo}`}
-                              value={ed.empilhadoSobre ?? ''}
-                              onChange={(e) =>
-                                setEdicoes((prev) => ({
-                                  ...prev,
-                                  [item.id]: {
-                                    ...ed,
-                                    empilhadoSobre: e.target.value || null,
-                                  },
-                                }))
-                              }
-                              className="flex-1 min-w-0 px-2 py-1 border border-zinc-200 rounded-lg bg-zinc-50 text-xs font-mono"
-                            >
-                              <option value="">Base do palete</option>
-                              {outrasBases.map((b) => (
-                                <option key={`bs-${b.id}`} value={b.produtoCodigo}>
-                                  Sobre {b.produtoCodigo}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                      </div>
-                    )}
-
-                    {canEdit && (
-                      <div className="space-y-2 pt-1.5 border-t border-zinc-100">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <select
-                            aria-label={`Destino para mover ${item.produtoCodigo}`}
-                            value={destinoMover[item.id] ?? ''}
-                            onChange={(e) =>
-                              setDestinoMover((m) => ({ ...m, [item.id]: e.target.value }))
-                            }
-                            className="flex-1 min-w-[140px] px-2 py-1.5 border border-zinc-200 rounded-lg bg-zinc-50 text-xs font-mono"
-                          >
-                            <option value="">Mover / copiar para vão...</option>
+                            <option value="">Mover lote para vão...</option>
                             {destinosDisponiveis.map((d) => (
-                              <option key={d.id} value={d.id}>
-                                {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Pick'} · livre{' '}
-                                {d.larguraLivreCm.toFixed(0)}cm)
+                              <option key={`ml-${d.id}`} value={d.id}>
+                                {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
                               </option>
                             ))}
                           </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={l.caixas}
+                            value={qtdMoverLote[l.id] ?? l.caixas}
+                            onChange={(e) =>
+                              setQtdMoverLote((q) => ({
+                                ...q,
+                                [l.id]: Math.max(1, parseInt(e.target.value || '1', 10)),
+                              }))
+                            }
+                            className="w-14 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono text-[11px]"
+                          />
                           <button
                             type="button"
-                            disabled={!destinoMover[item.id] || movendoId === item.id}
-                            onClick={() => moverOuDuplicarItem(item.id, false)}
-                            className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                            disabled={!destinoMoverLote[l.id] || movendoLoteId === l.id}
+                            onClick={() => moverLote(l.id, l.caixas)}
+                            className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
                           >
-                            <ArrowRight className="h-3 w-3" /> Mover
+                            Mover
                           </button>
                           <button
                             type="button"
-                            disabled={!destinoMover[item.id] || movendoId === item.id}
-                            onClick={() => moverOuDuplicarItem(item.id, true)}
-                            className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                            onClick={() => removerLote(l.id, l.lote, l.produtoCodigo)}
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                            title="Remover lote"
                           >
-                            <Copy className="h-3 w-3" /> Duplicar
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => removerItem(item.id, item.produtoCodigo)}
-                            className="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" /> Remover
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => salvarItemExistente(item.id, item.produtoCodigo)}
-                            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Save className="h-3.5 w-3.5" /> Salvar
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Lotes FEFO neste vão */}
-        <div className="panel-card !p-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px] inline-flex items-center gap-1.5">
-              <CalendarClock className="h-3.5 w-3.5" />
-              Lotes neste vão — FEFO ({posicao.lotes?.length ?? 0})
-            </h4>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => setFormLoteAberto((v) => !v)}
-                className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-semibold text-zinc-800 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="h-3 w-3" />
-                {formLoteAberto ? 'Fechar' : 'Registrar lote'}
-              </button>
-            )}
-          </div>
-
-          {(posicao.lotes?.length ?? 0) === 0 ? (
-            <div className="text-[11px] text-zinc-500">
-              Nenhum lote cadastrado neste vão ainda.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {(posicao.lotes ?? []).map((l) => {
-                const varBadge =
-                  l.statusValidade === 'vencido' || l.statusValidade === 'critico_90d'
-                    ? 'critico'
-                    : l.statusValidade === 'atencao_180d'
-                      ? 'aguardando'
-                      : l.dataValidade
-                        ? 'saudavel'
-                        : 'descontinuado';
-                const lblBadge =
-                  l.statusValidade === 'vencido'
-                    ? 'Vencido'
-                    : l.diasParaVencer != null && l.diasParaVencer <= 180
-                      ? `${l.diasParaVencer}d`
-                      : l.dataValidade
-                        ? 'OK'
-                        : 'Sem data';
-                return (
-                  <div
-                    key={l.id}
-                    className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-2.5 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-bold text-zinc-900">Lote #{l.lote}</span>
-                        <span className="font-mono text-zinc-600">{l.produtoCodigo}</span>
-                        <StatusBadge variante={varBadge}>{lblBadge}</StatusBadge>
-                      </div>
-                      <span className="font-mono text-[11px] font-bold text-zinc-800">
-                        {l.caixas} cx · Val.{' '}
-                        {l.dataValidade
-                          ? l.dataValidade.split('-').reverse().join('/')
-                          : '—'}
-                      </span>
+                      )}
                     </div>
-                    {canEdit && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <select
-                          aria-label={`Destino para mover lote ${l.lote}`}
-                          value={destinoMoverLote[l.id] ?? ''}
-                          onChange={(e) =>
-                            setDestinoMoverLote((m) => ({ ...m, [l.id]: e.target.value }))
-                          }
-                          className="flex-1 min-w-[130px] px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono text-[11px]"
-                        >
-                          <option value="">Mover lote para vão...</option>
-                          {destinosDisponiveis.map((d) => (
-                            <option key={`ml-${d.id}`} value={d.id}>
-                              {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          min={1}
-                          max={l.caixas}
-                          value={qtdMoverLote[l.id] ?? l.caixas}
-                          onChange={(e) =>
-                            setQtdMoverLote((q) => ({
-                              ...q,
-                              [l.id]: Math.max(1, parseInt(e.target.value || '1', 10)),
-                            }))
-                          }
-                          className="w-14 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono text-[11px]"
-                        />
-                        <button
-                          type="button"
-                          disabled={!destinoMoverLote[l.id] || movendoLoteId === l.id}
-                          onClick={() => moverLote(l.id, l.caixas)}
-                          className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
-                        >
-                          Mover
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removerLote(l.id, l.lote, l.produtoCodigo)}
-                          className="p-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
-                          title="Remover lote"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {canEdit && formLoteAberto && (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 space-y-2.5">
-              <label className="block space-y-1">
-                <span className="font-semibold text-zinc-600 block">Produto</span>
-                <select
-                  value={loteProdCodigo}
-                  onChange={(e) => setLoteProdCodigo(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white text-xs"
-                >
-                  <option value="">Selecione o produto...</option>
-                  {posicao.itens.map((it) => (
-                    <option key={`lp-it-${it.id}`} value={it.produtoCodigo}>
-                      {it.produtoCodigo} — {it.produtoDescricao}
-                    </option>
-                  ))}
-                  {candidatos.slice(0, 60).map((p) => (
-                    <option key={`lp-cd-${p.codigo}`} value={p.codigo}>
-                      {p.codigo} — {p.descricao}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {loteProdCodigo && (carregandoLotesErp || lotesErp.length > 0) && (
-                <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-zinc-500 block">
-                    {carregandoLotesErp
-                      ? 'Buscando lotes do ERP...'
-                      : 'Lotes recentes do ERP (clique para preencher):'}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {lotesErp.map((le) => (
-                      <button
-                        key={`erp-l-${le.lote}`}
-                        type="button"
-                        onClick={() => {
-                          setLoteNum(le.lote);
-                          setLoteDataFab(le.dataFabricacao ?? '');
-                          setLoteDataVal(le.dataValidadeSugerida ?? '');
-                        }}
-                        className="px-2 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <span>
-                          #{le.lote}
-                          {le.dataValidadeSugerida ? ` · val. ${le.dataValidadeSugerida}` : ''}
-                        </span>
-                        {le.statusErp && (
-                          <span
-                            className={`text-[11px] font-bold ${
-                              le.statusErp === 'EA' ? 'text-emerald-700' : 'text-zinc-500'
-                            }`}
-                          >
-                            {le.statusErp}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <label className="space-y-1">
-                  <span className="font-semibold text-zinc-600 block">Lote</span>
-                  <input
-                    type="text"
-                    value={loteNum}
-                    onChange={(e) => setLoteNum(e.target.value)}
-                    placeholder="Ex.: 15885"
-                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="font-semibold text-zinc-600 block">Caixas</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={loteCaixas}
-                    onChange={(e) => setLoteCaixas(Math.max(1, parseInt(e.target.value || '1', 10)))}
-                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="font-semibold text-zinc-600 block">Fabricação</span>
-                  <input
-                    type="date"
-                    value={loteDataFab}
-                    onChange={(e) => setLoteDataFab(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="font-semibold text-zinc-600 block">Validade</span>
-                  <input
-                    type="date"
-                    value={loteDataVal}
-                    onChange={(e) => setLoteDataVal(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                  />
-                </label>
-              </div>
-              <div className="flex justify-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setFormLoteAberto(false)}
-                  className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={salvandoLote}
-                  onClick={salvarNovoLote}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {salvandoLote ? 'Salvando...' : 'Salvar lote'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Adicionar produto */}
-        {canEdit && (
-          tipoVaoAtual !== 'padrao' && posicao.itens.length === 0 ? (
-            <div className="panel-card !p-3 text-zinc-500 text-xs">
-              Para vincular produtos cadastrados diretamente neste vão, altere o uso para{' '}
-              <strong className="text-zinc-800">Padrão</strong>.
-            </div>
-          ) : (
-            <div className="panel-card !p-3 space-y-3">
-            <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
-              Adicionar produto neste vão
-            </h4>
-            <input
-              type="text"
-              value={buscaProd}
-              onChange={(e) => setBuscaProd(e.target.value)}
-              placeholder="Buscar por código, nome ou código de barras..."
-              className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs bg-white"
-            />
-            <select
-              value={prodSelecionado}
-              onChange={(e) => setProdSelecionado(e.target.value)}
-              className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs bg-white"
-            >
-              <option value="">Selecione um produto ({candidatos.length})...</option>
-              {candidatos.map((p) => (
-                <option key={p.codigo} value={p.codigo}>
-                  {p.codigo} — {p.descricao}
-                  {p.caixaCodigo ? ` [CX ${p.caixaCodigo}]` : ' [Sem caixa]'}
-                </option>
-              ))}
-            </select>
-
-            {produtoEscolhido && (
-              <div className="space-y-2 bg-zinc-50 border border-zinc-200 rounded-xl p-2.5">
-                {!produtoEscolhido.caixaId && (
-                  <div className="text-amber-800 font-semibold">
-                    Atenção: este produto ainda não tem caixa vinculada (cadastre em Dimensionamento ou Conferência ERP para calcular largura/capacidade).
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-1.5">
-                    <span className="font-semibold text-zinc-600">Fileiras:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={novoFileiras}
-                      onChange={(e) =>
-                        setNovoFileiras(Math.max(1, parseInt(e.target.value || '1', 10)))
-                      }
-                      className="w-16 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono"
-                    />
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <span className="font-semibold text-zinc-600">Camadas:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={novoCamadas}
-                      onChange={(e) =>
-                        setNovoCamadas(Math.max(1, parseInt(e.target.value || '1', 10)))
-                      }
-                      className="w-16 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono"
-                    />
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={novoFixado}
-                      onChange={(e) => setNovoFixado(e.target.checked)}
-                    />
-                    <span className="font-semibold text-zinc-700">Fixar endereço</span>
-                  </label>
-                </div>
-                {previaLarguraNovo !== null && (
-                  <div className="text-[11px] text-zinc-700 font-mono">
-                    Calculado: {novoFileiras} fil. × {novoCamadas} cam. ·{' '}
-                    {previaLarguraNovo.toFixed(1)} cm
-                    {previaCaixasNovo !== null ? ` · ${previaCaixasNovo} cx` : ''} (livre:{' '}
-                    {posicao.larguraLivreCm.toFixed(1)} cm)
-                  </div>
-                )}
-                {produtoForaDasLinhasDaEstante(produtoEscolhido, estruturaAtiva) && (
-                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-1.5">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
-                    <span>
-                      Atenção: esta prateleira é dedicada às linhas{' '}
-                      <strong>
-                        {(estruturaAtiva?.linhasPermitidas ?? [])
-                          .map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs))
-                          .join(', ')}
-                      </strong>
-                      . Você pode gravar manualmente, mas a sugestão automática mantém linhas separadas.
-                    </span>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  disabled={salvandoNovo}
-                  onClick={adicionarProduto}
-                  className="w-full py-2 min-h-[42px] rounded-xl bg-zinc-900 text-white font-bold flex items-center justify-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  {salvandoNovo ? 'Adicionando...' : `Adicionar em ${posicao.codigo}`}
-                </button>
+                  );
+                })}
               </div>
             )}
           </div>
-          )
         )}
 
-        {/* Medidas e papel da posição */}
-        {canEdit && (
-          <div className="panel-card !p-3 space-y-2.5">
-            <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
-              Medidas e papel do vão
-            </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <label className="space-y-1">
-                <span className="text-zinc-500 font-semibold block">Altura vão (cm)</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={alturaCm}
-                  onChange={(e) => setAlturaCm(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-500 font-semibold block">Largura (cm)</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={larguraCm}
-                  onChange={(e) => setLarguraCm(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-500 font-semibold block">Comp. (cm)</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={comprimentoCm}
-                  onChange={(e) => setComprimentoCm(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-500 font-semibold block">Papel</span>
-                <select
-                  value={papel}
-                  onChange={(e) =>
-                    setPapel(e.target.value === 'pulmao' ? 'pulmao' : 'picking')
-                  }
-                  className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-semibold"
+        {aba === 'config' && (
+          <div className="space-y-4">
+            {/* Medidas na trena e papel do vão */}
+            <div className="panel-card !p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
+                  Medidas na trena e papel
+                </h4>
+                <StatusBadge variante={posicao.alturaMedida ? 'saudavel' : 'aguardando'}>
+                  {posicao.alturaMedida ? 'Medido na trena' : 'Estimado'}
+                </StatusBadge>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <label className="space-y-1">
+                  <span className="text-zinc-500 font-semibold block">Altura vão (cm)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    disabled={!canEdit}
+                    value={alturaCm}
+                    onChange={(e) => setAlturaCm(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono disabled:bg-zinc-50"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-zinc-500 font-semibold block">Largura (cm)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    disabled={!canEdit}
+                    value={larguraCm}
+                    onChange={(e) => setLarguraCm(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono disabled:bg-zinc-50"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-zinc-500 font-semibold block">Comp. (cm)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    disabled={!canEdit}
+                    value={comprimentoCm}
+                    onChange={(e) => setComprimentoCm(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono disabled:bg-zinc-50"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-zinc-500 font-semibold block">Papel</span>
+                  <select
+                    disabled={!canEdit}
+                    value={papel}
+                    onChange={(e) =>
+                      setPapel(e.target.value === 'pulmao' ? 'pulmao' : 'picking')
+                    }
+                    className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-semibold disabled:bg-zinc-50"
+                  >
+                    <option value="picking">Varejo (Picking)</option>
+                    <option value="pulmao">Pulmão</option>
+                  </select>
+                </label>
+              </div>
+              {canEdit && (
+                <>
+                  <div className="flex flex-wrap gap-4">
+                    <label className="flex items-center gap-2 text-zinc-700 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={alturaMedida}
+                        onChange={(e) => setAlturaMedida(e.target.checked)}
+                      />
+                      <span>Medido na trena</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-zinc-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={aplicarAndar}
+                        onChange={(e) => setAplicarAndar(e.target.checked)}
+                      />
+                      <span>Aplicar ao andar inteiro ({posicao.andar}º)</span>
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={salvandoPos}
+                    onClick={salvarPosicaoProps}
+                    className="px-3 py-2 min-h-[38px] rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {salvandoPos ? 'Salvando...' : 'Salvar medidas e papel'}
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Uso especial do vão */}
+            {canEdit && (
+              <div className="panel-card !p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
+                    Uso especial do vão
+                  </h4>
+                  {posicao.itens.length > 0 && tipoOcupacao !== 'padrao' && (
+                    <span className="text-[11px] text-amber-700 font-semibold">
+                      Há itens vinculados até serem removidos.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'padrao', rotulo: 'Padrão' },
+                      { id: 'misto', rotulo: 'Palete misto' },
+                      { id: 'reservado', rotulo: 'Reservado' },
+                    ] as const
+                  ).map((op) => {
+                    const ativo = tipoOcupacao === op.id;
+                    return (
+                      <button
+                        key={op.id}
+                        type="button"
+                        onClick={() => setTipoOcupacao(op.id)}
+                        className={`px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                          ativo
+                            ? 'bg-zinc-900 text-white border-zinc-900'
+                            : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+                        }`}
+                      >
+                        {op.rotulo}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {tipoOcupacao === 'misto' && (
+                  <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-2.5">
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-zinc-600 block">
+                        Descrição livre do palete
+                      </span>
+                      <input
+                        type="text"
+                        value={etiquetaLivre}
+                        onChange={(e) => setEtiquetaLivre(e.target.value)}
+                        placeholder="Ex.: Sobras de lote + material feira"
+                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white text-xs"
+                      />
+                    </label>
+                    <div className="space-y-1">
+                      <span className="font-semibold text-zinc-600 block">
+                        Ocupação estimada do vão
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[25, 50, 75, 100].map((pct) => {
+                          const sel = Math.round(ocupacaoManualPct) === pct;
+                          return (
+                            <button
+                              key={`pct-${pct}`}
+                              type="button"
+                              onClick={() => setOcupacaoManualPct(pct)}
+                              className={`px-3 py-1.5 min-h-[36px] rounded-lg border font-mono text-xs font-semibold cursor-pointer ${
+                                sel
+                                  ? 'bg-zinc-900 text-white border-zinc-900'
+                                  : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {pct}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {tipoOcupacao === 'reservado' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-2.5">
+                    <label className="sm:col-span-2 space-y-1">
+                      <span className="font-semibold text-zinc-700 block">Motivo da reserva</span>
+                      <input
+                        type="text"
+                        value={reservaMotivo}
+                        onChange={(e) => setReservaMotivo(e.target.value)}
+                        placeholder="Ex.: Pedido Coloração #26936"
+                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white text-xs"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-semibold text-zinc-700 block">Previsão (opc.)</span>
+                      <input
+                        type="text"
+                        value={reservaAte}
+                        onChange={(e) => setReservaAte(e.target.value)}
+                        placeholder="Ex.: 05/12"
+                        className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white text-xs font-mono"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <label className="flex items-start gap-2 text-zinc-700 cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={compartilhadoFracionado}
+                    onChange={(e) => setCompartilhadoFracionado(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <strong className="text-zinc-800">Compartilhado</strong>
+                    <span className="block text-[11px] text-zinc-500">
+                      Permite dividir o vão entre vários itens de menor giro sem travar por largura.
+                    </span>
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={salvandoUso}
+                  onClick={salvarUsoVao}
+                  className="px-3 py-2 min-h-[38px] max-sm:min-h-[44px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  <option value="picking">Picking</option>
-                  <option value="pulmao">Pulmão</option>
-                </select>
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-4">
-              <label className="flex items-center gap-2 text-zinc-700 font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={alturaMedida}
-                  onChange={(e) => setAlturaMedida(e.target.checked)}
-                />
-                <span>Medido na trena (altura real conferida)</span>
-              </label>
-              <label className="flex items-center gap-2 text-zinc-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={aplicarAndar}
-                  onChange={(e) => setAplicarAndar(e.target.checked)}
-                />
-                <span>Aplicar estas dimensões e papel a todo o Andar {posicao.andar}</span>
-              </label>
-            </div>
-            <button
-              type="button"
-              disabled={salvandoPos}
-              onClick={salvarPosicaoProps}
-              className="px-3 py-2 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 font-bold text-zinc-800 cursor-pointer"
-            >
-              {salvandoPos ? 'Salvando...' : 'Salvar configuração do vão'}
-            </button>
+                  {salvandoUso ? 'Salvando uso...' : 'Salvar uso do vão'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

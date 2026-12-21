@@ -20,6 +20,9 @@ import { canEditView } from '../../geral/lib/modules/permissions';
 import { syncCurrentPageForView } from '../../geral/lib/viewLabels';
 import type { LinhaBase } from '../../geral/lib/linhas';
 import { usePreviaServidor } from '../../producao/lib/usePreviaServidor';
+import { ProductDetailsDrawer } from '../../producao/gerenciamento/components/ProductDetailsDrawer';
+import { LoteDetailsDrawer } from '../../producao/gerenciamento/components/LoteDetailsDrawer';
+import KitCompositionDrawer from '../../producao/components/KitCompositionDrawer';
 import { fetchPainelAlocacao } from './api';
 import { baixarPlanilhaAlocacao } from './exportarPlanilha';
 import { MapaEstantesTab } from './MapaEstantesTab';
@@ -64,6 +67,9 @@ export default function ExpedicaoAlocacaoView({
   const [opsDrawerOpen, setOpsDrawerOpen] = useState<boolean>(false);
   const [operacaoFefoOpen, setOperacaoFefoOpen] = useState<boolean>(false);
   const [alertasOpen, setAlertasOpen] = useState<boolean>(false);
+  const [fichaProdutoCodigo, setFichaProdutoCodigo] = useState<string | null>(null);
+  const [loteDetalheNum, setLoteDetalheNum] = useState<string | null>(null);
+  const [kitDetalhe, setKitDetalhe] = useState<{ codigo: string; descricao: string } | null>(null);
 
   const { avisar, aviso } = useAviso();
   const { pedir: pedirPrevia, elemento: elementoPrevia } = usePreviaServidor(avisar);
@@ -189,8 +195,35 @@ export default function ExpedicaoAlocacaoView({
     : 0;
   const emVisaoGeral = (painel?.estruturaAtivaId ?? estruturaId) === 'TODAS';
 
+  const abrirPosicaoPorCodigo = useCallback(
+    (codigo: string) => {
+      const alvo = painel?.posicoes?.find(
+        (p) => p.codigo.toUpperCase() === codigo.toUpperCase(),
+      );
+      if (!alvo) {
+        avisar(`Vão ${codigo} não pertence à estrutura ativa.`, 'erro');
+        return;
+      }
+      setPosicaoIdSelecionada(alvo.id);
+    },
+    [painel?.posicoes, avisar],
+  );
+
+  const posOcupHeader =
+    !emVisaoGeral && estruturaAtivaObj
+      ? estruturaAtivaObj.posicoesOcupadas
+      : (resumo?.posicoesOcupadas ?? 0);
+  const posTotalHeader =
+    !emVisaoGeral && estruturaAtivaObj
+      ? estruturaAtivaObj.totalPosicoes
+      : (resumo?.totalPosicoes ?? 0);
+  const posPctHeader =
+    !emVisaoGeral && estruturaAtivaObj
+      ? Math.round(estruturaAtivaObj.ocupacaoMediaPct ?? 0)
+      : Math.round(resumo?.ocupacaoMediaPct ?? 0);
+
   const subtitulo = resumo
-    ? `${resumo.alocados ?? 0}/${resumo.totalProdutos ?? 0} alocados · ${resumo.posicoesOcupadas ?? 0}/${resumo.totalPosicoes ?? 0} vãos (${(resumo.ocupacaoMediaPct ?? 0).toFixed(0)}%)`
+    ? `${posOcupHeader}/${posTotalHeader} vãos · ${posPctHeader}%`
     : 'Alocação multi-galpão e Curva ABC';
 
   return (
@@ -208,7 +241,7 @@ export default function ExpedicaoAlocacaoView({
         titulo="Alocação e Endereços"
         subtitulo={subtitulo}
         acoes={
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
             {resumo && (
               <BotaoAcao
                 onClick={() => setOperacaoFefoOpen(true)}
@@ -242,8 +275,7 @@ export default function ExpedicaoAlocacaoView({
                 )}
                 {(resumo.opsComAlertaEspaco ?? 0) > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-mono text-[11px] font-bold">
-                    {resumo.opsComAlertaEspaco} alerta
-                    {(resumo.opsComAlertaEspaco ?? 0) > 1 ? 's' : ''}
+                    {resumo.opsComAlertaEspaco}
                   </span>
                 )}
               </BotaoAcao>
@@ -272,7 +304,7 @@ export default function ExpedicaoAlocacaoView({
                 onClick={() => {
                   if (emVisaoGeral) {
                     avisar(
-                      'Selecione uma prateleira específica (não "Visão Geral") para simular e aplicar a organização.',
+                      'Selecione uma prateleira específica (não "Geral") para simular e aplicar a organização.',
                       'info',
                     );
                     return;
@@ -323,6 +355,8 @@ export default function ExpedicaoAlocacaoView({
               linhasConfigs={linhasConfigs}
               onSelectPosicao={(pos) => setPosicaoIdSelecionada(pos.id)}
               onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
+              onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+              onAbrirKit={(codigo, descricao) => setKitDetalhe({ codigo, descricao })}
             />
           )}
 
@@ -342,6 +376,8 @@ export default function ExpedicaoAlocacaoView({
               }}
               onChangeIncluirInativos={setIncluirInativos}
               onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
+              onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+              onAbrirPosicaoCodigo={abrirPosicaoPorCodigo}
               onAbrirSugestao={() => setSugestaoOpen(true)}
               onSaved={carregar}
               avisar={avisar}
@@ -398,6 +434,9 @@ export default function ExpedicaoAlocacaoView({
         onClose={() => setPosicaoIdSelecionada(null)}
         onSaved={carregar}
         onMoverAlocacao={executarMovimento}
+        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+        onAbrirLoteErp={(lote) => setLoteDetalheNum(lote)}
+        onAbrirKit={(codigo, descricao) => setKitDetalhe({ codigo, descricao })}
         avisar={avisar}
         pedirPrevia={pedirPrevia}
       />
@@ -406,6 +445,7 @@ export default function ExpedicaoAlocacaoView({
         produto={produtoAtivo}
         caixas={painel?.caixas ?? []}
         posicoes={painel?.posicoes ?? []}
+        linhasConfigs={linhasConfigs}
         janelaMeses={painel?.janelaMeses ?? janelaMeses}
         canEdit={canEdit}
         onClose={() => setProdutoCodigoSelecionado(null)}
@@ -414,6 +454,8 @@ export default function ExpedicaoAlocacaoView({
           setProdutoCodigoSelecionado(null);
           setPosicaoIdSelecionada(posId);
         }}
+        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+        onAbrirKit={(codigo, descricao) => setKitDetalhe({ codigo, descricao })}
         avisar={avisar}
       />
 
@@ -465,6 +507,8 @@ export default function ExpedicaoAlocacaoView({
           setOpsDrawerOpen(false);
           setProdutoCodigoSelecionado(codigo);
         }}
+        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+        onAbrirLoteErp={(lote) => setLoteDetalheNum(lote)}
         onAbrirSugestao={() => setSugestaoOpen(true)}
         avisar={avisar}
       />
@@ -500,9 +544,32 @@ export default function ExpedicaoAlocacaoView({
         onAbrirProdutoCodigo={(codigo) => {
           setProdutoCodigoSelecionado(codigo);
         }}
+        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
         onIrParaCaixas={() => setAba('caixas')}
         onIrParaGalpoes={() => setAba('galpoes')}
         avisar={avisar}
+      />
+
+      <ProductDetailsDrawer
+        productCode={fichaProdutoCodigo}
+        isOpen={Boolean(fichaProdutoCodigo)}
+        onClose={() => setFichaProdutoCodigo(null)}
+        onOpenLoteDetails={(lote) => setLoteDetalheNum(lote)}
+        onSelectProduct={(code) => setFichaProdutoCodigo(code)}
+      />
+
+      <KitCompositionDrawer
+        isOpen={Boolean(kitDetalhe)}
+        onClose={() => setKitDetalhe(null)}
+        kitCodigo={kitDetalhe?.codigo ?? ''}
+        kitDescricao={kitDetalhe?.descricao}
+      />
+
+      <LoteDetailsDrawer
+        open={Boolean(loteDetalheNum)}
+        loteNumber={loteDetalheNum}
+        onClose={() => setLoteDetalheNum(null)}
+        readOnly={true}
       />
     </AppLayout>
   );

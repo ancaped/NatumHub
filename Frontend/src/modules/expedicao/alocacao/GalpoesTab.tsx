@@ -67,7 +67,7 @@ export function GalpoesTab({
       out.push({ valor: l.linha_prefix, rotulo: l.nome_linha });
       out.push({ valor: `kits:${l.linha_prefix}`, rotulo: `Kits — ${l.nome_linha}` });
     }
-    out.push({ valor: 'coloracao', rotulo: 'Coloração (cat_coloracao)' });
+    out.push({ valor: 'coloracao', rotulo: 'Coloração' });
     return out;
   }, [linhasPrincipais]);
 
@@ -783,7 +783,7 @@ export function GalpoesTab({
             </label>
             <label className="space-y-1 sm:col-span-2">
               <span className="font-semibold text-zinc-600 block">
-                Folga útil na largura (cm) — padrão 5 cm
+                Folga lateral no palete (cm) — padrão 5 cm
               </span>
               <div className="flex flex-wrap items-center gap-3">
                 <input
@@ -810,7 +810,7 @@ export function GalpoesTab({
             </label>
             <label className="space-y-1">
               <span className="font-semibold text-zinc-600 block">
-                Picking mín. por SKU (cx)
+                Mínimo no varejo por produto (cx)
               </span>
               <input
                 type="number"
@@ -823,7 +823,7 @@ export function GalpoesTab({
             </label>
             <label className="space-y-1">
               <span className="font-semibold text-zinc-600 block">
-                Teto de caixas por SKU (cx)
+                Teto por produto (cx)
               </span>
               <input
                 type="number"

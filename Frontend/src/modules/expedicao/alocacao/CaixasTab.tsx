@@ -26,7 +26,7 @@ function rotuloPendencia(s: string): string {
     case 'sem_caixa':
       return 'Sem caixa';
     case 'sem_qtde_cx':
-      return 'Sem qtde/cx';
+      return 'Sem un./cx';
     case 'sem_endereco':
       return 'Sem endereço';
     case 'alocado_outra_estrutura':
@@ -879,7 +879,7 @@ export function CaixasTab({
                 opcoes={[
                   { valor: 'ALL', rotulo: 'Pendência: Todas' },
                   { valor: 'sem_caixa', rotulo: 'Sem caixa' },
-                  { valor: 'sem_qtde_cx', rotulo: 'Sem qtde/cx' },
+                  { valor: 'sem_qtde_cx', rotulo: 'Sem un./cx' },
                   { valor: 'sem_endereco', rotulo: 'Sem endereço' },
                   { valor: 'estoque_acima_capacidade', rotulo: 'Acima capacidade' },
                 ]}
@@ -928,10 +928,10 @@ export function CaixasTab({
                 <input
                   type="number"
                   min={1}
-                  aria-label="Qtde/Cx manual em lote"
+                  aria-label="Unidades por caixa manual em lote"
                   value={loteQtde}
                   onChange={(e) => setLoteQtde(e.target.value)}
-                  placeholder="Qtde/Cx"
+                  placeholder="Un./cx"
                   className="w-28 px-2.5 py-1.5 rounded-lg bg-white text-zinc-900 font-mono text-xs"
                 />
                 <button
@@ -953,7 +953,7 @@ export function CaixasTab({
                     <th>Pendência</th>
                     <th>Fórmula / Kit</th>
                     <th>Caixa Embarque</th>
-                    <th>Qtde/Cx</th>
+                    <th>Un./cx</th>
                     <th className="text-right">Ação</th>
                   </tr>
                 </thead>
@@ -1461,7 +1461,7 @@ export function CaixasTab({
                 }}
               />
               <span className="font-semibold text-zinc-700">
-                Permitir girar 90° no palete (amarração)
+                Permite girar 90°
               </span>
             </label>
 

@@ -845,6 +845,174 @@ export function coresItemVao3d(
   return rotacionada ? PALETA_MULTI_ITEM[0].rot : PALETA_MULTI_ITEM[0].normal;
 }
 
+const PALETA_LINHAS_HSL: Array<{
+  normal: CoresItem3d;
+  rot: CoresItem3d;
+}> = [
+  {
+    // Kraft quente
+    normal: {
+      top: 'hsl(38 56% 90%)',
+      front: 'hsl(34 50% 78%)',
+      side: 'hsl(32 45% 63%)',
+      stroke: 'hsl(30 40% 35%)',
+      swatch: 'hsl(34 50% 78%)',
+    },
+    rot: {
+      top: 'hsl(38 52% 85%)',
+      front: 'hsl(34 46% 73%)',
+      side: 'hsl(32 42% 58%)',
+      stroke: 'hsl(30 40% 35%)',
+      swatch: 'hsl(34 50% 78%)',
+    },
+  },
+  {
+    // Verde sálvia
+    normal: {
+      top: 'hsl(88 30% 90%)',
+      front: 'hsl(88 26% 79%)',
+      side: 'hsl(88 24% 66%)',
+      stroke: 'hsl(92 27% 31%)',
+      swatch: 'hsl(88 26% 79%)',
+    },
+    rot: {
+      top: 'hsl(88 28% 85%)',
+      front: 'hsl(88 25% 74%)',
+      side: 'hsl(88 22% 61%)',
+      stroke: 'hsl(92 27% 31%)',
+      swatch: 'hsl(88 26% 79%)',
+    },
+  },
+  {
+    // Ardósia
+    normal: {
+      top: 'hsl(206 32% 91%)',
+      front: 'hsl(206 28% 81%)',
+      side: 'hsl(206 26% 68%)',
+      stroke: 'hsl(206 30% 35%)',
+      swatch: 'hsl(206 28% 81%)',
+    },
+    rot: {
+      top: 'hsl(206 30% 86%)',
+      front: 'hsl(206 26% 76%)',
+      side: 'hsl(206 24% 63%)',
+      stroke: 'hsl(206 30% 35%)',
+      swatch: 'hsl(206 28% 81%)',
+    },
+  },
+  {
+    // Terracota suave
+    normal: {
+      top: 'hsl(24 48% 90%)',
+      front: 'hsl(22 42% 79%)',
+      side: 'hsl(20 38% 66%)',
+      stroke: 'hsl(22 46% 37%)',
+      swatch: 'hsl(22 42% 79%)',
+    },
+    rot: {
+      top: 'hsl(24 45% 85%)',
+      front: 'hsl(22 40% 74%)',
+      side: 'hsl(20 36% 61%)',
+      stroke: 'hsl(22 46% 37%)',
+      swatch: 'hsl(22 42% 79%)',
+    },
+  },
+  {
+    // Areia / Oliva
+    normal: {
+      top: 'hsl(48 40% 90%)',
+      front: 'hsl(48 34% 78%)',
+      side: 'hsl(46 32% 64%)',
+      stroke: 'hsl(45 48% 32%)',
+      swatch: 'hsl(48 34% 78%)',
+    },
+    rot: {
+      top: 'hsl(48 38% 85%)',
+      front: 'hsl(48 32% 73%)',
+      side: 'hsl(46 30% 59%)',
+      stroke: 'hsl(45 48% 32%)',
+      swatch: 'hsl(48 34% 78%)',
+    },
+  },
+  {
+    // Taupe
+    normal: {
+      top: 'hsl(30 12% 90%)',
+      front: 'hsl(30 10% 80%)',
+      side: 'hsl(30 9% 67%)',
+      stroke: 'hsl(30 7% 32%)',
+      swatch: 'hsl(30 10% 80%)',
+    },
+    rot: {
+      top: 'hsl(30 11% 85%)',
+      front: 'hsl(30 9% 75%)',
+      side: 'hsl(30 8% 62%)',
+      stroke: 'hsl(30 7% 32%)',
+      swatch: 'hsl(30 10% 80%)',
+    },
+  },
+];
+
+/**
+ * Paleta HSL sóbria por Linha do Nexus (sem hex literais), separando Kits e Coloração.
+ */
+export function corLinhaVao3d(
+  linhaPrincipal: string | null | undefined,
+  ehKit: boolean,
+  ehColoracao: boolean,
+  rotacionada = false,
+  estouro = false,
+): CoresItem3d {
+  if (estouro) {
+    return coresItemVao3d(0, 1, true, false, false, rotacionada);
+  }
+  if (ehColoracao) {
+    return rotacionada
+      ? {
+          top: 'hsl(48 92% 84%)',
+          front: 'hsl(45 88% 71%)',
+          side: 'hsl(43 86% 58%)',
+          stroke: 'hsl(32 95% 38%)',
+          swatch: 'hsl(45 92% 77%)',
+        }
+      : {
+          top: 'hsl(48 96% 89%)',
+          front: 'hsl(45 92% 77%)',
+          side: 'hsl(43 90% 63%)',
+          stroke: 'hsl(32 95% 38%)',
+          swatch: 'hsl(45 92% 77%)',
+        };
+  }
+  if (ehKit) {
+    return rotacionada
+      ? {
+          top: 'hsl(240 5% 83%)',
+          front: 'hsl(240 5% 71%)',
+          side: 'hsl(240 5% 55%)',
+          stroke: 'hsl(240 6% 28%)',
+          swatch: 'hsl(240 5% 76%)',
+        }
+      : {
+          top: 'hsl(240 5% 88%)',
+          front: 'hsl(240 5% 76%)',
+          side: 'hsl(240 5% 60%)',
+          stroke: 'hsl(240 6% 28%)',
+          swatch: 'hsl(240 5% 76%)',
+        };
+  }
+  const chave = (linhaPrincipal ?? '').trim();
+  if (!chave) {
+    return rotacionada ? PALETA_LINHAS_HSL[0].rot : PALETA_LINHAS_HSL[0].normal;
+  }
+  let hash = 2166136261;
+  for (let i = 0; i < chave.length; i++) {
+    hash ^= chave.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const entry = PALETA_LINHAS_HSL[hash % PALETA_LINHAS_HSL.length];
+  return rotacionada ? entry.rot : entry.normal;
+}
+
 function coberturaIntervalo(
   minA: number,
   maxA: number,
