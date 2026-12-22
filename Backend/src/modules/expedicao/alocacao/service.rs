@@ -3153,9 +3153,21 @@ pub async fn gerar_grade_estrutura(
                 return Err(ErroApi::invalido("Dimensões da posição devem ser positivas."));
             }
 
-            let mut criadas = 0usize;
-            let mut atualizadas = 0usize;
-            let mut codigos_ativos: HashSet<String> = HashSet::new();
+            struct GradePosicaoItem {
+                id: String,
+                codigo: String,
+                coluna: String,
+                coluna_ordem: i32,
+                nivel: i32,
+                andar: i32,
+                lado: i32,
+                papel: String,
+                altura_cm: f64,
+                altura_medida: bool,
+            }
+
+            let mut grade: Vec<GradePosicaoItem> = Vec::new();
+            let mut idx_por_codigo: HashMap<String, usize> = HashMap::new();
 
             for a in &input.andares {
                 let lados = a.lados.unwrap_or(2).clamp(1, 2);
@@ -3165,90 +3177,123 @@ pub async fn gerar_grade_estrutura(
                     let nivel = if lados == 1 { a.andar } else { (a.andar - 1) * 2 + lado };
                     for (col_idx, col) in cols.iter().enumerate() {
                         let codigo = format!("{col}{nivel}");
-                        codigos_ativos.insert(codigo.clone());
-                        let existe: Option<String> = sqlx::query_scalar(
-                            "SELECT id FROM expedicao_posicoes WHERE estrutura_id = $1 AND codigo = $2",
-                        )
-                        .bind(&est_id)
-                        .bind(&codigo)
-                        .fetch_optional(&mut **tx)
-                        .await?;
-
-                        if let Some(pos_id) = existe {
-                            sqlx::query(
-                                "UPDATE expedicao_posicoes \
-                                 SET coluna = $2, coluna_ordem = $3, nivel = $4, andar = $5, lado = $6, \
-                                     papel = $7, largura_cm = $8, comprimento_cm = $9, altura_cm = $10, \
-                                     altura_medida = $11, ativo = TRUE \
-                                 WHERE id = $1",
-                            )
-                            .bind(&pos_id)
-                            .bind(col)
-                            .bind((col_idx + 1) as i32)
-                            .bind(nivel)
-                            .bind(a.andar)
-                            .bind(lado)
-                            .bind(&papel)
-                            .bind(larg)
-                            .bind(comp)
-                            .bind(a.altura_cm)
-                            .bind(alt_med)
-                            .execute(&mut **tx)
-                            .await?;
-                            atualizadas += 1;
+                        let item = GradePosicaoItem {
+                            id: format!("{est_id}:{codigo}"),
+                            codigo: codigo.clone(),
+                            coluna: col.clone(),
+                            coluna_ordem: (col_idx + 1) as i32,
+                            nivel,
+                            andar: a.andar,
+                            lado,
+                            papel: papel.clone(),
+                            altura_cm: a.altura_cm,
+                            altura_medida: alt_med,
+                        };
+                        if let Some(&idx) = idx_por_codigo.get(&codigo) {
+                            grade[idx] = item;
                         } else {
-                            let pos_id = format!("{est_id}:{codigo}");
-                            sqlx::query(
-                                "INSERT INTO expedicao_posicoes \
-                                 (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, altura_medida, ativo) \
-                                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE)",
-                            )
-                            .bind(&pos_id)
-                            .bind(&est_id)
-                            .bind(&codigo)
-                            .bind(col)
-                            .bind((col_idx + 1) as i32)
-                            .bind(nivel)
-                            .bind(a.andar)
-                            .bind(lado)
-                            .bind(&papel)
-                            .bind(larg)
-                            .bind(comp)
-                            .bind(a.altura_cm)
-                            .bind(alt_med)
-                            .execute(&mut **tx)
-                            .await?;
-                            criadas += 1;
+                            idx_por_codigo.insert(codigo, grade.len());
+                            grade.push(item);
                         }
                     }
                 }
             }
 
-            let mut desativadas = 0usize;
-            if substituir {
-                let existentes: Vec<(String, String)> = sqlx::query_as(
-                    "SELECT id, codigo FROM expedicao_posicoes WHERE estrutura_id = $1 AND ativo = TRUE",
+            let codigos_existentes: HashSet<String> = sqlx::query_scalar::<_, String>(
+                "SELECT codigo FROM expedicao_posicoes WHERE estrutura_id = $1",
+            )
+            .bind(&est_id)
+            .fetch_all(&mut **tx)
+            .await?
+            .into_iter()
+            .collect();
+
+            let criadas = grade
+                .iter()
+                .filter(|p| !codigos_existentes.contains(&p.codigo))
+                .count();
+            let atualizadas = grade.len() - criadas;
+
+            let mut ids = Vec::with_capacity(grade.len());
+            let mut codigos = Vec::with_capacity(grade.len());
+            let mut colunas = Vec::with_capacity(grade.len());
+            let mut colunas_ordem = Vec::with_capacity(grade.len());
+            let mut niveis = Vec::with_capacity(grade.len());
+            let mut andares = Vec::with_capacity(grade.len());
+            let mut lados_vec = Vec::with_capacity(grade.len());
+            let mut papeis = Vec::with_capacity(grade.len());
+            let mut alturas_cm = Vec::with_capacity(grade.len());
+            let mut alturas_medidas = Vec::with_capacity(grade.len());
+
+            for p in &grade {
+                ids.push(p.id.as_str());
+                codigos.push(p.codigo.as_str());
+                colunas.push(p.coluna.as_str());
+                colunas_ordem.push(p.coluna_ordem);
+                niveis.push(p.nivel);
+                andares.push(p.andar);
+                lados_vec.push(p.lado);
+                papeis.push(p.papel.as_str());
+                alturas_cm.push(p.altura_cm);
+                alturas_medidas.push(p.altura_medida);
+            }
+
+            sqlx::query(
+                "INSERT INTO expedicao_posicoes \
+                 (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, altura_medida, ativo) \
+                 SELECT u.id, $1, u.codigo, u.coluna, u.coluna_ordem, u.nivel, u.andar, u.lado, u.papel, $2, $3, u.altura_cm, u.altura_medida, TRUE \
+                 FROM UNNEST($4::text[], $5::text[], $6::text[], $7::int4[], $8::int4[], $9::int4[], $10::int4[], $11::text[], $12::float8[], $13::bool[]) \
+                 AS u(id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, altura_cm, altura_medida) \
+                 ON CONFLICT (estrutura_id, codigo) DO UPDATE SET \
+                    coluna = EXCLUDED.coluna, \
+                    coluna_ordem = EXCLUDED.coluna_ordem, \
+                    nivel = EXCLUDED.nivel, \
+                    andar = EXCLUDED.andar, \
+                    lado = EXCLUDED.lado, \
+                    papel = EXCLUDED.papel, \
+                    largura_cm = EXCLUDED.largura_cm, \
+                    comprimento_cm = EXCLUDED.comprimento_cm, \
+                    altura_cm = EXCLUDED.altura_cm, \
+                    altura_medida = EXCLUDED.altura_medida, \
+                    ativo = TRUE",
+            )
+            .bind(&est_id)
+            .bind(larg)
+            .bind(comp)
+            .bind(&ids)
+            .bind(&codigos)
+            .bind(&colunas)
+            .bind(&colunas_ordem)
+            .bind(&niveis)
+            .bind(&andares)
+            .bind(&lados_vec)
+            .bind(&papeis)
+            .bind(&alturas_cm)
+            .bind(&alturas_medidas)
+            .execute(&mut **tx)
+            .await?;
+
+            let desativadas: usize = if substituir {
+                sqlx::query(
+                    "UPDATE expedicao_posicoes \
+                     SET ativo = FALSE \
+                     WHERE estrutura_id = $1 AND ativo = TRUE AND NOT (codigo = ANY($2))",
                 )
                 .bind(&est_id)
-                .fetch_all(&mut **tx)
-                .await?;
-                for (pid, pcod) in existentes {
-                    if !codigos_ativos.contains(&pcod) {
-                        sqlx::query("UPDATE expedicao_posicoes SET ativo = FALSE WHERE id = $1")
-                            .bind(&pid)
-                            .execute(&mut **tx)
-                            .await?;
-                        desativadas += 1;
-                    }
-                }
-            }
+                .bind(&codigos)
+                .execute(&mut **tx)
+                .await?
+                .rows_affected() as usize
+            } else {
+                0
+            };
 
             Ok(json!({
                 "estruturaId": est_id,
                 "criadas": criadas,
                 "atualizadas": atualizadas,
                 "desativadas": desativadas,
-                "totalPosicoesGrade": codigos_ativos.len(),
+                "totalPosicoesGrade": grade.len(),
             }))
         })
     })
@@ -4470,29 +4515,64 @@ async fn gravar_sugestao_tx(
         .await?;
     }
 
-    for prop in propostas {
-        let id = slug_id("aloc");
-        let modo_seguro = prop.modo_aplicado.as_str();
-        sqlx::query(
-            "INSERT INTO expedicao_alocacoes (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, orientacao_modo, empilhado_sobre, updated_at) \
-             VALUES ($1,$2,$3,$4,$5,FALSE,$6,$7,NOW()) \
-             ON CONFLICT (posicao_id, produto_codigo) DO UPDATE SET \
-                fileiras_largura = EXCLUDED.fileiras_largura, \
-                camadas_altura = EXCLUDED.camadas_altura, \
-                orientacao_modo = EXCLUDED.orientacao_modo, \
-                empilhado_sobre = EXCLUDED.empilhado_sobre, \
-                updated_at = NOW()",
-        )
-        .bind(&id)
-        .bind(&prop.posicao_id)
-        .bind(&prop.produto_codigo)
-        .bind(prop.fileiras_largura)
-        .bind(prop.camadas_altura)
-        .bind(modo_seguro)
-        .bind(&prop.empilhado_sobre)
-        .execute(&mut *tx)
-        .await?;
+    if propostas.is_empty() {
+        return Ok(());
     }
+
+    // Deduplica por (posicao_id, produto_codigo) mantendo a última ocorrência, evitando erro
+    // "ON CONFLICT DO UPDATE command cannot affect row a second time" no UNNEST.
+    let mut unicas: Vec<&SugestaoProposta> = Vec::with_capacity(propostas.len());
+    let mut idx_por_chave: HashMap<(&str, &str), usize> = HashMap::with_capacity(propostas.len());
+    for prop in propostas {
+        let key = (prop.posicao_id.as_str(), prop.produto_codigo.as_str());
+        if let Some(&idx) = idx_por_chave.get(&key) {
+            unicas[idx] = prop;
+        } else {
+            idx_por_chave.insert(key, unicas.len());
+            unicas.push(prop);
+        }
+    }
+
+    let mut ids = Vec::with_capacity(unicas.len());
+    let mut pos_ids = Vec::with_capacity(unicas.len());
+    let mut prod_cods = Vec::with_capacity(unicas.len());
+    let mut fileiras = Vec::with_capacity(unicas.len());
+    let mut camadas = Vec::with_capacity(unicas.len());
+    let mut modos = Vec::with_capacity(unicas.len());
+    let mut empilhados = Vec::with_capacity(unicas.len());
+
+    for prop in unicas {
+        ids.push(slug_id("aloc"));
+        pos_ids.push(prop.posicao_id.as_str());
+        prod_cods.push(prop.produto_codigo.as_str());
+        fileiras.push(prop.fileiras_largura);
+        camadas.push(prop.camadas_altura);
+        modos.push(prop.modo_aplicado.as_str());
+        empilhados.push(prop.empilhado_sobre.as_deref());
+    }
+
+    sqlx::query(
+        "INSERT INTO expedicao_alocacoes \
+         (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, orientacao_modo, empilhado_sobre, updated_at) \
+         SELECT u.id, u.posicao_id, u.produto_codigo, u.fileiras_largura, u.camadas_altura, FALSE, u.orientacao_modo, u.empilhado_sobre, NOW() \
+         FROM UNNEST($1::text[], $2::text[], $3::text[], $4::int4[], $5::int4[], $6::text[], $7::text[]) \
+         AS u(id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, orientacao_modo, empilhado_sobre) \
+         ON CONFLICT (posicao_id, produto_codigo) DO UPDATE SET \
+            fileiras_largura = EXCLUDED.fileiras_largura, \
+            camadas_altura = EXCLUDED.camadas_altura, \
+            orientacao_modo = EXCLUDED.orientacao_modo, \
+            empilhado_sobre = EXCLUDED.empilhado_sobre, \
+            updated_at = NOW()",
+    )
+    .bind(&ids)
+    .bind(&pos_ids)
+    .bind(&prod_cods)
+    .bind(&fileiras)
+    .bind(&camadas)
+    .bind(&modos)
+    .bind(&empilhados)
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 
@@ -5080,43 +5160,51 @@ pub async fn vincular_produtos_caixa_lote(
                     );
                 }
 
+                let mut prox_cxs: Vec<Option<String>> = Vec::with_capacity(existentes.len());
+                let mut prox_qtdes: Vec<Option<i32>> = Vec::with_capacity(existentes.len());
+                let mut prox_cams: Vec<Option<i32>> = Vec::with_capacity(existentes.len());
+                let mut prox_obss: Vec<Option<String>> = Vec::with_capacity(existentes.len());
+
                 for cod in &existentes {
                     let prev = atuais.get(cod);
-                    let prox_cx = if limpar_caixa {
+                    prox_cxs.push(if limpar_caixa {
                         None
                     } else if let Some(ref cid) = cx_c {
                         Some(cid.clone())
                     } else {
                         prev.and_then(|p| p.0.clone())
-                    };
-                    let prox_qtde = if limpar_qtde {
+                    });
+                    prox_qtdes.push(if limpar_qtde {
                         None
                     } else if qtde_opt.is_some() {
                         qtde_opt
                     } else {
                         prev.and_then(|p| p.1)
-                    };
-                    let prox_cam = prev.and_then(|p| p.2);
-                    let prox_obs = prev.and_then(|p| p.3.clone());
-
-                    sqlx::query(
-                        "INSERT INTO expedicao_produto_caixa (produto_codigo, caixa_id, qtde_cx_manual, camadas_override, observacoes, updated_at) \
-                         VALUES ($1,$2,$3,$4,$5,NOW()) \
-                         ON CONFLICT (produto_codigo) DO UPDATE SET \
-                            caixa_id = EXCLUDED.caixa_id, \
-                            qtde_cx_manual = EXCLUDED.qtde_cx_manual, \
-                            camadas_override = EXCLUDED.camadas_override, \
-                            observacoes = EXCLUDED.observacoes, \
-                            updated_at = NOW()",
-                    )
-                    .bind(cod)
-                    .bind(&prox_cx)
-                    .bind(prox_qtde)
-                    .bind(prox_cam)
-                    .bind(&prox_obs)
-                    .execute(&mut **tx)
-                    .await?;
+                    });
+                    prox_cams.push(prev.and_then(|p| p.2));
+                    prox_obss.push(prev.and_then(|p| p.3.clone()));
                 }
+
+                sqlx::query(
+                    "INSERT INTO expedicao_produto_caixa \
+                     (produto_codigo, caixa_id, qtde_cx_manual, camadas_override, observacoes, updated_at) \
+                     SELECT u.produto_codigo, u.caixa_id, u.qtde_cx_manual, u.camadas_override, u.observacoes, NOW() \
+                     FROM UNNEST($1::text[], $2::text[], $3::int4[], $4::int4[], $5::text[]) \
+                     AS u(produto_codigo, caixa_id, qtde_cx_manual, camadas_override, observacoes) \
+                     ON CONFLICT (produto_codigo) DO UPDATE SET \
+                        caixa_id = EXCLUDED.caixa_id, \
+                        qtde_cx_manual = EXCLUDED.qtde_cx_manual, \
+                        camadas_override = EXCLUDED.camadas_override, \
+                        observacoes = EXCLUDED.observacoes, \
+                        updated_at = NOW()",
+                )
+                .bind(&existentes)
+                .bind(&prox_cxs)
+                .bind(&prox_qtdes)
+                .bind(&prox_cams)
+                .bind(&prox_obss)
+                .execute(&mut **tx)
+                .await?;
 
                 Ok(json!({
                     "atualizadosCount": existentes.len(),
@@ -5285,7 +5373,14 @@ pub async fn importar_mapa_lote(
             let validos_cods: Vec<String> = prods_validos_set.into_iter().collect();
             let caixas_map = carregar_mapa_caixas_produtos_tx(&mut **tx, &validos_cods).await?;
 
-            let mut validos = 0usize;
+            let n_itens = mapa_itens.len();
+            let mut aloc_ids = Vec::with_capacity(n_itens);
+            let mut pos_ids = Vec::with_capacity(n_itens);
+            let mut prod_cods = Vec::with_capacity(n_itens);
+            let mut fileiras = Vec::with_capacity(n_itens);
+            let mut camadas_vec = Vec::with_capacity(n_itens);
+            let mut fixados = Vec::with_capacity(n_itens);
+
             for item in mapa_itens.into_values() {
                 let camadas = calcular_camadas_compat_vao(
                     item.altura_cm,
@@ -5293,11 +5388,22 @@ pub async fn importar_mapa_lote(
                     item.camadas_altura,
                     3,
                 );
-                let aloc_id = slug_id("imp");
+                aloc_ids.push(slug_id("imp"));
+                pos_ids.push(item.posicao_id);
+                prod_cods.push(item.produto_codigo);
+                fileiras.push(item.fileiras_largura);
+                camadas_vec.push(camadas);
+                fixados.push(item.fixado);
+            }
+
+            let validos = aloc_ids.len();
+            if validos > 0 {
                 sqlx::query(
                     "INSERT INTO expedicao_alocacoes \
                      (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, observacoes, updated_at) \
-                     VALUES ($1,$2,$3,$4,$5,$6,'Importação planilha .xlsx',NOW()) \
+                     SELECT u.id, u.posicao_id, u.produto_codigo, u.fileiras_largura, u.camadas_altura, u.fixado, 'Importação planilha .xlsx', NOW() \
+                     FROM UNNEST($1::text[], $2::text[], $3::text[], $4::int4[], $5::int4[], $6::bool[]) \
+                     AS u(id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado) \
                      ON CONFLICT (posicao_id, produto_codigo) DO UPDATE SET \
                         fileiras_largura = EXCLUDED.fileiras_largura, \
                         camadas_altura = EXCLUDED.camadas_altura, \
@@ -5305,15 +5411,14 @@ pub async fn importar_mapa_lote(
                         observacoes = EXCLUDED.observacoes, \
                         updated_at = NOW()",
                 )
-                .bind(&aloc_id)
-                .bind(&item.posicao_id)
-                .bind(&item.produto_codigo)
-                .bind(item.fileiras_largura)
-                .bind(camadas)
-                .bind(item.fixado)
+                .bind(&aloc_ids)
+                .bind(&pos_ids)
+                .bind(&prod_cods)
+                .bind(&fileiras)
+                .bind(&camadas_vec)
+                .bind(&fixados)
                 .execute(&mut **tx)
                 .await?;
-                validos += 1;
             }
 
             Ok(json!({
@@ -5385,19 +5490,18 @@ pub async fn atualizar_elegibilidade_abc_lote(
                 ));
             }
 
-            for cod in &existentes {
-                sqlx::query(
-                    "INSERT INTO expedicao_produto_caixa (produto_codigo, incluir_abc, updated_at) \
-                     VALUES ($1, $2, NOW()) \
-                     ON CONFLICT (produto_codigo) DO UPDATE SET \
-                        incluir_abc = EXCLUDED.incluir_abc, \
-                        updated_at = NOW()",
-                )
-                .bind(cod)
-                .bind(incluir_opt)
-                .execute(&mut **tx)
-                .await?;
-            }
+            sqlx::query(
+                "INSERT INTO expedicao_produto_caixa (produto_codigo, incluir_abc, updated_at) \
+                 SELECT u.produto_codigo, $2::bool, NOW() \
+                 FROM UNNEST($1::text[]) AS u(produto_codigo) \
+                 ON CONFLICT (produto_codigo) DO UPDATE SET \
+                    incluir_abc = EXCLUDED.incluir_abc, \
+                    updated_at = NOW()",
+            )
+            .bind(&existentes)
+            .bind(incluir_opt)
+            .execute(&mut **tx)
+            .await?;
 
             Ok(json!({
                 "atualizadosCount": existentes.len(),
@@ -5561,19 +5665,28 @@ pub async fn desfazer_ultima_organizacao(
             .execute(&mut **tx)
             .await?;
 
-            let mut restauradas = 0usize;
+            let mut ids = Vec::with_capacity(itens.len());
+            let mut pos_ids = Vec::with_capacity(itens.len());
+            let mut prod_cods = Vec::with_capacity(itens.len());
+            let mut fileiras = Vec::with_capacity(itens.len());
+            let mut camadas_vec = Vec::with_capacity(itens.len());
+            let mut fixados = Vec::with_capacity(itens.len());
+            let mut obss: Vec<Option<&str>> = Vec::with_capacity(itens.len());
+            let mut oris = Vec::with_capacity(itens.len());
+            let mut emps: Vec<Option<&str>> = Vec::with_capacity(itens.len());
+
             for item in &itens {
-                let id = item
-                    .get("id")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string)
-                    .unwrap_or_else(|| slug_id("aloc"));
                 let Some(pos_id) = item.get("posicaoId").and_then(|v| v.as_str()) else {
                     continue;
                 };
                 let Some(prod_cod) = item.get("produtoCodigo").and_then(|v| v.as_str()) else {
                     continue;
                 };
+                let id = item
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| slug_id("aloc"));
                 let fil = item.get("fileirasLargura").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
                 let cam = item.get("camadasAltura").and_then(|v| v.as_i64()).unwrap_or(1) as i32;
                 let fixado = item.get("fixado").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -5581,25 +5694,41 @@ pub async fn desfazer_ultima_organizacao(
                 let ori = normalizar_orientacao_modo(item.get("orientacaoModo").and_then(|v| v.as_str()));
                 let emp = item.get("empilhadoSobre").and_then(|v| v.as_str());
 
+                ids.push(id);
+                pos_ids.push(pos_id);
+                prod_cods.push(prod_cod);
+                fileiras.push(fil.max(1));
+                camadas_vec.push(cam.max(1));
+                fixados.push(fixado);
+                obss.push(obs);
+                oris.push(ori);
+                emps.push(emp);
+            }
+
+            let restauradas: usize = if ids.is_empty() {
+                0
+            } else {
                 sqlx::query(
                     "INSERT INTO expedicao_alocacoes \
                      (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, observacoes, orientacao_modo, empilhado_sobre, updated_at) \
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW()) \
+                     SELECT u.id, u.posicao_id, u.produto_codigo, u.fileiras_largura, u.camadas_altura, u.fixado, u.observacoes, u.orientacao_modo, u.empilhado_sobre, NOW() \
+                     FROM UNNEST($1::text[], $2::text[], $3::text[], $4::int4[], $5::int4[], $6::bool[], $7::text[], $8::text[], $9::text[]) \
+                     AS u(id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, observacoes, orientacao_modo, empilhado_sobre) \
                      ON CONFLICT (posicao_id, produto_codigo) DO NOTHING",
                 )
-                .bind(&id)
-                .bind(pos_id)
-                .bind(prod_cod)
-                .bind(fil.max(1))
-                .bind(cam.max(1))
-                .bind(fixado)
-                .bind(obs)
-                .bind(&ori)
-                .bind(emp)
+                .bind(&ids)
+                .bind(&pos_ids)
+                .bind(&prod_cods)
+                .bind(&fileiras)
+                .bind(&camadas_vec)
+                .bind(&fixados)
+                .bind(&obss)
+                .bind(&oris)
+                .bind(&emps)
                 .execute(&mut **tx)
-                .await?;
-                restauradas += 1;
-            }
+                .await?
+                .rows_affected() as usize
+            };
 
             sqlx::query(
                 "UPDATE expedicao_alocacao_historico SET desfeito_em = NOW(), desfeito_por = $2 WHERE id = $1",
@@ -6348,5 +6477,606 @@ mod validacao_numerica_tests {
         assert_eq!(est2.zona, "nobre");
         assert_eq!(est2.galpao, "Galpão Custom");
         assert_eq!(est2.ordem, 1);
+    }
+}
+
+#[cfg(test)]
+mod loop7_batch_tests {
+    use super::*;
+    use crate::modules::geral::auth::models::{AuthContext, NivelAcesso, Origem};
+
+    fn ctx_loop7() -> AuthContext {
+        AuthContext {
+            operator_id: "op_loop7".into(),
+            display_name: "Operador Loop 7".into(),
+            role: NivelAcesso::Supervisor,
+            modules: vec!["expedicao_alocacao".into()],
+            permissions: std::collections::HashMap::new(),
+            origem: Origem::Tela,
+        }
+    }
+
+    async fn setup_pool_loop7() -> PgPool {
+        static MIGRATED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+        let url = std::env::var("NEXUS_TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://postgres:postgres@127.0.0.1:5441/natumhub_loop7_test".into());
+        let pool = PgPool::connect(&url)
+            .await
+            .expect("conectar postgres de teste loop 7");
+        MIGRATED
+            .get_or_init(|| async {
+                crate::modules::geral::postgres_bootstrap::commands::run_schema_migrations(&pool)
+                    .await
+                    .expect("aplicar migracoes loop 7");
+            })
+            .await;
+        pool
+    }
+
+    #[tokio::test]
+    #[ignore = "requer PostgreSQL de teste (NEXUS_TEST_DATABASE_URL)"]
+    async fn loop7_gerar_grade_estrutura_batch_upsert_e_substituir() {
+        let pool = setup_pool_loop7().await;
+        let ctx = ctx_loop7();
+        let est_id = "est_l7_grade";
+
+        sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_estruturas (id, nome, estrado_largura_cm, estrado_comprimento_cm, ordem, ativo) \
+             VALUES ($1, 'Estrutura L7 Grade', 100.0, 120.0, 99, TRUE)",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Posição existente com id customizado e outra posição antiga que deve ser desativada.
+        sqlx::query(
+            "INSERT INTO expedicao_posicoes \
+             (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, altura_medida, ativo) \
+             VALUES \
+               ('custom_l7_a1', $1, 'A1', 'A', 1, 1, 1, 1, 'picking', 100.0, 120.0, 50.0, FALSE, TRUE), \
+               ('est_l7_grade:Z9', $1, 'Z9', 'Z', 9, 9, 5, 1, 'pulmao', 100.0, 120.0, 74.0, FALSE, TRUE)",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Inclui coluna duplicada 'A' e sobreposição de nível (andar 1 lados=2 -> níveis 1,2; andar 2 lados=1 -> nível 2)
+        // para validar que a deduplicação antes do UNNEST evita erro de conflito duplo no mesmo comando.
+        let grade_input = || GerarGradeInput {
+            colunas: vec!["A".into(), "B".into(), "A".into()],
+            andares: vec![
+                AndarConfigInput {
+                    andar: 1,
+                    altura_cm: 80.0,
+                    papel: "picking".into(),
+                    lados: Some(2),
+                    altura_medida: Some(true),
+                },
+                AndarConfigInput {
+                    andar: 2,
+                    altura_cm: 110.0,
+                    papel: "pulmao".into(),
+                    lados: Some(1),
+                    altura_medida: None,
+                },
+            ],
+            largura_cm: Some(105.0),
+            comprimento_cm: Some(125.0),
+            substituir_nao_fixadas: Some(true),
+        };
+
+        // Prévia não persiste
+        let prev = gerar_grade_estrutura(&pool, &ctx, est_id, grade_input(), false)
+            .await
+            .expect("previa gerar_grade_estrutura");
+        assert!(prev.previa);
+        let z9_ativo_antes: bool = sqlx::query_scalar(
+            "SELECT ativo FROM expedicao_posicoes WHERE id = 'est_l7_grade:Z9'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(z9_ativo_antes);
+
+        // Confirmação persiste em lote
+        let resp = gerar_grade_estrutura(&pool, &ctx, est_id, grade_input(), true)
+            .await
+            .expect("confirmar gerar_grade_estrutura");
+        assert!(!resp.previa);
+        assert_eq!(resp.resultado["criadas"], 3);
+        assert_eq!(resp.resultado["atualizadas"], 1);
+        assert_eq!(resp.resultado["desativadas"], 1);
+        assert_eq!(resp.resultado["totalPosicoesGrade"], 4);
+
+        let a1 = sqlx::query(
+            "SELECT id, largura_cm, altura_cm, altura_medida, ativo FROM expedicao_posicoes WHERE estrutura_id = $1 AND codigo = 'A1'",
+        )
+        .bind(est_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(a1.get::<String, _>("id"), "custom_l7_a1");
+        assert!((a1.get::<f64, _>("largura_cm") - 105.0).abs() < 1e-6);
+        assert!((a1.get::<f64, _>("altura_cm") - 80.0).abs() < 1e-6);
+        assert!(a1.get::<bool, _>("altura_medida"));
+        assert!(a1.get::<bool, _>("ativo"));
+
+        let a2 = sqlx::query(
+            "SELECT papel, altura_cm, altura_medida FROM expedicao_posicoes WHERE estrutura_id = $1 AND codigo = 'A2'",
+        )
+        .bind(est_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(a2.get::<String, _>("papel"), "pulmao");
+        assert!((a2.get::<f64, _>("altura_cm") - 110.0).abs() < 1e-6);
+        assert!(!a2.get::<bool, _>("altura_medida"));
+
+        let z9_ativo_depois: bool = sqlx::query_scalar(
+            "SELECT ativo FROM expedicao_posicoes WHERE id = 'est_l7_grade:Z9'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!z9_ativo_depois);
+
+        let _ = sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requer PostgreSQL de teste (NEXUS_TEST_DATABASE_URL)"]
+    async fn loop7_gravar_sugestao_tx_batch_conflitos_e_nulls() {
+        let pool = setup_pool_loop7().await;
+        let est_id = "est_l7_sug";
+
+        sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_estruturas (id, nome, ordem, ativo) VALUES ($1, 'Est Sug L7', 98, TRUE)",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_posicoes (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel) \
+             VALUES ('l7_sug_p1', $1, 'A1', 'A', 1, 1, 1, 1, 'picking'), \
+                    ('l7_sug_p2', $1, 'B1', 'B', 2, 1, 1, 1, 'picking')",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix) \
+             VALUES ('L7.S1', 'Sug 1', '1'), ('L7.S2', 'Sug 2', '1'), ('L7.S3', 'Sug 3', '1') \
+             ON CONFLICT (codigo) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO expedicao_alocacoes (id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, orientacao_modo) \
+             VALUES ('aloc_fix_l7', 'l7_sug_p1', 'L7.S1', 1, 1, TRUE, 'normal'), \
+                    ('aloc_rm_l7', 'l7_sug_p2', 'L7.S2', 1, 1, FALSE, 'normal')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let mk_prop = |pos_id: &str, prod: &str, fil: i32, cam: i32, modo: &str, emp: Option<&str>| SugestaoProposta {
+            produto_codigo: prod.into(),
+            produto_descricao: prod.into(),
+            curva_abc: "A".into(),
+            linha_prefix: "1".into(),
+            posicao_id: pos_id.into(),
+            posicao_codigo: "A1".into(),
+            papel: "picking".into(),
+            acesso_equipamento: "manual".into(),
+            motivo_escolha: "teste".into(),
+            fileiras_largura: fil,
+            caixas_comprimento: 1,
+            camadas_altura: cam,
+            total_caixas: fil * cam,
+            total_unidades: 10,
+            largura_ocupada_cm: 20.0,
+            orientacao_modo: modo.into(),
+            modo_pedido: modo.into(),
+            modo_aplicado: modo.into(),
+            motivo_aplicacao: "ok".into(),
+            estabilidade_status: "ok".into(),
+            apoio_pct: None,
+            empilhado_sobre: emp.map(str::to_string),
+            amarrado: false,
+            volume_ocupado_m3: 0.1,
+        };
+
+        let propostas = vec![
+            mk_prop("l7_sug_p1", "L7.S1", 2, 3, "amarracao", None),
+            mk_prop("l7_sug_p1", "L7.S2", 1, 1, "normal", None),
+            mk_prop("l7_sug_p1", "L7.S2", 4, 2, "rotacionado", None),
+            mk_prop("l7_sug_p2", "L7.S3", 3, 2, "normal", Some("L7.S1")),
+        ];
+
+        let mut tx = pool.begin().await.unwrap();
+        gravar_sugestao_tx(&mut *tx, est_id, true, true, &[])
+            .await
+            .expect("vazio nao falha");
+        gravar_sugestao_tx(&mut *tx, est_id, true, true, &propostas)
+            .await
+            .expect("gravar_sugestao_tx em lote");
+        tx.commit().await.unwrap();
+
+        let rows = sqlx::query(
+            "SELECT posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, orientacao_modo, empilhado_sobre \
+             FROM expedicao_alocacoes WHERE posicao_id IN ('l7_sug_p1', 'l7_sug_p2') ORDER BY posicao_id, produto_codigo",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 3);
+
+        // Conflito com fixado=TRUE preserva fixado=TRUE e empilhado_sobre=NULL
+        assert_eq!(rows[0].get::<String, _>("produto_codigo"), "L7.S1");
+        assert_eq!(rows[0].get::<i32, _>("fileiras_largura"), 2);
+        assert_eq!(rows[0].get::<i32, _>("camadas_altura"), 3);
+        assert!(rows[0].get::<bool, _>("fixado"));
+        assert_eq!(rows[0].get::<String, _>("orientacao_modo"), "amarracao");
+        assert_eq!(rows[0].get::<Option<String>, _>("empilhado_sobre"), None);
+
+        // Chave repetida nas propostas mantém última ocorrência (fileiras=4)
+        assert_eq!(rows[1].get::<String, _>("produto_codigo"), "L7.S2");
+        assert_eq!(rows[1].get::<i32, _>("fileiras_largura"), 4);
+        assert_eq!(rows[1].get::<i32, _>("camadas_altura"), 2);
+        assert_eq!(rows[1].get::<String, _>("orientacao_modo"), "rotacionado");
+
+        // Empilhamento não-nulo preservado
+        assert_eq!(rows[2].get::<String, _>("produto_codigo"), "L7.S3");
+        assert_eq!(rows[2].get::<Option<String>, _>("empilhado_sobre"), Some("L7.S1".into()));
+
+        let _ = sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM produtos WHERE codigo IN ('L7.S1', 'L7.S2', 'L7.S3')")
+            .execute(&pool)
+            .await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requer PostgreSQL de teste (NEXUS_TEST_DATABASE_URL)"]
+    async fn loop7_edicoes_em_lote_e_desfazer_preservam_dados_e_nulls() {
+        let pool = setup_pool_loop7().await;
+        let ctx = ctx_loop7();
+        let est_id = "est_l7_lotes";
+
+        sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM expedicao_alocacao_historico WHERE estrutura_id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "DELETE FROM expedicao_produto_caixa WHERE produto_codigo IN ('L7.B1', 'L7.B2', 'L7.B3')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix) \
+             VALUES ('L7.B1', 'Batch 1', '1'), ('L7.B2', 'Batch 2', '1'), ('L7.B3', 'Batch 3', '1') \
+             ON CONFLICT (codigo) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_caixas (id, codigo, nome, altura_cm, comprimento_cm, largura_cm, empilhamento_max, ativo) \
+             VALUES ('cx_l7_batch', 'CXL7', 'Caixa L7', 20.0, 30.0, 20.0, 4, TRUE) \
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_produto_caixa (produto_codigo, camadas_override, observacoes, updated_at) \
+             VALUES ('L7.B1', 5, 'obs_preservada', NOW())",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // 1) vincular_produtos_caixa_lote: mistura update (preservando camadas_override/observacoes) e insert (com NULLs)
+        let r_cx = vincular_produtos_caixa_lote(
+            &pool,
+            &ctx,
+            ProdutoCaixaLoteInput {
+                produto_codigos: vec![
+                    "L7.B1".into(),
+                    "L7.B2".into(),
+                    "L7.B3".into(),
+                    "L7.INEXISTENTE".into(),
+                ],
+                caixa_id: Some("cx_l7_batch".into()),
+                limpar_caixa: false,
+                qtde_cx_manual: Some(12),
+                limpar_qtde_cx: false,
+            },
+            true,
+        )
+        .await
+        .expect("vincular_produtos_caixa_lote");
+        assert_eq!(r_cx.resultado["atualizadosCount"], 3);
+        assert_eq!(r_cx.resultado["ignoradosCount"], 1);
+
+        let b1 = sqlx::query(
+            "SELECT caixa_id, qtde_cx_manual, camadas_override, observacoes FROM expedicao_produto_caixa WHERE produto_codigo = 'L7.B1'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(b1.get::<Option<String>, _>("caixa_id"), Some("cx_l7_batch".into()));
+        assert_eq!(b1.get::<Option<i32>, _>("qtde_cx_manual"), Some(12));
+        assert_eq!(b1.get::<Option<i32>, _>("camadas_override"), Some(5));
+        assert_eq!(b1.get::<Option<String>, _>("observacoes"), Some("obs_preservada".into()));
+
+        // Limpar apenas caixa (NULL) mantendo qtde_cx_manual
+        vincular_produtos_caixa_lote(
+            &pool,
+            &ctx,
+            ProdutoCaixaLoteInput {
+                produto_codigos: vec!["L7.B1".into(), "L7.B2".into()],
+                caixa_id: None,
+                limpar_caixa: true,
+                qtde_cx_manual: None,
+                limpar_qtde_cx: false,
+            },
+            true,
+        )
+        .await
+        .expect("limpar caixa em lote");
+        let b2_cx: Option<String> = sqlx::query_scalar(
+            "SELECT caixa_id FROM expedicao_produto_caixa WHERE produto_codigo = 'L7.B2'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(b2_cx, None);
+
+        // 2) atualizar_elegibilidade_abc_lote: Some(false) e depois None (NULL)
+        let r_abc = atualizar_elegibilidade_abc_lote(
+            &pool,
+            &ctx,
+            AbcElegibilidadeLoteInput {
+                produto_codigos: vec!["L7.B1".into(), "L7.B2".into(), "L7.B3".into()],
+                incluir_abc: Some(false),
+            },
+            true,
+        )
+        .await
+        .expect("abc lote false");
+        assert_eq!(r_abc.resultado["atualizadosCount"], 3);
+
+        atualizar_elegibilidade_abc_lote(
+            &pool,
+            &ctx,
+            AbcElegibilidadeLoteInput {
+                produto_codigos: vec!["L7.B1".into(), "L7.B2".into()],
+                incluir_abc: None,
+            },
+            true,
+        )
+        .await
+        .expect("abc lote null");
+        let abc_b1: Option<bool> = sqlx::query_scalar(
+            "SELECT incluir_abc FROM expedicao_produto_caixa WHERE produto_codigo = 'L7.B1'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let abc_b3: Option<bool> = sqlx::query_scalar(
+            "SELECT incluir_abc FROM expedicao_produto_caixa WHERE produto_codigo = 'L7.B3'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(abc_b1, None);
+        assert_eq!(abc_b3, Some(false));
+
+        // 3) importar_mapa_lote
+        sqlx::query(
+            "INSERT INTO expedicao_estruturas (id, nome, ordem, ativo) VALUES ($1, 'Est Lotes L7', 97, TRUE)",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_posicoes (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, altura_cm) \
+             VALUES ('l7_imp_a1', $1, 'A1', 'A', 1, 1, 1, 1, 'picking', 80.0), \
+                    ('l7_imp_b1', $1, 'B1', 'B', 2, 1, 1, 1, 'picking', 80.0)",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let r_imp = importar_mapa_lote(
+            &pool,
+            &ctx,
+            ImportarMapaLoteInput {
+                estrutura_id: est_id.into(),
+                substituir_estrutura: true,
+                itens: vec![
+                    ImportarMapaItemInput {
+                        posicao_codigo: "A1".into(),
+                        produto_codigo: "L7.B1".into(),
+                        fileiras_largura: 2,
+                        camadas_altura: Some(2),
+                        fixado: true,
+                    },
+                    ImportarMapaItemInput {
+                        posicao_codigo: "A1".into(),
+                        produto_codigo: "L7.B1".into(),
+                        fileiras_largura: 3,
+                        camadas_altura: Some(3),
+                        fixado: false,
+                    },
+                    ImportarMapaItemInput {
+                        posicao_codigo: "B1".into(),
+                        produto_codigo: "L7.B2".into(),
+                        fileiras_largura: 1,
+                        camadas_altura: Some(2),
+                        fixado: false,
+                    },
+                    ImportarMapaItemInput {
+                        posicao_codigo: "Z9".into(),
+                        produto_codigo: "L7.B1".into(),
+                        fileiras_largura: 1,
+                        camadas_altura: None,
+                        fixado: true,
+                    },
+                    ImportarMapaItemInput {
+                        posicao_codigo: "B1".into(),
+                        produto_codigo: "L7.NAO_EXISTE".into(),
+                        fileiras_largura: 1,
+                        camadas_altura: None,
+                        fixado: true,
+                    },
+                ],
+            },
+            true,
+        )
+        .await
+        .expect("importar_mapa_lote");
+        assert_eq!(r_imp.resultado["validos"], 2);
+        assert_eq!(r_imp.resultado["ignoradosPosicao"], 1);
+        assert_eq!(r_imp.resultado["ignoradosProduto"], 1);
+
+        let imp_a1 = sqlx::query(
+            "SELECT fileiras_largura, camadas_altura, fixado, observacoes FROM expedicao_alocacoes WHERE posicao_id = 'l7_imp_a1' AND produto_codigo = 'L7.B1'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(imp_a1.get::<i32, _>("fileiras_largura"), 5);
+        assert_eq!(imp_a1.get::<i32, _>("camadas_altura"), 3);
+        assert!(imp_a1.get::<bool, _>("fixado"));
+        assert_eq!(imp_a1.get::<Option<String>, _>("observacoes"), Some("Importação planilha .xlsx".into()));
+
+        // 4) desfazer_ultima_organizacao com NULLs e valores preenchidos
+        let antes_json = json!([
+            {
+                "id": "aloc_undo_1",
+                "posicaoId": "l7_imp_a1",
+                "produtoCodigo": "L7.B1",
+                "fileirasLargura": 2,
+                "camadasAltura": 3,
+                "fixado": true,
+                "observacoes": "nota undo",
+                "orientacaoModo": "amarracao",
+                "empilhadoSobre": null
+            },
+            {
+                "id": "aloc_undo_2",
+                "posicaoId": "l7_imp_b1",
+                "produtoCodigo": "L7.B3",
+                "fileirasLargura": 1,
+                "camadasAltura": 2,
+                "fixado": false,
+                "observacoes": null,
+                "orientacaoModo": "rotacionado",
+                "empilhadoSobre": "L7.B1"
+            }
+        ]);
+        sqlx::query(
+            "INSERT INTO expedicao_alocacao_historico \
+             (id, estrutura_id, tipo_operacao, usuario_nome, antes, depois, resumo) \
+             VALUES ('hist_l7_1', $1, 'organizar_sugestao', 'Operador Loop 7', $2, '[]'::jsonb, '{\"ok\":true}'::jsonb)",
+        )
+        .bind(est_id)
+        .bind(&antes_json)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let r_undo = desfazer_ultima_organizacao(
+            &pool,
+            &ctx,
+            DesfazerOrganizacaoInput {
+                estrutura_id: Some(est_id.into()),
+                historico_id: None,
+            },
+            true,
+        )
+        .await
+        .expect("desfazer_ultima_organizacao");
+        assert_eq!(r_undo.resultado["removidas"], 2);
+        assert_eq!(r_undo.resultado["restauradas"], 2);
+
+        let restored = sqlx::query(
+            "SELECT id, posicao_id, produto_codigo, fileiras_largura, camadas_altura, fixado, observacoes, orientacao_modo, empilhado_sobre \
+             FROM expedicao_alocacoes WHERE posicao_id IN ('l7_imp_a1', 'l7_imp_b1') ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(restored.len(), 2);
+        assert_eq!(restored[0].get::<String, _>("id"), "aloc_undo_1");
+        assert_eq!(restored[0].get::<Option<String>, _>("observacoes"), Some("nota undo".into()));
+        assert_eq!(restored[0].get::<String, _>("orientacao_modo"), "amarracao");
+        assert_eq!(restored[0].get::<Option<String>, _>("empilhado_sobre"), None);
+        assert!(restored[0].get::<bool, _>("fixado"));
+
+        assert_eq!(restored[1].get::<String, _>("id"), "aloc_undo_2");
+        assert_eq!(restored[1].get::<Option<String>, _>("observacoes"), None);
+        assert_eq!(restored[1].get::<String, _>("orientacao_modo"), "rotacionado");
+        assert_eq!(restored[1].get::<Option<String>, _>("empilhado_sobre"), Some("L7.B1".into()));
+        assert!(!restored[1].get::<bool, _>("fixado"));
+
+        let desfeito_em_presente: bool = sqlx::query_scalar(
+            "SELECT desfeito_em IS NOT NULL FROM expedicao_alocacao_historico WHERE id = 'hist_l7_1'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(desfeito_em_presente);
+
+        let _ = sqlx::query("DELETE FROM expedicao_alocacao_historico WHERE estrutura_id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_produto_caixa WHERE produto_codigo IN ('L7.B1', 'L7.B2', 'L7.B3')")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_caixas WHERE id = 'cx_l7_batch'")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM produtos WHERE codigo IN ('L7.B1', 'L7.B2', 'L7.B3')")
+            .execute(&pool)
+            .await;
     }
 }
