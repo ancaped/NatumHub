@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   classificarStatusValidade,
   ehLoteErpReal,
+  ehVaoForaMedicaoReal,
   numFinito,
   parseFloatSafe,
   parseIntSafe,
@@ -161,4 +162,20 @@ test('numFinito retorna número finito ou fallback seguro para evitar NaN/Infini
   assert.equal(numFinito(undefined, 5.5), 5.5);
   assert.equal(numFinito(Number.NaN, Number.NaN), 0);
   assert.equal(numFinito(null, Number.POSITIVE_INFINITY), 0);
+});
+
+test('ehVaoForaMedicaoReal detecta observação case-insensitive e sem acento', () => {
+  assert.equal(
+    ehVaoForaMedicaoReal({
+      observacoes: 'ATENÇÃO: fora da medição real — realocar itens antes de desativar.',
+    }),
+    true,
+  );
+  assert.equal(ehVaoForaMedicaoReal({ observacoes: 'FORA DA MEDIÇÃO REAL' }), true);
+  assert.equal(ehVaoForaMedicaoReal({ observacoes: 'Fora da medicao real' }), true);
+  assert.equal(ehVaoForaMedicaoReal({ observacoes: 'Vão padrão ativo' }), false);
+  assert.equal(ehVaoForaMedicaoReal({ observacoes: '' }), false);
+  assert.equal(ehVaoForaMedicaoReal({ observacoes: null }), false);
+  assert.equal(ehVaoForaMedicaoReal(null), false);
+  assert.equal(ehVaoForaMedicaoReal(undefined), false);
 });

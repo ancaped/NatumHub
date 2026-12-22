@@ -1901,7 +1901,17 @@ fn descrever_motivo_escolha(
     format!("Curva {} · picking", prod.curva_abc)
 }
 
+/// Indica se o vão está marcado como fora da medição real (sobra antiga a realocar e desativar).
+pub fn eh_vao_fora_medicao_real(pos: &Posicao) -> bool {
+    pos.observacoes
+        .as_deref()
+        .is_some_and(|obs| normalizar_texto(obs).contains("FORA DA MEDICAO REAL"))
+}
+
 fn vao_elegivel_sugestao(pos: &Posicao, papel: &str) -> bool {
+    if eh_vao_fora_medicao_real(pos) {
+        return false;
+    }
     let tipo = pos.tipo_ocupacao.trim();
     pos.ativo && pos.papel == papel && (tipo.is_empty() || tipo == "padrao")
 }
@@ -7374,5 +7384,56 @@ mod tests {
         let l_1xn_fake = calcular_melhor_lastro_faixa(40.0, 120.0, &cx_faixa_fake, 1, "amarracao", true);
         assert!(!l_1xn_fake.amarrado);
         assert_eq!(l_1xn_fake.orientacao_efetiva, "normal");
+    }
+
+    #[test]
+    fn loop25_vao_fora_medicao_real_ignorado_pela_sugestao_mesmo_ativo() {
+        let mut pos_fora = pos_exemplo("A11", 1, 11, "pulmao", 74.0);
+        pos_fora.andar = 6;
+        pos_fora.ativo = true;
+        pos_fora.observacoes = Some("ATENÇÃO: fora da medição real — realocar itens antes de desativar.".into());
+
+        let mut pos_fora_sem_acento = pos_exemplo("G1", 7, 1, "picking", 74.0);
+        pos_fora_sem_acento.ativo = true;
+        pos_fora_sem_acento.observacoes = Some("FORA DA MEDICAO REAL".into());
+
+        let mut pos_ok = pos_exemplo("B1", 2, 1, "picking", 74.0);
+        pos_ok.ativo = true;
+        pos_ok.observacoes = Some("Vão padrão ativo".into());
+
+        assert!(eh_vao_fora_medicao_real(&pos_fora));
+        assert!(eh_vao_fora_medicao_real(&pos_fora_sem_acento));
+        assert!(!eh_vao_fora_medicao_real(&pos_ok));
+
+        assert!(!vao_elegivel_sugestao(&pos_fora, "pulmao"));
+        assert!(!vao_elegivel_sugestao(&pos_fora_sem_acento, "picking"));
+        assert!(vao_elegivel_sugestao(&pos_ok, "picking"));
+
+        // Sugestão automática não aloca no vão fora da medição real mesmo se for o único disponível do papel
+        let cx = caixa_exemplo("cx_1", 20.0, 30.0, 20.0, 3);
+        let mut prod = prod_teste_abc("P.L25", "PRODUTO L25", "2.01", Some("2.01"), 120.0, Some(true));
+        prod.curva_abc = "A".into();
+        prod.caixa_id = Some("cx_1".into());
+        prod.caixa_codigo = Some("cx_1".into());
+        prod.caixa_nome = Some("cx_1".into());
+        prod.caixa_altura_cm = Some(20.0);
+        prod.caixa_comprimento_cm = Some(30.0);
+        prod.caixa_largura_cm = Some(20.0);
+        prod.empilhamento_max = Some(3);
+        prod.caixas_necessarias_picking = 10;
+        prod.caixas_necessarias_total = 10;
+        let res = sugerir_alocacao(
+            "est",
+            &[pos_fora_sem_acento, pos_fora],
+            &[cx],
+            &[],
+            &[prod],
+            &[],
+            true,
+            true,
+            false,
+        );
+        assert!(res.propostas.is_empty());
+        assert_eq!(res.nao_alocados.len(), 1);
     }
 }

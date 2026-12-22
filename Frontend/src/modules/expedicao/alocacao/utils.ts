@@ -1,4 +1,5 @@
 import type { VarianteBadge } from '../../geral/components/ui/ReportKit';
+import type { Posicao } from './types';
 
 function clampNumber(value: number, min?: number, max?: number): number {
   let out = value;
@@ -107,6 +108,21 @@ export interface ClassificacaoValidade {
   label: string;
   className: string;
   variante: VarianteBadge;
+}
+
+/**
+ * Indica se o vão está marcado como fora da medição real (sobra antiga a realocar e desativar).
+ */
+export function ehVaoForaMedicaoReal(
+  pos: Pick<Posicao, 'observacoes'> | null | undefined,
+): boolean {
+  const obs = typeof pos?.observacoes === 'string' ? pos.observacoes : '';
+  if (!obs.trim()) return false;
+  const normalizado = obs
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return normalizado.includes('fora da medicao real');
 }
 
 /**

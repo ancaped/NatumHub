@@ -21,7 +21,7 @@ import { corLinhaVao3d, distribuirEstoquePorAlocacao } from './caixas3d';
 import { DesenhoPrateleira3dSvg } from './DesenhoPrateleira3dSvg';
 import { Galpao3dOverviewSvg } from './Galpao3dOverviewSvg';
 import type { Caixa, Estrutura, PosicaoComItens, ProdutoDimensao } from './types';
-import { numFinito } from './utils';
+import { ehVaoForaMedicaoReal, numFinito } from './utils';
 
 interface MapaEstantesTabProps {
   estruturas: Estrutura[];
@@ -307,6 +307,14 @@ export function MapaEstantesTab({
     return m;
   }, [andares, colunas, posicoesPorAndarColuna]);
 
+  const vaosForaMedicaoComItens = useMemo(
+    () =>
+      emVisaoGeral
+        ? []
+        : posicoes.filter((pos) => ehVaoForaMedicaoReal(pos) && pos.itens.length > 0),
+    [emVisaoGeral, posicoes],
+  );
+
   const infoGradePorPosId = useMemo(() => {
     const m = new Map<
       string,
@@ -317,6 +325,7 @@ export function MapaEstantesTab({
         corLinha: ReturnType<typeof corLinhaVao3d> | null;
         casaBusca: boolean;
         esmaecido: boolean;
+        foraMedicao: boolean;
       }
     >();
     for (const pos of posicoes) {
@@ -364,8 +373,9 @@ export function MapaEstantesTab({
         );
       const esmaecido =
         (termo !== '' && !casaBusca) || (linhaFiltroAtiva !== 'ALL' && !casaLinha);
+      const foraMedicao = ehVaoForaMedicaoReal(pos);
 
-      m.set(pos.id, { fis, fut, est, corLinha, casaBusca, esmaecido });
+      m.set(pos.id, { fis, fut, est, corLinha, casaBusca, esmaecido, foraMedicao });
     }
     return m;
   }, [posicoes, saldos, prodPorCodigo, termo, linhaFiltroAtiva, linhasConfigs]);
@@ -964,6 +974,24 @@ export function MapaEstantesTab({
             )}
           </div>
 
+          {vaosForaMedicaoComItens.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-xs text-amber-900">
+              <span className="font-semibold">
+                Fora da medição real (realocar para ocultar):
+              </span>
+              {vaosForaMedicaoComItens.map((pos) => (
+                <button
+                  key={`fora-med-${pos.id}`}
+                  type="button"
+                  onClick={() => onSelectPosicao(pos)}
+                  className="px-2 py-0.5 min-h-[26px] max-sm:min-h-[44px] rounded-lg border border-amber-300 bg-white hover:bg-amber-100/70 font-mono text-[11px] font-bold text-amber-900 cursor-pointer transition-colors"
+                >
+                  {pos.codigo}
+                </button>
+              ))}
+            </div>
+          )}
+
           {modoMapa === '3d' ? (
             <DesenhoPrateleira3dSvg
               estrutura={estruturaAtiva}
@@ -1033,6 +1061,7 @@ export function MapaEstantesTab({
                                 const corLinha = info?.corLinha ?? null;
                                 const casaBusca = info?.casaBusca ?? false;
                                 const esmaecido = info?.esmaecido ?? false;
+                                const foraMedicao = info?.foraMedicao ?? false;
                                 return (
                                   <button
                                     key={pos.id}
@@ -1048,22 +1077,31 @@ export function MapaEstantesTab({
                                         ? 'border-red-300 bg-red-50/70'
                                         : casaBusca
                                           ? 'border-zinc-900 ring-2 ring-zinc-900 bg-amber-50/50'
-                                          : pos.itens.length > 0
-                                            ? 'border-zinc-200 bg-white hover:bg-zinc-50'
-                                            : pos.tipoOcupacao === 'reservado'
-                                              ? 'border-amber-300 border-dashed bg-amber-50/40 hover:bg-amber-50'
-                                              : pos.tipoOcupacao === 'misto'
-                                                ? 'border-zinc-300 bg-zinc-100/70 hover:bg-zinc-100'
-                                                : 'border-zinc-200/80 bg-zinc-50/50 hover:bg-zinc-100/70'
+                                          : foraMedicao
+                                            ? 'border-amber-300 border-dashed bg-amber-50/50 hover:bg-amber-50/80'
+                                            : pos.itens.length > 0
+                                              ? 'border-zinc-200 bg-white hover:bg-zinc-50'
+                                              : pos.tipoOcupacao === 'reservado'
+                                                ? 'border-amber-300 border-dashed bg-amber-50/40 hover:bg-amber-50'
+                                                : pos.tipoOcupacao === 'misto'
+                                                  ? 'border-zinc-300 bg-zinc-100/70 hover:bg-zinc-100'
+                                                  : 'border-zinc-200/80 bg-zinc-50/50 hover:bg-zinc-100/70'
                                     } ${esmaecido ? 'opacity-25' : ''}`}
                                   >
                                     <div className="flex items-center justify-between gap-1">
                                       <span className="font-mono text-[11px] font-bold text-zinc-900">
                                         {pos.codigo}
                                       </span>
-                                      {pos.itens.some((i) => i.fixado) && (
-                                        <span className="text-[11px] text-zinc-400">Fixo</span>
-                                      )}
+                                      <div className="flex items-center gap-1">
+                                        {foraMedicao && (
+                                          <span className="px-1 rounded bg-amber-100 text-amber-900 text-[11px] font-semibold">
+                                            Fora
+                                          </span>
+                                        )}
+                                        {pos.itens.some((i) => i.fixado) && (
+                                          <span className="text-[11px] text-zinc-400">Fixo</span>
+                                        )}
+                                      </div>
                                     </div>
 
                                     {pos.itens.length > 0 ? (
@@ -1135,6 +1173,7 @@ export function MapaEstantesTab({
                           const corLinha = info?.corLinha ?? null;
                           const casaBusca = info?.casaBusca ?? false;
                           const esmaecido = info?.esmaecido ?? false;
+                          const foraMedicao = info?.foraMedicao ?? false;
                           return (
                             <button
                               key={`m-${pos.id}`}
@@ -1150,17 +1189,26 @@ export function MapaEstantesTab({
                                   ? 'border-red-300 bg-red-50/70'
                                   : casaBusca
                                     ? 'border-zinc-900 ring-2 ring-zinc-900 bg-amber-50/50'
-                                    : pos.itens.length > 0
-                                      ? 'border-zinc-200 bg-white'
-                                      : pos.tipoOcupacao === 'reservado'
-                                        ? 'border-amber-300 border-dashed bg-amber-50/40'
-                                        : pos.tipoOcupacao === 'misto'
-                                          ? 'border-zinc-300 bg-zinc-100/70'
-                                          : 'border-zinc-200/80 bg-zinc-50/50'
+                                    : foraMedicao
+                                      ? 'border-amber-300 border-dashed bg-amber-50/50'
+                                      : pos.itens.length > 0
+                                        ? 'border-zinc-200 bg-white'
+                                        : pos.tipoOcupacao === 'reservado'
+                                          ? 'border-amber-300 border-dashed bg-amber-50/40'
+                                          : pos.tipoOcupacao === 'misto'
+                                            ? 'border-zinc-300 bg-zinc-100/70'
+                                            : 'border-zinc-200/80 bg-zinc-50/50'
                               } ${esmaecido ? 'opacity-25' : ''}`}
                             >
-                              <div className="font-mono text-xs font-bold text-zinc-900">
-                                {pos.codigo}
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono text-xs font-bold text-zinc-900">
+                                  {pos.codigo}
+                                </span>
+                                {foraMedicao && (
+                                  <span className="px-1 rounded bg-amber-100 text-amber-900 text-[11px] font-semibold">
+                                    Fora
+                                  </span>
+                                )}
                               </div>
                               {pos.itens.length > 0 ? (
                                 <>

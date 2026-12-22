@@ -20,7 +20,8 @@ use super::calculo::{
     calcular_tarefas_reposicao_fefo, calcular_unidades_op, classificar_empilhamento,
     classificar_espaco_op, classificar_estabilidade_picking, classificar_validade_fefo,
     definir_grupo_alocacao, diagnosticar_completude_caixa, e_cliente_atacadista,
-    elegibilidade_abc_efetiva, extrair_campo_details_erp, linhas_efetivas_vao,
+    eh_vao_fora_medicao_real, elegibilidade_abc_efetiva, extrair_campo_details_erp,
+    linhas_efetivas_vao,
     normalizar_orientacao_modo, parse_unidades_details_erp, produto_pertence_a_linhas,
     resolver_geometria_leitura, rotulo_e_ordem_status_erp, situacao_alocacao_produto_global,
     status_erp_op_aberto, sugerir_alocacao_com_config, sugerir_validade_padrao_24m,
@@ -4380,6 +4381,28 @@ async fn resolver_geometria_alocacao_tx(
     ))
 }
 
+/// Desativa automaticamente um vão marcado como "fora da medição real" assim que fica sem alocações.
+async fn desativar_vao_fora_medicao_se_vazio_tx(
+    tx: &mut PgConnection,
+    posicao_id: &str,
+) -> Result<bool, ErroApi> {
+    let Some((pos, _)) = carregar_posicao_e_folga_tx(tx, posicao_id).await? else {
+        return Ok(false);
+    };
+    if !pos.ativo || !eh_vao_fora_medicao_real(&pos) {
+        return Ok(false);
+    }
+    let res = sqlx::query(
+        "UPDATE expedicao_posicoes SET ativo = FALSE \
+         WHERE id = $1 AND ativo = TRUE \
+         AND NOT EXISTS (SELECT 1 FROM expedicao_alocacoes WHERE posicao_id = $1)",
+    )
+    .bind(posicao_id)
+    .execute(tx)
+    .await?;
+    Ok(res.rows_affected() > 0)
+}
+
 pub async fn salvar_alocacao(
     pool: &PgPool,
     ctx: &AuthContext,
@@ -4412,6 +4435,21 @@ pub async fn salvar_alocacao(
                 return Err(ErroApi::nao_encontrado("Posição não encontrada."));
             };
             let pos_cod = pos.codigo.clone();
+
+            let antes: Option<Value> = sqlx::query_scalar(
+                "SELECT to_jsonb(a) FROM expedicao_alocacoes a WHERE a.posicao_id = $1 AND a.produto_codigo = $2 FOR UPDATE",
+            )
+            .bind(&pos_c)
+            .bind(&prod_c)
+            .fetch_optional(&mut **tx)
+            .await?
+            .flatten();
+
+            if eh_vao_fora_medicao_real(&pos) && antes.is_none() {
+                return Err(ErroApi::invalido(
+                    "Vão fora da medição real — realoque os itens para outro endereço.",
+                ));
+            }
 
             let prod_row = sqlx::query(
                 "SELECT p.descricao, COALESCE(epc.qtde_cx_manual, p.qtde_cx) AS qtde_cx \
@@ -4462,15 +4500,6 @@ pub async fn salvar_alocacao(
                 emp_c.as_deref(),
             )
             .await?;
-
-            let antes: Option<Value> = sqlx::query_scalar(
-                "SELECT to_jsonb(a) FROM expedicao_alocacoes a WHERE a.posicao_id = $1 AND a.produto_codigo = $2 FOR UPDATE",
-            )
-            .bind(&pos_c)
-            .bind(&prod_c)
-            .fetch_optional(&mut **tx)
-            .await?
-            .flatten();
 
             let aloc_id = antes
                 .as_ref()
@@ -4615,12 +4644,16 @@ pub async fn excluir_alocacao(
                 .execute(&mut **tx)
                 .await?;
 
+            let posicao_desativada =
+                desativar_vao_fora_medicao_se_vazio_tx(&mut **tx, &pos_id).await?;
+
             Ok(json!({
                 "id": id_c,
                 "posicaoId": pos_id,
                 "produtoCodigo": prod_cod,
                 "antes": antes,
                 "motivo": motivo_limpo,
+                "posicaoDesativada": posicao_desativada,
             }))
         })
     })
@@ -5148,6 +5181,11 @@ pub async fn mover_alocacao(
             else {
                 return Err(ErroApi::nao_encontrado("Posição de destino não encontrada."));
             };
+            if eh_vao_fora_medicao_real(&dest_pos) {
+                return Err(ErroApi::invalido(
+                    "Vão fora da medição real — realoque os itens para outro endereço.",
+                ));
+            }
             let dest_cod = dest_pos.codigo.clone();
             let dest_altura = dest_pos.altura_cm;
 
@@ -5231,7 +5269,7 @@ pub async fn mover_alocacao(
                 novo_id
             };
 
-            if !copiar {
+            let origem_desativada = if !copiar {
                 sqlx::query(
                     "UPDATE expedicao_alocacoes SET empilhado_sobre = NULL, updated_at = NOW() \
                      WHERE posicao_id = $1 AND empilhado_sobre = $2",
@@ -5244,12 +5282,16 @@ pub async fn mover_alocacao(
                     .bind(&aloc_c)
                     .execute(&mut **tx)
                     .await?;
-            }
+                desativar_vao_fora_medicao_se_vazio_tx(&mut **tx, &orig_pos_id).await?
+            } else {
+                false
+            };
 
             Ok(json!({
                 "id": dest_aloc_id,
                 "alocacaoOrigemId": aloc_c,
                 "origemPosicaoCodigo": orig_pos_cod,
+                "origemDesativada": origem_desativada,
                 "destinoPosicaoId": dest_c,
                 "destinoPosicaoCodigo": dest_cod,
                 "produtoCodigo": prod_cod,
@@ -6005,11 +6047,7 @@ fn alerta_vao_fora_medicao_real(
     pos: &PosicaoComItens,
     est_nome: Option<String>,
 ) -> Option<AlertaAlocacaoItem> {
-    if pos.itens.is_empty() {
-        return None;
-    }
-    let obs = pos.posicao.observacoes.as_deref()?;
-    if !obs.to_lowercase().contains("fora da medição real") {
+    if pos.itens.is_empty() || !eh_vao_fora_medicao_real(&pos.posicao) {
         return None;
     }
     let total_cx: i32 = pos.itens.iter().map(|it| it.total_caixas).sum();
