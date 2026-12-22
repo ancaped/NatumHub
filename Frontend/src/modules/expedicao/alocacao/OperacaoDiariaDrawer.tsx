@@ -9,7 +9,13 @@ import {
   moverLotePosicao,
   salvarLotePosicao,
 } from './api';
-import { classificarStatusValidade, ehLoteErpReal, numFinito, parseIntSafe } from './utils';
+import {
+  classificarStatusValidade,
+  ehLoteErpReal,
+  ehVaoForaMedicaoReal,
+  numFinito,
+  parseIntSafe,
+} from './utils';
 import type {
   LoteErpSugestao,
   PosicaoComItens,
@@ -77,7 +83,9 @@ export function OperacaoDiariaDrawer({
   const posicoesAtivas = useMemo(
     () =>
       posicoes
-        .filter((p) => p.ativo && p.tipoOcupacao !== 'reservado')
+        .filter(
+          (p) => p.ativo && p.tipoOcupacao !== 'reservado' && !ehVaoForaMedicaoReal(p),
+        )
         .sort((a, b) => a.andar - b.andar || a.colunaOrdem - b.colunaOrdem || a.nivel - b.nivel),
     [posicoes],
   );
@@ -149,8 +157,13 @@ export function OperacaoDiariaDrawer({
   }, [open, carregarComGuarda]);
 
   useEffect(() => {
-    if (!lotePosId && posicoesAtivas.length > 0) {
+    if (
+      posicoesAtivas.length > 0 &&
+      (!lotePosId || !posicoesAtivas.some((p) => p.id === lotePosId))
+    ) {
       setLotePosId(posicoesAtivas[0].id);
+    } else if (posicoesAtivas.length === 0 && lotePosId) {
+      setLotePosId('');
     }
   }, [lotePosId, posicoesAtivas]);
 

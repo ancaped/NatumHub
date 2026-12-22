@@ -215,7 +215,7 @@ fn montar_estruturas_com_ocupacao(
 ) -> Vec<Estrutura> {
     let mut stats: HashMap<String, (usize, usize, f64, usize)> = HashMap::new();
     for pos in todas_posicoes {
-        if !pos.ativo {
+        if !pos.ativo || eh_vao_fora_medicao_real(pos) {
             continue;
         }
         let itens = itens_por_pos_global.get(&pos.id);
@@ -1801,7 +1801,7 @@ async fn carregar_painel_interno(pool: &PgPool, q: &PainelQuery) -> Result<Paine
         } else {
             0.0
         };
-        if pos.ativo {
+        if pos.ativo && !eh_vao_fora_medicao_real(&pos) {
             ativas_count += 1;
             if !pos.altura_medida {
                 vaos_altura_nao_medida += 1;
@@ -2086,7 +2086,7 @@ async fn carregar_painel_interno(pool: &PgPool, q: &PainelQuery) -> Result<Paine
         estoque_acima_capacidade,
         produtos_sem_estoque_alocados,
         vaos_altura_nao_medida_count: vaos_altura_nao_medida,
-        total_posicoes: posicoes_com_itens.len(),
+        total_posicoes: ativas_count,
         posicoes_ocupadas,
         ocupacao_media_pct: if ativas_count == 0 {
             0.0
@@ -2329,14 +2329,10 @@ pub async fn salvar_lote_posicao(
     let lote_c = lote.clone();
     let r = executar_em_2_passos(pool, "salvar_lote_expedicao", confirmar, move |tx| {
         Box::pin(async move {
-            let pos_cod: Option<String> =
-                sqlx::query_scalar("SELECT codigo FROM expedicao_posicoes WHERE id = $1")
-                    .bind(&pos_c)
-                    .fetch_optional(&mut **tx)
-                    .await?;
-            let Some(pos_cod) = pos_cod else {
+            let Some((pos, _)) = carregar_posicao_e_folga_tx(&mut **tx, &pos_c).await? else {
                 return Err(ErroApi::nao_encontrado("Posição não encontrada."));
             };
+            let pos_cod = pos.codigo.clone();
             let prod_ok: bool =
                 sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM produtos WHERE codigo = $1)")
                     .bind(&prod_c)
@@ -2356,6 +2352,12 @@ pub async fn salvar_lote_posicao(
             .fetch_optional(&mut **tx)
             .await?
             .flatten();
+
+            if input.caixas > 0 && antes.is_none() && eh_vao_fora_medicao_real(&pos) {
+                return Err(ErroApi::invalido(
+                    "Vão fora da medição real — realoque os itens para outro endereço.",
+                ));
+            }
 
             if input.caixas == 0 {
                 sqlx::query(
@@ -2468,14 +2470,15 @@ pub async fn mover_lote_posicao(
                 return Err(ErroApi::regra("Origem e destino do lote são iguais."));
             }
 
-            let dest_cod: Option<String> =
-                sqlx::query_scalar("SELECT codigo FROM expedicao_posicoes WHERE id = $1")
-                    .bind(&dest_id_c)
-                    .fetch_optional(&mut **tx)
-                    .await?;
-            let Some(dest_cod) = dest_cod else {
+            let Some((dest_pos, _)) = carregar_posicao_e_folga_tx(&mut **tx, &dest_id_c).await? else {
                 return Err(ErroApi::nao_encontrado("Vão de destino não encontrado."));
             };
+            if eh_vao_fora_medicao_real(&dest_pos) {
+                return Err(ErroApi::invalido(
+                    "Vão fora da medição real — realoque os itens para outro endereço.",
+                ));
+            }
+            let dest_cod = dest_pos.codigo;
 
             let prod_cod: String = row.get("produto_codigo");
             let lote: String = row.get("lote");
@@ -6096,6 +6099,38 @@ fn alerta_vao_fora_medicao_real(
     })
 }
 
+fn alerta_altura_nao_medida(
+    pos: &PosicaoComItens,
+    est_nome: Option<String>,
+) -> Option<AlertaAlocacaoItem> {
+    if !pos.posicao.ativo
+        || pos.posicao.altura_medida
+        || eh_vao_fora_medicao_real(&pos.posicao)
+    {
+        return None;
+    }
+    Some(AlertaAlocacaoItem {
+        tipo: "altura_nao_medida".into(),
+        severidade: "aviso".into(),
+        estrutura_id: Some(pos.posicao.estrutura_id.clone()),
+        estrutura_nome: est_nome,
+        posicao_id: Some(pos.posicao.id.clone()),
+        posicao_codigo: Some(pos.posicao.codigo.clone()),
+        produto_codigo: None,
+        produto_descricao: None,
+        lote: None,
+        titulo: format!(
+            "Vão {} com altura estimada (não medida na trena)",
+            pos.posicao.codigo
+        ),
+        detalhe: format!(
+            "Altura cadastrada: {:.0} cm · Andar {}",
+            pos.posicao.altura_cm, pos.posicao.andar
+        ),
+        sugestao: Some("Medir a altura livre com trena e marcar 'Medido na trena' no vão.".into()),
+    })
+}
+
 pub async fn listar_alertas_alocacao(
     pool: &PgPool,
     q: &AlertasQuery,
@@ -6162,25 +6197,9 @@ pub async fn listar_alertas_alocacao(
             itens.push(alerta);
         }
 
-        if pos.posicao.ativo && !pos.posicao.altura_medida {
+        if let Some(alerta) = alerta_altura_nao_medida(pos, est_nome.clone()) {
             altura_nao_medida += 1;
-            itens.push(AlertaAlocacaoItem {
-                tipo: "altura_nao_medida".into(),
-                severidade: "aviso".into(),
-                estrutura_id: Some(pos.posicao.estrutura_id.clone()),
-                estrutura_nome: est_nome.clone(),
-                posicao_id: Some(pos.posicao.id.clone()),
-                posicao_codigo: Some(pos.posicao.codigo.clone()),
-                produto_codigo: None,
-                produto_descricao: None,
-                lote: None,
-                titulo: format!("Vão {} com altura estimada (não medida na trena)", pos.posicao.codigo),
-                detalhe: format!(
-                    "Altura cadastrada: {:.0} cm · Andar {}",
-                    pos.posicao.altura_cm, pos.posicao.andar
-                ),
-                sugestao: Some("Medir a altura livre com trena e marcar 'Medido na trena' no vão.".into()),
-            });
+            itens.push(alerta);
         }
 
         for it in &pos.itens {
@@ -6966,12 +6985,189 @@ mod validacao_numerica_tests {
         let mut segundo_item = base_item.clone();
         segundo_item.produto_codigo = "2.13.024".into();
         let alerta_multi = alerta_vao_fora_medicao_real(
-            &make_pos(Some("fora da medição real"), vec![base_item, segundo_item]),
+            &make_pos(Some("fora da medição real"), vec![base_item.clone(), segundo_item]),
             Some("Prateleira 1".into()),
         )
         .expect("deve emitir alerta para vao com multiplos itens");
         assert_eq!(alerta_multi.produto_codigo, None);
         assert_eq!(alerta_multi.produto_descricao, None);
+    }
+
+    #[test]
+    fn loop27_vao_fora_medicao_real_nao_gera_altura_nao_medida_nem_infla_metricas() {
+        let pos_real_medida = Posicao {
+            id: "est_l27:A1".into(),
+            estrutura_id: "est_l27".into(),
+            codigo: "A1".into(),
+            coluna: "A".into(),
+            coluna_ordem: 1,
+            nivel: 1,
+            andar: 1,
+            lado: 1,
+            papel: "picking".into(),
+            largura_cm: 100.0,
+            comprimento_cm: 120.0,
+            altura_cm: 74.0,
+            ativo: true,
+            observacoes: None,
+            tipo_ocupacao: "padrao".into(),
+            ocupacao_manual_pct: None,
+            etiqueta_livre: None,
+            reserva_motivo: None,
+            reserva_ate: None,
+            compartilhado_fracionado: false,
+            altura_medida: true,
+            linhas_permitidas: vec![],
+        };
+        let pos_real_nao_medida = Posicao {
+            id: "est_l27:A2".into(),
+            codigo: "A2".into(),
+            nivel: 2,
+            andar: 2,
+            altura_medida: false,
+            ..pos_real_medida.clone()
+        };
+        let pos_fora_com_item = Posicao {
+            id: "est_l27:A11".into(),
+            codigo: "A11".into(),
+            nivel: 11,
+            andar: 6,
+            papel: "pulmao".into(),
+            ativo: true,
+            altura_medida: false,
+            observacoes: Some("ATENÇÃO: fora da medição real — realocar itens antes de desativar.".into()),
+            ..pos_real_medida.clone()
+        };
+        let pos_fora_vazio_ativo = Posicao {
+            id: "est_l27:G1".into(),
+            codigo: "G1".into(),
+            coluna: "G".into(),
+            coluna_ordem: 7,
+            nivel: 1,
+            andar: 1,
+            ativo: true,
+            altura_medida: false,
+            observacoes: Some("FORA DA MEDICAO REAL".into()),
+            ..pos_real_medida.clone()
+        };
+
+        let item_fora = AlocacaoItemView {
+            id: "al_l27".into(),
+            posicao_id: pos_fora_com_item.id.clone(),
+            posicao_codigo: pos_fora_com_item.codigo.clone(),
+            estrutura_id: "est_l27".into(),
+            papel: "pulmao".into(),
+            andar: 6,
+            nivel: 11,
+            produto_codigo: "2.13.023".into(),
+            produto_descricao: "MASCARA TESTE".into(),
+            linha_prefix: "2.13".into(),
+            nome_linha: "Hair".into(),
+            fileiras_largura: 2,
+            camadas_altura: 3,
+            fixado: false,
+            observacoes: None,
+            caixa_id: None,
+            caixa_codigo: None,
+            caixa_altura_cm: None,
+            caixa_comprimento_cm: None,
+            caixa_largura_cm: None,
+            caixas_comprimento: 4,
+            max_camadas: 3,
+            total_caixas: 24,
+            qtde_cx: Some(12),
+            total_unidades: 288,
+            largura_ocupada_cm: 80.0,
+            altura_ocupada_cm: 60.0,
+            altura_vao_cm: 74.0,
+            estouro_altura: false,
+            cobertura_meses: None,
+            peso_estimado_kg: None,
+            orientacao_modo: "auto".into(),
+            orientacao_efetiva: "normal".into(),
+            modo_pedido: "normal".into(),
+            modo_aplicado: "normal".into(),
+            motivo_aplicacao: String::new(),
+            estabilidade_status: "ok".into(),
+            empilhado_sobre: None,
+            z_base_cm: 0.0,
+            volume_ocupado_m3: 0.0,
+            amarrado: false,
+            apoio_pct: None,
+            alerta_estabilidade: None,
+        };
+
+        let make_pos_ci = |pos: Posicao, itens: Vec<AlocacaoItemView>| PosicaoComItens {
+            posicao: pos,
+            itens,
+            lotes: vec![],
+            largura_ocupada_cm: 0.0,
+            largura_livre_cm: 100.0,
+            ocupacao_pct: 0.0,
+            tem_estouro: false,
+            total_caixas: 0,
+            total_unidades: 0,
+            peso_carga_kg: 0.0,
+            peso_total_com_palete_kg: 0.0,
+            cota_base_cm: 0.0,
+            acesso_equipamento: "manual".into(),
+            volume_vao_m3: 0.88,
+            volume_ocupado_m3: 0.0,
+            cubagem_pct: 0.0,
+            area_ocupada_pct: 0.0,
+            estabilidade_status: "ok".into(),
+            estabilidade_resumo: String::new(),
+        };
+
+        // 1) Alerta altura_nao_medida NÃO é emitido para vão fora da medição real (vazio ou com item)
+        assert!(alerta_altura_nao_medida(&make_pos_ci(pos_fora_vazio_ativo.clone(), vec![]), None).is_none());
+        let pos_ci_fora_item = make_pos_ci(pos_fora_com_item.clone(), vec![item_fora.clone()]);
+        assert!(alerta_altura_nao_medida(&pos_ci_fora_item, Some("P1".into())).is_none());
+        assert!(alerta_vao_fora_medicao_real(&pos_ci_fora_item, Some("P1".into())).is_some());
+
+        // Já um vão real ativo sem medição de altura continua emitindo altura_nao_medida
+        let alerta_real = alerta_altura_nao_medida(
+            &make_pos_ci(pos_real_nao_medida.clone(), vec![]),
+            Some("P1".into()),
+        )
+        .expect("vao real sem medicao deve gerar alerta altura_nao_medida");
+        assert_eq!(alerta_real.tipo, "altura_nao_medida");
+        assert_eq!(alerta_real.posicao_codigo.as_deref(), Some("A2"));
+
+        // 2) montar_estruturas_com_ocupacao exclui vãos fora da medição real de todas as métricas
+        let est_row = EstruturaBaseRow {
+            id: "est_l27".into(),
+            nome: "Prateleira 1".into(),
+            descricao: None,
+            galpao: "Galpão Principal".into(),
+            zona: "nobre".into(),
+            linhas_permitidas: vec![],
+            estrado_largura_cm: 100.0,
+            estrado_comprimento_cm: 120.0,
+            folga_largura_palete_cm: 5.0,
+            picking_min_caixas: 2,
+            teto_caixas_sku: 400,
+            ordem: 1,
+            ativo: true,
+        };
+        let mut itens_map = HashMap::new();
+        itens_map.insert(pos_fora_com_item.id.clone(), vec![item_fora]);
+
+        let estruturas = montar_estruturas_com_ocupacao(
+            vec![est_row],
+            &[
+                pos_real_medida,
+                pos_real_nao_medida,
+                pos_fora_com_item,
+                pos_fora_vazio_ativo,
+            ],
+            &itens_map,
+        );
+        assert_eq!(estruturas.len(), 1);
+        assert_eq!(estruturas[0].total_posicoes, 2);
+        assert_eq!(estruturas[0].posicoes_ocupadas, 0);
+        assert_eq!(estruturas[0].ocupacao_media_pct, 0.0);
+        assert_eq!(estruturas[0].posicoes_altura_nao_medida, 1);
     }
 
     #[test]

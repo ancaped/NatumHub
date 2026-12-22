@@ -4003,11 +4003,14 @@ pub fn calcular_tarefas_reposicao_fefo(
     }
 
     // Mapeia destinos Picking disponíveis por produto: (posicao_id, posicao_codigo, andar, capacidade_caixas)
+    // Vãos fora da medição real nunca podem ser destino de reposição FEFO.
+    let mut picking_elegiveis: HashSet<&str> = HashSet::new();
     let mut pick_por_prod: HashMap<&str, Vec<(&str, &str, i32, i32)>> = HashMap::new();
     for pos in posicoes {
-        if !pos.posicao.ativo || pos.posicao.papel != "picking" {
+        if !pos.posicao.ativo || pos.posicao.papel != "picking" || eh_vao_fora_medicao_real(&pos.posicao) {
             continue;
         }
+        picking_elegiveis.insert(pos.posicao.id.as_str());
         for it in &pos.itens {
             pick_por_prod
                 .entry(it.produto_codigo.as_str())
@@ -4038,19 +4041,22 @@ pub fn calcular_tarefas_reposicao_fefo(
         let picking: Vec<&AlocacaoLoteView> =
             lista.iter().copied().filter(|l| l.papel == "picking").collect();
 
-        // Destino picking prioritário: onde já existe alocação no mapa ou onde já há lote no picking
+        // Destino picking prioritário: onde já existe alocação no mapa ou onde já há lote em picking elegível
         let destino_info = pick_por_prod
             .get(prod_cod)
             .and_then(|v| v.iter().min_by_key(|x| x.2).copied())
             .or_else(|| {
-                picking.first().map(|l| {
-                    (
-                        l.posicao_id.as_str(),
-                        l.posicao_codigo.as_str(),
-                        l.andar,
-                        l.caixas,
-                    )
-                })
+                picking
+                    .iter()
+                    .find(|l| picking_elegiveis.contains(l.posicao_id.as_str()))
+                    .map(|l| {
+                        (
+                            l.posicao_id.as_str(),
+                            l.posicao_codigo.as_str(),
+                            l.andar,
+                            l.caixas,
+                        )
+                    })
             });
 
         let Some((dest_id, dest_cod, _andar, cap_picking)) = destino_info else {
@@ -7435,5 +7441,130 @@ mod tests {
         );
         assert!(res.propostas.is_empty());
         assert_eq!(res.nao_alocados.len(), 1);
+    }
+
+    #[test]
+    fn loop27_reposicao_fefo_ignora_picking_fora_medicao_real_como_destino() {
+        let mut p_pick_fora = pos_exemplo("G1", 7, 1, "picking", 74.1);
+        p_pick_fora.id = "pos_pick_fora".into();
+        p_pick_fora.ativo = true;
+        p_pick_fora.observacoes = Some("ATENÇÃO: fora da medição real".into());
+
+        let mut p_pick_real = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        p_pick_real.id = "pos_pick_real".into();
+        p_pick_real.ativo = true;
+
+        let make_pos_com_item = |pos: Posicao| PosicaoComItens {
+            itens: vec![AlocacaoItemView {
+                id: format!("al_{}", pos.codigo),
+                posicao_id: pos.id.clone(),
+                posicao_codigo: pos.codigo.clone(),
+                estrutura_id: "est".into(),
+                papel: "picking".into(),
+                andar: pos.andar,
+                nivel: pos.nivel,
+                produto_codigo: "2.13.036".into(),
+                produto_descricao: "BOTTOX 100G".into(),
+                linha_prefix: "2.13".into(),
+                nome_linha: "Hair".into(),
+                fileiras_largura: 2,
+                camadas_altura: 3,
+                fixado: true,
+                observacoes: None,
+                caixa_id: None,
+                caixa_codigo: None,
+                caixa_altura_cm: None,
+                caixa_comprimento_cm: None,
+                caixa_largura_cm: None,
+                caixas_comprimento: 4,
+                max_camadas: 3,
+                total_caixas: 24,
+                qtde_cx: Some(12),
+                total_unidades: 288,
+                largura_ocupada_cm: 30.0,
+                altura_ocupada_cm: 60.0,
+                altura_vao_cm: 74.1,
+                estouro_altura: false,
+                cobertura_meses: Some(1.0),
+                peso_estimado_kg: None,
+                orientacao_modo: "normal".into(),
+                orientacao_efetiva: "normal".into(),
+                modo_pedido: "normal".into(),
+                modo_aplicado: "normal".into(),
+                motivo_aplicacao: String::new(),
+                estabilidade_status: "estavel".into(),
+                empilhado_sobre: None,
+                z_base_cm: 0.0,
+                volume_ocupado_m3: 0.1,
+                amarrado: false,
+                apoio_pct: None,
+                alerta_estabilidade: None,
+            }],
+            posicao: pos,
+            lotes: vec![],
+            largura_ocupada_cm: 30.0,
+            largura_livre_cm: 70.0,
+            ocupacao_pct: 30.0,
+            tem_estouro: false,
+            total_caixas: 24,
+            total_unidades: 288,
+            peso_carga_kg: 0.0,
+            peso_total_com_palete_kg: 0.0,
+            cota_base_cm: 0.0,
+            acesso_equipamento: "manual".into(),
+            volume_vao_m3: 0.89,
+            volume_ocupado_m3: 0.1,
+            cubagem_pct: 11.2,
+            area_ocupada_pct: 25.0,
+            estabilidade_status: "coluna_estavel".into(),
+            estabilidade_resumo: "Estável".into(),
+        };
+
+        let lotes = vec![
+            AlocacaoLoteView {
+                id: "l_pick_fora".into(),
+                posicao_id: "pos_pick_fora".into(),
+                posicao_codigo: "G1".into(),
+                estrutura_id: "est".into(),
+                papel: "picking".into(),
+                andar: 1,
+                produto_codigo: "2.13.036".into(),
+                produto_descricao: "BOTTOX 100G".into(),
+                lote: "15900".into(),
+                caixas: 4,
+                data_fabricacao: Some("2026-10-01".into()),
+                data_validade: Some("2028-10-01".into()),
+                dias_para_vencer: Some(676),
+                status_validade: "ok".into(),
+                observacoes: None,
+            },
+            AlocacaoLoteView {
+                id: "l_pulm".into(),
+                posicao_id: "pos_pulm".into(),
+                posicao_codigo: "A7".into(),
+                estrutura_id: "est".into(),
+                papel: "pulmao".into(),
+                andar: 4,
+                produto_codigo: "2.13.036".into(),
+                produto_descricao: "BOTTOX 100G".into(),
+                lote: "15500".into(),
+                caixas: 10,
+                data_fabricacao: Some("2024-12-01".into()),
+                data_validade: Some("2026-12-15".into()),
+                dias_para_vencer: Some(20),
+                status_validade: "critico_90d".into(),
+                observacoes: None,
+            },
+        ];
+
+        // Se o único picking for fora da medição real, não sugere reposição para ele
+        let somente_fora = vec![make_pos_com_item(p_pick_fora.clone())];
+        assert!(calcular_tarefas_reposicao_fefo(&lotes, &somente_fora).is_empty());
+
+        // Com picking real disponível, sugere destino no picking real (A1) e nunca em G1
+        let com_real = vec![make_pos_com_item(p_pick_fora), make_pos_com_item(p_pick_real)];
+        let tarefas = calcular_tarefas_reposicao_fefo(&lotes, &com_real);
+        assert_eq!(tarefas.len(), 1);
+        assert_eq!(tarefas[0].destino_posicao_codigo, "A1");
     }
 }

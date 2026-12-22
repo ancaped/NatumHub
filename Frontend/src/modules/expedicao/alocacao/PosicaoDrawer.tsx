@@ -253,7 +253,7 @@ export function PosicaoDrawer({
   const destinosDisponiveis = useMemo(() => {
     if (!posicao) return [];
     return posicoes
-      .filter((p) => p.id !== posicao.id && p.ativo)
+      .filter((p) => p.id !== posicao.id && p.ativo && !ehVaoForaMedicaoReal(p))
       .sort((a, b) => a.andar - b.andar || a.colunaOrdem - b.colunaOrdem || a.nivel - b.nivel);
   }, [posicoes, posicao]);
 
