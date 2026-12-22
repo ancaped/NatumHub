@@ -1,4 +1,5 @@
-import type { Estrutura } from './types';
+import type { Estrutura, PosicaoComItens } from './types';
+import { numFinito } from './utils';
 
 export interface Ponto2d {
   x: number;
@@ -46,6 +47,22 @@ export interface GalpaoLajeSpec {
   bounds: Caixa3dBounds;
 }
 
+export const MODULO_COMPRIMENTO_M = 2.3;
+export const ESPESSURA_LONGARINA_M = 0.1;
+
+export interface TrechoAlturaPrateleira {
+  inicioModulo: number;
+  fimModulo: number;
+  alturasAndaresCm: readonly number[];
+}
+
+export interface PrateleiraSegmento3d {
+  id: string;
+  bounds: Caixa3dBounds;
+  modulos: number;
+  alturasAndaresCm: readonly number[];
+}
+
 export interface PrateleiraLayoutSpec {
   id: string;
   estruturaId: string;
@@ -54,6 +71,9 @@ export interface PrateleiraLayoutSpec {
   galpao: 'G1' | 'G2';
   faixaColunas: string;
   andares: number;
+  modulos: number;
+  alturasAndaresCm: readonly number[];
+  trechosAltura?: readonly TrechoAlturaPrateleira[];
   vaosPadrao: number;
   orientacao: 'vertical' | 'horizontal';
   labelXFrac: number;
@@ -142,10 +162,12 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     galpao: 'G1',
     faixaColunas: 'A→F',
     andares: 5,
+    modulos: 6,
+    alturasAndaresCm: [80, 80, 80, 80, 80],
     vaosPadrao: 60,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 2.0, x1: 3.4, y0: 4.3, y1: 18.1, z0: 0, z1: 4.6 },
+    bounds: { x0: 2.0, x1: 3.4, y0: 4.3, y1: 18.1, z0: 0, z1: 4.4 },
   },
   {
     id: 'P2',
@@ -155,10 +177,12 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     galpao: 'G1',
     faixaColunas: 'A→F',
     andares: 5,
+    modulos: 6,
+    alturasAndaresCm: [80, 80, 80, 80, 80],
     vaosPadrao: 60,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 7.2, x1: 8.6, y0: 4.3, y1: 18.1, z0: 0, z1: 4.6 },
+    bounds: { x0: 7.2, x1: 8.6, y0: 4.3, y1: 18.1, z0: 0, z1: 4.4 },
   },
   {
     id: 'P3',
@@ -168,36 +192,47 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     galpao: 'G1',
     faixaColunas: 'G→A',
     andares: 5,
+    modulos: 7,
+    alturasAndaresCm: [82, 82, 82, 82, 82],
     vaosPadrao: 70,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 13.0, x1: 14.4, y0: 2.0, y1: 18.1, z0: 0, z1: 4.7 },
+    bounds: { x0: 13.0, x1: 14.4, y0: 2.0, y1: 18.1, z0: 0, z1: 4.5 },
   },
   {
     id: 'P4',
     estruturaId: 'g2_prateleira_4',
     codigoCurto: 'P4',
-    nomePadrao: 'P4 · A–D',
+    nomePadrao: 'P4 · A→D',
     galpao: 'G2',
-    faixaColunas: 'A–D',
+    faixaColunas: 'A→D',
     andares: 3,
+    modulos: 4,
+    alturasAndaresCm: [120, 120, 100],
     vaosPadrao: 24,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 8.4, x1: 9.8, y0: 24.7, y1: 33.9, z0: 0.55, z1: 4.05 },
+    bounds: { x0: 8.4, x1: 9.8, y0: 24.7, y1: 33.9, z0: 0.55, z1: 4.15 },
   },
   {
     id: 'P5',
     estruturaId: 'g2_prateleira_5',
     codigoCurto: 'P5',
-    nomePadrao: 'P5 · E–I',
+    nomePadrao: 'P5 · E→I',
     galpao: 'G2',
-    faixaColunas: 'E–I',
+    faixaColunas: 'E→I',
     andares: 3,
+    modulos: 5,
+    // E–G têm 2º andar de 87 cm; H–I têm 2º andar de 124 cm (desnível em trechosAltura)
+    alturasAndaresCm: [98, 87, 100],
+    trechosAltura: [
+      { inicioModulo: 0, fimModulo: 3, alturasAndaresCm: [98, 87, 100] },
+      { inicioModulo: 3, fimModulo: 5, alturasAndaresCm: [98, 124, 100] },
+    ],
     vaosPadrao: 30,
     orientacao: 'horizontal',
     labelXFrac: 0.5,
-    bounds: { x0: 10.2, x1: 21.7, y0: 33.5, y1: 34.9, z0: 0.55, z1: 3.75 },
+    bounds: { x0: 10.2, x1: 21.7, y0: 33.5, y1: 34.9, z0: 0.55, z1: 3.97 },
   },
   {
     id: 'P6',
@@ -207,10 +242,12 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     galpao: 'G2',
     faixaColunas: 'F→D',
     andares: 3,
+    modulos: 3,
+    alturasAndaresCm: [124, 124, 100],
     vaosPadrao: 18,
     orientacao: 'horizontal',
     labelXFrac: 0.28,
-    bounds: { x0: 14.6, x1: 21.5, y0: 27.9, y1: 29.3, z0: 0.55, z1: 4.05 },
+    bounds: { x0: 14.6, x1: 21.5, y0: 27.9, y1: 29.3, z0: 0.55, z1: 4.23 },
   },
   {
     id: 'P7',
@@ -220,10 +257,12 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     galpao: 'G2',
     faixaColunas: 'A→C',
     andares: 3,
+    modulos: 3,
+    alturasAndaresCm: [122, 122, 100],
     vaosPadrao: 18,
     orientacao: 'horizontal',
     labelXFrac: 0.72,
-    bounds: { x0: 14.6, x1: 21.5, y0: 26.2, y1: 27.6, z0: 0.55, z1: 4.05 },
+    bounds: { x0: 14.6, x1: 21.5, y0: 26.2, y1: 27.6, z0: 0.55, z1: 4.19 },
   },
   {
     id: 'P8',
@@ -231,14 +270,246 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     codigoCurto: 'P8',
     nomePadrao: 'P8 · Canto M→H',
     galpao: 'G2',
-    faixaColunas: 'M→H',
+    faixaColunas: 'M→H · sem K',
     andares: 3,
+    modulos: 5,
+    alturasAndaresCm: [120, 78, 100],
     vaosPadrao: 30,
     orientacao: 'horizontal',
     labelXFrac: 0.5,
-    bounds: { x0: 15.2, x1: 26.7, y0: 22.5, y1: 23.9, z0: 0.55, z1: 3.75 },
+    bounds: { x0: 15.2, x1: 26.7, y0: 22.5, y1: 23.9, z0: 0.55, z1: 3.73 },
   },
 ] as const;
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Soma as alturas reais dos andares em metros + espessura das longarinas entre níveis.
+ */
+export function calcularAlturaTotalPrateleiraM(
+  alturasAndaresCm: readonly number[],
+  espessuraLongarinaM = ESPESSURA_LONGARINA_M,
+): number {
+  if (!Array.isArray(alturasAndaresCm) || alturasAndaresCm.length === 0) return 0;
+  const beam = Number.isFinite(espessuraLongarinaM) && espessuraLongarinaM >= 0
+    ? espessuraLongarinaM
+    : ESPESSURA_LONGARINA_M;
+  let somaCm = 0;
+  for (const h of alturasAndaresCm) {
+    somaCm += Number.isFinite(h) && h > 0 ? h : 0;
+  }
+  const longarinas = Math.max(0, alturasAndaresCm.length - 1) * beam;
+  return round2(somaCm / 100 + longarinas);
+}
+
+/**
+ * Retorna as cotas Z (em metros) do centro de cada longarina horizontal entre andares.
+ */
+export function calcularCotasLongarinasZ(
+  z0: number,
+  alturasAndaresCm: readonly number[],
+  espessuraLongarinaM = ESPESSURA_LONGARINA_M,
+): number[] {
+  if (!Array.isArray(alturasAndaresCm) || alturasAndaresCm.length <= 1) return [];
+  const baseZ = Number.isFinite(z0) ? z0 : 0;
+  const beam = Number.isFinite(espessuraLongarinaM) && espessuraLongarinaM >= 0
+    ? espessuraLongarinaM
+    : ESPESSURA_LONGARINA_M;
+  const cotas: number[] = [];
+  let zAcum = baseZ;
+  for (let i = 0; i < alturasAndaresCm.length - 1; i += 1) {
+    const hM = Number.isFinite(alturasAndaresCm[i]) && alturasAndaresCm[i] > 0
+      ? alturasAndaresCm[i] / 100
+      : 0.8;
+    zAcum += hM;
+    cotas.push(round2(zAcum + beam * 0.5));
+    zAcum += beam;
+  }
+  return cotas;
+}
+
+/**
+ * Divide a prateleira em trechos físicos quando houver desnível real (ex.: P5 E–G vs H–I).
+ */
+export function segmentosPrateleira3d(spec: PrateleiraLayoutSpec): PrateleiraSegmento3d[] {
+  const b = spec.bounds;
+  if (!spec.trechosAltura || spec.trechosAltura.length === 0 || spec.modulos <= 0) {
+    return [
+      {
+        id: spec.id,
+        bounds: b,
+        modulos: spec.modulos,
+        alturasAndaresCm: spec.alturasAndaresCm,
+      },
+    ];
+  }
+
+  return spec.trechosAltura.map((t, idx) => {
+    const f0 = Math.max(0, Math.min(1, t.inicioModulo / spec.modulos));
+    const f1 = Math.max(f0, Math.min(1, t.fimModulo / spec.modulos));
+    const altTotal = calcularAlturaTotalPrateleiraM(t.alturasAndaresCm);
+    const bounds: Caixa3dBounds =
+      spec.orientacao === 'horizontal'
+        ? {
+            ...b,
+            x0: round2(b.x0 + (b.x1 - b.x0) * f0),
+            x1: round2(b.x0 + (b.x1 - b.x0) * f1),
+            z1: round2(b.z0 + altTotal),
+          }
+        : {
+            ...b,
+            y0: round2(b.y0 + (b.y1 - b.y0) * f0),
+            y1: round2(b.y0 + (b.y1 - b.y0) * f1),
+            z1: round2(b.z0 + altTotal),
+          };
+    return {
+      id: `${spec.id}-t${idx}`,
+      bounds,
+      modulos: Math.max(1, t.fimModulo - t.inicioModulo),
+      alturasAndaresCm: t.alturasAndaresCm,
+    };
+  });
+}
+
+export interface SlotGeo3d {
+  zBase: number;
+  zTrayTop: number;
+  altCm: number;
+}
+
+export interface ColunaGeo3d {
+  col: string;
+  x0: number;
+  x1: number;
+  depthCm: number;
+  maxZ: number;
+}
+
+export interface LayoutGeoPrateleira3d {
+  minAndar: number;
+  slotGeoPorColAndar: Map<string, SlotGeo3d>;
+  zBasePorAndar: Map<number, number>;
+  zTrayTopPorAndar: Map<number, number>;
+  altPorAndar: Map<number, number>;
+  totalZ: number;
+  xCols: ColunaGeo3d[];
+  totalX: number;
+  maxDepth: number;
+  vigaH: number;
+}
+
+/**
+ * Calcula a geometria real em cm de cada (coluna, andar) respeitando alturas distintas por trecho
+ * (ex.: P5 E–G 87 cm vs H–I 124 cm) e a ordem real das colunas recebida.
+ */
+export function calcularLayoutPrateleira3d(
+  colunas: readonly string[],
+  andares: readonly number[],
+  posicoes: ReadonlyArray<PosicaoComItens>,
+  estradoComprimentoCm = 120,
+  vigaH = 8,
+): LayoutGeoPrateleira3d {
+  const allAsc = [...andares].sort((a, b) => a - b);
+  const minAndar = allAsc[0] ?? 1;
+  const slotGeoPorColAndar = new Map<string, SlotGeo3d>();
+  const zBasePorAndar = new Map<number, number>();
+  const zTrayTopPorAndar = new Map<number, number>();
+  const altPorAndar = new Map<number, number>();
+
+  const depthEstRaw = numFinito(estradoComprimentoCm, 120);
+  let maxDepth = depthEstRaw > 0 ? depthEstRaw : 120;
+  const gapCol = 10;
+  const xCols: ColunaGeo3d[] = [];
+  let xAcum = 0;
+  let totalZ = 80;
+
+  for (const col of colunas) {
+    const colSlots = posicoes.filter((p) => p.coluna === col);
+    const firstAndar = colSlots[0]?.andar;
+    const slotsUmAndar = colSlots.filter((p) => p.andar === firstAndar);
+    const colWidth =
+      slotsUmAndar.reduce((acc, p) => {
+        const w = numFinito(p.larguraCm, 100);
+        return acc + (w > 0 ? w : 100);
+      }, 0) || 200;
+
+    let colDepth = maxDepth;
+    for (const s of colSlots) {
+      const compS = numFinito(s.comprimentoCm, 0);
+      if (compS > colDepth) colDepth = compS;
+      if (compS > maxDepth) maxDepth = compS;
+    }
+
+    let zAcum = 0;
+    for (const a of allAsc) {
+      const slotsColAndar = colSlots.filter((p) => p.andar === a);
+      const ref = slotsColAndar[0] ?? posicoes.find((p) => p.andar === a);
+      const hMax = slotsColAndar.reduce((best, p) => {
+        const hv = numFinito(p.alturaCm, 0);
+        return hv > best ? hv : best;
+      }, 0);
+      const hRaw = hMax > 0 ? hMax : numFinito(ref?.alturaCm, 74);
+      const h = hRaw > 0 ? hRaw : 74;
+      const ehChao = a === minAndar;
+      const trayTop = ehChao ? zAcum : zAcum + vigaH;
+
+      slotGeoPorColAndar.set(`${col}:${a}`, {
+        zBase: zAcum,
+        zTrayTop: trayTop,
+        altCm: h,
+      });
+
+      if (!zBasePorAndar.has(a)) zBasePorAndar.set(a, zAcum);
+      if (!zTrayTopPorAndar.has(a)) zTrayTopPorAndar.set(a, trayTop);
+      if (!altPorAndar.has(a)) altPorAndar.set(a, h);
+
+      zAcum = trayTop + h;
+    }
+
+    if (zAcum > totalZ) totalZ = zAcum;
+    xCols.push({
+      col,
+      x0: xAcum,
+      x1: xAcum + colWidth,
+      depthCm: colDepth,
+      maxZ: zAcum,
+    });
+    xAcum += colWidth + gapCol;
+  }
+
+  // Fallback para chamadas sem colunas
+  if (colunas.length === 0) {
+    let zAcum = 0;
+    for (const a of allAsc) {
+      const ref = posicoes.find((p) => p.andar === a);
+      const hRaw = numFinito(ref?.alturaCm, 74);
+      const h = hRaw > 0 ? hRaw : 74;
+      const ehChao = a === minAndar;
+      const trayTop = ehChao ? zAcum : zAcum + vigaH;
+      zBasePorAndar.set(a, zAcum);
+      zTrayTopPorAndar.set(a, trayTop);
+      altPorAndar.set(a, h);
+      zAcum = trayTop + h;
+    }
+    totalZ = Math.max(80, zAcum);
+  }
+
+  const totalX = Math.max(120, xAcum - gapCol);
+  return {
+    minAndar,
+    slotGeoPorColAndar,
+    zBasePorAndar,
+    zTrayTopPorAndar,
+    altPorAndar,
+    totalZ,
+    xCols,
+    totalX,
+    maxDepth,
+    vigaH,
+  };
+}
 
 export function normalizarYawDeg(yawDeg: number): number {
   if (!Number.isFinite(yawDeg)) return 0;

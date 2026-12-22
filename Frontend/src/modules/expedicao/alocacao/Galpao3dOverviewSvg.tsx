@@ -9,6 +9,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   calcularFitGalpao3d,
+  calcularCotasLongarinasZ,
   clampCameraGalpao3d,
   corOcupacaoHsl,
   facesVisiveisPorCamera,
@@ -16,6 +17,7 @@ import {
   ordenarBlocosCamera,
   projetarCamera3d,
   resolverEstruturaParaSpec,
+  segmentosPrateleira3d,
   type Caixa3dBounds,
   type CameraGalpao3d,
   type FacesVisiveisCamera,
@@ -162,31 +164,13 @@ const PrateleiraIso3d = React.memo(function PrateleiraIso3d({
     : `${spec.nomePadrao}: estrutura não cadastrada.`;
 
   const b = spec.bounds;
-  const altura = b.z1 - b.z0;
+  const segmentos = ordenarBlocosCamera(segmentosPrateleira3d(spec), camera);
   const fillRatio =
     cadastrada && ocupPos > 0 ? Math.max(0.08, Math.min(1, pct / 100)) : 0;
-  const zFill = b.z0 + altura * fillRatio;
 
   const strokeAtivo = ativaHover ? 'hsl(240 6% 10%)' : paleta.stroke;
   const strokeW = ativaHover ? 2 : 1.1;
   const dash = cadastrada ? undefined : '4 3';
-
-  const xVis = faces.xFace === 'x1' ? b.x1 : b.x0;
-  const xOpp = faces.xFace === 'x1' ? b.x0 : b.x1;
-  const yVis = faces.yFace === 'y1' ? b.y1 : b.y0;
-  const yOpp = faces.yFace === 'y1' ? b.y0 : b.y1;
-
-  const niveisAndar: Array<{ a: Ponto2d; b: Ponto2d; c: Ponto2d }> = [];
-  for (let k = 1; k < spec.andares; k += 1) {
-    const zk = b.z0 + (altura * k) / spec.andares;
-    niveisAndar.push({
-      a: projetarCamera3d({ x: xVis, y: yOpp, z: zk }, camera, fit),
-      b: projetarCamera3d({ x: xVis, y: yVis, z: zk }, camera, fit),
-      c: projetarCamera3d({ x: xOpp, y: yVis, z: zk }, camera, fit),
-    });
-  }
-
-  const { top, ySide, xSide } = facesPoligonosCaixa(b, camera, fit, faces);
 
   return (
     <g
@@ -214,87 +198,161 @@ const PrateleiraIso3d = React.memo(function PrateleiraIso3d({
         }
       }}
     >
-      {fillRatio > 0 ? (
-        <>
-          <CaixaIso3d
-            bounds={b}
-            camera={camera}
-            fit={fit}
-            faces={faces}
-            topFill={paleta.shellTop}
-            frontFill={paleta.shellFront}
-            sideFill={paleta.shellSide}
-            stroke="none"
-            opacity={0.72}
-          />
-          <CaixaIso3d
-            bounds={{ ...b, z1: zFill }}
-            camera={camera}
-            fit={fit}
-            faces={faces}
-            topFill={paleta.top}
-            frontFill={paleta.front}
-            sideFill={paleta.side}
-            stroke={paleta.stroke}
-            strokeWidth={0.75}
-          />
-        </>
-      ) : (
-        <CaixaIso3d
-          bounds={b}
-          camera={camera}
-          fit={fit}
-          faces={faces}
-          topFill={paleta.top}
-          frontFill={paleta.front}
-          sideFill={paleta.side}
-          stroke="none"
-          opacity={cadastrada ? 0.92 : 0.6}
-        />
-      )}
+      {segmentos.map((seg) => {
+        const sb = seg.bounds;
+        const segAltura = sb.z1 - sb.z0;
+        const zFill = sb.z0 + segAltura * fillRatio;
 
-      {/* Linhas horizontais dos andares (5 em G1, 3 em G2) */}
-      {niveisAndar.map((ln, idx) => (
-        <polyline
-          key={`${spec.id}-lvl-${idx}`}
-          points={polyStr([ln.a, ln.b, ln.c])}
-          fill="none"
-          stroke={ativaHover ? 'hsl(240 6% 24%)' : paleta.shellStroke}
-          strokeWidth={0.8}
-          strokeDasharray={dash}
-          opacity={cadastrada ? 0.78 : 0.55}
-          className="pointer-events-none"
-        />
-      ))}
+        const xVis = faces.xFace === 'x1' ? sb.x1 : sb.x0;
+        const xOpp = faces.xFace === 'x1' ? sb.x0 : sb.x1;
+        const yVis = faces.yFace === 'y1' ? sb.y1 : sb.y0;
+        const yOpp = faces.yFace === 'y1' ? sb.y0 : sb.y1;
 
-      {/* Contorno externo da prateleira */}
-      <polygon
-        points={polyStr(xSide)}
-        fill="none"
-        stroke={strokeAtivo}
-        strokeWidth={strokeW}
-        strokeDasharray={dash}
-        strokeLinejoin="round"
-        className="pointer-events-none"
-      />
-      <polygon
-        points={polyStr(ySide)}
-        fill="none"
-        stroke={strokeAtivo}
-        strokeWidth={strokeW}
-        strokeDasharray={dash}
-        strokeLinejoin="round"
-        className="pointer-events-none"
-      />
-      <polygon
-        points={polyStr(top)}
-        fill="none"
-        stroke={strokeAtivo}
-        strokeWidth={strokeW}
-        strokeDasharray={dash}
-        strokeLinejoin="round"
-        className="pointer-events-none"
-      />
+        const cotasZ = calcularCotasLongarinasZ(sb.z0, seg.alturasAndaresCm);
+        const niveisAndar = cotasZ.map((zk) => ({
+          a: projetarCamera3d({ x: xVis, y: yOpp, z: zk }, camera, fit),
+          b: projetarCamera3d({ x: xVis, y: yVis, z: zk }, camera, fit),
+          c: projetarCamera3d({ x: xOpp, y: yVis, z: zk }, camera, fit),
+        }));
+
+        const montantes: Array<{
+          base: Ponto2d;
+          topo: Ponto2d;
+          topoOpp: Ponto2d;
+        }> = [];
+        for (let m = 1; m < seg.modulos; m += 1) {
+          const frac = m / seg.modulos;
+          if (spec.orientacao === 'vertical') {
+            const ym = sb.y0 + (sb.y1 - sb.y0) * frac;
+            montantes.push({
+              base: projetarCamera3d({ x: xVis, y: ym, z: sb.z0 }, camera, fit),
+              topo: projetarCamera3d({ x: xVis, y: ym, z: sb.z1 }, camera, fit),
+              topoOpp: projetarCamera3d({ x: xOpp, y: ym, z: sb.z1 }, camera, fit),
+            });
+          } else {
+            const xm = sb.x0 + (sb.x1 - sb.x0) * frac;
+            montantes.push({
+              base: projetarCamera3d({ x: xm, y: yVis, z: sb.z0 }, camera, fit),
+              topo: projetarCamera3d({ x: xm, y: yVis, z: sb.z1 }, camera, fit),
+              topoOpp: projetarCamera3d({ x: xm, y: yOpp, z: sb.z1 }, camera, fit),
+            });
+          }
+        }
+
+        const { top, ySide, xSide } = facesPoligonosCaixa(sb, camera, fit, faces);
+
+        return (
+          <g key={seg.id}>
+            {fillRatio > 0 ? (
+              <>
+                <CaixaIso3d
+                  bounds={sb}
+                  camera={camera}
+                  fit={fit}
+                  faces={faces}
+                  topFill={paleta.shellTop}
+                  frontFill={paleta.shellFront}
+                  sideFill={paleta.shellSide}
+                  stroke="none"
+                  opacity={0.72}
+                />
+                <CaixaIso3d
+                  bounds={{ ...sb, z1: zFill }}
+                  camera={camera}
+                  fit={fit}
+                  faces={faces}
+                  topFill={paleta.top}
+                  frontFill={paleta.front}
+                  sideFill={paleta.side}
+                  stroke={paleta.stroke}
+                  strokeWidth={0.75}
+                />
+              </>
+            ) : (
+              <CaixaIso3d
+                bounds={sb}
+                camera={camera}
+                fit={fit}
+                faces={faces}
+                topFill={paleta.top}
+                frontFill={paleta.front}
+                sideFill={paleta.side}
+                stroke="none"
+                opacity={cadastrada ? 0.92 : 0.6}
+              />
+            )}
+
+            {/* Montantes verticais dividindo exatamente nos spec.modulos */}
+            {montantes.map((mt, idx) => (
+              <g key={`${seg.id}-mt-${idx}`} className="pointer-events-none">
+                <line
+                  x1={mt.base.x}
+                  y1={mt.base.y}
+                  x2={mt.topo.x}
+                  y2={mt.topo.y}
+                  stroke={ativaHover ? 'hsl(240 6% 24%)' : paleta.shellStroke}
+                  strokeWidth={0.75}
+                  strokeDasharray={dash}
+                  opacity={cadastrada ? 0.68 : 0.45}
+                />
+                <line
+                  x1={mt.topo.x}
+                  y1={mt.topo.y}
+                  x2={mt.topoOpp.x}
+                  y2={mt.topoOpp.y}
+                  stroke={ativaHover ? 'hsl(240 6% 24%)' : paleta.shellStroke}
+                  strokeWidth={0.65}
+                  strokeDasharray={dash}
+                  opacity={cadastrada ? 0.38 : 0.25}
+                />
+              </g>
+            ))}
+
+            {/* Longarinas horizontais nas alturas reais acumuladas (alturasAndaresCm) */}
+            {niveisAndar.map((ln, idx) => (
+              <polyline
+                key={`${seg.id}-lvl-${idx}`}
+                points={polyStr([ln.a, ln.b, ln.c])}
+                fill="none"
+                stroke={ativaHover ? 'hsl(240 6% 24%)' : paleta.shellStroke}
+                strokeWidth={0.85}
+                strokeDasharray={dash}
+                opacity={cadastrada ? 0.82 : 0.55}
+                className="pointer-events-none"
+              />
+            ))}
+
+            {/* Contorno externo da prateleira */}
+            <polygon
+              points={polyStr(xSide)}
+              fill="none"
+              stroke={strokeAtivo}
+              strokeWidth={strokeW}
+              strokeDasharray={dash}
+              strokeLinejoin="round"
+              className="pointer-events-none"
+            />
+            <polygon
+              points={polyStr(ySide)}
+              fill="none"
+              stroke={strokeAtivo}
+              strokeWidth={strokeW}
+              strokeDasharray={dash}
+              strokeLinejoin="round"
+              className="pointer-events-none"
+            />
+            <polygon
+              points={polyStr(top)}
+              fill="none"
+              stroke={strokeAtivo}
+              strokeWidth={strokeW}
+              strokeDasharray={dash}
+              strokeLinejoin="round"
+              className="pointer-events-none"
+            />
+          </g>
+        );
+      })}
     </g>
   );
 });

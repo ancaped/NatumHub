@@ -13,6 +13,11 @@ import {
   type CoresItem3d,
   type LayoutVao3d,
 } from './caixas3d';
+import {
+  calcularLayoutPrateleira3d,
+  type ColunaGeo3d,
+  type LayoutGeoPrateleira3d,
+} from './galpao3dLayout';
 import type {
   Caixa,
   Estrutura,
@@ -52,16 +57,12 @@ interface Fit3d {
   lblX: number;
 }
 
-interface LayoutGeo3d {
-  minAndar: number;
-  zBasePorAndar: Map<number, number>;
-  zTrayTopPorAndar: Map<number, number>;
-  altPorAndar: Map<number, number>;
-  totalZ: number;
-  xCols: Array<{ col: string; x0: number; x1: number; depthCm: number }>;
-  totalX: number;
-  maxDepth: number;
-  vigaH: number;
+interface PostGeo3d {
+  x: number;
+  zMin: number;
+  zMax: number;
+  braceCol?: string;
+  isEnd: boolean;
 }
 
 interface VaoCache3d {
@@ -316,12 +317,12 @@ interface PrateleiraSvgCenaProps {
   produtosNoFiltro: Set<string> | null;
   zoomMobile: 'inteira' | 'ampliar';
   modoQtd: 'estoque' | 'fisico' | 'capacidade';
-  layoutGeo: LayoutGeo3d;
+  layoutGeo: LayoutGeoPrateleira3d;
   zViewMin: number;
   zViewMax: number;
   fit: Fit3d;
-  colsOrdered: Array<{ col: string; x0: number; x1: number; depthCm: number }>;
-  postXs: number[];
+  colsOrdered: ColunaGeo3d[];
+  postsOrdered: PostGeo3d[];
   layoutsPorVao: Map<string, VaoCache3d>;
   onSelectPosicao: (pos: PosicaoComItens) => void;
   onSlotHover: (
@@ -348,13 +349,15 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
   zViewMax,
   fit,
   colsOrdered,
-  postXs,
+  postsOrdered,
   layoutsPorVao,
   onSelectPosicao,
   onSlotHover,
 }: PrateleiraSvgCenaProps) {
   const postThick = 7;
   const beamThick = layoutGeo.vigaH;
+  const colIndexPorNome = new Map(layoutGeo.xCols.map((c, idx) => [c.col, idx]));
+  const leftColName = layoutGeo.xCols[0]?.col;
 
   return (
     <svg
@@ -383,9 +386,9 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
       )}
 
       {/* Montantes traseiros azuis + diagonais laterais */}
-      {postXs.map((px, i) => {
-        const pBase = toPtFit(px, layoutGeo.maxDepth, zViewMin, dirSign, fit);
-        const pTop = toPtFit(px, layoutGeo.maxDepth, zViewMax, dirSign, fit);
+      {postsOrdered.map((post, i) => {
+        const pBase = toPtFit(post.x, layoutGeo.maxDepth, post.zMin, dirSign, fit);
+        const pTop = toPtFit(post.x, layoutGeo.maxDepth, post.zMax, dirSign, fit);
         return (
           <g key={`post-back-${i}`}>
             <line
@@ -396,14 +399,17 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
               stroke="hsl(225.9 70.7% 40.2%)"
               strokeWidth={2.6}
             />
-            {(i === 0 || i === postXs.length - 1) &&
+            {post.isEnd &&
               andaresAsc.map((a) => {
-                const zb = layoutGeo.zBasePorAndar.get(a) ?? 0;
-                const h = layoutGeo.altPorAndar.get(a) ?? 74;
-                const f1 = toPtFit(px, 0, zb, dirSign, fit);
-                const b2 = toPtFit(px, layoutGeo.maxDepth, zb + h, dirSign, fit);
-                const b1 = toPtFit(px, layoutGeo.maxDepth, zb, dirSign, fit);
-                const f2 = toPtFit(px, 0, zb + h, dirSign, fit);
+                const slotG = post.braceCol
+                  ? layoutGeo.slotGeoPorColAndar.get(`${post.braceCol}:${a}`)
+                  : undefined;
+                const zb = slotG?.zBase ?? layoutGeo.zBasePorAndar.get(a) ?? 0;
+                const h = slotG?.altCm ?? layoutGeo.altPorAndar.get(a) ?? 74;
+                const f1 = toPtFit(post.x, 0, zb, dirSign, fit);
+                const b2 = toPtFit(post.x, layoutGeo.maxDepth, zb + h, dirSign, fit);
+                const b1 = toPtFit(post.x, layoutGeo.maxDepth, zb, dirSign, fit);
+                const f2 = toPtFit(post.x, 0, zb + h, dirSign, fit);
                 return (
                   <g key={`brace-${i}-${a}`} opacity={0.48}>
                     <line x1={f1.x} y1={f1.y} x2={b2.x} y2={b2.y} stroke="hsl(224.3 76.3% 48%)" strokeWidth={1} />
@@ -415,348 +421,362 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
         );
       })}
 
-      {/* Andares (de baixo para cima; Andar 1 direto no chão sem longarina) */}
-      {andaresAsc.map((andar) => {
-        const zFloor = layoutGeo.zBasePorAndar.get(andar) ?? 0;
-        const zTrayTop = layoutGeo.zTrayTopPorAndar.get(andar) ?? zFloor;
-        const ehChao = andar === layoutGeo.minAndar;
-        const altVao = layoutGeo.altPorAndar.get(andar) ?? 74;
-        const posAndar = posicoes.filter((p) => p.andar === andar);
-        const refPos = posAndar[0];
-        const acessoTxt =
-          numFinito(refPos?.cotaBaseCm, zFloor) < 120 ? 'Manual' : 'Empilhadeira';
-
-        const pLbl = toPtFit(-20, 0, zFloor + altVao * 0.45, dirSign, fit);
+      {/* Colunas (ordem de oclusão) e andares (de baixo para cima) */}
+      {colsOrdered.map((colMeta) => {
+        const colIdx = colIndexPorNome.get(colMeta.col) ?? 0;
+        const beamX0 = colIdx <= 0 ? 0 : colMeta.x0 - 10;
+        const beamW = colMeta.x1 - beamX0;
 
         return (
-          <g key={`andar-3d-${andar}`}>
-            {!ehChao && (
-              <Box3D
-                x={0}
-                y={layoutGeo.maxDepth - 6}
-                z={zFloor}
-                dx={layoutGeo.totalX}
-                dy={6}
-                dz={beamThick}
-                colors={{
-                  top: 'hsl(32.1 94.6% 43.7%)',
-                  front: 'hsl(26 90.5% 37.1%)',
-                  side: 'hsl(22.7 82.5% 31.4%)',
-                  stroke: 'hsl(21.7 77.8% 26.5%)',
-                }}
-                dirSign={dirSign}
-                fit={fit}
-                strokeWidth={0.5}
-              />
-            )}
-
-            {colsOrdered.map((colMeta) => {
+          <g key={`col-3d-${colMeta.col}`}>
+            {andaresAsc.map((andar) => {
+              const slotGeo = layoutGeo.slotGeoPorColAndar.get(`${colMeta.col}:${andar}`);
+              const zFloor = slotGeo?.zBase ?? layoutGeo.zBasePorAndar.get(andar) ?? 0;
+              const zTrayTop = slotGeo?.zTrayTop ?? layoutGeo.zTrayTopPorAndar.get(andar) ?? zFloor;
+              const ehChao = andar === layoutGeo.minAndar;
+              const altVao = slotGeo?.altCm ?? layoutGeo.altPorAndar.get(andar) ?? 74;
+              const posAndar = posicoes.filter((p) => p.andar === andar);
               const slots = posAndar
                 .filter((p) => p.coluna === colMeta.col)
                 .sort((a, b) => (dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel));
+              const refPos = slots[0] ?? posAndar[0];
+              const acessoTxt =
+                numFinito(refPos?.cotaBaseCm, zFloor) < 120 ? 'Manual' : 'Empilhadeira';
 
               const totalColWidth = colMeta.x1 - colMeta.x0;
               const slotCount = Math.max(1, slots.length);
               const slotW = totalColWidth / slotCount;
 
-              return slots.map((pos, sIdx) => {
-                const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
-                const sx = colMeta.x0 + orderIdx * slotW;
-                const casaBusca =
-                  termo !== '' &&
-                  (pos.codigo.toLowerCase().includes(termo) ||
-                    (pos.etiquetaLivre ?? '').toLowerCase().includes(termo) ||
-                    (pos.reservaMotivo ?? '').toLowerCase().includes(termo) ||
-                    pos.itens.some(
-                      (it) =>
-                        it.produtoCodigo.toLowerCase().includes(termo) ||
-                        it.produtoDescricao.toLowerCase().includes(termo),
-                    ));
-                const apagadoBusca = termo !== '' && !casaBusca;
-                const apagadoLinha =
-                  produtosNoFiltro !== null &&
-                  !pos.itens.some((it) => produtosNoFiltro.has(it.produtoCodigo));
-                const opVao = apagadoBusca ? 0.25 : apagadoLinha ? 0.18 : 1;
-
-                const {
-                  pctMisto,
-                  alturaMistoCm: altMisto,
-                  ehMistoVazio: slotMistoVazio,
-                  ehReservadoVazio: slotReservadoVazio,
-                } = resumoTipoOcupacaoVao(pos, PALETE_H);
-                const compPosRaw = numFinito(pos.comprimentoCm, 120);
-                const compPos = compPosRaw > 0 ? compPosRaw : 120;
-                const pesoComPalete = numFinito(pos.pesoTotalComPaleteKg, 0);
-                const pesoTxt =
-                  pesoComPalete > 0
-                    ? ` · ~${Math.round(pesoComPalete)} kg`
-                    : '';
-                const foraMedicao = ehVaoForaMedicaoReal(pos);
-                const pCodigo = toPtFit(sx + slotW * 0.24, 4, zTrayTop + 3, dirSign, fit);
-                const pMistoLbl = toPtFit(sx + slotW * 0.5, 4, zTrayTop + PALETE_H + altMisto * 0.5, dirSign, fit);
-                const pResLbl = toPtFit(sx + slotW * 0.5, compPos * 0.32, zTrayTop + 4, dirSign, fit);
-                const cachedVao = layoutsPorVao.get(pos.id);
-
-                return (
-                  <g
-                    key={pos.id}
-                    data-slot={pos.codigo}
-                    onClick={() => onSelectPosicao(pos)}
-                    onMouseEnter={(e) => onSlotHover(e, pos, acessoTxt)}
-                    className="cursor-pointer"
-                    opacity={opVao}
-                  >
-                    <title>
-                      {`Vão ${pos.codigo} · ${nivelUnico ? 'Pátio' : `Andar ${pos.andar}`} (${acessoTxt}) · ${
-                        slotMistoVazio
-                          ? `Palete Misto ~${numFinito(pctMisto).toFixed(0)}%${pos.etiquetaLivre ? ` (${pos.etiquetaLivre})` : ''}`
-                          : slotReservadoVazio
-                            ? `Reservado${pos.reservaMotivo ? `: ${pos.reservaMotivo}` : ''}`
-                            : `${numFinito(pos.larguraOcupadaCm).toFixed(0)}/${numFinito(pos.larguraCm)}cm · ${numFinito(pos.totalCaixas)} cx${pesoTxt}`
-                      }${foraMedicao ? ' · Fora da medição real' : ''}`}
-                    </title>
-
-                    <polygon
-                      points={polyStr([
-                        toPtFit(sx + 1, 2, zTrayTop, dirSign, fit),
-                        toPtFit(sx + slotW - 1, 2, zTrayTop, dirSign, fit),
-                        toPtFit(sx + slotW - 1, compPos, zTrayTop, dirSign, fit),
-                        toPtFit(sx + 1, compPos, zTrayTop, dirSign, fit),
-                      ])}
-                      fill={
-                        pos.temEstouro
-                          ? 'hsl(0 85.7% 97.3%)'
-                          : casaBusca || slotReservadoVazio || foraMedicao
-                            ? 'hsl(48 96.5% 88.8%)'
-                            : 'hsl(0 0% 100%)'
-                      }
-                      fillOpacity={
-                        slotReservadoVazio || foraMedicao
-                          ? 0.72
-                          : pos.itens.length > 0 || slotMistoVazio
-                            ? 0.45
-                            : 0.28
-                      }
-                      stroke={
-                        casaBusca
-                          ? 'hsl(240 5.9% 10%)'
-                          : slotReservadoVazio || foraMedicao
-                            ? 'hsl(32.1 94.6% 43.7%)'
-                            : pos.compartilhadoFracionado
-                              ? 'hsl(240 3.8% 46.1%)'
-                              : 'hsl(240 4.9% 83.9%)'
-                      }
-                      strokeWidth={casaBusca ? 1.8 : slotReservadoVazio || foraMedicao ? 1.1 : 0.65}
-                      strokeDasharray={
-                        slotReservadoVazio || foraMedicao
-                          ? '3 2'
-                          : pos.compartilhadoFracionado
-                            ? '2 2'
-                            : undefined
-                      }
+              return (
+                <g key={`cel-${colMeta.col}-${andar}`}>
+                  {!ehChao && (
+                    <Box3D
+                      x={beamX0}
+                      y={layoutGeo.maxDepth - 6}
+                      z={zFloor}
+                      dx={beamW}
+                      dy={6}
+                      dz={beamThick}
+                      colors={{
+                        top: 'hsl(32.1 94.6% 43.7%)',
+                        front: 'hsl(26 90.5% 37.1%)',
+                        side: 'hsl(22.7 82.5% 31.4%)',
+                        stroke: 'hsl(21.7 77.8% 26.5%)',
+                      }}
+                      dirSign={dirSign}
+                      fit={fit}
+                      strokeWidth={0.5}
                     />
+                  )}
 
-                    {slotMistoVazio ? (
-                      <>
-                        <Palete3D
-                          x={sx + 3}
-                          y={4}
-                          z={zTrayTop}
-                          dx={Math.max(20, slotW - 6)}
-                          dy={Math.max(40, compPos - 8)}
-                          dz={PALETE_H}
-                          dirSign={dirSign}
-                          fit={fit}
-                          detalhado={emFoco}
+                  {slots.map((pos, sIdx) => {
+                    const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
+                    const sx = colMeta.x0 + orderIdx * slotW;
+                    const casaBusca =
+                      termo !== '' &&
+                      (pos.codigo.toLowerCase().includes(termo) ||
+                        (pos.etiquetaLivre ?? '').toLowerCase().includes(termo) ||
+                        (pos.reservaMotivo ?? '').toLowerCase().includes(termo) ||
+                        pos.itens.some(
+                          (it) =>
+                            it.produtoCodigo.toLowerCase().includes(termo) ||
+                            it.produtoDescricao.toLowerCase().includes(termo),
+                        ));
+                    const apagadoBusca = termo !== '' && !casaBusca;
+                    const apagadoLinha =
+                      produtosNoFiltro !== null &&
+                      !pos.itens.some((it) => produtosNoFiltro.has(it.produtoCodigo));
+                    const opVao = apagadoBusca ? 0.25 : apagadoLinha ? 0.18 : 1;
+
+                    const {
+                      pctMisto,
+                      alturaMistoCm: altMisto,
+                      ehMistoVazio: slotMistoVazio,
+                      ehReservadoVazio: slotReservadoVazio,
+                    } = resumoTipoOcupacaoVao(pos, PALETE_H);
+                    const compPosRaw = numFinito(pos.comprimentoCm, 120);
+                    const compPos = compPosRaw > 0 ? compPosRaw : 120;
+                    const pesoComPalete = numFinito(pos.pesoTotalComPaleteKg, 0);
+                    const pesoTxt =
+                      pesoComPalete > 0
+                        ? ` · ~${Math.round(pesoComPalete)} kg`
+                        : '';
+                    const foraMedicao = ehVaoForaMedicaoReal(pos);
+                    const pCodigo = toPtFit(sx + slotW * 0.24, 4, zTrayTop + 3, dirSign, fit);
+                    const pMistoLbl = toPtFit(sx + slotW * 0.5, 4, zTrayTop + PALETE_H + altMisto * 0.5, dirSign, fit);
+                    const pResLbl = toPtFit(sx + slotW * 0.5, compPos * 0.32, zTrayTop + 4, dirSign, fit);
+                    const cachedVao = layoutsPorVao.get(pos.id);
+
+                    return (
+                      <g
+                        key={pos.id}
+                        data-slot={pos.codigo}
+                        onClick={() => onSelectPosicao(pos)}
+                        onMouseEnter={(e) => onSlotHover(e, pos, acessoTxt)}
+                        className="cursor-pointer"
+                        opacity={opVao}
+                      >
+                        <title>
+                          {`Vão ${pos.codigo} · ${nivelUnico ? 'Pátio' : `Andar ${pos.andar}`} (${acessoTxt}) · ${
+                            slotMistoVazio
+                              ? `Palete Misto ~${numFinito(pctMisto).toFixed(0)}%${pos.etiquetaLivre ? ` (${pos.etiquetaLivre})` : ''}`
+                              : slotReservadoVazio
+                                ? `Reservado${pos.reservaMotivo ? `: ${pos.reservaMotivo}` : ''}`
+                                : `${numFinito(pos.larguraOcupadaCm).toFixed(0)}/${numFinito(pos.larguraCm)}cm · ${numFinito(pos.totalCaixas)} cx${pesoTxt}`
+                          }${foraMedicao ? ' · Fora da medição real' : ''}`}
+                        </title>
+
+                        <polygon
+                          points={polyStr([
+                            toPtFit(sx + 1, 2, zTrayTop, dirSign, fit),
+                            toPtFit(sx + slotW - 1, 2, zTrayTop, dirSign, fit),
+                            toPtFit(sx + slotW - 1, compPos, zTrayTop, dirSign, fit),
+                            toPtFit(sx + 1, compPos, zTrayTop, dirSign, fit),
+                          ])}
+                          fill={
+                            pos.temEstouro
+                              ? 'hsl(0 85.7% 97.3%)'
+                              : casaBusca || slotReservadoVazio || foraMedicao
+                                ? 'hsl(48 96.5% 88.8%)'
+                                : 'hsl(0 0% 100%)'
+                          }
+                          fillOpacity={
+                            slotReservadoVazio || foraMedicao
+                              ? 0.72
+                              : pos.itens.length > 0 || slotMistoVazio
+                                ? 0.45
+                                : 0.28
+                          }
+                          stroke={
+                            casaBusca
+                              ? 'hsl(240 5.9% 10%)'
+                              : slotReservadoVazio || foraMedicao
+                                ? 'hsl(32.1 94.6% 43.7%)'
+                                : pos.compartilhadoFracionado
+                                  ? 'hsl(240 3.8% 46.1%)'
+                                  : 'hsl(240 4.9% 83.9%)'
+                          }
+                          strokeWidth={casaBusca ? 1.8 : slotReservadoVazio || foraMedicao ? 1.1 : 0.65}
+                          strokeDasharray={
+                            slotReservadoVazio || foraMedicao
+                              ? '3 2'
+                              : pos.compartilhadoFracionado
+                                ? '2 2'
+                                : undefined
+                          }
                         />
-                        <Box3D
-                          x={sx + 8}
-                          y={10}
-                          z={zTrayTop + PALETE_H}
-                          dx={Math.max(16, slotW - 16)}
-                          dy={Math.max(24, compPos - 20)}
-                          dz={altMisto}
-                          colors={{
-                            top: 'hsl(20 5.9% 90%)',
-                            front: 'hsl(24 5.7% 82.9%)',
-                            side: 'hsl(24 5.4% 63.9%)',
-                            stroke: 'hsl(33.3 5.5% 32.4%)',
-                          }}
-                          dirSign={dirSign}
-                          fit={fit}
-                          strokeWidth={0.65}
-                          opacity={0.94}
-                        />
+
+                        {slotMistoVazio ? (
+                          <>
+                            <Palete3D
+                              x={sx + 3}
+                              y={4}
+                              z={zTrayTop}
+                              dx={Math.max(20, slotW - 6)}
+                              dy={Math.max(40, compPos - 8)}
+                              dz={PALETE_H}
+                              dirSign={dirSign}
+                              fit={fit}
+                              detalhado={emFoco}
+                            />
+                            <Box3D
+                              x={sx + 8}
+                              y={10}
+                              z={zTrayTop + PALETE_H}
+                              dx={Math.max(16, slotW - 16)}
+                              dy={Math.max(24, compPos - 20)}
+                              dz={altMisto}
+                              colors={{
+                                top: 'hsl(20 5.9% 90%)',
+                                front: 'hsl(24 5.7% 82.9%)',
+                                side: 'hsl(24 5.4% 63.9%)',
+                                stroke: 'hsl(33.3 5.5% 32.4%)',
+                              }}
+                              dirSign={dirSign}
+                              fit={fit}
+                              strokeWidth={0.65}
+                              opacity={0.94}
+                            />
+                            <text
+                              x={pMistoLbl.x}
+                              y={pMistoLbl.y}
+                              textAnchor="middle"
+                              fontSize={6.5}
+                              fontFamily="ui-monospace, monospace"
+                              fontWeight={700}
+                              fill="hsl(12 6.5% 15.1%)"
+                              className="pointer-events-none"
+                            >
+                              MISTO
+                            </text>
+                          </>
+                        ) : slotReservadoVazio ? (
+                          <text
+                            x={pResLbl.x}
+                            y={pResLbl.y}
+                            textAnchor="middle"
+                            fontSize={7.2}
+                            fontFamily="ui-monospace, monospace"
+                            fontWeight={700}
+                            fill="hsl(26 90.5% 37.1%)"
+                            className="pointer-events-none"
+                          >
+                            {!emFoco ? `${pos.codigo} · RES` : 'RESERVADO'}
+                          </text>
+                        ) : pos.itens.length === 0 ? (
+                          !emFoco && (
+                            <text
+                              x={pCodigo.x}
+                              y={pCodigo.y}
+                              fontSize={7.5}
+                              fontFamily="ui-monospace, monospace"
+                              fill="hsl(240 5% 64.9%)"
+                            >
+                              {pos.codigo}
+                            </text>
+                          )
+                        ) : (
+                          <>
+                            <Palete3D
+                              x={sx + 3}
+                              y={4}
+                              z={zTrayTop}
+                              dx={Math.max(20, slotW - 6)}
+                              dy={Math.max(40, compPos - 8)}
+                              dz={PALETE_H}
+                              dirSign={dirSign}
+                              fit={fit}
+                              detalhado={emFoco}
+                            />
+                            {cachedVao &&
+                            (modoQtd === 'estoque' || modoQtd === 'fisico') &&
+                            cachedVao.layout.totalEstoqueVao === 0 ? (
+                              <g>
+                                <polygon
+                                  points={polyStr([
+                                    toPtFit(sx + 6, 8, zTrayTop + PALETE_H, dirSign, fit),
+                                    toPtFit(sx + slotW - 6, 8, zTrayTop + PALETE_H, dirSign, fit),
+                                    toPtFit(sx + slotW - 6, Math.max(22, compPos - 10), zTrayTop + PALETE_H, dirSign, fit),
+                                    toPtFit(sx + 6, Math.max(22, compPos - 10), zTrayTop + PALETE_H, dirSign, fit),
+                                  ])}
+                                  fill="none"
+                                  stroke="hsl(240 5% 64.9%)"
+                                  strokeWidth={0.8}
+                                  strokeDasharray="3 2"
+                                />
+                                <text
+                                  x={toPtFit(sx + slotW * 0.46, compPos * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).x}
+                                  y={toPtFit(sx + slotW * 0.46, compPos * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).y}
+                                  textAnchor="middle"
+                                  fontSize={6.6}
+                                  fontFamily="ui-monospace, monospace"
+                                  fontWeight={600}
+                                  fill="hsl(240 3.8% 46.1%)"
+                                >
+                                  0 cx
+                                </text>
+                              </g>
+                            ) : (
+                              <g>
+                                {(cachedVao?.caixas ?? []).map((box, bIdx) => {
+                                  const foraLinha =
+                                    produtosNoFiltro !== null && !produtosNoFiltro.has(box.produtoCodigo);
+                                  const opBox = foraLinha
+                                    ? 0.18
+                                    : box.origem === 'futuro'
+                                      ? 0.78
+                                      : 1;
+                                  return (
+                                    <Box3D
+                                      key={`cx-${pos.id}-${bIdx}`}
+                                      x={box.x}
+                                      y={box.y}
+                                      z={box.z}
+                                      dx={box.dx}
+                                      dy={box.dy}
+                                      dz={box.dz}
+                                      colors={box.cor}
+                                      dirSign={dirSign}
+                                      fit={fit}
+                                      strokeWidth={emFoco ? 0.68 : 0.5}
+                                      opacity={opBox}
+                                      strokeDasharray={box.origem === 'futuro' ? '2.5 1.5' : undefined}
+                                      dataOrigem={box.origem}
+                                      drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
+                                    />
+                                  );
+                                })}
+                              </g>
+                            )}
+                          </>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {!ehChao && (
+                    <Box3D
+                      x={beamX0}
+                      y={0}
+                      z={zFloor}
+                      dx={beamW}
+                      dy={6}
+                      dz={beamThick}
+                      colors={{
+                        top: 'hsl(43.3 96.4% 56.3%)',
+                        front: 'hsl(37.7 92.1% 50.2%)',
+                        side: 'hsl(32.1 94.6% 43.7%)',
+                        stroke: 'hsl(26 90.5% 37.1%)',
+                      }}
+                      dirSign={dirSign}
+                      fit={fit}
+                      strokeWidth={0.65}
+                    />
+                  )}
+
+                  {emFoco &&
+                    slots.map((pos, sIdx) => {
+                      const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
+                      const sx = colMeta.x0 + orderIdx * slotW;
+                      const ptSlot = ehChao
+                        ? toPtFit(sx + slotW * 0.5, -5, 0, dirSign, fit)
+                        : toPtFit(sx + slotW * 0.5, -0.4, zFloor + 2.2, dirSign, fit);
+                      return (
                         <text
-                          x={pMistoLbl.x}
-                          y={pMistoLbl.y}
+                          key={`foco-lbl-${pos.id}`}
+                          x={ptSlot.x}
+                          y={ptSlot.y}
                           textAnchor="middle"
-                          fontSize={6.5}
+                          fontSize={8.2}
                           fontFamily="ui-monospace, monospace"
                           fontWeight={700}
-                          fill="hsl(12 6.5% 15.1%)"
+                          fill={ehChao ? 'hsl(240 5.3% 26.1%)' : 'hsl(21.7 77.8% 26.5%)'}
                           className="pointer-events-none"
-                        >
-                          MISTO
-                        </text>
-                      </>
-                    ) : slotReservadoVazio ? (
-                      <text
-                        x={pResLbl.x}
-                        y={pResLbl.y}
-                        textAnchor="middle"
-                        fontSize={7.2}
-                        fontFamily="ui-monospace, monospace"
-                        fontWeight={700}
-                        fill="hsl(26 90.5% 37.1%)"
-                        className="pointer-events-none"
-                      >
-                        {!emFoco ? `${pos.codigo} · RES` : 'RESERVADO'}
-                      </text>
-                    ) : pos.itens.length === 0 ? (
-                      !emFoco && (
-                        <text
-                          x={pCodigo.x}
-                          y={pCodigo.y}
-                          fontSize={7.5}
-                          fontFamily="ui-monospace, monospace"
-                          fill="hsl(240 5% 64.9%)"
                         >
                           {pos.codigo}
                         </text>
-                      )
-                    ) : (
-                      <>
-                        <Palete3D
-                          x={sx + 3}
-                          y={4}
-                          z={zTrayTop}
-                          dx={Math.max(20, slotW - 6)}
-                          dy={Math.max(40, compPos - 8)}
-                          dz={PALETE_H}
-                          dirSign={dirSign}
-                          fit={fit}
-                          detalhado={emFoco}
-                        />
-                        {cachedVao &&
-                        (modoQtd === 'estoque' || modoQtd === 'fisico') &&
-                        cachedVao.layout.totalEstoqueVao === 0 ? (
-                          <g>
-                            <polygon
-                              points={polyStr([
-                                toPtFit(sx + 6, 8, zTrayTop + PALETE_H, dirSign, fit),
-                                toPtFit(sx + slotW - 6, 8, zTrayTop + PALETE_H, dirSign, fit),
-                                toPtFit(sx + slotW - 6, Math.max(22, compPos - 10), zTrayTop + PALETE_H, dirSign, fit),
-                                toPtFit(sx + 6, Math.max(22, compPos - 10), zTrayTop + PALETE_H, dirSign, fit),
-                              ])}
-                              fill="none"
-                              stroke="hsl(240 5% 64.9%)"
-                              strokeWidth={0.8}
-                              strokeDasharray="3 2"
-                            />
-                            <text
-                              x={toPtFit(sx + slotW * 0.46, compPos * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).x}
-                              y={toPtFit(sx + slotW * 0.46, compPos * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).y}
-                              textAnchor="middle"
-                              fontSize={6.6}
-                              fontFamily="ui-monospace, monospace"
-                              fontWeight={600}
-                              fill="hsl(240 3.8% 46.1%)"
-                            >
-                              0 cx
-                            </text>
-                          </g>
-                        ) : (
-                          <g>
-                            {(cachedVao?.caixas ?? []).map((box, bIdx) => {
-                              const foraLinha =
-                                produtosNoFiltro !== null && !produtosNoFiltro.has(box.produtoCodigo);
-                              const opBox = foraLinha
-                                ? 0.18
-                                : box.origem === 'futuro'
-                                  ? 0.78
-                                  : 1;
-                              return (
-                                <Box3D
-                                  key={`cx-${pos.id}-${bIdx}`}
-                                  x={box.x}
-                                  y={box.y}
-                                  z={box.z}
-                                  dx={box.dx}
-                                  dy={box.dy}
-                                  dz={box.dz}
-                                  colors={box.cor}
-                                  dirSign={dirSign}
-                                  fit={fit}
-                                  strokeWidth={emFoco ? 0.68 : 0.5}
-                                  opacity={opBox}
-                                  strokeDasharray={box.origem === 'futuro' ? '2.5 1.5' : undefined}
-                                  dataOrigem={box.origem}
-                                  drawTopFlap={emFoco && box.dx >= 8 && box.dy >= 8}
-                                />
-                              );
-                            })}
-                          </g>
-                        )}
-                      </>
-                    )}
-                  </g>
-                );
-              });
+                      );
+                    })}
+                </g>
+              );
             })}
+          </g>
+        );
+      })}
 
-            {!ehChao && (
-              <Box3D
-                x={0}
-                y={0}
-                z={zFloor}
-                dx={layoutGeo.totalX}
-                dy={6}
-                dz={beamThick}
-                colors={{
-                  top: 'hsl(43.3 96.4% 56.3%)',
-                  front: 'hsl(37.7 92.1% 50.2%)',
-                  side: 'hsl(32.1 94.6% 43.7%)',
-                  stroke: 'hsl(26 90.5% 37.1%)',
-                }}
-                dirSign={dirSign}
-                fit={fit}
-                strokeWidth={0.65}
-              />
-            )}
-
-            {emFoco &&
-              colsOrdered.map((colMeta) => {
-                const slots = posAndar
-                  .filter((p) => p.coluna === colMeta.col)
-                  .sort((a, b) => (dirSign === 1 ? b.nivel - a.nivel : a.nivel - b.nivel));
-                const totalColWidth = colMeta.x1 - colMeta.x0;
-                const slotCount = Math.max(1, slots.length);
-                const slotW = totalColWidth / slotCount;
-                return slots.map((pos, sIdx) => {
-                  const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
-                  const sx = colMeta.x0 + orderIdx * slotW;
-                  const ptSlot = ehChao
-                    ? toPtFit(sx + slotW * 0.5, -5, 0, dirSign, fit)
-                    : toPtFit(sx + slotW * 0.5, -0.4, zFloor + 2.2, dirSign, fit);
-                  return (
-                    <text
-                      key={`foco-lbl-${pos.id}`}
-                      x={ptSlot.x}
-                      y={ptSlot.y}
-                      textAnchor="middle"
-                      fontSize={8.2}
-                      fontFamily="ui-monospace, monospace"
-                      fontWeight={700}
-                      fill={ehChao ? 'hsl(240 5.3% 26.1%)' : 'hsl(21.7 77.8% 26.5%)'}
-                      className="pointer-events-none"
-                    >
-                      {pos.codigo}
-                    </text>
-                  );
-                });
-              })}
-
+      {/* Rótulos laterais dos andares alinhados à esquerda da prateleira */}
+      {andaresAsc.map((andar) => {
+        const slotLeft = leftColName
+          ? layoutGeo.slotGeoPorColAndar.get(`${leftColName}:${andar}`)
+          : undefined;
+        const zFloor = slotLeft?.zBase ?? layoutGeo.zBasePorAndar.get(andar) ?? 0;
+        const altVao = slotLeft?.altCm ?? layoutGeo.altPorAndar.get(andar) ?? 74;
+        const refPos = posicoes.find((p) => p.andar === andar);
+        const acessoTxt =
+          numFinito(refPos?.cotaBaseCm, zFloor) < 120 ? 'Manual' : 'Empilhadeira';
+        const pLbl = toPtFit(-20, 0, zFloor + altVao * 0.45, dirSign, fit);
+        return (
+          <g key={`andar-lbl-${andar}`}>
             <text
               x={fit.lblX}
               y={pLbl.y}
@@ -783,15 +803,15 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
       })}
 
       {/* Montantes frontais azuis */}
-      {postXs.map((px, i) => (
+      {postsOrdered.map((post, i) => (
         <Box3D
           key={`post-front-${i}`}
-          x={px - postThick / 2}
+          x={post.x - postThick / 2}
           y={-1}
-          z={zViewMin}
+          z={post.zMin}
           dx={postThick}
           dy={7}
-          dz={Math.max(10, zViewMax - zViewMin)}
+          dz={Math.max(10, post.zMax - post.zMin)}
           colors={{
             top: 'hsl(217.2 91.2% 59.8%)',
             front: 'hsl(224.3 76.3% 48%)',
@@ -806,10 +826,20 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
 
       {/* Rótulos das colunas acima da prateleira */}
       {layoutGeo.xCols.map((c) => {
+        const slotFoco =
+          andarEfetivo !== 'ALL'
+            ? layoutGeo.slotGeoPorColAndar.get(`${c.col}:${andarEfetivo}`)
+            : undefined;
+        const zTopoCol =
+          andarEfetivo === 'ALL'
+            ? c.maxZ
+            : slotFoco
+              ? slotFoco.zTrayTop + slotFoco.altCm + 22
+              : zViewMax;
         const pTop = toPtFit(
           (c.x0 + c.x1) / 2,
           layoutGeo.maxDepth * 0.65,
-          zViewMax + 34,
+          zTopoCol + 30,
           dirSign,
           fit,
         );
@@ -893,80 +923,42 @@ export function DesenhoPrateleira3dSvg({
     return andarEfetivo === 'ALL' ? asc : asc.filter((a) => a === andarEfetivo);
   }, [andares, andarEfetivo]);
 
-  const layoutGeo = useMemo<LayoutGeo3d>(() => {
-    const allAsc = [...andares].sort((a, b) => a - b);
-    const minAndar = allAsc[0] ?? 1;
-    const zBasePorAndar = new Map<number, number>();
-    const zTrayTopPorAndar = new Map<number, number>();
-    const altPorAndar = new Map<number, number>();
-    let zAcum = 0;
-    const vigaH = 8;
-
-    for (const a of allAsc) {
-      const ref = posicoes.find((p) => p.andar === a);
-      const hRaw = numFinito(ref?.alturaCm, 74);
-      const h = hRaw > 0 ? hRaw : 74;
-      const ehChao = a === minAndar;
-      zBasePorAndar.set(a, zAcum);
-      const trayTop = ehChao ? zAcum : zAcum + vigaH;
-      zTrayTopPorAndar.set(a, trayTop);
-      altPorAndar.set(a, h);
-      zAcum = trayTop + h;
-    }
-
-    const totalZ = Math.max(80, zAcum);
-    const gapCol = 10;
-    const xCols: Array<{ col: string; x0: number; x1: number; depthCm: number }> = [];
-    let xAcum = 0;
-    const depthEstRaw = numFinito(estrutura?.estradoComprimentoCm, 120);
-    let maxDepth = depthEstRaw > 0 ? depthEstRaw : 120;
-
-    for (const col of colunas) {
-      const colSlots = posicoes.filter((p) => p.coluna === col);
-      const firstAndar = colSlots[0]?.andar;
-      const slotsUmAndar = colSlots.filter((p) => p.andar === firstAndar);
-      const colWidth =
-        slotsUmAndar.reduce((acc, p) => {
-          const w = numFinito(p.larguraCm, 100);
-          return acc + (w > 0 ? w : 100);
-        }, 0) || 200;
-      for (const s of colSlots) {
-        const compS = numFinito(s.comprimentoCm, 0);
-        if (compS > maxDepth) maxDepth = compS;
-      }
-      xCols.push({
-        col,
-        x0: xAcum,
-        x1: xAcum + colWidth,
-        depthCm: maxDepth,
-      });
-      xAcum += colWidth + gapCol;
-    }
-
-    const totalX = Math.max(120, xAcum - gapCol);
-    return {
-      minAndar,
-      zBasePorAndar,
-      zTrayTopPorAndar,
-      altPorAndar,
-      totalZ,
-      xCols,
-      totalX,
-      maxDepth,
-      vigaH,
-    };
-  }, [andares, colunas, posicoes, estrutura]);
+  const layoutGeo = useMemo<LayoutGeoPrateleira3d>(
+    () =>
+      calcularLayoutPrateleira3d(
+        colunas,
+        andares,
+        posicoes,
+        estrutura?.estradoComprimentoCm ?? 120,
+        8,
+      ),
+    [andares, colunas, posicoes, estrutura],
+  );
 
   const { zViewMin, zViewMax } = useMemo(() => {
     if (andarEfetivo === 'ALL') {
       return { zViewMin: 0, zViewMax: layoutGeo.totalZ };
     }
-    const zFloor = layoutGeo.zBasePorAndar.get(andarEfetivo) ?? 0;
-    const zTray = layoutGeo.zTrayTopPorAndar.get(andarEfetivo) ?? zFloor;
-    const alt = layoutGeo.altPorAndar.get(andarEfetivo) ?? 74;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const c of layoutGeo.xCols) {
+      const slotG = layoutGeo.slotGeoPorColAndar.get(`${c.col}:${andarEfetivo}`);
+      if (!slotG) continue;
+      if (slotG.zBase < minZ) minZ = slotG.zBase;
+      if (slotG.zTrayTop + slotG.altCm > maxZ) maxZ = slotG.zTrayTop + slotG.altCm;
+    }
+    if (!Number.isFinite(minZ) || !Number.isFinite(maxZ)) {
+      const zFloor = layoutGeo.zBasePorAndar.get(andarEfetivo) ?? 0;
+      const zTray = layoutGeo.zTrayTopPorAndar.get(andarEfetivo) ?? zFloor;
+      const alt = layoutGeo.altPorAndar.get(andarEfetivo) ?? 74;
+      return {
+        zViewMin: Math.max(0, zFloor - 6),
+        zViewMax: zTray + alt + 22,
+      };
+    }
     return {
-      zViewMin: Math.max(0, zFloor - 6),
-      zViewMax: zTray + alt + 22,
+      zViewMin: Math.max(0, minZ - 6),
+      zViewMax: maxZ + 22,
     };
   }, [andarEfetivo, layoutGeo]);
 
@@ -1009,13 +1001,48 @@ export function DesenhoPrateleira3dSvg({
     [layoutGeo.xCols, dirSign],
   );
 
-  const postXs = useMemo(() => {
-    const xs: number[] = [0];
-    for (const c of layoutGeo.xCols) {
-      xs.push(c.x1);
+  const postsOrdered = useMemo<PostGeo3d[]>(() => {
+    const n = layoutGeo.xCols.length;
+    const list: PostGeo3d[] = [];
+    for (let i = 0; i <= n; i += 1) {
+      const leftCol = i > 0 ? layoutGeo.xCols[i - 1] : undefined;
+      const rightCol = i < n ? layoutGeo.xCols[i] : undefined;
+      const x = i === 0 ? 0 : (leftCol?.x1 ?? 0);
+
+      let zMin = zViewMin;
+      let zMax = zViewMax;
+      if (andarEfetivo === 'ALL') {
+        zMin = 0;
+        zMax = Math.max(leftCol?.maxZ ?? 0, rightCol?.maxZ ?? 0, 80);
+      } else {
+        const ls = leftCol
+          ? layoutGeo.slotGeoPorColAndar.get(`${leftCol.col}:${andarEfetivo}`)
+          : undefined;
+        const rs = rightCol
+          ? layoutGeo.slotGeoPorColAndar.get(`${rightCol.col}:${andarEfetivo}`)
+          : undefined;
+        if (ls || rs) {
+          zMin = Math.max(
+            0,
+            Math.min(ls?.zBase ?? Infinity, rs?.zBase ?? Infinity) - 6,
+          );
+          zMax = Math.max(
+            ls ? ls.zTrayTop + ls.altCm + 22 : -Infinity,
+            rs ? rs.zTrayTop + rs.altCm + 22 : -Infinity,
+          );
+        }
+      }
+
+      list.push({
+        x,
+        zMin,
+        zMax,
+        braceCol: i === 0 ? rightCol?.col : i === n ? leftCol?.col : undefined,
+        isEnd: i === 0 || i === n,
+      });
     }
-    return dirSign === 1 ? xs : [...xs].reverse();
-  }, [layoutGeo.xCols, dirSign]);
+    return dirSign === 1 ? list : [...list].reverse();
+  }, [layoutGeo, dirSign, andarEfetivo, zViewMin, zViewMax]);
 
   // Pré-calcula layout 3D e ordenação de caixas de TODOS os vãos ocupados apenas quando dados/modo/ângulo mudam
   const layoutsPorVao = useMemo(() => {
@@ -1049,8 +1076,13 @@ export function DesenhoPrateleira3dSvg({
       const totalColWidth = colMeta.x1 - colMeta.x0;
       const slotCount = Math.max(1, slotsTodos.length);
       const slotW = totalColWidth / slotCount;
-      const zTrayTop = layoutGeo.zTrayTopPorAndar.get(slotsOcupados[0].andar) ?? 0;
-      const altVao = layoutGeo.altPorAndar.get(slotsOcupados[0].andar) ?? 74;
+      const slotGeo = layoutGeo.slotGeoPorColAndar.get(
+        `${colMeta.col}:${slotsOcupados[0].andar}`,
+      );
+      const zTrayTop =
+        slotGeo?.zTrayTop ?? layoutGeo.zTrayTopPorAndar.get(slotsOcupados[0].andar) ?? 0;
+      const altVao =
+        slotGeo?.altCm ?? layoutGeo.altPorAndar.get(slotsOcupados[0].andar) ?? 74;
       const hDisp = Math.max(10, altVao - PALETE_H);
 
       slotsTodos.forEach((pos, sIdx) => {
@@ -1307,7 +1339,7 @@ export function DesenhoPrateleira3dSvg({
             zViewMax={zViewMax}
             fit={fit}
             colsOrdered={colsOrdered}
-            postXs={postXs}
+            postsOrdered={postsOrdered}
             layoutsPorVao={layoutsPorVao}
             onSelectPosicao={onSelectPosicao}
             onSlotHover={handleSlotHover}

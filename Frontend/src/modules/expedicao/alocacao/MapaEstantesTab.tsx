@@ -57,7 +57,7 @@ export function MapaEstantesTab({
   onAbrirFichaProduto,
   onAbrirKit,
 }: MapaEstantesTabProps) {
-  const [sentidoInverso, setSentidoInverso] = useState(true);
+  const [sentidoInverso, setSentidoInverso] = useState(false);
   const [busca, setBusca] = useState('');
   const [modoMapa, setModoMapa] = useState<'3d' | 'grade'>('3d');
   const [linhaFiltro, setLinhaFiltro] = useState<string>('ALL');
@@ -932,7 +932,11 @@ export function MapaEstantesTab({
                 className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" />
-                {sentidoInverso ? 'G → A' : 'A → G'}
+                {colunas.length >= 2
+                  ? `${colunas[0]} → ${colunas[colunas.length - 1]}`
+                  : sentidoInverso
+                    ? 'Inverso'
+                    : 'Padrão'}
               </button>
             </div>
 
