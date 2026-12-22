@@ -126,6 +126,49 @@ export function ehVaoForaMedicaoReal(
 }
 
 /**
+ * Resume o motivo técnico de aplicação de orientação/amarração em rótulo curto e legível.
+ */
+export function resumirMotivoAplicacao(motivo?: string | null): string {
+  const texto = typeof motivo === 'string' ? motivo.trim() : '';
+  if (!texto) return '';
+  const norm = texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (norm.includes('nao permite giro') || norm.includes('podegirar=false')) {
+    return 'Caixa não permite giro';
+  }
+  if (norm.includes('camada unica')) {
+    return 'Camada única';
+  }
+  if (norm.includes('quadrada sem defasagem')) {
+    return 'Quadrada sem defasagem';
+  }
+  if (norm.includes('1 fileira')) {
+    return 'Faixa de 1 fileira';
+  }
+  if (norm.includes('espaco residual estreito')) {
+    return 'Espaço estreito (1 camada)';
+  }
+  if (norm.includes('apoio < 80%') || norm.includes('sem apoio') || norm.includes('sem amarracao segura')) {
+    return 'Apoio < 80%';
+  }
+  return texto;
+}
+
+/**
+ * Indica se o item pediu amarração/automático e foi rebaixado para modo normal.
+ */
+export function foiRebaixadoParaNormal(
+  modoPedido?: string | null,
+  modoAplicado?: string | null,
+): boolean {
+  const ped = typeof modoPedido === 'string' ? modoPedido.trim() : '';
+  const apl = typeof modoAplicado === 'string' ? modoAplicado.trim() : '';
+  return (ped === 'amarracao' && apl !== 'amarracao') || (ped === 'auto' && apl === 'normal');
+}
+
+/**
  * Classifica o status de validade de um lote para exibição uniforme em badges.
  */
 export function classificarStatusValidade(

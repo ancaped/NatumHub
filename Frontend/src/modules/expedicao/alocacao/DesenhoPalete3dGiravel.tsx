@@ -18,7 +18,7 @@ import type {
   PosicaoComItens,
   ProdutoDimensao,
 } from './types';
-import { numFinito } from './utils';
+import { numFinito, resumirMotivoAplicacao } from './utils';
 
 interface DesenhoPalete3dGiravelProps {
   posicao: PosicaoComItens;
@@ -1079,6 +1079,12 @@ export function DesenhoPalete3dGiravel({
               itensInfo.map((info) => {
                 const selecionado = itemFocadoId === info.item.id;
                 const multi = itensInfo.length >= 2;
+                const motivoSemAmar =
+                  info.item.amarrado === false &&
+                  numFinito(info.item.camadasAltura, 1) >= 2 &&
+                  Boolean(info.item.motivoAplicacao?.trim())
+                    ? resumirMotivoAplicacao(info.item.motivoAplicacao)
+                    : '';
                 return (
                   <button
                     key={`leg-${info.item.id}`}
@@ -1093,7 +1099,11 @@ export function DesenhoPalete3dGiravel({
                         ? 'bg-zinc-900 text-white border-zinc-900'
                         : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
                     }`}
-                    title={`${info.item.produtoCodigo} — ${info.item.produtoDescricao}`}
+                    title={
+                      motivoSemAmar
+                        ? `${info.item.produtoCodigo} — ${info.item.produtoDescricao} · Sem amarração: ${motivoSemAmar}`
+                        : `${info.item.produtoCodigo} — ${info.item.produtoDescricao}`
+                    }
                   >
                     <span
                       className="inline-block w-2.5 h-2.5 rounded-xs shrink-0 border border-black/20"
@@ -1155,6 +1165,23 @@ export function DesenhoPalete3dGiravel({
               })
             )}
           </div>
+          {itensInfo
+            .filter(
+              (info) =>
+                info.item.amarrado === false &&
+                numFinito(info.item.camadasAltura, 1) >= 2 &&
+                Boolean(info.item.motivoAplicacao?.trim()),
+            )
+            .map((info) => (
+              <div
+                key={`sem-amar-${info.item.id}`}
+                className="text-xs text-zinc-500 leading-snug"
+                title={info.item.motivoAplicacao}
+              >
+                {itensInfo.length >= 2 ? `${info.item.produtoCodigo}: ` : ''}
+                Sem amarração ({resumirMotivoAplicacao(info.item.motivoAplicacao)})
+              </div>
+            ))}
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
             {numFinito(posicao.volumeVaoM3) > 0 && (
               <span className="font-mono text-zinc-700">

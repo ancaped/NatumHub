@@ -35,9 +35,11 @@ import { DesenhoPalete3dGiravel } from './DesenhoPalete3dGiravel';
 import {
   classificarStatusValidade,
   ehLoteErpReal,
+  ehVaoForaMedicaoReal,
   numFinito,
   parseFloatSafe,
   parseIntSafe,
+  resumirMotivoAplicacao,
 } from './utils';
 import type {
   Caixa,
@@ -645,6 +647,14 @@ export function PosicaoDrawer({
       tabClassName="max-sm:min-h-[44px]"
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
+        {ehVaoForaMedicaoReal(posicao) && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+            <span>
+              Vão fora da medição real — ao mover o último item ele será ocultado.
+            </span>
+          </div>
+        )}
         {aba === 'resumo' && (
           <>
             {/* Barra compacta de ocupação */}
@@ -924,7 +934,9 @@ export function PosicaoDrawer({
                               )}
                               {item.amarrado && (
                                 <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
-                                  Amarrado
+                                  {item.apoioPct != null && Number.isFinite(item.apoioPct)
+                                    ? `Amarrado · ${Math.round(numFinito(item.apoioPct))}%`
+                                    : 'Amarrado'}
                                 </span>
                               )}
                               {!item.amarrado && item.orientacaoEfetiva === 'rotacionado' && (
@@ -947,6 +959,16 @@ export function PosicaoDrawer({
                             <p className="text-zinc-700 font-medium truncate mt-0.5">
                               {item.produtoDescricao}
                             </p>
+                            {item.amarrado === false &&
+                              numFinito(item.camadasAltura, 1) >= 2 &&
+                              Boolean(item.motivoAplicacao?.trim()) && (
+                                <p
+                                  className="text-xs text-zinc-500 mt-0.5 leading-snug"
+                                  title={item.motivoAplicacao}
+                                >
+                                  Sem amarração: {resumirMotivoAplicacao(item.motivoAplicacao)}
+                                </p>
+                              )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1 shrink-0">

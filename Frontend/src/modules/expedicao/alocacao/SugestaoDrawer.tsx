@@ -10,7 +10,12 @@ import {
   rotuloGrupoAlocacao,
   sugerirAlocacao,
 } from './api';
-import { numFinito, parseIntSafe } from './utils';
+import {
+  foiRebaixadoParaNormal,
+  numFinito,
+  parseIntSafe,
+  resumirMotivoAplicacao,
+} from './utils';
 import type { Estrutura, HistoricoAlocacaoItem, SugestaoResultado } from './types';
 
 interface SugestaoDrawerProps {
@@ -742,6 +747,15 @@ export function SugestaoDrawer({
                         const modoPed = p.modoPedido || p.orientacaoModo || 'auto';
                         const modoApl = p.modoAplicado || (p.amarrado ? 'amarracao' : 'normal');
                         const amarradoReal = Boolean(p.amarrado) && modoApl === 'amarracao';
+                        const rebaixado = foiRebaixadoParaNormal(modoPed, modoApl);
+                        const apoioVal =
+                          p.apoioPct != null && Number.isFinite(p.apoioPct)
+                            ? Math.round(numFinito(p.apoioPct))
+                            : null;
+                        const estStatus = (p.estabilidadeStatus ?? '').trim();
+                        const alertaEstab =
+                          estStatus === 'alerta' || estStatus.startsWith('alerta');
+                        const motivoCurto = resumirMotivoAplicacao(p.motivoAplicacao);
                         const labelModo = (m: string) => {
                           if (m === 'amarracao') return 'Amarração';
                           if (m === 'rotacionado') return 'Girado 90°';
@@ -752,9 +766,9 @@ export function SugestaoDrawer({
                         return (
                           <div
                             key={`${p.posicaoId}-${p.produtoCodigo}-${idx}`}
-                            className="px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                            className="px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
                           >
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono font-bold text-zinc-900">
                                   {p.posicaoCodigo}
@@ -769,11 +783,24 @@ export function SugestaoDrawer({
                                 )}
                                 {amarradoReal && (
                                   <span className="text-[11px] px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
-                                    Amarrado
+                                    {apoioVal !== null ? `Amarrado · ${apoioVal}%` : 'Amarrado'}
                                   </span>
                                 )}
+                                {!amarradoReal &&
+                                  apoioVal !== null &&
+                                  (Boolean(p.empilhadoSobre) || apoioVal < 100) && (
+                                    <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-medium">
+                                      Apoio {apoioVal}%
+                                    </span>
+                                  )}
                                 {modoPed !== modoApl ? (
-                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-medium">
+                                  <span
+                                    className={`text-[11px] px-1.5 py-0.2 rounded border font-medium ${
+                                      rebaixado
+                                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                        : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                                    }`}
+                                  >
                                     {labelModo(modoPed)} → {labelModo(modoApl)}
                                   </span>
                                 ) : !amarradoReal ? (
@@ -781,6 +808,16 @@ export function SugestaoDrawer({
                                     {labelModo(modoApl)}
                                   </span>
                                 ) : null}
+                                {alertaEstab && (
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-red-50 border border-red-200 text-red-700 font-semibold">
+                                    Alerta estab.
+                                  </span>
+                                )}
+                                {!alertaEstab && estStatus === 'misto_estavel' && (
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-zinc-50 border border-zinc-200 text-zinc-700 font-medium">
+                                    Misto seguro
+                                  </span>
+                                )}
                                 {p.empilhadoSobre && (
                                   <span className="text-[11px] px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
                                     Sobre {p.empilhadoSobre}
@@ -792,13 +829,20 @@ export function SugestaoDrawer({
                                 {p.produtoDescricao}
                                 {p.motivoEscolha ? ` · ${p.motivoEscolha}` : ''}
                               </div>
-                              {p.motivoAplicacao && (
-                                <div className="text-[11px] text-zinc-600 truncate">
-                                  {p.motivoAplicacao}
+                              {motivoCurto && (
+                                <div
+                                  title={p.motivoAplicacao}
+                                  className={`leading-snug break-words ${
+                                    rebaixado
+                                      ? 'text-xs text-amber-800 font-medium'
+                                      : 'text-[11px] text-zinc-600'
+                                  }`}
+                                >
+                                  {motivoCurto}
                                 </div>
                               )}
                             </div>
-                            <div className="text-right font-mono shrink-0">
+                            <div className="sm:text-right font-mono shrink-0 flex sm:block items-center justify-between gap-2">
                               <div className="font-bold text-zinc-900">{p.totalCaixas} cx</div>
                               <div className="text-[11px] text-zinc-500">
                                 {p.fileirasLargura}×{p.camadasAltura} · {numFinito(p.larguraOcupadaCm).toFixed(1)} cm

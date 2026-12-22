@@ -4,9 +4,11 @@ import {
   classificarStatusValidade,
   ehLoteErpReal,
   ehVaoForaMedicaoReal,
+  foiRebaixadoParaNormal,
   numFinito,
   parseFloatSafe,
   parseIntSafe,
+  resumirMotivoAplicacao,
   rotuloSituacaoAlocacao,
 } from '../../src/modules/expedicao/alocacao/utils';
 
@@ -178,4 +180,43 @@ test('ehVaoForaMedicaoReal detecta observação case-insensitive e sem acento', 
   assert.equal(ehVaoForaMedicaoReal({ observacoes: null }), false);
   assert.equal(ehVaoForaMedicaoReal(null), false);
   assert.equal(ehVaoForaMedicaoReal(undefined), false);
+});
+
+test('resumirMotivoAplicacao normaliza motivos técnicos de amarração e rebaixamento', () => {
+  assert.equal(
+    resumirMotivoAplicacao(
+      'Solicitado amarracao, mas caixa não permite giro (podeGirar=false); aplicado alinhado (normal)',
+    ),
+    'Caixa não permite giro',
+  );
+  assert.equal(
+    resumirMotivoAplicacao('Camada única (< 2 camadas): amarração não aplicável; aplicado normal'),
+    'Camada única',
+  );
+  assert.equal(
+    resumirMotivoAplicacao('Caixa quadrada sem defasagem segura para cruzar juntas; aplicado normal'),
+    'Quadrada sem defasagem',
+  );
+  assert.equal(
+    resumirMotivoAplicacao('Faixa de 1 fileira sem trava cruzada segura; aplicado normal'),
+    'Faixa de 1 fileira',
+  );
+  assert.equal(
+    resumirMotivoAplicacao('Amarração sem apoio ≥ 80% ou trava cruzada real neste vão; aplicado normal'),
+    'Apoio < 80%',
+  );
+  assert.equal(
+    resumirMotivoAplicacao('Sem amarração segura (apoio ≥ 80% / trava cruzada): limitado a 1 camada plana'),
+    'Apoio < 80%',
+  );
+  assert.equal(resumirMotivoAplicacao(''), '');
+  assert.equal(resumirMotivoAplicacao(null), '');
+});
+
+test('foiRebaixadoParaNormal identifica rebaixamento de amarração ou auto para normal', () => {
+  assert.equal(foiRebaixadoParaNormal('amarracao', 'normal'), true);
+  assert.equal(foiRebaixadoParaNormal('auto', 'normal'), true);
+  assert.equal(foiRebaixadoParaNormal('amarracao', 'amarracao'), false);
+  assert.equal(foiRebaixadoParaNormal('normal', 'normal'), false);
+  assert.equal(foiRebaixadoParaNormal('auto', 'rotacionado'), false);
 });

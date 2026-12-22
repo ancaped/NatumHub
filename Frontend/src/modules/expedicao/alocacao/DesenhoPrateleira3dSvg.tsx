@@ -19,7 +19,7 @@ import type {
   PosicaoComItens,
   ProdutoDimensao,
 } from './types';
-import { numFinito } from './utils';
+import { ehVaoForaMedicaoReal, numFinito } from './utils';
 
 interface DesenhoPrateleira3dSvgProps {
   estrutura: Estrutura | null;
@@ -491,6 +491,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                   pesoComPalete > 0
                     ? ` · ~${Math.round(pesoComPalete)} kg`
                     : '';
+                const foraMedicao = ehVaoForaMedicaoReal(pos);
                 const pCodigo = toPtFit(sx + slotW * 0.24, 4, zTrayTop + 3, dirSign, fit);
                 const pMistoLbl = toPtFit(sx + slotW * 0.5, 4, zTrayTop + PALETE_H + altMisto * 0.5, dirSign, fit);
                 const pResLbl = toPtFit(sx + slotW * 0.5, compPos * 0.32, zTrayTop + 4, dirSign, fit);
@@ -512,7 +513,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           : slotReservadoVazio
                             ? `Reservado${pos.reservaMotivo ? `: ${pos.reservaMotivo}` : ''}`
                             : `${numFinito(pos.larguraOcupadaCm).toFixed(0)}/${numFinito(pos.larguraCm)}cm · ${numFinito(pos.totalCaixas)} cx${pesoTxt}`
-                      }`}
+                      }${foraMedicao ? ' · Fora da medição real' : ''}`}
                     </title>
 
                     <polygon
@@ -525,25 +526,29 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                       fill={
                         pos.temEstouro
                           ? 'hsl(0 85.7% 97.3%)'
-                          : casaBusca || slotReservadoVazio
+                          : casaBusca || slotReservadoVazio || foraMedicao
                             ? 'hsl(48 96.5% 88.8%)'
                             : 'hsl(0 0% 100%)'
                       }
                       fillOpacity={
-                        slotReservadoVazio ? 0.72 : pos.itens.length > 0 || slotMistoVazio ? 0.45 : 0.28
+                        slotReservadoVazio || foraMedicao
+                          ? 0.72
+                          : pos.itens.length > 0 || slotMistoVazio
+                            ? 0.45
+                            : 0.28
                       }
                       stroke={
                         casaBusca
                           ? 'hsl(240 5.9% 10%)'
-                          : slotReservadoVazio
+                          : slotReservadoVazio || foraMedicao
                             ? 'hsl(32.1 94.6% 43.7%)'
                             : pos.compartilhadoFracionado
                               ? 'hsl(240 3.8% 46.1%)'
                               : 'hsl(240 4.9% 83.9%)'
                       }
-                      strokeWidth={casaBusca ? 1.8 : slotReservadoVazio ? 1.1 : 0.65}
+                      strokeWidth={casaBusca ? 1.8 : slotReservadoVazio || foraMedicao ? 1.1 : 0.65}
                       strokeDasharray={
-                        slotReservadoVazio
+                        slotReservadoVazio || foraMedicao
                           ? '3 2'
                           : pos.compartilhadoFracionado
                             ? '2 2'
@@ -1348,6 +1353,10 @@ export function DesenhoPrateleira3dSvg({
                     {hoveredSlot.pos.reservaMotivo || 'Reserva manual do vão'}
                   </div>
                 </div>
+              ) : ehVaoForaMedicaoReal(hoveredSlot.pos) ? (
+                <p className="pt-1 text-[11px] font-medium text-amber-300">
+                  Fora da medição real — não alocar
+                </p>
               ) : (
                 <p className="pt-1 text-[11px] text-zinc-300">
                   Vão livre · clique para alocar
@@ -1443,6 +1452,11 @@ export function DesenhoPrateleira3dSvg({
                       {hoveredSlot.pos.estabilidadeResumo}
                     </div>
                   )}
+                {ehVaoForaMedicaoReal(hoveredSlot.pos) && (
+                  <div className="text-[11px] font-semibold text-amber-300">
+                    Fora da medição real · realocar itens para ocultar
+                  </div>
+                )}
               </div>
             )}
           </div>
