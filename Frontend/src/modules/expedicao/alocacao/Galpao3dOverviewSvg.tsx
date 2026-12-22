@@ -677,7 +677,7 @@ export function Galpao3dOverviewSvg({
 
   const lblG1 = projetarCamera3d({ x: 0.4, y: 11, z: 0.05 }, camera, fit);
   const lblEntrada = projetarCamera3d({ x: 8.3, y: 0.2, z: 0.05 }, camera, fit);
-  const lblG2 = projetarCamera3d({ x: 28.5, y: 29.5, z: 0.6 }, camera, fit);
+  const lblG2 = projetarCamera3d({ x: 28.5, y: 35.0, z: 0.6 }, camera, fit);
   const lblRampa = projetarCamera3d(
     {
       x: (RAMPA_GALPAO.bounds.x0 + RAMPA_GALPAO.bounds.x1) * 0.5,

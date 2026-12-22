@@ -632,6 +632,7 @@ export function PosicaoDrawer({
       ]}
       activeTab={aba}
       onTabChange={(id) => setAba(id as AbaPosicao)}
+      tabClassName="max-sm:min-h-[44px]"
     >
       <div className="p-4 sm:p-5 space-y-4 text-xs">
         {aba === 'resumo' && (

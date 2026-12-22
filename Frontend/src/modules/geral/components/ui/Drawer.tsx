@@ -20,6 +20,7 @@ export interface DrawerProps {
   tabs?: DrawerTab[];
   activeTab?: string;
   onTabChange?: (tabId: string) => void;
+  tabClassName?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full';
   loading?: boolean;
   loadingText?: string;
@@ -52,6 +53,7 @@ export default function Drawer({
   tabs,
   activeTab,
   onTabChange,
+  tabClassName,
   size = 'lg',
   loading = false,
   loadingText = 'Carregando detalhes...',
@@ -158,7 +160,8 @@ export default function Drawer({
                     'shrink-0 px-3 py-2 max-sm:min-h-10 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border select-none',
                     isActive
                       ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs'
-                      : 'text-zinc-600 border-transparent hover:bg-zinc-100 hover:text-zinc-900'
+                      : 'text-zinc-600 border-transparent hover:bg-zinc-100 hover:text-zinc-900',
+                    tabClassName
                   )}
                 >
                   {Icon && <Icon className={cn('h-3.5 w-3.5 shrink-0', isActive ? 'text-white' : 'text-zinc-400')} />}
