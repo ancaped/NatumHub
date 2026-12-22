@@ -605,7 +605,7 @@ export function MapaEstantesTab({
                         </td>
                         <td>
                           {est.linhasPermitidas.length === 0 ? (
-                            <StatusBadge variante="descontinuado">Livre (Todas)</StatusBadge>
+                            <StatusBadge variante="descontinuado">Geral (todas as linhas)</StatusBadge>
                           ) : (
                             <div className="flex flex-wrap gap-1">
                               {est.linhasPermitidas.map((lp) => (
@@ -680,7 +680,7 @@ export function MapaEstantesTab({
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {est.linhasPermitidas.length === 0 ? (
-                        <StatusBadge variante="descontinuado">Livre (Todas)</StatusBadge>
+                        <StatusBadge variante="descontinuado">Geral (todas as linhas)</StatusBadge>
                       ) : (
                         est.linhasPermitidas.map((lp) => (
                           <StatusBadge key={lp} variante="ordem">

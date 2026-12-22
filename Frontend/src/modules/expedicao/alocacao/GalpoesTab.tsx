@@ -61,14 +61,17 @@ export function GalpoesTab({
     [linhasConfigs],
   );
 
-  // Opções de dedicação: linhas principais + Kits da linha + Coloração
+  // Opções de dedicação: linhas principais + Coloração + Kits (todos) + Kits por linha
   const opcoesGruposDedicacao = useMemo(() => {
     const out: Array<{ valor: string; rotulo: string }> = [];
     for (const l of linhasPrincipais) {
       out.push({ valor: l.linha_prefix, rotulo: l.nome_linha });
-      out.push({ valor: `kits:${l.linha_prefix}`, rotulo: `Kits — ${l.nome_linha}` });
     }
     out.push({ valor: 'coloracao', rotulo: 'Coloração' });
+    out.push({ valor: 'kits', rotulo: 'Kits (todos)' });
+    for (const l of linhasPrincipais) {
+      out.push({ valor: `kits:${l.linha_prefix}`, rotulo: `Kits — ${l.nome_linha}` });
+    }
     return out;
   }, [linhasPrincipais]);
 
@@ -445,7 +448,7 @@ export function GalpoesTab({
                     </td>
                     <td>
                       {e.linhasPermitidas.length === 0 ? (
-                        <StatusBadge variante="descontinuado">Livre (Todas)</StatusBadge>
+                        <StatusBadge variante="descontinuado">Geral (todas as linhas)</StatusBadge>
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {e.linhasPermitidas.map((lp) => (
@@ -530,7 +533,7 @@ export function GalpoesTab({
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {e.linhasPermitidas.length === 0 ? (
-                    <StatusBadge variante="descontinuado">Livre (Todas)</StatusBadge>
+                    <StatusBadge variante="descontinuado">Geral (todas as linhas)</StatusBadge>
                   ) : (
                     e.linhasPermitidas.map((lp) => (
                       <StatusBadge key={lp} variante="ordem">
@@ -870,7 +873,7 @@ export function GalpoesTab({
 
           <div className="space-y-2">
             <span className="font-semibold text-zinc-700 block">
-              Grupos dedicados (vazio = livre para todas; separa Linhas, Kits e Coloração):
+              Grupos dedicados (sem seleção = Geral (todas as linhas); separa Linhas, Kits e Coloração):
             </span>
             <div className="flex flex-wrap gap-1.5">
               {opcoesGruposDedicacao.map((op) => {

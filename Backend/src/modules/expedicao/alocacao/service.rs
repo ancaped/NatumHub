@@ -4892,7 +4892,9 @@ pub async fn mover_alocacao(
         .ok_or_else(|| ErroApi::invalido("Informe a posição de destino."))?;
     if let Some(f) = input.fileiras_largura {
         if f < 1 {
-            return Err(ErroApi::invalido("Fileiras na largura devem ser pelo menos 1."));
+            return Err(ErroApi::invalido(
+                "O item deve manter pelo menos 1 fileira de frente (fileiras na largura >= 1).",
+            ));
         }
     }
     if let Some(c) = input.camadas_altura {
@@ -4957,7 +4959,12 @@ pub async fn mover_alocacao(
             } else {
                 ori_norm
             };
-            let fileiras = fil_opt.unwrap_or(orig_fil).max(1);
+            let fileiras = fil_opt.unwrap_or(orig_fil);
+            if fileiras < 1 {
+                return Err(ErroApi::invalido(
+                    "O item deve manter pelo menos 1 fileira de frente (fileiras na largura >= 1).",
+                ));
+            }
             let camadas = calcular_camadas_compat_vao(
                 dest_altura,
                 cx_opt,
@@ -4976,6 +4983,11 @@ pub async fn mover_alocacao(
 
             let dest_aloc_id = if let Some((id_ex, fil_ex)) = &existente_dest {
                 let soma_fil = fil_ex + fileiras;
+                if soma_fil < 1 {
+                    return Err(ErroApi::invalido(
+                        "O item deve manter pelo menos 1 fileira de frente (fileiras na largura >= 1).",
+                    ));
+                }
                 sqlx::query(
                     "UPDATE expedicao_alocacoes SET fileiras_largura = $2, camadas_altura = $3, orientacao_modo = $4, updated_at = NOW() WHERE id = $1",
                 )

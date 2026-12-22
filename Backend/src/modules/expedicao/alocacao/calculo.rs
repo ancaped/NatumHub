@@ -3186,10 +3186,8 @@ pub fn sugerir_alocacao_com_config(
 
         let precisa_varejo_base = prod.caixas_necessarias_picking > 0 || prod.media_atacado <= 0.0;
         let (precisa_varejo, min_pick) = if cfg.dimensionar_por_estoque {
-            if !precisa_varejo_base {
+            if !precisa_varejo_base || sem_estoque_nem_op || alvo_cx <= 0 {
                 (false, 0)
-            } else if sem_estoque_nem_op {
-                (picking_min_cfg > 0, picking_min_cfg)
             } else {
                 let ap = prod.caixas_necessarias_picking.max(picking_min_cfg.max(1)).min(alvo_cx.max(picking_min_cfg));
                 (ap > 0, ap)
@@ -5803,7 +5801,7 @@ mod tests {
     }
 
     #[test]
-    fn aceite_c4_estoque_zero_ou_negativo_nao_reserva_pulmao_e_respeita_picking_minimo() {
+    fn aceite_c4_estoque_zero_ou_negativo_sem_op_nao_aloca_picking_nem_pulmao() {
         let mut cx = caixa_exemplo("cx_kit", 17.6, 26.4, 26.4, 4);
         cx.pode_girar = false;
 
@@ -5814,7 +5812,7 @@ mod tests {
         let mut pos_pulm2 = pos_exemplo("A8", 1, 8, "pulmao", 100.0);
         pos_pulm2.andar = 4;
 
-        // 10.13.003 com estoque negativo (-1945) e sem OP chegando, mas demanda histórica alta -> 0 Pulmão!
+        // 10.13.003 com estoque negativo (-1945) e sem OP chegando, mas demanda histórica alta -> 0 Picking e 0 Pulmão!
         let mut p_neg = prod_teste_abc("10.13.003", "KIT MEGA LISAO 900ML", "10.13", Some("10"), 2000.0, None);
         p_neg.caixa_id = Some(cx.id.clone());
         p_neg.estoque_atual = -1945.0;
@@ -5822,7 +5820,7 @@ mod tests {
         p_neg.caixas_necessarias_picking = 12;
         p_neg.caixas_necessarias_pulmao = 200;
 
-        // 2.11.018 com estoque positivo + OP chegando - vendas em aberto dentro do teto -> ocupa Pulmão normalmente
+        // 2.11.018 com estoque positivo + OP chegando - vendas em aberto dentro do teto -> ocupa Picking e Pulmão normalmente
         let mut p_pos = prod_teste_abc("2.11.018", "SH ARGAN 300 ML", "2.11", Some("2"), 600.0, None);
         p_pos.caixa_id = Some(cx.id.clone());
         p_pos.qtde_cx_efetiva = Some(12);
@@ -5852,12 +5850,107 @@ mod tests {
                 dimensionar_por_estoque: true,
             },
         );
-        // Item com estoque <= 0 não pode ocupar nenhum vão do Pulmão, apenas 1 vão de Picking mínimo
-        assert!(res.propostas.iter().all(|p| !(p.produto_codigo == "10.13.003" && p.papel == "pulmao")));
-        assert!(res.propostas.iter().any(|p| p.produto_codigo == "10.13.003" && p.papel == "picking"));
+        // Item com estoque <= 0 e sem OP não pode ganhar novo vão nem no Picking nem no Pulmão
+        assert!(res.propostas.iter().all(|p| p.produto_codigo != "10.13.003"));
+        assert!(res.nao_alocados.iter().all(|n| n.produto_codigo != "10.13.003"));
         assert_eq!(res.resumo.itens_pulmao_zerados_sem_estoque, 1);
-        // Item com saldo positivo + OP ocupa Pulmão normalmente
+        // Item com saldo positivo + OP ocupa Picking e Pulmão normalmente
+        assert!(res.propostas.iter().any(|p| p.produto_codigo == "2.11.018" && p.papel == "picking"));
         assert!(res.propostas.iter().any(|p| p.produto_codigo == "2.11.018" && p.papel == "pulmao"));
+    }
+
+    #[test]
+    fn loop19_estoque_zero_nao_aloca_op_cobre_e_fixado_preservado() {
+        let mut cx = caixa_exemplo("cx_l19", 17.6, 26.4, 26.4, 4);
+        cx.pode_girar = false;
+
+        let pos_pick1 = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let pos_pick2 = pos_exemplo("A2", 1, 2, "picking", 74.1);
+        let pos_pick3 = pos_exemplo("A3", 1, 3, "picking", 74.1);
+        let mut pos_pulm1 = pos_exemplo("A7", 1, 7, "pulmao", 100.0);
+        pos_pulm1.andar = 4;
+        let mut pos_pulm2 = pos_exemplo("A8", 1, 8, "pulmao", 100.0);
+        pos_pulm2.andar = 4;
+
+        // 1) Estoque = 0 e OP = 0 -> não ganha novo vão (nem Picking nem Pulmão)
+        let mut p_zero = prod_teste_abc("2.11.701", "SH ZERADO", "2.11", Some("2"), 500.0, None);
+        p_zero.caixa_id = Some(cx.id.clone());
+        p_zero.qtde_cx_efetiva = Some(12);
+        p_zero.estoque_atual = 0.0;
+        p_zero.op_pendente_unidades = 0;
+        p_zero.caixas_necessarias_picking = 8;
+        p_zero.caixas_necessarias_pulmao = 16;
+
+        // 2) Estoque <= 0 mas OP > 0 (produção futura cobrindo!) -> alocado normalmente
+        let mut p_op = prod_teste_abc("2.11.702", "SH OP COBRE", "2.11", Some("2"), 500.0, None);
+        p_op.caixa_id = Some(cx.id.clone());
+        p_op.qtde_cx_efetiva = Some(12);
+        p_op.estoque_atual = -120.0;
+        p_op.op_pendente_unidades = 720; // 60 cx chegando (> 1 palete de picking)
+        p_op.op_pendente_caixas = 60;
+        p_op.caixas_necessarias_picking = 8;
+        p_op.caixas_necessarias_pulmao = 52;
+
+        // 3) Estoque <= 0 e OP = 0, mas já fixado = TRUE -> não perde endereço em EstadoSugestao::preparar
+        let mut p_fix = prod_teste_abc("2.11.703", "SH FIXADO NEG", "2.11", Some("2"), 500.0, None);
+        p_fix.caixa_id = Some(cx.id.clone());
+        p_fix.qtde_cx_efetiva = Some(12);
+        p_fix.estoque_atual = -60.0;
+        p_fix.op_pendente_unidades = 0;
+        p_fix.caixas_necessarias_picking = 6;
+        p_fix.caixas_necessarias_pulmao = 10;
+
+        let mut prods = vec![p_zero, p_op, p_fix];
+        aplicar_curva_abc(&mut prods);
+
+        let posicoes = vec![pos_pick1, pos_pick2, pos_pick3, pos_pulm1, pos_pulm2];
+        let existentes = vec![AlocacaoExistente {
+            id: "fix_l19".into(),
+            posicao_id: "est:A1".into(),
+            produto_codigo: "2.11.703".into(),
+            fileiras_largura: 1,
+            camadas_altura: 2,
+            fixado: true,
+            largura_ocupada_cm: 26.4,
+            orientacao_modo: "normal".into(),
+            empilhado_sobre: None,
+        }];
+
+        // Confirma preservação em EstadoSugestao::preparar
+        let cx_map: HashMap<&str, &Caixa> = [(cx.id.as_str(), &cx)].into_iter().collect();
+        let prod_map: HashMap<&str, &ProdutoDimensao> =
+            prods.iter().map(|p| (p.codigo.as_str(), p)).collect();
+        let st = EstadoSugestao::preparar(&posicoes, &cx_map, &prod_map, &existentes, true, true, 5.0);
+        assert_eq!(st.removidas_count, 0, "fixado com estoque <= 0 não pode ser removido");
+        assert!(st.pares_ocupados.contains(&("est:A1".into(), "2.11.703".into())));
+        assert!(st.produtos_ja_alocados.contains("2.11.703"));
+        assert!(st.picking_fixo_caixas.get("2.11.703").copied().unwrap_or(0) > 0);
+
+        let res = sugerir_alocacao_com_config(
+            "est",
+            &posicoes,
+            &[cx],
+            &existentes,
+            &prods,
+            &[],
+            true,
+            true,
+            true,
+            SugerirConfig {
+                folga_largura_palete_cm: 5.0,
+                picking_min_caixas: 2,
+                teto_caixas_sku: 240,
+                dimensionar_por_estoque: true,
+            },
+        );
+        // 1) Sem estoque e sem OP não recebe nenhum novo vão
+        assert!(res.propostas.iter().all(|p| p.produto_codigo != "2.11.701"));
+        // 2) Com OP > 0 mesmo com estoque <= 0 é alocado no Picking e no Pulmão
+        assert!(res.propostas.iter().any(|p| p.produto_codigo == "2.11.702" && p.papel == "picking"));
+        assert!(res.propostas.iter().any(|p| p.produto_codigo == "2.11.702" && p.papel == "pulmao"));
+        // 3) Fixado preservado sem duplicar em outros vãos nem remover
+        assert_eq!(res.resumo.removidas_count, 0);
+        assert!(res.propostas.iter().all(|p| p.produto_codigo != "2.11.703"));
     }
 
     #[test]
