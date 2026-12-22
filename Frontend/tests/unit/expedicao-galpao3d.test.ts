@@ -178,3 +178,61 @@ test('resolverEstruturaParaSpec encontra estruturas por ID/nome e retorna null q
   assert.equal(p6?.id, 'g2_prateleira_6');
   assert.equal(p7, null);
 });
+
+test('galpao3dLayout protege funções contra NaN, Infinity, vw <= 0 e entradas inválidas sem propagar NaN', () => {
+  const camInvalida = {
+    yawDeg: Number.NaN,
+    pitchDeg: Number.POSITIVE_INFINITY,
+    zoom: Number.NEGATIVE_INFINITY,
+  };
+
+  for (const [vw, vh] of [
+    [0, 0],
+    [-120, -50],
+    [Number.NaN, Number.POSITIVE_INFINITY],
+    [40, 40],
+  ] as const) {
+    const fit = calcularFitGalpao3d(camInvalida, vw, vh);
+    assert.ok(Number.isFinite(fit.scale) && fit.scale > 0);
+    assert.ok(Number.isFinite(fit.offsetX));
+    assert.ok(Number.isFinite(fit.offsetY));
+    assert.ok(Number.isFinite(fit.vw) && fit.vw > 0);
+    assert.ok(Number.isFinite(fit.vh) && fit.vh > 0);
+  }
+
+  const pInvalido = projetarCamera3d(
+    { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NEGATIVE_INFINITY },
+    camInvalida,
+    { scale: Number.NaN, offsetX: Number.POSITIVE_INFINITY, offsetY: Number.NaN, vw: 0, vh: 0 },
+  );
+  assert.ok(Number.isFinite(pInvalido.x));
+  assert.ok(Number.isFinite(pInvalido.y));
+
+  const blocosInvalidos = [
+    {
+      id: 'a',
+      bounds: {
+        x0: Number.NaN,
+        x1: Number.POSITIVE_INFINITY,
+        y0: 0,
+        y1: 2,
+        z0: Number.NEGATIVE_INFINITY,
+        z1: 1,
+      },
+    },
+    { id: 'b', bounds: { x0: 1, x1: 3, y0: 1, y1: 4, z0: 0, z1: 2 } },
+  ];
+  const ordenados = ordenarBlocosCamera(blocosInvalidos, camInvalida);
+  assert.equal(ordenados.length, 2);
+
+  assert.equal(corOcupacaoHsl(50, Number.NaN, true).status, 'vazia');
+  assert.equal(corOcupacaoHsl(Number.NaN, 10, true).status, 'vazia');
+  assert.equal(corOcupacaoHsl(Number.POSITIVE_INFINITY, 10, true).status, 'vazia');
+  assert.equal(corOcupacaoHsl(null, 10, true).status, 'vazia');
+
+  assert.equal(resolverEstruturaParaSpec(PRATELEIRAS_GALPAO_3D[0], []), null);
+  const comCamposNulos = [
+    { ...makeEstrutura({}), id: undefined as unknown as string, nome: null as unknown as string },
+  ];
+  assert.equal(resolverEstruturaParaSpec(PRATELEIRAS_GALPAO_3D[0], comCamposNulos), null);
+});

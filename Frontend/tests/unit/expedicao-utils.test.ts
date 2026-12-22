@@ -24,6 +24,11 @@ test('parseIntSafe trata entradas inválidas, limites min/max e números finitos
   assert.equal(parseIntSafe('-8', 5, 0, 50), 0);
   assert.equal(parseIntSafe('999', 5, 1, 50), 50);
   assert.equal(parseIntSafe('', 0, 1, 50), 1);
+  assert.equal(parseIntSafe('abc', Number.NaN), 0);
+  assert.equal(parseIntSafe('abc', Number.POSITIVE_INFINITY), 0);
+  assert.equal(parseIntSafe('25', 1, Number.NaN, Number.POSITIVE_INFINITY), 25);
+  assert.equal(parseIntSafe(-12.9, 1), -12);
+  assert.equal(Object.is(parseIntSafe('-0', 1), 0), true);
 });
 
 test('ehLoteErpReal diferencia lotes reais do ERP de códigos PLAN- e KIT-', () => {
@@ -37,6 +42,9 @@ test('ehLoteErpReal diferencia lotes reais do ERP de códigos PLAN- e KIT-', () 
   assert.equal(ehLoteErpReal('plan-999'), false);
   assert.equal(ehLoteErpReal('KIT-45'), false);
   assert.equal(ehLoteErpReal('kit-45'), false);
+  assert.equal(ehLoteErpReal('  PLAN-123 '), false);
+  assert.equal(ehLoteErpReal('PLANO-1'), true);
+  assert.equal(ehLoteErpReal('15885-KIT'), true);
 });
 
 test('classificarStatusValidade retorna label, variante e className consistentes', () => {
@@ -60,10 +68,35 @@ test('classificarStatusValidade retorna label, variante e className consistentes
     variante: 'aguardando',
     className: 'status-badge aguardando',
   });
+  assert.deepEqual(classificarStatusValidade('atencao_180d', Number.NaN), {
+    label: '≤ 180d',
+    variante: 'aguardando',
+    className: 'status-badge aguardando',
+  });
+  assert.deepEqual(classificarStatusValidade('critico_90d', Number.POSITIVE_INFINITY), {
+    label: '≤ 90d',
+    variante: 'critico',
+    className: 'status-badge critico',
+  });
   assert.deepEqual(classificarStatusValidade('ok', 250, '2027-08-01'), {
     label: 'OK',
     variante: 'saudavel',
     className: 'status-badge saudavel',
+  });
+  assert.deepEqual(classificarStatusValidade(null, null, '2027-08-01'), {
+    label: 'OK',
+    variante: 'saudavel',
+    className: 'status-badge saudavel',
+  });
+  assert.deepEqual(classificarStatusValidade(null, null, '   '), {
+    label: 'Sem validade',
+    variante: 'descontinuado',
+    className: 'status-badge descontinuado',
+  });
+  assert.deepEqual(classificarStatusValidade('sem_data', null, '2027-08-01'), {
+    label: 'Sem validade',
+    variante: 'descontinuado',
+    className: 'status-badge descontinuado',
   });
   assert.deepEqual(classificarStatusValidade('sem_data', null, null), {
     label: 'Sem validade',
@@ -91,6 +124,10 @@ test('parseFloatSafe trata decimais com ponto/vírgula, inválidos e limites min
   assert.equal(parseFloatSafe('-3,5', 5, 0, 30), 0);
   assert.equal(parseFloatSafe('45.8', 5, 0, 30), 30);
   assert.equal(parseFloatSafe(12.34, 1, 0, 50), 12.34);
+  assert.equal(parseFloatSafe('abc', Number.NaN), 0);
+  assert.equal(parseFloatSafe('Infinity', 3.5), 3.5);
+  assert.equal(parseFloatSafe('1.234,56', 2.5), 2.5);
+  assert.equal(parseFloatSafe('12,5', 1, Number.NaN, Number.POSITIVE_INFINITY), 12.5);
 });
 
 test('rotuloSituacaoAlocacao retorna rótulos consistentes nos modos curto e completo', () => {
@@ -122,4 +159,6 @@ test('numFinito retorna número finito ou fallback seguro para evitar NaN/Infini
   assert.equal(numFinito(undefined), 0);
   assert.equal(numFinito(Number.NaN, 10), 10);
   assert.equal(numFinito(undefined, 5.5), 5.5);
+  assert.equal(numFinito(Number.NaN, Number.NaN), 0);
+  assert.equal(numFinito(null, Number.POSITIVE_INFINITY), 0);
 });

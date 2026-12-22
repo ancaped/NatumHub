@@ -4,7 +4,7 @@ function clampNumber(value: number, min?: number, max?: number): number {
   let out = value;
   if (min !== undefined && Number.isFinite(min) && out < min) out = min;
   if (max !== undefined && Number.isFinite(max) && out > max) out = max;
-  return out;
+  return out === 0 ? 0 : out;
 }
 
 /**
@@ -12,7 +12,8 @@ function clampNumber(value: number, min?: number, max?: number): number {
  * (evita exibir `NaN` ou `Infinity` em `.toFixed(...)` e `Math.round(...)`).
  */
 export function numFinito(v: number | null | undefined, fallback = 0): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  return Number.isFinite(fallback) ? fallback : 0;
 }
 
 /**
@@ -98,7 +99,7 @@ export function rotuloSituacaoAlocacao(
  * (exclui códigos sintéticos de planejamento/kit como PLAN-* e KIT-*).
  */
 export function ehLoteErpReal(lote: string | null | undefined): boolean {
-  const texto = (lote ?? '').trim();
+  const texto = typeof lote === 'string' ? lote.trim() : '';
   return Boolean(texto) && !/^(?:PLAN|KIT)-/i.test(texto);
 }
 
@@ -137,7 +138,7 @@ export function classificarStatusValidade(
       className: 'status-badge aguardando',
     };
   }
-  if (status === 'ok' || (Boolean(dataValidade) && status !== 'sem_data')) {
+  if (status === 'ok' || (Boolean(dataValidade?.trim()) && status !== 'sem_data')) {
     return {
       label: 'OK',
       variante: 'saudavel',

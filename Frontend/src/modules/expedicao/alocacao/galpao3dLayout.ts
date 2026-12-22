@@ -241,6 +241,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
 ] as const;
 
 export function normalizarYawDeg(yawDeg: number): number {
+  if (!Number.isFinite(yawDeg)) return 0;
   const n = yawDeg % 360;
   return n < 0 ? n + 360 : n;
 }
@@ -304,16 +305,22 @@ export function projetarCamera3d(
   fit?: FitGalpao3d,
 ): Ponto2d {
   const { right, up } = cameraVetores(camera);
-  const ox = ponto.x * right.x + ponto.y * right.y + ponto.z * right.z;
-  const oy = -(ponto.x * up.x + ponto.y * up.y + ponto.z * up.z);
+  const px = Number.isFinite(ponto.x) ? ponto.x : 0;
+  const py = Number.isFinite(ponto.y) ? ponto.y : 0;
+  const pz = Number.isFinite(ponto.z) ? ponto.z : 0;
+  const ox = px * right.x + py * right.y + pz * right.z;
+  const oy = -(px * up.x + py * up.y + pz * up.z);
 
   if (!fit) {
     return { x: ox, y: oy };
   }
 
+  const scale = Number.isFinite(fit.scale) ? fit.scale : 1;
+  const offsetX = Number.isFinite(fit.offsetX) ? fit.offsetX : 0;
+  const offsetY = Number.isFinite(fit.offsetY) ? fit.offsetY : 0;
   return {
-    x: fit.offsetX + ox * fit.scale,
-    y: fit.offsetY + oy * fit.scale,
+    x: offsetX + ox * scale,
+    y: offsetY + oy * scale,
   };
 }
 
@@ -358,6 +365,8 @@ export function calcularFitGalpao3d(
   vw = 780,
   vh = 490,
 ): FitGalpao3d {
+  const safeVw = Number.isFinite(vw) && vw > 0 ? vw : 780;
+  const safeVh = Number.isFinite(vh) && vh > 0 ? vh : 490;
   const c = clampCameraGalpao3d(camera);
   const { right, up } = cameraVetores(c);
 
@@ -393,21 +402,24 @@ export function calcularFitGalpao3d(
 
   const curSpanX = Math.max(1, maxX - minX);
   const curSpanY = Math.max(1, maxY - minY);
+  const availW = Math.max(1, safeVw - padX);
+  const availH = Math.max(1, safeVh - padTop - padBottom);
   const baseScale = Math.min(
-    (vw - padX) / Math.max(maxSpanX, curSpanX),
-    (vh - padTop - padBottom) / Math.max(maxSpanY, curSpanY),
+    availW / Math.max(maxSpanX, curSpanX),
+    availH / Math.max(maxSpanY, curSpanY),
   );
   const scale = baseScale * c.zoom;
 
   const centerOx = (minX + maxX) * 0.5;
   const centerOy = (minY + maxY) * 0.5;
-  const viewCenterX = vw * 0.5;
-  const viewCenterY = padTop + (vh - padTop - padBottom) * 0.5;
+  const viewCenterX = safeVw * 0.5;
+  const viewCenterY =
+    safeVh > padTop + padBottom ? padTop + (safeVh - padTop - padBottom) * 0.5 : safeVh * 0.5;
 
   const offsetX = viewCenterX - centerOx * scale;
   const offsetY = viewCenterY - centerOy * scale;
 
-  return { scale, offsetX, offsetY, vw, vh };
+  return { scale, offsetX, offsetY, vw: safeVw, vh: safeVh };
 }
 
 /**
@@ -423,9 +435,20 @@ export function ordenarBlocosCamera<T extends { id: string; bounds: Caixa3dBound
 
   const EPS = 1e-6;
   const { dir } = cameraVetores(camera);
-
-  const depthKeys = itens.map((item) => {
+  const finiteOr = (v: number, fb = 0) => (Number.isFinite(v) ? v : fb);
+  const safeBounds = itens.map((item) => {
     const b = item.bounds;
+    return {
+      x0: finiteOr(b?.x0),
+      x1: finiteOr(b?.x1),
+      y0: finiteOr(b?.y0),
+      y1: finiteOr(b?.y1),
+      z0: finiteOr(b?.z0),
+      z1: finiteOr(b?.z1),
+    };
+  });
+
+  const depthKeys = safeBounds.map((b) => {
     const cx = (b.x0 + b.x1) * 0.5;
     const cy = (b.y0 + b.y1) * 0.5;
     const cz = (b.z0 + b.z1) * 0.5;
@@ -445,10 +468,10 @@ export function ordenarBlocosCamera<T extends { id: string; bounds: Caixa3dBound
   const inDegree = new Array<number>(n).fill(0);
 
   for (let i = 0; i < n; i += 1) {
-    const a = itens[i].bounds;
+    const a = safeBounds[i];
     for (let j = 0; j < n; j += 1) {
       if (i === j) continue;
-      const b = itens[j].bounds;
+      const b = safeBounds[j];
       const aBehindB = isBehind(a, b);
       const bBehindA = isBehind(b, a);
       if (aBehindB && !bBehindA) {
@@ -461,7 +484,7 @@ export function ordenarBlocosCamera<T extends { id: string; bounds: Caixa3dBound
   const compareTie = (i: number, best: number): boolean => {
     const diffDepth = depthKeys[i] - depthKeys[best];
     if (Math.abs(diffDepth) > 1e-5) return diffDepth < 0;
-    return itens[i].bounds.z0 < itens[best].bounds.z0;
+    return safeBounds[i].z0 < safeBounds[best].z0;
   };
 
   const visited = new Array<boolean>(n).fill(false);
@@ -545,8 +568,9 @@ export function corOcupacaoHsl(
     };
   }
 
+  const ocupadas = Number.isFinite(posicoesOcupadas) ? posicoesOcupadas : 0;
   const pct = Number.isFinite(ocupacaoPct) ? Math.max(0, Number(ocupacaoPct)) : 0;
-  if (posicoesOcupadas <= 0 || pct <= 0) {
+  if (ocupadas <= 0 || pct <= 0) {
     return {
       status: 'vazia',
       top: 'hsl(240 5% 95%)',
@@ -600,18 +624,22 @@ export function resolverEstruturaParaSpec(
   spec: PrateleiraLayoutSpec,
   estruturas: ReadonlyArray<Estrutura>,
 ): Estrutura | null {
-  const alvoId = spec.estruturaId.trim().toLowerCase();
-  const exata = estruturas.find((e) => e.id.trim().toLowerCase() === alvoId);
-  if (exata) return exata;
+  if (!Array.isArray(estruturas) || estruturas.length === 0) return null;
 
-  const numMatch = spec.codigoCurto.match(/\d+/);
+  const alvoId = (spec.estruturaId ?? '').trim().toLowerCase();
+  if (alvoId) {
+    const exata = estruturas.find((e) => (e?.id ?? '').trim().toLowerCase() === alvoId);
+    if (exata) return exata;
+  }
+
+  const numMatch = (spec.codigoCurto ?? '').match(/\d+/);
   if (numMatch) {
     const num = numMatch[0];
     const regexPrefixo = new RegExp(
       `^(?:Galp[aã]o\\s+\\d+\\s*[:—-]\\s*)*(?:P${num}|Prateleira\\s+${num})(?:\\b|$)`,
       'i',
     );
-    const porNome = estruturas.find((e) => regexPrefixo.test(e.nome.trim()));
+    const porNome = estruturas.find((e) => regexPrefixo.test((e?.nome ?? '').trim()));
     if (porNome) return porNome;
   }
 
