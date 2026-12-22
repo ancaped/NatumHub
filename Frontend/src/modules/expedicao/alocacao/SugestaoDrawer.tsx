@@ -10,6 +10,7 @@ import {
   rotuloGrupoAlocacao,
   sugerirAlocacao,
 } from './api';
+import { parseIntSafe } from './utils';
 import type { Estrutura, HistoricoAlocacaoItem, SugestaoResultado } from './types';
 
 interface SugestaoDrawerProps {
@@ -497,7 +498,7 @@ export function SugestaoDrawer({
                       max={50}
                       value={pickingMinCaixas}
                       onChange={(e) =>
-                        setPickingMinCaixas(Math.max(0, parseInt(e.target.value || '0', 10)))
+                        setPickingMinCaixas(parseIntSafe(e.target.value, 0, 0, 50))
                       }
                       className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
                     />
@@ -510,7 +511,7 @@ export function SugestaoDrawer({
                       max={2000}
                       value={tetoCaixasSku}
                       onChange={(e) =>
-                        setTetoCaixasSku(Math.max(1, parseInt(e.target.value || '1', 10)))
+                        setTetoCaixasSku(parseIntSafe(e.target.value, 1, 1, 2000))
                       }
                       className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
                     />

@@ -280,6 +280,7 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
                 COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
          FROM expedicao_posicoes \
          WHERE ($1 = 'TODAS' OR estrutura_id = $1) \
+           AND (ativo = TRUE OR EXISTS (SELECT 1 FROM expedicao_alocacoes a WHERE a.posicao_id = expedicao_posicoes.id)) \
          ORDER BY estrutura_id ASC, andar ASC, coluna_ordem ASC, lado ASC, nivel ASC",
     )
     .bind(estrutura_id)

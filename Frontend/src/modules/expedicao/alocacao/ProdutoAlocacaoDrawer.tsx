@@ -5,6 +5,7 @@ import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import { salvarAlocacaoPosicao, salvarVinculoProdutoCaixa } from './api';
+import { parseIntSafe } from './utils';
 import type { Caixa, PosicaoComItens, ProdutoDimensao } from './types';
 
 interface ProdutoAlocacaoDrawerProps {
@@ -79,8 +80,8 @@ export function ProdutoAlocacaoDrawer({
   const salvarCaixa = async () => {
     setSalvandoVinculo(true);
     try {
-      const qm = qtdeManual.trim() ? parseInt(qtdeManual.trim(), 10) : null;
-      const co = camadasOverride.trim() ? parseInt(camadasOverride.trim(), 10) : null;
+      const qm = qtdeManual.trim() ? parseIntSafe(qtdeManual, 1, 1) : null;
+      const co = camadasOverride.trim() ? parseIntSafe(camadasOverride, 1, 1) : null;
       await salvarVinculoProdutoCaixa(
         produto.codigo,
         {
@@ -350,7 +351,7 @@ export function ProdutoAlocacaoDrawer({
                     min={1}
                     value={fileiras}
                     onChange={(e) =>
-                      setFileiras(Math.max(1, parseInt(e.target.value || '1', 10)))
+                      setFileiras(parseIntSafe(e.target.value, 1, 1))
                     }
                     className="w-16 px-2 py-1 border border-zinc-200 rounded-lg font-mono"
                   />
@@ -362,7 +363,7 @@ export function ProdutoAlocacaoDrawer({
                     min={1}
                     value={camadas}
                     onChange={(e) =>
-                      setCamadas(Math.max(1, parseInt(e.target.value || '1', 10)))
+                      setCamadas(parseIntSafe(e.target.value, 1, 1))
                     }
                     className="w-16 px-2 py-1 border border-zinc-200 rounded-lg font-mono"
                   />

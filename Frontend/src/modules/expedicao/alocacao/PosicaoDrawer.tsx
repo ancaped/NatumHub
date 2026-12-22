@@ -30,6 +30,7 @@ import {
 } from './api';
 import { distribuirEstoquePorAlocacao } from './caixas3d';
 import { DesenhoPalete3dGiravel } from './DesenhoPalete3dGiravel';
+import { classificarStatusValidade, ehLoteErpReal, parseIntSafe } from './utils';
 import type {
   Caixa,
   Estrutura,
@@ -61,10 +62,6 @@ interface PosicaoDrawerProps {
 }
 
 type AbaPosicao = 'resumo' | 'lotes' | 'config';
-
-function ehLoteErpReal(lote: string): boolean {
-  return Boolean(lote.trim()) && !/^(?:PLAN|KIT)-/i.test(lote.trim());
-}
 
 export function PosicaoDrawer({
   posicao,
@@ -311,6 +308,12 @@ export function PosicaoDrawer({
     return { fis, fut, cap };
   }, [posicao, saldosVao]);
 
+  const caixasById = useMemo(() => {
+    const m = new Map<string, Caixa>();
+    for (const c of caixas) m.set(c.id, c);
+    return m;
+  }, [caixas]);
+
   if (!posicao) return null;
 
   const salvarPosicaoProps = async () => {
@@ -551,7 +554,6 @@ export function PosicaoDrawer({
   const previaCaixasNovo =
     previaCompNovo != null ? novoFileiras * previaCompNovo * Math.max(1, novoCamadas) : null;
 
-  const caixaMap = new Map(caixas.map((c) => [c.id, c]));
   const rotuloAndarSub = posicao.andar > 0 ? `Andar ${posicao.andar}` : 'Pátio';
   const tipoVaoAtual =
     posicao.tipoOcupacao === 'misto' || posicao.tipoOcupacao === 'reservado'
@@ -761,7 +763,7 @@ export function PosicaoDrawer({
                             min={1}
                             value={novoFileiras}
                             onChange={(e) =>
-                              setNovoFileiras(Math.max(1, parseInt(e.target.value || '1', 10)))
+                              setNovoFileiras(parseIntSafe(e.target.value, 1, 1))
                             }
                             className="w-16 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono"
                           />
@@ -773,7 +775,7 @@ export function PosicaoDrawer({
                             min={1}
                             value={novoCamadas}
                             onChange={(e) =>
-                              setNovoCamadas(Math.max(1, parseInt(e.target.value || '1', 10)))
+                              setNovoCamadas(parseIntSafe(e.target.value, 1, 1))
                             }
                             className="w-16 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono"
                           />
@@ -841,7 +843,7 @@ export function PosicaoDrawer({
                       amarracao: item.orientacaoModo ?? 'auto',
                       apoiadoSobre: item.empilhadoSobre ?? null,
                     };
-                    const cx = item.caixaId ? caixaMap.get(item.caixaId) : undefined;
+                    const cx = item.caixaId ? caixasById.get(item.caixaId) : undefined;
                     const largPrev = cx ? ed.fileiras * cx.larguraCm : item.larguraOcupadaCm;
                     const altPrev = cx ? ed.camadas * cx.alturaCm : item.alturaOcupadaCm;
                     const totalCxPrev = cx
@@ -903,7 +905,7 @@ export function PosicaoDrawer({
                               <button
                                 type="button"
                                 onClick={() => onAbrirFichaProduto(item.produtoCodigo)}
-                                className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 min-h-[32px] max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <FileText className="h-3 w-3" /> Ficha
                               </button>
@@ -912,7 +914,7 @@ export function PosicaoDrawer({
                               <button
                                 type="button"
                                 onClick={() => onAbrirKit(item.produtoCodigo, item.produtoDescricao)}
-                                className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 min-h-[32px] max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Package className="h-3 w-3" /> Kit
                               </button>
@@ -931,7 +933,7 @@ export function PosicaoDrawer({
                                     ? 'Fixado (organização automática não move)'
                                     : 'Livre (organização automática pode ajustar)'
                                 }
-                                className={`px-2 py-1 min-h-[32px] rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                                className={`px-2 py-1 min-h-[32px] max-sm:min-h-[40px] rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
                                   ed.fixado
                                     ? 'bg-zinc-900 text-white border-zinc-900'
                                     : 'bg-white text-zinc-600 border-zinc-200'
@@ -962,7 +964,7 @@ export function PosicaoDrawer({
                                     ...prev,
                                     [item.id]: {
                                       ...ed,
-                                      fileiras: Math.max(1, parseInt(e.target.value || '1', 10)),
+                                      fileiras: parseIntSafe(e.target.value, 1, 1),
                                     },
                                   }))
                                 }
@@ -982,7 +984,7 @@ export function PosicaoDrawer({
                                     ...prev,
                                     [item.id]: {
                                       ...ed,
-                                      camadas: Math.max(1, parseInt(e.target.value || '1', 10)),
+                                      camadas: parseIntSafe(e.target.value, 1, 1),
                                     },
                                   }))
                                 }
@@ -998,7 +1000,7 @@ export function PosicaoDrawer({
                             <button
                               type="button"
                               onClick={() => salvarItemExistente(item.id, item.produtoCodigo)}
-                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Save className="h-3.5 w-3.5" /> Salvar
                             </button>
@@ -1089,7 +1091,7 @@ export function PosicaoDrawer({
                                   type="button"
                                   disabled={!destinoMover[item.id] || movendoId === item.id}
                                   onClick={() => moverOuDuplicarItem(item.id, false)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1.5 max-sm:min-h-[40px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <ArrowRight className="h-3 w-3" /> Mover
                                 </button>
@@ -1097,14 +1099,14 @@ export function PosicaoDrawer({
                                   type="button"
                                   disabled={!destinoMover[item.id] || movendoId === item.id}
                                   onClick={() => moverOuDuplicarItem(item.id, true)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1.5 max-sm:min-h-[40px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <Copy className="h-3 w-3" /> Duplicar
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removerItem(item.id, item.produtoCodigo)}
-                                  className="ml-auto px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  className="ml-auto px-2.5 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[40px] rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" /> Remover
                                 </button>
@@ -1219,7 +1221,7 @@ export function PosicaoDrawer({
                       min={1}
                       value={loteCaixas}
                       onChange={(e) =>
-                        setLoteCaixas(Math.max(1, parseInt(e.target.value || '1', 10)))
+                        setLoteCaixas(parseIntSafe(e.target.value, 1, 1))
                       }
                       className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
                     />
@@ -1270,22 +1272,11 @@ export function PosicaoDrawer({
             ) : (
               <div className="space-y-2">
                 {(posicao.lotes ?? []).map((l) => {
-                  const varBadge =
-                    l.statusValidade === 'vencido' || l.statusValidade === 'critico_90d'
-                      ? 'critico'
-                      : l.statusValidade === 'atencao_180d'
-                        ? 'aguardando'
-                        : l.dataValidade
-                          ? 'saudavel'
-                          : 'descontinuado';
-                  const lblBadge =
-                    l.statusValidade === 'vencido'
-                      ? 'Vencido'
-                      : l.diasParaVencer != null && l.diasParaVencer <= 180
-                        ? `${l.diasParaVencer}d`
-                        : l.dataValidade
-                          ? 'OK'
-                          : 'Sem data';
+                  const statusVal = classificarStatusValidade(
+                    l.statusValidade,
+                    l.diasParaVencer,
+                    l.dataValidade,
+                  );
                   const loteReal = ehLoteErpReal(l.lote);
                   return (
                     <div
@@ -1309,7 +1300,7 @@ export function PosicaoDrawer({
                             </span>
                           )}
                           <span className="font-mono text-zinc-600">{l.produtoCodigo}</span>
-                          <StatusBadge variante={varBadge}>{lblBadge}</StatusBadge>
+                          <StatusBadge variante={statusVal.variante}>{statusVal.label}</StatusBadge>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-[11px] font-bold text-zinc-800">
@@ -1322,7 +1313,7 @@ export function PosicaoDrawer({
                             <button
                               type="button"
                               onClick={() => onAbrirLoteErp(l.lote)}
-                              className="px-2 py-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                              className="px-2 py-1 max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
                             >
                               Ver lote
                             </button>
@@ -1355,7 +1346,7 @@ export function PosicaoDrawer({
                             onChange={(e) =>
                               setQtdMoverLote((q) => ({
                                 ...q,
-                                [l.id]: Math.max(1, parseInt(e.target.value || '1', 10)),
+                                [l.id]: parseIntSafe(e.target.value, 1, 1),
                               }))
                             }
                             className="w-14 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono text-[11px]"
@@ -1364,14 +1355,14 @@ export function PosicaoDrawer({
                             type="button"
                             disabled={!destinoMoverLote[l.id] || movendoLoteId === l.id}
                             onClick={() => moverLote(l.id, l.caixas)}
-                            className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
+                            className="px-2.5 py-1 max-sm:min-h-[40px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
                           >
                             Mover
                           </button>
                           <button
                             type="button"
                             onClick={() => removerLote(l.id, l.lote, l.produtoCodigo)}
-                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                            className="p-1.5 max-sm:min-h-[40px] max-sm:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
                             title="Remover lote"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

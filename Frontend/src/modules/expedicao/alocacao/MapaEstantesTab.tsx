@@ -272,53 +272,90 @@ export function MapaEstantesTab({
   const temResultadosRapidos =
     termo.length >= 2 && (posicoesEncontradas.length > 0 || produtosEncontrados.length > 0);
 
-  const infoVaoGrade = (pos: PosicaoComItens) => {
-    let fis = 0;
-    let fut = 0;
-    let est = 0;
-    for (const it of pos.itens) {
-      const s = saldos.get(it.id);
-      fis += s?.caixasFisico ?? it.totalCaixas;
-      fut += s?.caixasFuturo ?? 0;
-      est += s?.caixasEstoque ?? it.totalCaixas;
+  const posicoesPorAndarColuna = useMemo(() => {
+    const m = new Map<string, PosicaoComItens[]>();
+    for (const p of posicoes) {
+      const key = `${p.andar}:${p.coluna}`;
+      const arr = m.get(key);
+      if (arr) arr.push(p);
+      else m.set(key, [p]);
     }
-    const primeiro = pos.itens[0];
-    const prodPrimeiro = primeiro ? prodPorCodigo.get(primeiro.produtoCodigo) : undefined;
-    const corLinha = primeiro
-      ? corLinhaVao3d(
-          prodPrimeiro?.linhaPrincipal || prodPrimeiro?.linhaPrefix || primeiro.linhaPrefix,
-          Boolean(prodPrimeiro?.ehKit),
-          Boolean(prodPrimeiro?.ehColoracao),
-          false,
-          pos.temEstouro,
-        )
-      : null;
+    for (const arr of m.values()) {
+      arr.sort((a, b) => a.nivel - b.nivel);
+    }
+    return m;
+  }, [posicoes]);
 
-    const casaBusca =
-      termo !== '' &&
-      (pos.codigo.toLowerCase().includes(termo) ||
-        (pos.etiquetaLivre ?? '').toLowerCase().includes(termo) ||
-        (pos.reservaMotivo ?? '').toLowerCase().includes(termo) ||
-        pos.itens.some(
-          (it) =>
-            it.produtoCodigo.toLowerCase().includes(termo) ||
-            it.produtoDescricao.toLowerCase().includes(termo),
-        ));
-    const casaLinha =
-      linhaFiltroAtiva === 'ALL' ||
-      pos.itens.some((it) =>
-        itemCorrespondeLinhaFiltro(
-          it.produtoCodigo,
-          it.linhaPrefix,
-          prodPorCodigo.get(it.produtoCodigo),
-          linhaFiltroAtiva,
-          linhasConfigs,
-        ),
-      );
-    const esmaecido = (termo !== '' && !casaBusca) || (linhaFiltroAtiva !== 'ALL' && !casaLinha);
+  const papelPorAndar = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const p of posicoes) {
+      if (!m.has(p.andar)) m.set(p.andar, p.papel);
+    }
+    return m;
+  }, [posicoes]);
 
-    return { fis, fut, est, corLinha, casaBusca, esmaecido };
-  };
+  const infoGradePorPosId = useMemo(() => {
+    const m = new Map<
+      string,
+      {
+        fis: number;
+        fut: number;
+        est: number;
+        corLinha: ReturnType<typeof corLinhaVao3d> | null;
+        casaBusca: boolean;
+        esmaecido: boolean;
+      }
+    >();
+    for (const pos of posicoes) {
+      let fis = 0;
+      let fut = 0;
+      let est = 0;
+      for (const it of pos.itens) {
+        const s = saldos.get(it.id);
+        fis += s?.caixasFisico ?? it.totalCaixas;
+        fut += s?.caixasFuturo ?? 0;
+        est += s?.caixasEstoque ?? it.totalCaixas;
+      }
+      const primeiro = pos.itens[0];
+      const prodPrimeiro = primeiro ? prodPorCodigo.get(primeiro.produtoCodigo) : undefined;
+      const corLinha = primeiro
+        ? corLinhaVao3d(
+            prodPrimeiro?.linhaPrincipal || prodPrimeiro?.linhaPrefix || primeiro.linhaPrefix,
+            Boolean(prodPrimeiro?.ehKit),
+            Boolean(prodPrimeiro?.ehColoracao),
+            false,
+            pos.temEstouro,
+          )
+        : null;
+
+      const casaBusca =
+        termo !== '' &&
+        (pos.codigo.toLowerCase().includes(termo) ||
+          (pos.etiquetaLivre ?? '').toLowerCase().includes(termo) ||
+          (pos.reservaMotivo ?? '').toLowerCase().includes(termo) ||
+          pos.itens.some(
+            (it) =>
+              it.produtoCodigo.toLowerCase().includes(termo) ||
+              it.produtoDescricao.toLowerCase().includes(termo),
+          ));
+      const casaLinha =
+        linhaFiltroAtiva === 'ALL' ||
+        pos.itens.some((it) =>
+          itemCorrespondeLinhaFiltro(
+            it.produtoCodigo,
+            it.linhaPrefix,
+            prodPorCodigo.get(it.produtoCodigo),
+            linhaFiltroAtiva,
+            linhasConfigs,
+          ),
+        );
+      const esmaecido =
+        (termo !== '' && !casaBusca) || (linhaFiltroAtiva !== 'ALL' && !casaLinha);
+
+      m.set(pos.id, { fis, fut, est, corLinha, casaBusca, esmaecido });
+    }
+    return m;
+  }, [posicoes, saldos, prodPorCodigo, termo, linhaFiltroAtiva, linhasConfigs]);
 
   return (
     <div className="space-y-2.5">
@@ -963,16 +1000,12 @@ export function MapaEstantesTab({
                             {nivelUnico ? 'Pátio' : `${andar}º`}
                           </span>
                           <span className="text-[11px] text-zinc-400">
-                            {posicoes.find((p) => p.andar === andar)?.papel === 'pulmao'
-                              ? 'Pulmão'
-                              : 'Picking'}
+                            {papelPorAndar.get(andar) === 'pulmao' ? 'Pulmão' : 'Picking'}
                           </span>
                         </div>
 
                         {colunas.map((col) => {
-                          const slots = posicoes
-                            .filter((p) => p.andar === andar && p.coluna === col)
-                            .sort((a, b) => a.nivel - b.nivel);
+                          const slots = posicoesPorAndarColuna.get(`${andar}:${col}`) ?? [];
 
                           return (
                             <div
@@ -980,8 +1013,13 @@ export function MapaEstantesTab({
                               className="flex flex-col gap-1 min-w-0"
                             >
                               {slots.map((pos) => {
-                                const { fis, fut, est, corLinha, casaBusca, esmaecido } =
-                                  infoVaoGrade(pos);
+                                const info = infoGradePorPosId.get(pos.id);
+                                const fis = info?.fis ?? 0;
+                                const fut = info?.fut ?? 0;
+                                const est = info?.est ?? 0;
+                                const corLinha = info?.corLinha ?? null;
+                                const casaBusca = info?.casaBusca ?? false;
+                                const esmaecido = info?.esmaecido ?? false;
                                 return (
                                   <button
                                     key={pos.id}
@@ -1064,10 +1102,8 @@ export function MapaEstantesTab({
               <div className="md:hidden space-y-3">
                 {andares.map((andar) => {
                   const nivelUnico = andares.length <= 1;
-                  const slotsAndar = colunas.flatMap((col) =>
-                    posicoes
-                      .filter((p) => p.andar === andar && p.coluna === col)
-                      .sort((a, b) => a.nivel - b.nivel),
+                  const slotsAndar = colunas.flatMap(
+                    (col) => posicoesPorAndarColuna.get(`${andar}:${col}`) ?? [],
                   );
                   return (
                     <div key={`grdm-row-${andar}`} className="space-y-1.5">
@@ -1079,8 +1115,13 @@ export function MapaEstantesTab({
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
                         {slotsAndar.map((pos) => {
-                          const { fis, fut, est, corLinha, casaBusca, esmaecido } =
-                            infoVaoGrade(pos);
+                          const info = infoGradePorPosId.get(pos.id);
+                          const fis = info?.fis ?? 0;
+                          const fut = info?.fut ?? 0;
+                          const est = info?.est ?? 0;
+                          const corLinha = info?.corLinha ?? null;
+                          const casaBusca = info?.casaBusca ?? false;
+                          const esmaecido = info?.esmaecido ?? false;
                           return (
                             <button
                               key={`m-${pos.id}`}

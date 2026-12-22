@@ -3029,8 +3029,12 @@ pub fn sugerir_alocacao_com_config(
     }
 
     for prod in candidatos {
-        let cid = prod.caixa_id.as_ref().unwrap();
-        let cx = caixa_map[cid.as_str()];
+        let Some(cid) = prod.caixa_id.as_ref() else {
+            continue;
+        };
+        let Some(&cx) = caixa_map.get(cid.as_str()) else {
+            continue;
+        };
         let qtde_cx = prod.qtde_cx_efetiva.unwrap_or(1).max(1);
         let fam_rotulo = rotulo_familia_alocacao(familia_produto_alocacao(prod));
         let fix_pick = estado.picking_fixo_caixas.get(&prod.codigo).copied().unwrap_or(0);
@@ -3132,7 +3136,13 @@ pub fn sugerir_alocacao_com_config(
                 if let Some((_, b_idx, pos, base_cod, enc)) =
                     tentar_empilhar_sobre_base("Picking", &picking_pos, prod, cx, rest_pick.max(1), &estado)
                 {
-                    estado.bases_por_posicao.get_mut(&pos.id).unwrap()[b_idx].ja_tem_topo = true;
+                    if let Some(base) = estado
+                        .bases_por_posicao
+                        .get_mut(&pos.id)
+                        .and_then(|bases| bases.get_mut(b_idx))
+                    {
+                        base.ja_tem_topo = true;
+                    }
                     estado.registrar_alocacao(
                         pos,
                         prod,
@@ -3276,7 +3286,13 @@ pub fn sugerir_alocacao_com_config(
                 } else if let Some((_, b_idx, pos, base_cod, enc)) =
                     tentar_empilhar_sobre_base("Pulmão", &pulmao_pos, prod, cx, rem, &estado)
                 {
-                    estado.bases_por_posicao.get_mut(&pos.id).unwrap()[b_idx].ja_tem_topo = true;
+                    if let Some(base) = estado
+                        .bases_por_posicao
+                        .get_mut(&pos.id)
+                        .and_then(|bases| bases.get_mut(b_idx))
+                    {
+                        base.ja_tem_topo = true;
+                    }
                     estado.registrar_alocacao(
                         pos,
                         prod,

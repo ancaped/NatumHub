@@ -54,6 +54,17 @@ export function DesenhoPalete3dGiravel({
   const [hoverItemId, setHoverItemId] = useState<string | null>(null);
   const [arrastando, setArrastando] = useState(false);
   const dragRef = useRef<{ startX: number; startYaw: number } | null>(null);
+  const rafYawRef = useRef<number | null>(null);
+  const pendingYawRef = useRef<number>(32);
+
+  useEffect(() => {
+    return () => {
+      if (rafYawRef.current !== null) {
+        window.cancelAnimationFrame(rafYawRef.current);
+        rafYawRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setItemFocadoId(null);
@@ -476,10 +487,20 @@ export function DesenhoPalete3dGiravel({
     if (!dragRef.current) return;
     const dx = e.clientX - dragRef.current.startX;
     const next = (((dragRef.current.startYaw + dx * 0.65) % 360) + 360) % 360;
-    setYawDeg(next);
+    pendingYawRef.current = next;
+    if (rafYawRef.current !== null) return;
+    rafYawRef.current = window.requestAnimationFrame(() => {
+      rafYawRef.current = null;
+      setYawDeg(pendingYawRef.current);
+    });
   };
 
   const handlePointerUp = () => {
+    if (rafYawRef.current !== null) {
+      window.cancelAnimationFrame(rafYawRef.current);
+      rafYawRef.current = null;
+      setYawDeg(pendingYawRef.current);
+    }
     dragRef.current = null;
     setArrastando(false);
   };

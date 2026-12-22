@@ -776,28 +776,100 @@ const PALETA_MULTI_ITEM: Array<{
   rot: CoresItem3d;
 }> = [
   {
-    normal: { top: '#f5ead6', front: '#e6cfa9', side: '#cfa974', stroke: '#7c5d36', swatch: '#e6cfa9' },
-    rot: { top: '#eee0c5', front: '#ddc398', side: '#c49c66', stroke: '#7c5d36', swatch: '#e6cfa9' },
+    normal: {
+      top: 'hsl(39 61% 90%)',
+      front: 'hsl(37 55% 78%)',
+      side: 'hsl(35 49% 63%)',
+      stroke: 'hsl(33 39% 35%)',
+      swatch: 'hsl(37 55% 78%)',
+    },
+    rot: {
+      top: 'hsl(40 55% 85%)',
+      front: 'hsl(37 50% 73%)',
+      side: 'hsl(34 44% 58%)',
+      stroke: 'hsl(33 39% 35%)',
+      swatch: 'hsl(37 55% 78%)',
+    },
   },
   {
-    normal: { top: '#e7eedd', front: '#d2dfc2', side: '#b2c69c', stroke: '#4d6439', swatch: '#c5d6b0' },
-    rot: { top: '#dde7d0', front: '#c5d6b0', side: '#a3b88c', stroke: '#4d6439', swatch: '#c5d6b0' },
+    normal: {
+      top: 'hsl(85 33% 90%)',
+      front: 'hsl(87 31% 82%)',
+      side: 'hsl(89 27% 69%)',
+      stroke: 'hsl(92 27% 31%)',
+      swatch: 'hsl(87 32% 76%)',
+    },
+    rot: {
+      top: 'hsl(86 32% 86%)',
+      front: 'hsl(87 32% 76%)',
+      side: 'hsl(89 24% 64%)',
+      stroke: 'hsl(92 27% 31%)',
+      swatch: 'hsl(87 32% 76%)',
+    },
   },
   {
-    normal: { top: '#e4ecf2', front: '#cad9e4', side: '#a3bccd', stroke: '#3e5c73', swatch: '#bfd1df' },
-    rot: { top: '#dae4ec', front: '#bdcfdd', side: '#94afc2', stroke: '#3e5c73', swatch: '#bfd1df' },
+    normal: {
+      top: 'hsl(206 35% 92%)',
+      front: 'hsl(205 33% 84%)',
+      side: 'hsl(204 30% 72%)',
+      stroke: 'hsl(206 30% 35%)',
+      swatch: 'hsl(206 33% 81%)',
+    },
+    rot: {
+      top: 'hsl(207 32% 89%)',
+      front: 'hsl(206 32% 80%)',
+      side: 'hsl(205 27% 67%)',
+      stroke: 'hsl(206 30% 35%)',
+      swatch: 'hsl(206 33% 81%)',
+    },
   },
   {
-    normal: { top: '#f5e2d4', front: '#e8c4ab', side: '#d39f7e', stroke: '#8a5233', swatch: '#e3b89b' },
-    rot: { top: '#eed6c5', front: '#dfb599', side: '#c7906e', stroke: '#8a5233', swatch: '#e3b89b' },
+    normal: {
+      top: 'hsl(25 62% 90%)',
+      front: 'hsl(25 57% 79%)',
+      side: 'hsl(23 49% 66%)',
+      stroke: 'hsl(21 46% 37%)',
+      swatch: 'hsl(24 56% 75%)',
+    },
+    rot: {
+      top: 'hsl(25 55% 85%)',
+      front: 'hsl(24 52% 74%)',
+      side: 'hsl(23 44% 61%)',
+      stroke: 'hsl(21 46% 37%)',
+      swatch: 'hsl(24 56% 75%)',
+    },
   },
   {
-    normal: { top: '#eae8e4', front: '#d6d3cd', side: '#b5b0a6', stroke: '#57534e', swatch: '#cbc7bf' },
-    rot: { top: '#e0ddd8', front: '#cac6be', side: '#a8a298', stroke: '#57534e', swatch: '#cbc7bf' },
+    normal: {
+      top: 'hsl(40 12% 91%)',
+      front: 'hsl(40 10% 82%)',
+      side: 'hsl(40 9% 68%)',
+      stroke: 'hsl(33 5% 32%)',
+      swatch: 'hsl(40 10% 77%)',
+    },
+    rot: {
+      top: 'hsl(38 11% 86%)',
+      front: 'hsl(40 10% 77%)',
+      side: 'hsl(37 8% 63%)',
+      stroke: 'hsl(33 5% 32%)',
+      swatch: 'hsl(40 10% 77%)',
+    },
   },
   {
-    normal: { top: '#f7efd2', front: '#ead9a4', side: '#d4bb70', stroke: '#7c6525', swatch: '#e3cf91' },
-    rot: { top: '#efe4bf', front: '#e1cd91', side: '#c8ae62', stroke: '#7c6525', swatch: '#e3cf91' },
+    normal: {
+      top: 'hsl(47 70% 90%)',
+      front: 'hsl(45 62% 78%)',
+      side: 'hsl(45 54% 64%)',
+      stroke: 'hsl(44 54% 32%)',
+      swatch: 'hsl(45 59% 73%)',
+    },
+    rot: {
+      top: 'hsl(46 60% 84%)',
+      front: 'hsl(45 57% 73%)',
+      side: 'hsl(45 48% 58%)',
+      stroke: 'hsl(44 54% 32%)',
+      swatch: 'hsl(45 59% 73%)',
+    },
   },
 ];
 
@@ -825,8 +897,20 @@ export function coresItemVao3d(
 ): CoresItem3d {
   if (estouro) {
     return rotacionada
-      ? { top: '#fecaca', front: '#fca5a5', side: '#f87171', stroke: '#dc2626', swatch: '#fca5a5' }
-      : { top: '#fee2e2', front: '#fecaca', side: '#fca5a5', stroke: '#dc2626', swatch: '#fca5a5' };
+      ? {
+          top: 'hsl(0 96% 89%)',
+          front: 'hsl(0 94% 82%)',
+          side: 'hsl(0 91% 71%)',
+          stroke: 'hsl(0 72% 51%)',
+          swatch: 'hsl(0 94% 82%)',
+        }
+      : {
+          top: 'hsl(0 93% 94%)',
+          front: 'hsl(0 96% 89%)',
+          side: 'hsl(0 94% 82%)',
+          stroke: 'hsl(0 72% 51%)',
+          swatch: 'hsl(0 94% 82%)',
+        };
   }
   if (totalItensNoVao >= 2) {
     const entry = PALETA_MULTI_ITEM[Math.abs(itemIndex) % PALETA_MULTI_ITEM.length];
@@ -834,13 +918,37 @@ export function coresItemVao3d(
   }
   if (ehColoracao) {
     return rotacionada
-      ? { top: '#fde9b4', front: '#fcd878', side: '#f6c33b', stroke: '#d97706', swatch: '#fde68a' }
-      : { top: '#fef3c7', front: '#fde68a', side: '#fcd34d', stroke: '#d97706', swatch: '#fde68a' };
+      ? {
+          top: 'hsl(44 95% 85%)',
+          front: 'hsl(44 96% 73%)',
+          side: 'hsl(44 91% 60%)',
+          stroke: 'hsl(32 95% 44%)',
+          swatch: 'hsl(48 97% 77%)',
+        }
+      : {
+          top: 'hsl(48 96% 89%)',
+          front: 'hsl(48 97% 77%)',
+          side: 'hsl(46 97% 65%)',
+          stroke: 'hsl(32 95% 44%)',
+          swatch: 'hsl(48 97% 77%)',
+        };
   }
   if (ehKit) {
     return rotacionada
-      ? { top: '#dcdce0', front: '#c8c8ce', side: '#9595a0', stroke: '#3f3f46', swatch: '#d4d4d8' }
-      : { top: '#e4e4e7', front: '#d4d4d8', side: '#a1a1aa', stroke: '#3f3f46', swatch: '#d4d4d8' };
+      ? {
+          top: 'hsl(240 6% 87%)',
+          front: 'hsl(240 6% 80%)',
+          side: 'hsl(240 5% 61%)',
+          stroke: 'hsl(240 5% 26%)',
+          swatch: 'hsl(240 5% 84%)',
+        }
+      : {
+          top: 'hsl(240 6% 90%)',
+          front: 'hsl(240 5% 84%)',
+          side: 'hsl(240 5% 65%)',
+          stroke: 'hsl(240 5% 26%)',
+          swatch: 'hsl(240 5% 84%)',
+        };
   }
   return rotacionada ? PALETA_MULTI_ITEM[0].rot : PALETA_MULTI_ITEM[0].normal;
 }

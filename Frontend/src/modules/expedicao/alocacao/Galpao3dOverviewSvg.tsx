@@ -519,6 +519,7 @@ export function Galpao3dOverviewSvg({
   } | null>(null);
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
   const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
 
   const agendarCamera = (next: CameraGalpao3d) => {
     const clamped = clampCameraGalpao3d(next);
@@ -544,6 +545,10 @@ export function Galpao3dOverviewSvg({
     return () => {
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
+      }
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
       }
     };
   }, []);
@@ -687,6 +692,10 @@ export function Galpao3dOverviewSvg({
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = null;
+    }
     suppressClickRef.current = false;
 
     if (pointersRef.current.size === 1) {
@@ -775,7 +784,11 @@ export function Galpao3dOverviewSvg({
       setEmArraste(false);
       if (wasMoved) {
         suppressClickRef.current = true;
-        window.setTimeout(() => {
+        if (suppressTimerRef.current !== null) {
+          window.clearTimeout(suppressTimerRef.current);
+        }
+        suppressTimerRef.current = window.setTimeout(() => {
+          suppressTimerRef.current = null;
           suppressClickRef.current = false;
         }, 0);
       }

@@ -9,8 +9,8 @@ import {
   moverLotePosicao,
   salvarLotePosicao,
 } from './api';
+import { classificarStatusValidade, ehLoteErpReal, parseIntSafe } from './utils';
 import type {
-  AlocacaoLoteView,
   LoteErpSugestao,
   PosicaoComItens,
   ProdutoDimensao,
@@ -33,26 +33,6 @@ interface OperacaoDiariaDrawerProps {
 }
 
 type AbaOperacao = 'tarefas' | 'lotes' | 'alertas';
-
-function ehLoteErpReal(lote: string): boolean {
-  return Boolean(lote.trim()) && !/^(?:PLAN|KIT)-/i.test(lote.trim());
-}
-
-function badgeValidade(l: Pick<AlocacaoLoteView, 'statusValidade' | 'diasParaVencer' | 'dataValidade'>) {
-  if (l.statusValidade === 'vencido') {
-    return <StatusBadge variante="critico">Vencido</StatusBadge>;
-  }
-  if (l.statusValidade === 'critico_90d') {
-    return <StatusBadge variante="critico">{l.diasParaVencer}d</StatusBadge>;
-  }
-  if (l.statusValidade === 'atencao_180d') {
-    return <StatusBadge variante="aguardando">{l.diasParaVencer}d</StatusBadge>;
-  }
-  if (l.dataValidade) {
-    return <StatusBadge variante="saudavel">OK</StatusBadge>;
-  }
-  return <StatusBadge variante="descontinuado">Sem validade</StatusBadge>;
-}
 
 function formatarDataBr(iso: string | null) {
   if (!iso || iso.length < 10) return '—';
@@ -351,7 +331,7 @@ export function OperacaoDiariaDrawer({
                   setFormLoteAberto((v) => !v);
                   setPreviaLote(null);
                 }}
-                className="px-3 py-1.5 min-h-[36px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-zinc-800"
+                className="px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-zinc-800"
               >
                 <PackagePlus className="h-3.5 w-3.5" />
                 {formLoteAberto ? 'Fechar lançamento' : 'Lançar / Conferir Lote'}
@@ -469,7 +449,7 @@ export function OperacaoDiariaDrawer({
                   min={1}
                   value={loteCaixas}
                   onChange={(e) => {
-                    setLoteCaixas(Math.max(1, parseInt(e.target.value || '1', 10)));
+                    setLoteCaixas(parseIntSafe(e.target.value, 1, 1));
                     setPreviaLote(null);
                   }}
                   className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono"
@@ -641,7 +621,7 @@ export function OperacaoDiariaDrawer({
                           <button
                             type="button"
                             onClick={() => onAbrirLoteErp(t.lote)}
-                            className="px-2 py-0.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                            className="px-2 py-0.5 max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
                           >
                             Ver lote
                           </button>
@@ -668,7 +648,7 @@ export function OperacaoDiariaDrawer({
                       <button
                         type="button"
                         onClick={() => onAbrirPosicaoId(t.origemPosicaoId)}
-                        className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
+                        className="px-2 py-0.5 max-sm:min-h-[40px] rounded bg-zinc-100 border border-zinc-200 font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
                       >
                         Pulmão {t.origemPosicaoCodigo}
                       </button>
@@ -676,7 +656,7 @@ export function OperacaoDiariaDrawer({
                       <button
                         type="button"
                         onClick={() => onAbrirPosicaoId(t.destinoPosicaoId)}
-                        className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                        className="px-2 py-0.5 max-sm:min-h-[40px] rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
                       >
                         Picking {t.destinoPosicaoCodigo}
                       </button>
@@ -693,7 +673,7 @@ export function OperacaoDiariaDrawer({
                           onChange={(e) =>
                             setQtdMover((m) => ({
                               ...m,
-                              [t.loteId]: Math.max(1, parseInt(e.target.value || '1', 10)),
+                              [t.loteId]: parseIntSafe(e.target.value, 1, 1),
                             }))
                           }
                           aria-label={`Caixas para mover do lote ${t.lote}`}
@@ -705,7 +685,7 @@ export function OperacaoDiariaDrawer({
                           onClick={() =>
                             moverParaPicking(t.loteId, t.destinoPosicaoId, t.caixasDisponiveis)
                           }
-                          className="px-3 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
+                          className="px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
                         >
                           {movendoId === t.loteId ? 'Movendo...' : 'Mover p/ Picking'}
                         </button>
@@ -722,7 +702,13 @@ export function OperacaoDiariaDrawer({
           </div>
         ) : (
           <div className="space-y-2">
-            {lotesFiltrados.map((l) => (
+            {lotesFiltrados.map((l) => {
+              const statusVal = classificarStatusValidade(
+                l.statusValidade,
+                l.diasParaVencer,
+                l.dataValidade,
+              );
+              return (
               <div
                 key={l.id}
                 className="rounded-xl border border-zinc-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2"
@@ -741,11 +727,11 @@ export function OperacaoDiariaDrawer({
                     ) : (
                       <span className="font-mono font-bold text-zinc-900">Lote #{l.lote}</span>
                     )}
-                    {badgeValidade(l)}
+                    <StatusBadge variante={statusVal.variante}>{statusVal.label}</StatusBadge>
                     <button
                       type="button"
                       onClick={() => onAbrirPosicaoId(l.posicaoId)}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 font-mono text-[11px] font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 max-sm:min-h-[40px] rounded bg-zinc-100 border border-zinc-200 font-mono text-[11px] font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
                     >
                       <MapPin className="h-2.5 w-2.5" />
                       {l.posicaoCodigo} ({l.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
@@ -754,7 +740,7 @@ export function OperacaoDiariaDrawer({
                       <button
                         type="button"
                         onClick={() => onAbrirLoteErp(l.lote)}
-                        className="px-2 py-0.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                        className="px-2 py-0.5 max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
                       >
                         Ver lote
                       </button>
@@ -780,7 +766,8 @@ export function OperacaoDiariaDrawer({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

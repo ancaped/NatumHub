@@ -1121,6 +1121,7 @@ test('corLinhaVao3d usa apenas HSL para linhas, kits e coloração sem hex liter
   assert.notEqual(corL2.front, corL2Rot.front);
   assert.notEqual(corKit.front, corL2.front);
   assert.notEqual(corColoracao.front, corL2.front);
-  assert.equal(corEstouro.stroke, '#dc2626');
+  assert.equal(corEstouro.stroke, 'hsl(0 72% 51%)');
+  assert.ok(!corEstouro.stroke.includes('#'));
   assert.equal(corLinhaVao3d('2', false, false).swatch, corLinhaVao3d('2', false, false).swatch);
 });

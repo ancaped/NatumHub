@@ -4,6 +4,7 @@ import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { fetchOpsChegando, salvarLotePosicao } from './api';
+import { ehLoteErpReal, parseIntSafe } from './utils';
 import type { OpChegandoItem, OpsChegandoResponse, PosicaoComItens } from './types';
 
 interface OpsChegandoDrawerProps {
@@ -430,7 +431,7 @@ export function OpsChegandoDrawer({
               const ehLoteErp =
                 statusSigla !== 'PL' &&
                 statusSigla !== 'KT' &&
-                !/^(?:PLAN|KIT)-/i.test(it.loteNumber.trim());
+                ehLoteErpReal(it.loteNumber);
               return (
                 <div
                   key={`${it.loteNumber}-${it.produtoCodigo}`}
@@ -604,7 +605,7 @@ export function OpsChegandoDrawer({
                             min={1}
                             value={entradaCaixas}
                             onChange={(e) =>
-                              setEntradaCaixas(Math.max(1, parseInt(e.target.value || '1', 10)))
+                              setEntradaCaixas(parseIntSafe(e.target.value, 1, 1))
                             }
                             className="w-full px-2 py-1.5 border border-zinc-200 rounded-lg bg-white font-mono text-xs"
                           />
