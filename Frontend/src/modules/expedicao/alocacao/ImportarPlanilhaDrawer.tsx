@@ -74,6 +74,7 @@ export function ImportarPlanilhaDrawer({
 
   const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setNomeArquivo(file.name);
     try {
@@ -91,7 +92,7 @@ export function ImportarPlanilhaDrawer({
   };
 
   const aplicar = async () => {
-    if (!parsed || parsed.itens.length === 0) return;
+    if (aplicando || simulando || !estruturaId || !parsed || parsed.itens.length === 0) return;
     setAplicando(true);
     try {
       const res = await importarMapaLote(
@@ -161,7 +162,7 @@ export function ImportarPlanilhaDrawer({
             />
           </label>
 
-          <label className="flex items-center gap-2 cursor-pointer text-zinc-700 min-h-[36px]">
+          <label className="flex items-center gap-2 cursor-pointer text-zinc-700 min-h-[44px] sm:min-h-[36px]">
             <input
               type="checkbox"
               checked={substituir}

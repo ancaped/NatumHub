@@ -21,6 +21,7 @@ import { corLinhaVao3d, distribuirEstoquePorAlocacao } from './caixas3d';
 import { DesenhoPrateleira3dSvg } from './DesenhoPrateleira3dSvg';
 import { Galpao3dOverviewSvg } from './Galpao3dOverviewSvg';
 import type { Caixa, Estrutura, PosicaoComItens, ProdutoDimensao } from './types';
+import { numFinito } from './utils';
 
 interface MapaEstantesTabProps {
   estruturas: Estrutura[];
@@ -77,10 +78,10 @@ export function MapaEstantesTab({
   }, [estruturas]);
 
   const resumoGlobal = useMemo(() => {
-    const totalPos = estruturas.reduce((acc, e) => acc + e.totalPosicoes, 0);
-    const ocupPos = estruturas.reduce((acc, e) => acc + e.posicoesOcupadas, 0);
+    const totalPos = estruturas.reduce((acc, e) => acc + numFinito(e.totalPosicoes), 0);
+    const ocupPos = estruturas.reduce((acc, e) => acc + numFinito(e.posicoesOcupadas), 0);
     const somaPctPonderada = estruturas.reduce(
-      (acc, e) => acc + (e.ocupacaoMediaPct ?? 0) * e.totalPosicoes,
+      (acc, e) => acc + numFinito(e.ocupacaoMediaPct) * numFinito(e.totalPosicoes),
       0,
     );
     const ocupMedia = totalPos > 0 ? somaPctPonderada / totalPos : 0;
@@ -294,6 +295,18 @@ export function MapaEstantesTab({
     return m;
   }, [posicoes]);
 
+  const slotsPorAndar = useMemo(() => {
+    const m = new Map<number, { slots: PosicaoComItens[]; ocupados: number }>();
+    for (const andar of andares) {
+      const slots = colunas.flatMap(
+        (col) => posicoesPorAndarColuna.get(`${andar}:${col}`) ?? [],
+      );
+      const ocupados = slots.reduce((acc, s) => acc + (s.itens.length > 0 ? 1 : 0), 0);
+      m.set(andar, { slots, ocupados });
+    }
+    return m;
+  }, [andares, colunas, posicoesPorAndarColuna]);
+
   const infoGradePorPosId = useMemo(() => {
     const m = new Map<
       string,
@@ -367,7 +380,7 @@ export function MapaEstantesTab({
             setLinhaFiltro('ALL');
             onChangeEstrutura('TODAS');
           }}
-          className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-xl border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+          className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
             emVisaoGeral
               ? 'bg-zinc-900 text-white border-zinc-900'
               : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -376,7 +389,7 @@ export function MapaEstantesTab({
           <Layers className="h-3.5 w-3.5" />
           <span>Geral</span>
           <span className={`font-mono text-[11px] ${emVisaoGeral ? 'text-zinc-300' : 'text-zinc-400'}`}>
-            {Math.round(resumoGlobal.ocupMedia)}%
+            {Math.round(numFinito(resumoGlobal.ocupMedia))}%
           </span>
         </button>
 
@@ -384,7 +397,7 @@ export function MapaEstantesTab({
           const ativa = est.id === estruturaAtivaId;
           const nomeCurto = nomeCurtoEstrutura(est.nome);
           const pctTxt =
-            est.posicoesOcupadas === 0 ? '—' : `${Math.round(est.ocupacaoMediaPct ?? 0)}%`;
+            est.posicoesOcupadas === 0 ? '—' : `${Math.round(numFinito(est.ocupacaoMediaPct))}%`;
           return (
             <button
               key={est.id}
@@ -393,7 +406,7 @@ export function MapaEstantesTab({
                 setLinhaFiltro('ALL');
                 onChangeEstrutura(est.id);
               }}
-              className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-xl border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
                 ativa
                   ? 'bg-zinc-900 text-white border-zinc-900'
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -423,7 +436,7 @@ export function MapaEstantesTab({
                   key={`qk-pos-${pos.id}`}
                   type="button"
                   onClick={() => onSelectPosicao(pos)}
-                  className="px-2.5 py-1.5 min-h-[40px] rounded-lg bg-white border border-zinc-300 text-zinc-900 font-mono font-bold text-xs flex items-center gap-1.5 hover:bg-zinc-100 cursor-pointer"
+                  className="px-2.5 py-1.5 min-h-[40px] max-sm:min-h-[44px] rounded-lg bg-white border border-zinc-300 text-zinc-900 font-mono font-bold text-xs flex items-center gap-1.5 hover:bg-zinc-100 cursor-pointer"
                 >
                   <MapPin className="h-3 w-3 text-zinc-500" />
                   {emVisaoGeral
@@ -435,7 +448,7 @@ export function MapaEstantesTab({
                     {pos.itens.length > 0
                       ? `${pos.totalCaixas} cx`
                       : pos.tipoOcupacao === 'misto'
-                        ? `misto ${(pos.ocupacaoManualPct ?? 50).toFixed(0)}%`
+                        ? `misto ${numFinito(pos.ocupacaoManualPct, 50).toFixed(0)}%`
                         : pos.tipoOcupacao === 'reservado'
                           ? 'reservado'
                           : 'livre'}
@@ -464,7 +477,7 @@ export function MapaEstantesTab({
                     <div className="mt-0.5 text-[11px] text-zinc-500 flex flex-wrap gap-2">
                       <span>{p.caixaCodigo ? `CX ${p.caixaCodigo}` : 'Sem caixa'}</span>
                       <span>{p.qtdeCxEfetiva ? `${p.qtdeCxEfetiva} un./cx` : 'Sem un./cx'}</span>
-                      <span>Estoque: {Math.round(p.estoqueAtual).toLocaleString('pt-BR')} un</span>
+                      <span>Estoque: {Math.round(numFinito(p.estoqueAtual)).toLocaleString('pt-BR')} un</span>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -478,7 +491,7 @@ export function MapaEstantesTab({
                           key={`qk-pk-${cod}`}
                           type="button"
                           onClick={() => (target ? onSelectPosicao(target) : onAbrirProduto(p))}
-                          className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[42px] rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-xs flex items-center gap-1 hover:bg-emerald-100 cursor-pointer"
+                          className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-xs flex items-center gap-1 hover:bg-emerald-100 cursor-pointer"
                         >
                           <MapPin className="h-3 w-3" /> Pick {cod}
                         </button>
@@ -494,7 +507,7 @@ export function MapaEstantesTab({
                           key={`qk-pl-${cod}`}
                           type="button"
                           onClick={() => (target ? onSelectPosicao(target) : onAbrirProduto(p))}
-                          className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[42px] rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-800 font-mono font-bold text-xs flex items-center gap-1 hover:bg-zinc-200 cursor-pointer"
+                          className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-800 font-mono font-bold text-xs flex items-center gap-1 hover:bg-zinc-200 cursor-pointer"
                         >
                           <MapPin className="h-3 w-3" /> Pulmão {cod}
                         </button>
@@ -505,7 +518,7 @@ export function MapaEstantesTab({
                         <button
                           type="button"
                           onClick={() => onAbrirProduto(p)}
-                          className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[42px] rounded-lg bg-zinc-900 text-white font-bold text-xs cursor-pointer"
+                          className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white font-bold text-xs cursor-pointer"
                         >
                           Alocar
                         </button>
@@ -514,7 +527,7 @@ export function MapaEstantesTab({
                       <button
                         type="button"
                         onClick={() => onAbrirFichaProduto(p.codigo)}
-                        className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[42px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                       >
                         <FileText className="h-3 w-3" /> Ficha
                       </button>
@@ -523,7 +536,7 @@ export function MapaEstantesTab({
                       <button
                         type="button"
                         onClick={() => onAbrirKit(p.codigo, p.descricao)}
-                        className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[42px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Package className="h-3 w-3" /> Kit
                       </button>
@@ -557,7 +570,7 @@ export function MapaEstantesTab({
                 />
               </div>
               <span className="font-mono text-[11px] text-zinc-500 shrink-0">
-                {estruturas.length} prateleiras · {resumoGlobal.ocupPos}/{resumoGlobal.totalPos} vãos ({resumoGlobal.ocupMedia.toFixed(0)}%)
+                {estruturas.length} prateleiras · {resumoGlobal.ocupPos}/{resumoGlobal.totalPos} vãos ({numFinito(resumoGlobal.ocupMedia).toFixed(0)}%)
               </span>
             </div>
 
@@ -576,7 +589,7 @@ export function MapaEstantesTab({
                 </thead>
                 <tbody>
                   {estruturas.map((est) => {
-                    const pct = Math.round(est.ocupacaoMediaPct ?? 0);
+                    const pct = Math.round(numFinito(est.ocupacaoMediaPct));
                     return (
                       <tr key={est.id}>
                         <td>
@@ -642,7 +655,7 @@ export function MapaEstantesTab({
             {/* Cartões multi-prateleira (Mobile) */}
             <div className="md:hidden space-y-2">
               {estruturas.map((est) => {
-                const pct = Math.round(est.ocupacaoMediaPct ?? 0);
+                const pct = Math.round(numFinito(est.ocupacaoMediaPct));
                 return (
                   <div
                     key={est.id}
@@ -782,10 +795,10 @@ export function MapaEstantesTab({
                           </td>
                           <td className="text-right font-mono text-xs">
                             <span className="font-bold text-zinc-900">
-                              {p.totalCaixasAlocadasGlobal ?? p.totalCaixasAlocadas} cx
+                              {numFinito(p.totalCaixasAlocadasGlobal ?? p.totalCaixasAlocadas)} cx
                             </span>{' '}
                             <span className="text-zinc-500">
-                              (est. {p.estoqueCaixas ?? 0} cx)
+                              (est. {numFinito(p.estoqueCaixas)} cx)
                             </span>
                           </td>
                         </tr>
@@ -813,7 +826,7 @@ export function MapaEstantesTab({
                           <button
                             type="button"
                             onClick={() => onAbrirFichaProduto(p.codigo)}
-                            className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-200 bg-white font-semibold text-[11px] shrink-0"
+                            className="px-2.5 py-1.5 min-h-[44px] rounded-lg border border-zinc-200 bg-white font-semibold text-[11px] shrink-0"
                           >
                             Ficha
                           </button>
@@ -829,7 +842,7 @@ export function MapaEstantesTab({
                               onClick={() =>
                                 target ? onSelectPosicao(target) : onAbrirProduto(p)
                               }
-                              className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-[11px]"
+                              className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-[11px]"
                             >
                               Pick {cod}
                             </button>
@@ -844,7 +857,7 @@ export function MapaEstantesTab({
                               onClick={() =>
                                 target ? onSelectPosicao(target) : onAbrirProduto(p)
                               }
-                              className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-800 font-mono font-bold text-[11px]"
+                              className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-800 font-mono font-bold text-[11px]"
                             >
                               Pulmão {cod}
                             </button>
@@ -875,7 +888,7 @@ export function MapaEstantesTab({
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                   placeholder="Bipar código, produto ou vão..."
-                  className="w-full pl-8 pr-3 py-1.5 min-h-[36px] max-sm:min-h-[42px] border border-zinc-200 rounded-xl bg-white text-xs"
+                  className="w-full pl-8 pr-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] border border-zinc-200 rounded-xl bg-white text-xs"
                 />
               </div>
 
@@ -883,7 +896,7 @@ export function MapaEstantesTab({
                 <button
                   type="button"
                   onClick={() => setModoMapa('3d')}
-                  className={`px-2.5 py-1 min-h-[32px] max-sm:min-h-[38px] rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer ${
                     modoMapa === '3d' ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-white'
                   }`}
                 >
@@ -893,7 +906,7 @@ export function MapaEstantesTab({
                 <button
                   type="button"
                   onClick={() => setModoMapa('grade')}
-                  className={`px-2.5 py-1 min-h-[32px] max-sm:min-h-[38px] rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer ${
                     modoMapa === 'grade' ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-white'
                   }`}
                 >
@@ -906,7 +919,7 @@ export function MapaEstantesTab({
                 type="button"
                 onClick={() => setSentidoInverso((v) => !v)}
                 title="Alternar sentido das colunas"
-                className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" />
                 {sentidoInverso ? 'G → A' : 'A → G'}
@@ -918,7 +931,7 @@ export function MapaEstantesTab({
                 <button
                   type="button"
                   onClick={() => setLinhaFiltro('ALL')}
-                  className={`px-2.5 py-1 min-h-[30px] max-sm:min-h-[36px] rounded-lg border font-semibold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1 min-h-[30px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer transition-colors ${
                     linhaFiltroAtiva === 'ALL'
                       ? 'bg-zinc-900 text-white border-zinc-900'
                       : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -933,7 +946,7 @@ export function MapaEstantesTab({
                       key={`flt-ln-${op.valor}`}
                       type="button"
                       onClick={() => setLinhaFiltro(ativo ? 'ALL' : op.valor)}
-                      className={`px-2.5 py-1 min-h-[30px] max-sm:min-h-[36px] rounded-lg border font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      className={`px-2.5 py-1 min-h-[30px] max-sm:min-h-[40px] rounded-lg border font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                         ativo
                           ? 'bg-zinc-900 text-white border-zinc-900'
                           : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -1077,7 +1090,7 @@ export function MapaEstantesTab({
                                       </>
                                     ) : pos.tipoOcupacao === 'misto' ? (
                                       <div className="text-[11px] text-zinc-600 truncate">
-                                        Misto {(pos.ocupacaoManualPct ?? 50).toFixed(0)}%
+                                        Misto {numFinito(pos.ocupacaoManualPct, 50).toFixed(0)}%
                                       </div>
                                     ) : pos.tipoOcupacao === 'reservado' ? (
                                       <div className="text-[11px] text-amber-800 truncate">
@@ -1102,15 +1115,15 @@ export function MapaEstantesTab({
               <div className="md:hidden space-y-3">
                 {andares.map((andar) => {
                   const nivelUnico = andares.length <= 1;
-                  const slotsAndar = colunas.flatMap(
-                    (col) => posicoesPorAndarColuna.get(`${andar}:${col}`) ?? [],
-                  );
+                  const grupoAndar = slotsPorAndar.get(andar);
+                  const slotsAndar = grupoAndar?.slots ?? [];
+                  const ocupadosAndar = grupoAndar?.ocupados ?? 0;
                   return (
                     <div key={`grdm-row-${andar}`} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs font-bold text-zinc-700 px-0.5">
                         <span>{nivelUnico ? 'Pátio' : `${andar}º Andar`}</span>
                         <span className="text-[11px] font-normal text-zinc-500">
-                          {slotsAndar.filter((s) => s.itens.length > 0).length}/{slotsAndar.length} ocup.
+                          {ocupadosAndar}/{slotsAndar.length} ocup.
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -1162,7 +1175,7 @@ export function MapaEstantesTab({
                               ) : (
                                 <div className="text-[11px] text-zinc-400">
                                   {pos.tipoOcupacao === 'misto'
-                                    ? `Misto ${(pos.ocupacaoManualPct ?? 50).toFixed(0)}%`
+                                    ? `Misto ${numFinito(pos.ocupacaoManualPct, 50).toFixed(0)}%`
                                     : pos.tipoOcupacao === 'reservado'
                                       ? 'Reservado'
                                       : 'Livre'}

@@ -20,7 +20,7 @@ import { salvarCaixa, salvarVinculoProdutoCaixa } from './api';
 import { DesenhoCaixaIsometrico, DesenhoPlantaPalete } from './DesenhoPaleteSvg';
 import { calcularPaletizacao, type PadraoPaletizacao } from './paletizacao';
 import type { Caixa, InsumoCaixaErpNaoVinculado, ProdutoDimensao } from './types';
-import { parseFloatSafe, parseIntSafe, rotuloSituacaoAlocacao } from './utils';
+import { numFinito, parseFloatSafe, parseIntSafe, rotuloSituacaoAlocacao } from './utils';
 
 interface CaixasTabProps {
   caixas: Caixa[];
@@ -80,6 +80,8 @@ export function CaixasTab({
   const [caixaInline, setCaixaInline] = useState<Record<string, string>>({});
   const [qtdeInline, setQtdeInline] = useState<Record<string, string>>({});
   const [vincularInsumoCaixaId, setVincularInsumoCaixaId] = useState<Record<string, string>>({});
+  const [salvandoInsumoCod, setSalvandoInsumoCod] = useState<string | null>(null);
+  const [salvandoInlineCod, setSalvandoInlineCod] = useState<string | null>(null);
 
   const caixasErpNaoCadastradas = useMemo(
     () => insumosCaixaErp.filter((i) => !i.registradaNoNexus),
@@ -154,7 +156,14 @@ export function CaixasTab({
   const pesoAutoPorCaixaId = useMemo(() => {
     const soma = new Map<string, { tot: number; n: number }>();
     for (const p of produtos) {
-      if (!p.caixaId || p.pesoCaixaEstimadoKg == null || !(p.pesoCaixaEstimadoKg > 0)) continue;
+      if (
+        !p.caixaId ||
+        p.pesoCaixaEstimadoKg == null ||
+        !Number.isFinite(p.pesoCaixaEstimadoKg) ||
+        !(p.pesoCaixaEstimadoKg > 0)
+      ) {
+        continue;
+      }
       const cur = soma.get(p.caixaId) ?? { tot: 0, n: 0 };
       soma.set(p.caixaId, { tot: cur.tot + p.pesoCaixaEstimadoKg, n: cur.n + 1 });
     }
@@ -166,6 +175,14 @@ export function CaixasTab({
   }, [produtos]);
 
   const pesoAutoSelecionado = editCxId ? pesoAutoPorCaixaId.get(editCxId) ?? null : null;
+
+  const paletizacaoPorCaixaId = useMemo(() => {
+    const mapa = new Map<string, ReturnType<typeof calcularPaletizacao>>();
+    for (const c of caixas) {
+      mapa.set(c.id, calcularPaletizacao(c, 100, 120, 74.1));
+    }
+    return mapa;
+  }, [caixas]);
 
   const paletizacaoLive = useMemo(() => {
     const pesoManual = cxPeso.trim() ? parseFloatSafe(cxPeso, 0, 0) : null;
@@ -218,9 +235,9 @@ export function CaixasTab({
     const suffix = ins.ingredientCode.split('.').pop() ?? ins.ingredientCode;
     setCxCod(suffix);
     setCxNome(ins.description || `Caixa ${ins.ingredientCode}`);
-    setCxAlt(String(ins.alturaCm && ins.alturaCm > 0 ? ins.alturaCm : 22.5));
-    setCxComp(String(ins.comprimentoCm && ins.comprimentoCm > 0 ? ins.comprimentoCm : 19.5));
-    setCxLarg(String(ins.larguraCm && ins.larguraCm > 0 ? ins.larguraCm : 14.7));
+    setCxAlt(String(numFinito(ins.alturaCm) > 0 ? ins.alturaCm : 22.5));
+    setCxComp(String(numFinito(ins.comprimentoCm) > 0 ? ins.comprimentoCm : 19.5));
+    setCxLarg(String(numFinito(ins.larguraCm) > 0 ? ins.larguraCm : 14.7));
     setCxEmp('4');
     setCxInsumo(ins.ingredientCode);
     setCxPodeGirar(true);
@@ -341,6 +358,7 @@ export function CaixasTab({
   };
 
   const vincularInsumoNaCaixa = async (ingCode: string) => {
+    if (salvandoInsumoCod) return;
     const cxId = vincularInsumoCaixaId[ingCode];
     const cx = caixas.find((c) => c.id === cxId);
     if (!cx) {
@@ -352,6 +370,7 @@ export function CaixasTab({
       .map((s) => s.trim())
       .filter(Boolean);
     if (!listaAtual.includes(ingCode)) listaAtual.push(ingCode);
+    setSalvandoInsumoCod(ingCode);
     try {
       await salvarCaixa(
         cx.id,
@@ -374,13 +393,24 @@ export function CaixasTab({
       await onSaved();
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao vincular insumo ERP.', 'erro');
+    } finally {
+      setSalvandoInsumoCod(null);
     }
   };
 
   const salvarInlineProduto = async (p: ProdutoDimensao) => {
+    if (salvandoInlineCod) return;
     const cid = caixaInline[p.codigo] ?? p.caixaId ?? '';
     const qRaw = qtdeInline[p.codigo];
-    const qMan = qRaw && qRaw.trim() ? parseIntSafe(qRaw, 1, 1) : null;
+    const qMan =
+      qRaw !== undefined
+        ? qRaw.trim()
+          ? parseIntSafe(qRaw, 1, 1)
+          : null
+        : p.qtdeCxOrigem === 'manual' && p.qtdeCxEfetiva
+          ? parseIntSafe(p.qtdeCxEfetiva, 1, 1)
+          : null;
+    setSalvandoInlineCod(p.codigo);
     try {
       await salvarVinculoProdutoCaixa(
         p.codigo,
@@ -396,6 +426,8 @@ export function CaixasTab({
       await onSaved();
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao salvar vínculo.', 'erro');
+    } finally {
+      setSalvandoInlineCod(null);
     }
   };
 
@@ -540,7 +572,7 @@ export function CaixasTab({
               </thead>
               <tbody>
                 {caixas.map((c) => {
-                  const res = calcularPaletizacao(c, 100, 120, 74.1);
+                  const res = paletizacaoPorCaixaId.get(c.id) ?? calcularPaletizacao(c, 100, 120, 74.1);
                   const best = res[res.melhorPadrao] ?? res.normal;
                   return (
                     <tr
@@ -569,7 +601,13 @@ export function CaixasTab({
                           {c.alturaCm} × {c.comprimentoCm} × {c.larguraCm}
                         </span>
                         <span className="block text-[11px] text-zinc-500">
-                          {((c.alturaCm * c.comprimentoCm * c.larguraCm) / 1000).toFixed(1)} L
+                          {(
+                            (numFinito(c.alturaCm) *
+                              numFinito(c.comprimentoCm) *
+                              numFinito(c.larguraCm)) /
+                            1000
+                          ).toFixed(1)}{' '}
+                          L
                           {c.pesoTaraKg != null && c.pesoTaraKg > 0
                             ? ` · Tara ${c.pesoTaraKg} kg`
                             : ''}
@@ -579,7 +617,7 @@ export function CaixasTab({
                       <td className="text-right font-mono text-xs">
                         <span className="font-bold text-zinc-900">{best.caixasPorLastro} cx</span>{' '}
                         <span className="text-zinc-500">
-                          · {Math.round(best.aproveitamentoAreaPct)}%
+                          · {Math.round(numFinito(best.aproveitamentoAreaPct))}%
                         </span>
                         {res.amarracao.temAmarracaoReal && (
                           <span className="ml-1.5 text-[11px] font-sans font-semibold text-zinc-600">
@@ -620,7 +658,7 @@ export function CaixasTab({
 
           <div className="md:hidden space-y-2">
             {caixas.map((c) => {
-              const res = calcularPaletizacao(c, 100, 120, 74.1);
+              const res = paletizacaoPorCaixaId.get(c.id) ?? calcularPaletizacao(c, 100, 120, 74.1);
               const best = res[res.melhorPadrao] ?? res.normal;
               return (
                 <div
@@ -665,7 +703,7 @@ export function CaixasTab({
                   </div>
                   <div className="font-mono text-[11px] text-zinc-500">
                     {c.alturaCm}×{c.comprimentoCm}×{c.larguraCm} cm · {best.caixasPorLastro} cx/camada (
-                    {Math.round(best.aproveitamentoAreaPct)}%) · Empilh. {c.empilhamentoMax}
+                    {Math.round(numFinito(best.aproveitamentoAreaPct))}%) · Empilh. {c.empilhamentoMax}
                     {c.insumoErpCodigo ? ` · ERP ${c.insumoErpCodigo}` : ''}
                   </div>
                 </div>
@@ -731,7 +769,7 @@ export function CaixasTab({
                     <button
                       type="button"
                       onClick={() => abrirNovaCaixaComInsumo(ins)}
-                      className="px-3 py-2 min-h-[40px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:bg-zinc-800"
+                      className="px-3 py-2 min-h-[40px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:bg-zinc-800"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Cadastrar caixa
@@ -776,7 +814,7 @@ export function CaixasTab({
                               [ins.ingredientCode]: e.target.value,
                             }))
                           }
-                          className="flex-1 sm:w-56 min-w-0 px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-white text-xs"
+                          className="flex-1 sm:w-56 min-w-0 px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] border border-zinc-200 rounded-lg bg-white text-xs"
                         >
                           <option value="">Escolher caixa...</option>
                           {caixas.map((c) => (
@@ -787,10 +825,11 @@ export function CaixasTab({
                         </select>
                         <button
                           type="button"
+                          disabled={salvandoInsumoCod === ins.ingredientCode}
                           onClick={() => void vincularInsumoNaCaixa(ins.ingredientCode)}
-                          className="px-3 py-1.5 min-h-[36px] rounded-lg bg-zinc-900 text-white font-bold shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white font-bold shrink-0 cursor-pointer disabled:opacity-50"
                         >
-                          Vincular
+                          {salvandoInsumoCod === ins.ingredientCode ? 'Salvando...' : 'Vincular'}
                         </button>
                       </div>
                     )}
@@ -806,11 +845,11 @@ export function CaixasTab({
                 <h3 className="text-sm font-bold text-zinc-900">
                   Pendências ({pendenciasFiltradas.length})
                 </h3>
-                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 gap-0.5 text-xs">
+                <div className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 gap-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setEscopoTipoProduto('acabados_kits')}
-                    className={`px-2.5 py-1 min-h-[32px] rounded-md font-semibold cursor-pointer ${
+                    className={`px-2.5 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                       escopoTipoProduto === 'acabados_kits'
                         ? 'bg-zinc-900 text-white'
                         : 'text-zinc-700 hover:bg-white'
@@ -821,7 +860,7 @@ export function CaixasTab({
                   <button
                     type="button"
                     onClick={() => setEscopoTipoProduto('apoio')}
-                    className={`px-2.5 py-1 min-h-[32px] rounded-md font-semibold cursor-pointer ${
+                    className={`px-2.5 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                       escopoTipoProduto === 'apoio'
                         ? 'bg-zinc-900 text-white'
                         : 'text-zinc-700 hover:bg-white'
@@ -835,7 +874,7 @@ export function CaixasTab({
                 <button
                   type="button"
                   onClick={() => setMostrarTodasPend(true)}
-                  className="text-xs font-bold text-zinc-800 underline cursor-pointer"
+                  className="text-xs font-bold text-zinc-800 underline cursor-pointer min-h-[36px] max-sm:min-h-[44px]"
                 >
                   Mostrar todos ({pendenciasFiltradas.length})
                 </button>
@@ -870,7 +909,7 @@ export function CaixasTab({
                 ]}
               />
               {canEdit && pendenciasFiltradas.length > 0 && (
-                <label className="flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-zinc-50 cursor-pointer font-semibold text-zinc-700 min-h-[34px]">
+                <label className="flex items-center gap-1.5 px-2.5 py-1.5 border border-zinc-200 rounded-lg bg-zinc-50 cursor-pointer font-semibold text-zinc-700 min-h-[34px] max-sm:min-h-[44px]">
                   <input
                     type="checkbox"
                     checked={todosFiltradosSelecionados}
@@ -891,7 +930,7 @@ export function CaixasTab({
                   <button
                     type="button"
                     onClick={() => setSelecionados(new Set())}
-                    className="text-zinc-300 hover:text-white underline cursor-pointer"
+                    className="text-zinc-300 hover:text-white underline cursor-pointer min-h-[32px] max-sm:min-h-[44px]"
                   >
                     Limpar
                   </button>
@@ -900,7 +939,7 @@ export function CaixasTab({
                   aria-label="Caixa de embarque em lote"
                   value={loteCaixaId}
                   onChange={(e) => setLoteCaixaId(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg bg-white text-zinc-900 font-semibold text-xs min-w-[160px]"
+                  className="w-full sm:w-auto px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-white text-zinc-900 font-semibold text-xs min-w-[160px]"
                 >
                   <option value="KEEP">Manter caixa atual</option>
                   <option value="CLEAR">Remover caixa vinculada</option>
@@ -917,12 +956,12 @@ export function CaixasTab({
                   value={loteQtde}
                   onChange={(e) => setLoteQtde(e.target.value)}
                   placeholder="Un./cx"
-                  className="w-28 px-2.5 py-1.5 rounded-lg bg-white text-zinc-900 font-mono text-xs"
+                  className="w-28 px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-white text-zinc-900 font-mono text-xs"
                 />
                 <button
                   type="button"
                   onClick={aplicarEmLote}
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-100 text-zinc-900 font-bold cursor-pointer"
+                  className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-white hover:bg-zinc-100 text-zinc-900 font-bold cursor-pointer"
                 >
                   Aplicar em {selecionados.size}
                 </button>
@@ -974,19 +1013,7 @@ export function CaixasTab({
                             </button>
                           </td>
                           <td>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                        {onAbrirFichaProduto && (
-                          <button
-                            type="button"
-                            onClick={() => onAbrirFichaProduto(p.codigo)}
-                            className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <FileText className="h-3 w-3" />
-                            Ficha
-                          </button>
-                        )}
-                        <StatusBadge variante="ordem">{rotuloSituacaoAlocacao(p.situacaoAlocacao)}</StatusBadge>
-                      </div>
+                            <StatusBadge variante="ordem">{rotuloSituacaoAlocacao(p.situacaoAlocacao)}</StatusBadge>
                           </td>
                           <td className="font-mono text-xs text-zinc-500 space-y-1">
                             <div>{p.insumoCaixaErp ?? '—'}</div>
@@ -1070,10 +1097,11 @@ export function CaixasTab({
                               {canEdit && (
                                 <button
                                   type="button"
+                                  disabled={salvandoInlineCod === p.codigo}
                                   onClick={() => void salvarInlineProduto(p)}
-                                  className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-bold cursor-pointer"
+                                  className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                                 >
-                                  Salvar
+                                  {salvandoInlineCod === p.codigo ? 'Salvando...' : 'Salvar'}
                                 </button>
                               )}
                             </div>
@@ -1115,7 +1143,7 @@ export function CaixasTab({
                           <button
                             type="button"
                             onClick={() => onAbrirFichaProduto(p.codigo)}
-                            className="px-2 py-1 min-h-[32px] rounded-lg border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1.5 min-h-[44px] rounded-lg border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
                           >
                             <FileText className="h-3 w-3" />
                             Ficha
@@ -1135,7 +1163,7 @@ export function CaixasTab({
                           <button
                             type="button"
                             onClick={() => aplicarSugestaoCaixaProduto(p)}
-                            className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-zinc-900 text-white font-bold text-[11px] cursor-pointer"
+                            className="px-2.5 py-1.5 min-h-[44px] rounded-lg bg-zinc-900 text-white font-bold text-[11px] cursor-pointer"
                           >
                             Prévia vincular CX {p.sugestaoCaixaCodigo}
                           </button>
@@ -1149,7 +1177,7 @@ export function CaixasTab({
                         onChange={(e) =>
                           setCaixaInline((m) => ({ ...m, [p.codigo]: e.target.value }))
                         }
-                        className="flex-1 min-w-[120px] px-2.5 py-2 border border-zinc-200 rounded-lg bg-white"
+                        className="flex-1 min-w-[120px] min-h-[44px] px-2.5 py-2 border border-zinc-200 rounded-lg bg-white"
                       >
                         <option value="">Sem caixa</option>
                         {caixas.map((c) => (
@@ -1161,10 +1189,11 @@ export function CaixasTab({
                       {canEdit && (
                         <button
                           type="button"
+                          disabled={salvandoInlineCod === p.codigo}
                           onClick={() => void salvarInlineProduto(p)}
-                          className="px-3 py-2 rounded-lg bg-zinc-900 text-white font-bold cursor-pointer min-h-[40px]"
+                          className="px-3 py-2 rounded-lg bg-zinc-900 text-white font-bold cursor-pointer min-h-[44px] disabled:opacity-50"
                         >
-                          Salvar
+                          {salvandoInlineCod === p.codigo ? 'Salvando...' : 'Salvar'}
                         </button>
                       )}
                     </div>
@@ -1194,7 +1223,7 @@ export function CaixasTab({
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
-              className="px-3 py-2 min-h-[40px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+              className="px-3 py-2 min-h-[40px] max-sm:min-h-[44px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
             >
               {canEdit ? 'Cancelar' : 'Fechar'}
             </button>
@@ -1203,7 +1232,7 @@ export function CaixasTab({
                 type="button"
                 disabled={salvandoCx || !cxCod.trim() || !cxNome.trim()}
                 onClick={() => void gravarCaixa()}
-                className="px-4 py-2 min-h-[40px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 min-h-[40px] max-sm:min-h-[44px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 cursor-pointer"
               >
                 {salvandoCx ? 'Salvando...' : editCxId ? 'Salvar Caixa' : 'Cadastrar Caixa'}
               </button>
@@ -1245,7 +1274,7 @@ export function CaixasTab({
                           setPaleteLargCm(p.l);
                           setPaleteCompCm(p.c);
                         }}
-                        className={`px-2 py-1 rounded-md border font-mono text-[10.5px] font-semibold cursor-pointer ${
+                        className={`px-2 py-1 max-sm:min-h-[40px] rounded-md border font-mono text-[11px] font-semibold cursor-pointer ${
                           ativo
                             ? 'bg-zinc-900 text-white border-zinc-900'
                             : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
@@ -1260,7 +1289,7 @@ export function CaixasTab({
                       key={altVao}
                       type="button"
                       onClick={() => setVaoAltCm(altVao)}
-                      className={`px-2 py-1 rounded-md border font-mono text-[10.5px] font-semibold cursor-pointer ${
+                      className={`px-2 py-1 max-sm:min-h-[40px] rounded-md border font-mono text-[11px] font-semibold cursor-pointer ${
                         vaoAltCm === altVao
                           ? 'bg-zinc-900 text-white border-zinc-900'
                           : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
@@ -1301,7 +1330,7 @@ export function CaixasTab({
                         type="button"
                         disabled={op.disabled}
                         onClick={() => setPadraoPreview(op.id)}
-                        className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        className={`px-2.5 py-1.5 max-sm:min-h-[40px] rounded-md text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                           sel
                             ? 'bg-zinc-900 text-white'
                             : 'text-zinc-700 hover:bg-white'
@@ -1318,7 +1347,7 @@ export function CaixasTab({
                   <button
                     type="button"
                     onClick={() => setCamadaPreview('impar')}
-                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    className={`px-2.5 py-1.5 max-sm:min-h-[40px] rounded-md text-[11px] font-semibold cursor-pointer ${
                       camadaPreview === 'impar' ? 'bg-zinc-900 text-white' : 'text-zinc-700'
                     }`}
                   >
@@ -1327,7 +1356,7 @@ export function CaixasTab({
                   <button
                     type="button"
                     onClick={() => setCamadaPreview('par')}
-                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    className={`px-2.5 py-1.5 max-sm:min-h-[40px] rounded-md text-[11px] font-semibold cursor-pointer ${
                       camadaPreview === 'par' ? 'bg-zinc-900 text-white' : 'text-zinc-700'
                     }`}
                   >
@@ -1346,22 +1375,22 @@ export function CaixasTab({
               <div className="rounded-lg bg-zinc-50 border border-zinc-200 px-3 py-2 font-mono text-[11px] text-zinc-700 flex flex-wrap items-center justify-between gap-2">
                 <span>
                   <strong>{layoutAtivo.caixasPorLastro} cx/lastro</strong> (
-                  {layoutAtivo.aproveitamentoAreaPct.toFixed(0)}%) · {layoutAtivo.maxCamadas} cam. (
+                  {numFinito(layoutAtivo.aproveitamentoAreaPct).toFixed(0)}%) · {layoutAtivo.maxCamadas} cam. (
                   {layoutAtivo.alturaPilhaCm} cm) ·{' '}
                   <strong>{layoutAtivo.totalCaixasPalete} cx/palete</strong>
                   {' · '}
-                  {(
-                    ((layoutAtivo.totalCaixasPalete *
+                  {numFinito(
+                    ((numFinito(layoutAtivo.totalCaixasPalete) *
                       (parseFloatSafe(cxAlt, 20, 0.1) *
                         parseFloatSafe(cxComp, 20, 0.1) *
                         parseFloatSafe(cxLarg, 15, 0.1))) /
                       Math.max(
                         1,
-                        paletizacaoLive.paleteLarguraCm *
-                          paletizacaoLive.paleteComprimentoCm *
-                          paletizacaoLive.alturaVaoCm,
+                        numFinito(paletizacaoLive.paleteLarguraCm, 100) *
+                          numFinito(paletizacaoLive.paleteComprimentoCm, 120) *
+                          numFinito(paletizacaoLive.alturaVaoCm, 74.1),
                       )) *
-                    100
+                      100,
                   ).toFixed(0)}
                   % m³
                   {layoutAtivo.pesoTotalKg != null ? ` · ${layoutAtivo.pesoTotalKg} kg` : ''}
@@ -1473,7 +1502,7 @@ export function CaixasTab({
               />
             </label>
 
-            <label className="flex items-center gap-2 p-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 min-h-[44px] sm:min-h-0 rounded-xl border border-zinc-200 bg-zinc-50/70 cursor-pointer">
               <input
                 type="checkbox"
                 disabled={!canEdit}
