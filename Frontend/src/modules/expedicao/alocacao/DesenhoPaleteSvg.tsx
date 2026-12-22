@@ -92,30 +92,30 @@ export function DesenhoCaixaIsometrico({
             { x: pBack.x + 2, y: by - cy - ly + 4 },
             { x: pL.x - 2, y: pL.y + 4 },
           ])}
-          fill="#e4e4e7"
+          fill="hsl(240 5.9% 90%)"
           opacity={0.7}
         />
         {/* Face esquerda (Comprimento) */}
         <polygon
           points={pts([pL, p0, pT, pTL])}
-          fill="#d7bc91"
-          stroke="#785d3b"
+          fill="hsl(36.9 46.7% 70.6%)"
+          stroke="hsl(33.4 34.1% 35.1%)"
           strokeWidth={1.3}
           strokeLinejoin="round"
         />
         {/* Face direita (Largura) */}
         <polygon
           points={pts([p0, pR, pTR, pT])}
-          fill="#e6cfa9"
-          stroke="#785d3b"
+          fill="hsl(37.4 55% 78.2%)"
+          stroke="hsl(33.4 34.1% 35.1%)"
           strokeWidth={1.3}
           strokeLinejoin="round"
         />
         {/* Tampa (Topo) */}
         <polygon
           points={pts([pTL, pT, pTR, pBack])}
-          fill="#f2e4cc"
-          stroke="#785d3b"
+          fill="hsl(37.9 59.4% 87.5%)"
+          stroke="hsl(33.4 34.1% 35.1%)"
           strokeWidth={1.3}
           strokeLinejoin="round"
         />
@@ -125,7 +125,7 @@ export function DesenhoCaixaIsometrico({
           y1={tapeMidL.y}
           x2={tapeMidBack.x}
           y2={tapeMidBack.y}
-          stroke="#b8935c"
+          stroke="hsl(35.9 39.3% 54.1%)"
           strokeWidth={4}
           strokeLinecap="butt"
           opacity={0.55}
@@ -137,7 +137,7 @@ export function DesenhoCaixaIsometrico({
           y1={pL.y + 7}
           x2={p0.x - 2}
           y2={p0.y + 8}
-          stroke="#52525b"
+          stroke="hsl(240 5.2% 33.9%)"
           strokeWidth={0.9}
         />
         <text
@@ -147,7 +147,7 @@ export function DesenhoCaixaIsometrico({
           fontSize={9.5}
           fontFamily="ui-monospace, monospace"
           fontWeight={700}
-          fill="#27272a"
+          fill="hsl(240 3.7% 15.9%)"
         >
           C {fmtCm(c)}
         </text>
@@ -158,7 +158,7 @@ export function DesenhoCaixaIsometrico({
           y1={p0.y + 8}
           x2={pR.x + 4}
           y2={pR.y + 7}
-          stroke="#52525b"
+          stroke="hsl(240 5.2% 33.9%)"
           strokeWidth={0.9}
         />
         <text
@@ -168,7 +168,7 @@ export function DesenhoCaixaIsometrico({
           fontSize={9.5}
           fontFamily="ui-monospace, monospace"
           fontWeight={700}
-          fill="#27272a"
+          fill="hsl(240 3.7% 15.9%)"
         >
           L {fmtCm(l)}
         </text>
@@ -179,11 +179,11 @@ export function DesenhoCaixaIsometrico({
           y1={pR.y}
           x2={pTR.x + 9}
           y2={pTR.y}
-          stroke="#52525b"
+          stroke="hsl(240 5.2% 33.9%)"
           strokeWidth={0.9}
         />
-        <line x1={pR.x + 6} y1={pR.y} x2={pR.x + 12} y2={pR.y} stroke="#52525b" strokeWidth={0.9} />
-        <line x1={pTR.x + 6} y1={pTR.y} x2={pTR.x + 12} y2={pTR.y} stroke="#52525b" strokeWidth={0.9} />
+        <line x1={pR.x + 6} y1={pR.y} x2={pR.x + 12} y2={pR.y} stroke="hsl(240 5.2% 33.9%)" strokeWidth={0.9} />
+        <line x1={pTR.x + 6} y1={pTR.y} x2={pTR.x + 12} y2={pTR.y} stroke="hsl(240 5.2% 33.9%)" strokeWidth={0.9} />
         <text
           x={pR.x + 14}
           y={(pR.y + pTR.y) / 2 + 3}
@@ -191,7 +191,7 @@ export function DesenhoCaixaIsometrico({
           fontSize={9.5}
           fontFamily="ui-monospace, monospace"
           fontWeight={700}
-          fill="#27272a"
+          fill="hsl(240 3.7% 15.9%)"
         >
           A {fmtCm(a)}
         </text>
@@ -243,7 +243,7 @@ export function DesenhoPlantaPalete({
     >
       <defs>
         <pattern id="hachura-90" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#8c6d46" strokeWidth="1" opacity="0.22" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="hsl(33.4 33.3% 41.2%)" strokeWidth="1" opacity="0.22" />
         </pattern>
       </defs>
 
@@ -254,8 +254,8 @@ export function DesenhoPlantaPalete({
         width={drawW}
         height={drawH}
         rx={2}
-        fill="#efe0c6"
-        stroke="#8c6d46"
+        fill="hsl(38 56.2% 85.7%)"
+        stroke="hsl(33.4 33.3% 41.2%)"
         strokeWidth={1.4}
       />
       {[0.2, 0.4, 0.6, 0.8].map((f) => (
@@ -265,7 +265,7 @@ export function DesenhoPlantaPalete({
           y1={padT + drawH * f}
           x2={padL + drawW}
           y2={padT + drawH * f}
-          stroke="#c8ad82"
+          stroke="hsl(36.9 38.9% 64.7%)"
           strokeWidth={0.8}
           strokeDasharray="3 2"
         />
@@ -285,8 +285,8 @@ export function DesenhoPlantaPalete({
               width={Math.max(1, rw - 1.2)}
               height={Math.max(1, rh - 1.2)}
               rx={1.5}
-              fill={c.rotacionada ? '#e3cca8' : '#f5ebd9'}
-              stroke={c.rotacionada ? '#785d3b' : '#9a7b4f'}
+              fill={c.rotacionada ? 'hsl(36.6 51.3% 77.5%)' : 'hsl(38.6 58.3% 90.6%)'}
+              stroke={c.rotacionada ? 'hsl(33.4 34.1% 35.1%)' : 'hsl(35.2 32.2% 45.7%)'}
               strokeWidth={1}
             />
             {c.rotacionada && (
@@ -306,7 +306,7 @@ export function DesenhoPlantaPalete({
                 y1={c.rotacionada ? ry + rh / 2 : ry + 3}
                 x2={c.rotacionada ? rx + rw - 3 : rx + rw / 2}
                 y2={c.rotacionada ? ry + rh / 2 : ry + rh - 3}
-                stroke="#9a7b4f"
+                stroke="hsl(35.2 32.2% 45.7%)"
                 strokeWidth={0.9}
                 opacity={0.45}
               />
@@ -324,7 +324,7 @@ export function DesenhoPlantaPalete({
           width={Math.max(1, c.w * escala - 2)}
           height={Math.max(1, c.h * escala - 2)}
           fill="none"
-          stroke="#18181b"
+          stroke="hsl(240 5.9% 10%)"
           strokeWidth={0.75}
           strokeDasharray="2 2"
           opacity={0.35}
@@ -337,7 +337,7 @@ export function DesenhoPlantaPalete({
         y1={padT}
         x2={padL + drawW + 7}
         y2={padT + drawH}
-        stroke="#52525b"
+        stroke="hsl(240 5.2% 33.9%)"
         strokeWidth={0.9}
       />
       <text
@@ -346,7 +346,7 @@ export function DesenhoPlantaPalete({
         fontSize={9}
         fontFamily="ui-monospace, monospace"
         fontWeight={700}
-        fill="#27272a"
+        fill="hsl(240 3.7% 15.9%)"
       >
         {fmtCm(paleteComprimentoCm)}cm
       </text>
@@ -357,7 +357,7 @@ export function DesenhoPlantaPalete({
         y1={padT + drawH + 7}
         x2={padL + drawW}
         y2={padT + drawH + 7}
-        stroke="#52525b"
+        stroke="hsl(240 5.2% 33.9%)"
         strokeWidth={0.9}
       />
       <text
@@ -367,7 +367,7 @@ export function DesenhoPlantaPalete({
         fontSize={9}
         fontFamily="ui-monospace, monospace"
         fontWeight={700}
-        fill="#27272a"
+        fill="hsl(240 3.7% 15.9%)"
       >
         {fmtCm(paleteLarguraCm)} cm · FRENTE / CORREDOR
       </text>
@@ -377,15 +377,31 @@ export function DesenhoPlantaPalete({
 
 function coresBlocoVao(b: BlocoVaoPlanta): { fill: string; stroke: string; text: string } {
   if (b.estouroAltura || b.estouroLargura) {
-    return { fill: '#fee2e2', stroke: '#dc2626', text: '#7f1d1d' };
+    return {
+      fill: 'hsl(0 93.3% 94.1%)',
+      stroke: 'hsl(0 72.2% 50.6%)',
+      text: 'hsl(0 62.8% 30.6%)',
+    };
   }
   if (b.ehColoracao) {
-    return { fill: '#fef3c7', stroke: '#d97706', text: '#78350f' };
+    return {
+      fill: 'hsl(48 96.5% 88.8%)',
+      stroke: 'hsl(32.1 94.6% 43.7%)',
+      text: 'hsl(21.7 77.8% 26.5%)',
+    };
   }
   if (b.ehKit) {
-    return { fill: '#e4e4e7', stroke: '#3f3f46', text: '#18181b' };
+    return {
+      fill: 'hsl(240 5.9% 90%)',
+      stroke: 'hsl(240 5.3% 26.1%)',
+      text: 'hsl(240 5.9% 10%)',
+    };
   }
-  return { fill: '#f2e4cc', stroke: '#8c6d46', text: '#27272a' };
+  return {
+    fill: 'hsl(37.9 59.4% 87.5%)',
+    stroke: 'hsl(33.4 33.3% 41.2%)',
+    text: 'hsl(240 3.7% 15.9%)',
+  };
 }
 
 /**
@@ -421,8 +437,8 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
         width={drawW}
         height={drawH}
         rx={2}
-        fill="#efe0c6"
-        stroke="#8c6d46"
+        fill="hsl(38 56.2% 85.7%)"
+        stroke="hsl(33.4 33.3% 41.2%)"
         strokeWidth={1.3}
       />
 
@@ -434,8 +450,8 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
             y={padT + 2}
             width={Math.max(0, drawW - usadoDrawW - 3)}
             height={drawH - 4}
-            fill="#fafafa"
-            stroke="#a1a1aa"
+            fill="hsl(0 0% 98%)"
+            stroke="hsl(240 5% 64.9%)"
             strokeWidth={0.9}
             strokeDasharray="3 2"
             opacity={0.9}
@@ -447,7 +463,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
               textAnchor="middle"
               fontSize={8.5}
               fontFamily="ui-monospace, monospace"
-              fill="#52525b"
+              fill="hsl(240 5.2% 33.9%)"
             >
               Livre {fmtCm(planta.larguraLivreCm)}
             </text>
@@ -535,7 +551,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
         fontSize={8.5}
         fontFamily="ui-monospace, monospace"
         fontWeight={700}
-        fill="#27272a"
+        fill="hsl(240 3.7% 15.9%)"
       >
         {fmtCm(planta.comprimentoVaoCm)}cm
       </text>
@@ -546,7 +562,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
         fontSize={8.5}
         fontFamily="ui-monospace, monospace"
         fontWeight={700}
-        fill="#27272a"
+        fill="hsl(240 3.7% 15.9%)"
       >
         Largura {fmtCm(planta.larguraVaoCm)} cm · Frente / Corredor
       </text>

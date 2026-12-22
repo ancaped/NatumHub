@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, RotateCcw, RotateCw } from 'lucide-react';
 import {
   coresCaixaFuturo,
@@ -10,6 +10,7 @@ import {
   projetarPonto3d,
   resumoTipoOcupacaoVao,
   type Caixa3dInstancia,
+  type Camera3d,
 } from './caixas3d';
 import type {
   AlocacaoItemView,
@@ -38,6 +39,202 @@ interface BoxRender extends Caixa3dInstancia {
   isPalete?: boolean;
   drawFlap?: boolean;
 }
+
+const TACO_COR: CorFace = {
+  top: 'hsl(34.9 48.7% 63.3%)',
+  frontX: 'hsl(34.6 42.6% 42.4%)',
+  frontY: 'hsl(35.4 41.3% 52.5%)',
+  stroke: 'hsl(31.4 40.1% 30.8%)',
+};
+
+const DECK_COR: CorFace = {
+  top: 'hsl(37.6 59.6% 80.6%)',
+  frontX: 'hsl(35.9 44% 54.5%)',
+  frontY: 'hsl(36.6 53.4% 68%)',
+  stroke: 'hsl(33.4 34.1% 35.1%)',
+};
+
+const BASE_COR: CorFace = {
+  top: 'hsl(36 46.8% 60.2%)',
+  frontX: 'hsl(34.5 45.1% 37.8%)',
+  frontY: 'hsl(34.9 40.8% 47.1%)',
+  stroke: 'hsl(31.4 40.1% 30.8%)',
+};
+
+const MISTO_COR: CorFace = {
+  top: 'hsl(20 5.9% 90%)',
+  frontX: 'hsl(24 5.4% 63.9%)',
+  frontY: 'hsl(24 5.7% 82.9%)',
+  stroke: 'hsl(33.3 5.5% 32.4%)',
+};
+
+function polyStr(pts: Array<{ x: number; y: number }>) {
+  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+}
+
+interface CaixaPaleteSvgProps {
+  box: BoxRender;
+  cam: Camera3d;
+  toPt: (x: number, y: number, z: number) => { x: number; y: number };
+  strokeW: number;
+  dimmed: boolean;
+  onToggleFoco?: (itemId: string) => void;
+}
+
+const CaixaPaleteSvg = React.memo(function CaixaPaleteSvg({
+  box,
+  cam,
+  toPt,
+  strokeW,
+  dimmed,
+  onToggleFoco,
+}: CaixaPaleteSvgProps) {
+  const x0 = box.x;
+  const x1 = box.x + box.dx;
+  const y0 = box.y;
+  const y1 = box.y + box.dy;
+  const z0 = box.z;
+  const z1 = box.z + box.dz;
+
+  const ehFuturo = !box.isPalete && box.origem === 'futuro';
+  const dash = ehFuturo ? '2.5 1.6' : undefined;
+  const faces: React.ReactElement[] = [];
+
+  if (cam.wx > 1e-4) {
+    faces.push(
+      <polygon
+        key="px"
+        points={polyStr([
+          toPt(x1, y0, z0),
+          toPt(x1, y1, z0),
+          toPt(x1, y1, z1),
+          toPt(x1, y0, z1),
+        ])}
+        fill={box.cor.frontX}
+        stroke={box.cor.stroke}
+        strokeWidth={strokeW}
+        strokeDasharray={dash}
+        strokeLinejoin="round"
+      />,
+    );
+  } else if (cam.wx < -1e-4) {
+    faces.push(
+      <polygon
+        key="nx"
+        points={polyStr([
+          toPt(x0, y0, z0),
+          toPt(x0, y1, z0),
+          toPt(x0, y1, z1),
+          toPt(x0, y0, z1),
+        ])}
+        fill={box.cor.frontX}
+        stroke={box.cor.stroke}
+        strokeWidth={strokeW}
+        strokeDasharray={dash}
+        strokeLinejoin="round"
+      />,
+    );
+  }
+
+  if (cam.wy < -1e-4) {
+    faces.push(
+      <polygon
+        key="ny"
+        points={polyStr([
+          toPt(x0, y0, z0),
+          toPt(x1, y0, z0),
+          toPt(x1, y0, z1),
+          toPt(x0, y0, z1),
+        ])}
+        fill={box.cor.frontY}
+        stroke={box.cor.stroke}
+        strokeWidth={strokeW}
+        strokeDasharray={dash}
+        strokeLinejoin="round"
+      />,
+    );
+  } else if (cam.wy > 1e-4) {
+    faces.push(
+      <polygon
+        key="py"
+        points={polyStr([
+          toPt(x0, y1, z0),
+          toPt(x1, y1, z0),
+          toPt(x1, y1, z1),
+          toPt(x0, y1, z1),
+        ])}
+        fill={box.cor.frontY}
+        stroke={box.cor.stroke}
+        strokeWidth={strokeW}
+        strokeDasharray={dash}
+        strokeLinejoin="round"
+      />,
+    );
+  }
+
+  if (cam.wz > 1e-4) {
+    const fA =
+      box.dy >= box.dx
+        ? toPt(x0 + box.dx * 0.5, y0 + 1, z1)
+        : toPt(x0 + 1, y0 + box.dy * 0.5, z1);
+    const fB =
+      box.dy >= box.dx
+        ? toPt(x0 + box.dx * 0.5, y1 - 1, z1)
+        : toPt(x1 - 1, y0 + box.dy * 0.5, z1);
+    faces.push(
+      <polygon
+        key="pz"
+        points={polyStr([
+          toPt(x0, y0, z1),
+          toPt(x1, y0, z1),
+          toPt(x1, y1, z1),
+          toPt(x0, y1, z1),
+        ])}
+        fill={box.cor.top}
+        stroke={box.cor.stroke}
+        strokeWidth={strokeW}
+        strokeDasharray={dash}
+        strokeLinejoin="round"
+      />,
+    );
+    if (box.drawFlap) {
+      faces.push(
+        <line
+          key="flap"
+          x1={fA.x}
+          y1={fA.y}
+          x2={fB.x}
+          y2={fB.y}
+          stroke={box.cor.stroke}
+          strokeWidth={0.5}
+          opacity={0.4}
+        />,
+      );
+    }
+  }
+
+  const focusOp = dimmed ? 0.2 : 1;
+  const op = ehFuturo ? focusOp * 0.78 : focusOp;
+  const itemId = box.itemId;
+
+  return (
+    <g
+      opacity={op}
+      data-origem={!box.isPalete ? box.origem : undefined}
+      onClick={
+        itemId && onToggleFoco
+          ? (e) => {
+              e.stopPropagation();
+              onToggleFoco(itemId);
+            }
+          : undefined
+      }
+      className={itemId ? 'cursor-pointer' : undefined}
+    >
+      {faces}
+    </g>
+  );
+});
 
 export function DesenhoPalete3dGiravel({
   posicao,
@@ -105,7 +302,11 @@ export function DesenhoPalete3dGiravel({
       ? camadaMaxVisivel
       : 'ALL';
 
-  const { itensInfo, caixasVisiveis, larguraLivreCm } = useMemo(() => {
+  const handleToggleFoco = useCallback((itemId: string) => {
+    setItemFocadoId((cur) => (cur === itemId ? null : itemId));
+  }, []);
+
+  const { itensInfo, boxesBase, larguraLivreCm } = useMemo(() => {
     const layout = gerarLayoutVao3d({
       posicao,
       saldos,
@@ -189,7 +390,7 @@ export function DesenhoPalete3dGiravel({
 
     return {
       itensInfo: infos,
-      caixasVisiveis: ordenarCaixas3dPorCamera(boxes, yawDeg),
+      boxesBase: boxes,
       larguraLivreCm: layout.larguraLivreCm,
     };
   }, [
@@ -201,8 +402,12 @@ export function DesenhoPalete3dGiravel({
     caixaPorId,
     usarAmarracao,
     camadaEfetiva,
-    yawDeg,
   ]);
+
+  const caixasVisiveis = useMemo(
+    () => ordenarCaixas3dPorCamera(boxesBase, yawDeg),
+    [boxesBase, yawDeg],
+  );
 
   const activeFocusId = itemFocadoId ?? hoverItemId;
   const itemFocadoObj = useMemo(
@@ -250,20 +455,11 @@ export function DesenhoPalete3dGiravel({
     return { vw, vh, toPt };
   }, [cam, wVao, dVao, hVao]);
 
-  const poly = (pts: Array<{ x: number; y: number }>) =>
-    pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-  const tacosPaleteOrdenados = useMemo(() => {
+  const tacosPaleteBase = useMemo(() => {
     const wTaco = Math.max(8, Math.round(wVao * 0.13));
     const dTaco = Math.max(9, Math.round(dVao * 0.12));
     const xs = [0, (wVao - wTaco) / 2, wVao - wTaco];
     const ys = [0, (dVao - dTaco) / 2, dVao - dTaco];
-    const corTaco: CorFace = {
-      top: '#cfa974',
-      frontX: '#9a733e',
-      frontY: '#b88f54',
-      stroke: '#6e502f',
-    };
     const out: BoxRender[] = [];
     ys.forEach((ty, iy) => {
       xs.forEach((tx, ix) => {
@@ -278,165 +474,71 @@ export function DesenhoPalete3dGiravel({
           iy,
           iz: 0,
           rotacionada: false,
-          cor: corTaco,
+          cor: TACO_COR,
           isPalete: true,
         });
       });
     });
-    return ordenarCaixas3dPorCamera(out, yawDeg);
-  }, [wVao, dVao, yawDeg]);
+    return out;
+  }, [wVao, dVao]);
 
-  const renderBox = (b: BoxRender, key: string, strokeW = 0.72) => {
-    const { toPt } = projHelper;
-    const x0 = b.x;
-    const x1 = b.x + b.dx;
-    const y0 = b.y;
-    const y1 = b.y + b.dy;
-    const z0 = b.z;
-    const z1 = b.z + b.dz;
+  const tacosPaleteOrdenados = useMemo(
+    () => ordenarCaixas3dPorCamera(tacosPaleteBase, yawDeg),
+    [tacosPaleteBase, yawDeg],
+  );
 
-    const ehFuturo = !b.isPalete && b.origem === 'futuro';
-    const dash = ehFuturo ? '2.5 1.6' : undefined;
-    const faces: React.ReactElement[] = [];
+  const paleteBaseBox = useMemo<BoxRender>(
+    () => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      dx: wVao,
+      dy: dVao,
+      dz: 2,
+      ix: 0,
+      iy: 0,
+      iz: 0,
+      rotacionada: false,
+      cor: BASE_COR,
+      isPalete: true,
+    }),
+    [wVao, dVao],
+  );
 
-    if (cam.wx > 1e-4) {
-      faces.push(
-        <polygon
-          key="px"
-          points={poly([
-            toPt(x1, y0, z0),
-            toPt(x1, y1, z0),
-            toPt(x1, y1, z1),
-            toPt(x1, y0, z1),
-          ])}
-          fill={b.cor.frontX}
-          stroke={b.cor.stroke}
-          strokeWidth={strokeW}
-          strokeDasharray={dash}
-          strokeLinejoin="round"
-        />,
-      );
-    } else if (cam.wx < -1e-4) {
-      faces.push(
-        <polygon
-          key="nx"
-          points={poly([
-            toPt(x0, y0, z0),
-            toPt(x0, y1, z0),
-            toPt(x0, y1, z1),
-            toPt(x0, y0, z1),
-          ])}
-          fill={b.cor.frontX}
-          stroke={b.cor.stroke}
-          strokeWidth={strokeW}
-          strokeDasharray={dash}
-          strokeLinejoin="round"
-        />,
-      );
-    }
+  const paleteDeckBox = useMemo<BoxRender>(
+    () => ({
+      x: 0,
+      y: 0,
+      z: 8,
+      dx: wVao,
+      dy: dVao,
+      dz: 3,
+      ix: 0,
+      iy: 0,
+      iz: 1,
+      rotacionada: false,
+      cor: DECK_COR,
+      isPalete: true,
+    }),
+    [wVao, dVao],
+  );
 
-    if (cam.wy < -1e-4) {
-      faces.push(
-        <polygon
-          key="ny"
-          points={poly([
-            toPt(x0, y0, z0),
-            toPt(x1, y0, z0),
-            toPt(x1, y0, z1),
-            toPt(x0, y0, z1),
-          ])}
-          fill={b.cor.frontY}
-          stroke={b.cor.stroke}
-          strokeWidth={strokeW}
-          strokeDasharray={dash}
-          strokeLinejoin="round"
-        />,
-      );
-    } else if (cam.wy > 1e-4) {
-      faces.push(
-        <polygon
-          key="py"
-          points={poly([
-            toPt(x0, y1, z0),
-            toPt(x1, y1, z0),
-            toPt(x1, y1, z1),
-            toPt(x0, y1, z1),
-          ])}
-          fill={b.cor.frontY}
-          stroke={b.cor.stroke}
-          strokeWidth={strokeW}
-          strokeDasharray={dash}
-          strokeLinejoin="round"
-        />,
-      );
-    }
-
-    if (cam.wz > 1e-4) {
-      const fA =
-        b.dy >= b.dx
-          ? toPt(x0 + b.dx * 0.5, y0 + 1, z1)
-          : toPt(x0 + 1, y0 + b.dy * 0.5, z1);
-      const fB =
-        b.dy >= b.dx
-          ? toPt(x0 + b.dx * 0.5, y1 - 1, z1)
-          : toPt(x1 - 1, y0 + b.dy * 0.5, z1);
-      faces.push(
-        <polygon
-          key="pz"
-          points={poly([
-            toPt(x0, y0, z1),
-            toPt(x1, y0, z1),
-            toPt(x1, y1, z1),
-            toPt(x0, y1, z1),
-          ])}
-          fill={b.cor.top}
-          stroke={b.cor.stroke}
-          strokeWidth={strokeW}
-          strokeDasharray={dash}
-          strokeLinejoin="round"
-        />,
-      );
-      if (b.drawFlap) {
-        faces.push(
-          <line
-            key="flap"
-            x1={fA.x}
-            y1={fA.y}
-            x2={fB.x}
-            y2={fB.y}
-            stroke={b.cor.stroke}
-            strokeWidth={0.5}
-            opacity={0.4}
-          />,
-        );
-      }
-    }
-
-    const focusOp =
-      !b.isPalete && activeFocusId && b.itemId && activeFocusId !== b.itemId
-        ? 0.2
-        : 1;
-    const op = ehFuturo ? focusOp * 0.78 : focusOp;
-
-    return (
-      <g
-        key={key}
-        opacity={op}
-        data-origem={!b.isPalete ? b.origem : undefined}
-        onClick={
-          b.itemId
-            ? (e) => {
-                e.stopPropagation();
-                setItemFocadoId((cur) => (cur === b.itemId ? null : b.itemId!));
-              }
-            : undefined
-        }
-        className={b.itemId ? 'cursor-pointer' : undefined}
-      >
-        {faces}
-      </g>
-    );
-  };
+  const mistoVolBox = useMemo<BoxRender>(
+    () => ({
+      x: 8,
+      y: 8,
+      z: paleteH,
+      dx: Math.max(20, wVao - 16),
+      dy: Math.max(20, dVao - 16),
+      dz: altMisto,
+      ix: 0,
+      iy: 0,
+      iz: 0,
+      rotacionada: false,
+      cor: MISTO_COR,
+    }),
+    [wVao, dVao, altMisto],
+  );
 
   // Posição das etiquetas sobre o topo de cada pilha de produto
   const pilhaLabels = useMemo(() => {
@@ -506,18 +608,6 @@ export function DesenhoPalete3dGiravel({
   };
 
   const { toPt } = projHelper;
-  const deckCor: CorFace = {
-    top: '#ebd5b0',
-    frontX: '#be9558',
-    frontY: '#d9b782',
-    stroke: '#785d3b',
-  };
-  const baseCor: CorFace = {
-    top: '#c9a36a',
-    frontX: '#8c6735',
-    frontY: '#a98047',
-    stroke: '#6e502f',
-  };
 
   const pFrenteL = toPt(4, -13, 0);
   const pFrenteR = toPt(wVao - 4, -13, 0);
@@ -692,14 +782,14 @@ export function DesenhoPalete3dGiravel({
         >
           {/* Base do vão */}
           <polygon
-            points={poly([
+            points={polyStr([
               toPt(-2, -2, 0),
               toPt(wVao + 2, -2, 0),
               toPt(wVao + 2, dVao + 2, 0),
               toPt(-2, dVao + 2, 0),
             ])}
-            fill={ehReservadoVazio ? '#fef3c7' : '#f4f4f5'}
-            stroke={ehReservadoVazio ? '#d97706' : '#d4d4d8'}
+            fill={ehReservadoVazio ? 'hsl(48 96.5% 88.8%)' : 'hsl(240 4.8% 95.9%)'}
+            stroke={ehReservadoVazio ? 'hsl(32.1 94.6% 43.7%)' : 'hsl(240 4.9% 83.9%)'}
             strokeWidth={ehReservadoVazio ? 1.3 : 1}
             strokeDasharray={ehReservadoVazio ? '4 2' : undefined}
           />
@@ -710,7 +800,7 @@ export function DesenhoPalete3dGiravel({
             y1={pFrenteL.y}
             x2={pFrenteR.x}
             y2={pFrenteR.y}
-            stroke="#71717a"
+            stroke="hsl(240 3.8% 46.1%)"
             strokeWidth={1.1}
             strokeDasharray="3 2"
           />
@@ -721,51 +811,38 @@ export function DesenhoPalete3dGiravel({
             fontSize={8}
             fontFamily="ui-monospace, monospace"
             fontWeight={700}
-            fill="#52525b"
+            fill="hsl(240 5.2% 33.9%)"
           >
             FRENTE
           </text>
 
           {/* Palete PBR 3D real girável */}
-          {renderBox(
-            {
-              x: 0,
-              y: 0,
-              z: 0,
-              dx: wVao,
-              dy: dVao,
-              dz: 2,
-              ix: 0,
-              iy: 0,
-              iz: 0,
-              rotacionada: false,
-              cor: baseCor,
-              isPalete: true,
-            },
-            'pal-base',
-            0.6,
-          )}
+          <CaixaPaleteSvg
+            box={paleteBaseBox}
+            cam={cam}
+            toPt={toPt}
+            strokeW={0.6}
+            dimmed={false}
+          />
 
-          {tacosPaleteOrdenados.map((t, idx) => renderBox(t, `pal-taco-${idx}`, 0.5))}
+          {tacosPaleteOrdenados.map((t, idx) => (
+            <CaixaPaleteSvg
+              key={`pal-taco-${idx}`}
+              box={t}
+              cam={cam}
+              toPt={toPt}
+              strokeW={0.5}
+              dimmed={false}
+            />
+          ))}
 
-          {renderBox(
-            {
-              x: 0,
-              y: 0,
-              z: 8,
-              dx: wVao,
-              dy: dVao,
-              dz: 3,
-              ix: 0,
-              iy: 0,
-              iz: 1,
-              rotacionada: false,
-              cor: deckCor,
-              isPalete: true,
-            },
-            'pal-deck',
-            0.7,
-          )}
+          <CaixaPaleteSvg
+            box={paleteDeckBox}
+            cam={cam}
+            toPt={toPt}
+            strokeW={0.7}
+            dimmed={false}
+          />
 
           {/* Ripas do tampo */}
           {[0.2, 0.4, 0.6, 0.8].map((frac) => {
@@ -778,7 +855,7 @@ export function DesenhoPalete3dGiravel({
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
-                stroke="#9a7b4f"
+                stroke="hsl(35.2 32.2% 45.7%)"
                 strokeWidth={0.5}
                 opacity={0.55}
               />
@@ -788,15 +865,15 @@ export function DesenhoPalete3dGiravel({
           {/* Faixa livre restante */}
           {!ehMistoVazio && !ehReservadoVazio && larguraLivreCm > 1 && (
             <polygon
-              points={poly([
+              points={polyStr([
                 toPt(wVao - larguraLivreCm + 1, 2, paleteH + 0.1),
                 toPt(wVao - 1, 2, paleteH + 0.1),
                 toPt(wVao - 1, dVao - 2, paleteH + 0.1),
                 toPt(wVao - larguraLivreCm + 1, dVao - 2, paleteH + 0.1),
               ])}
-              fill="#ffffff"
+              fill="hsl(0 0% 100%)"
               fillOpacity={0.35}
-              stroke="#71717a"
+              stroke="hsl(240 3.8% 46.1%)"
               strokeWidth={0.8}
               strokeDasharray="3 2"
             />
@@ -805,28 +882,13 @@ export function DesenhoPalete3dGiravel({
           {/* Volume neutro quando Palete Misto */}
           {ehMistoVazio && (
             <>
-              {renderBox(
-                {
-                  x: 8,
-                  y: 8,
-                  z: paleteH,
-                  dx: Math.max(20, wVao - 16),
-                  dy: Math.max(20, dVao - 16),
-                  dz: altMisto,
-                  ix: 0,
-                  iy: 0,
-                  iz: 0,
-                  rotacionada: false,
-                  cor: {
-                    top: '#e7e5e4',
-                    frontX: '#a8a29e',
-                    frontY: '#d6d3d1',
-                    stroke: '#57534e',
-                  },
-                },
-                'misto-vol',
-                0.85,
-              )}
+              <CaixaPaleteSvg
+                box={mistoVolBox}
+                cam={cam}
+                toPt={toPt}
+                strokeW={0.85}
+                dimmed={false}
+              />
               {(() => {
                 const pCentro = toPt(wVao / 2, dVao / 2, paleteH + altMisto + 5);
                 return (
@@ -837,7 +899,7 @@ export function DesenhoPalete3dGiravel({
                       width={68}
                       height={14}
                       rx={4}
-                      fill="#18181b"
+                      fill="hsl(240 5.9% 10%)"
                       fillOpacity={0.9}
                     />
                     <text
@@ -847,7 +909,7 @@ export function DesenhoPalete3dGiravel({
                       fontSize={7.8}
                       fontFamily="ui-monospace, monospace"
                       fontWeight={700}
-                      fill="#ffffff"
+                      fill="hsl(0 0% 100%)"
                     >
                       MISTO {pctMisto.toFixed(0)}%
                     </text>
@@ -869,8 +931,8 @@ export function DesenhoPalete3dGiravel({
                     width={72}
                     height={16}
                     rx={4}
-                    fill="#fef3c7"
-                    stroke="#d97706"
+                    fill="hsl(48 96.5% 88.8%)"
+                    stroke="hsl(32.1 94.6% 43.7%)"
                     strokeWidth={1}
                   />
                   <text
@@ -880,7 +942,7 @@ export function DesenhoPalete3dGiravel({
                     fontSize={8}
                     fontFamily="ui-monospace, monospace"
                     fontWeight={700}
-                    fill="#92400e"
+                    fill="hsl(22.7 82.5% 31.4%)"
                   >
                     RESERVADO
                   </text>
@@ -889,12 +951,22 @@ export function DesenhoPalete3dGiravel({
             })()}
 
           {/* Caixas individuais com cores distintas por produto e clique para focar */}
-          {caixasVisiveis.map((b, idx) => renderBox(b, `cx-g-${idx}`, 0.65))}
+          {caixasVisiveis.map((b, idx) => (
+            <CaixaPaleteSvg
+              key={`cx-g-${idx}`}
+              box={b}
+              cam={cam}
+              toPt={toPt}
+              strokeW={0.65}
+              dimmed={Boolean(activeFocusId && b.itemId && activeFocusId !== b.itemId)}
+              onToggleFoco={handleToggleFoco}
+            />
+          ))}
 
           {/* Envelope tracejado da altura livre do vão */}
           {(() => {
             const zTop = paleteH + hVao;
-            const corEnv = posicao.temEstouro ? '#ef4444' : '#a1a1aa';
+            const corEnv = posicao.temEstouro ? 'hsl(0 84.2% 60.2%)' : 'hsl(240 5% 64.9%)';
             const segs: Array<
               [{ x: number; y: number; z: number }, { x: number; y: number; z: number }]
             > = [
@@ -947,9 +1019,9 @@ export function DesenhoPalete3dGiravel({
                   width={wPill}
                   height={hPill}
                   rx={4}
-                  fill={lbl.focado ? '#18181b' : '#ffffff'}
+                  fill={lbl.focado ? 'hsl(240 5.9% 10%)' : 'hsl(0 0% 100%)'}
                   fillOpacity={0.94}
-                  stroke={lbl.focado ? '#18181b' : lbl.stroke}
+                  stroke={lbl.focado ? 'hsl(240 5.9% 10%)' : lbl.stroke}
                   strokeWidth={lbl.focado ? 1.1 : 0.85}
                 />
                 <text
@@ -959,7 +1031,7 @@ export function DesenhoPalete3dGiravel({
                   fontSize={7.8}
                   fontFamily="ui-monospace, monospace"
                   fontWeight={700}
-                  fill={lbl.focado ? '#ffffff' : '#18181b'}
+                  fill={lbl.focado ? 'hsl(0 0% 100%)' : 'hsl(240 5.9% 10%)'}
                 >
                   {lbl.text}
                 </text>

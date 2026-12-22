@@ -211,22 +211,22 @@ function Palete3D({
   const hTaco = Math.max(3, dz - hBot - hDeck);
 
   const sombraVao: CoresCaixa3d = {
-    top: '#6e502f',
-    front: '#4a341b',
-    side: '#3b2814',
-    stroke: '#3b2814',
+    top: 'hsl(31.4 40.1% 30.8%)',
+    front: 'hsl(31.9 46.5% 19.8%)',
+    side: 'hsl(30.8 49.4% 15.5%)',
+    stroke: 'hsl(30.8 49.4% 15.5%)',
   };
   const baseCor: CoresCaixa3d = {
-    top: '#c9a36a',
-    front: '#a98047',
-    side: '#8c6735',
-    stroke: '#6e502f',
+    top: 'hsl(36 46.8% 60.2%)',
+    front: 'hsl(34.9 40.8% 47.1%)',
+    side: 'hsl(34.5 45.1% 37.8%)',
+    stroke: 'hsl(31.4 40.1% 30.8%)',
   };
   const tampoCor: CoresCaixa3d = {
-    top: '#ebd5b0',
-    front: '#d9b782',
-    side: '#be9558',
-    stroke: '#785d3b',
+    top: 'hsl(37.6 59.6% 80.6%)',
+    front: 'hsl(36.6 53.4% 68%)',
+    side: 'hsl(35.9 44% 54.5%)',
+    stroke: 'hsl(33.4 34.1% 35.1%)',
   };
 
   if (!detalhado) {
@@ -253,10 +253,10 @@ function Palete3D({
   const wTaco = Math.max(7, Math.round(dx * 0.14));
   const dTaco = Math.max(8, Math.round(dy * 0.13));
   const blocoCor: CoresCaixa3d = {
-    top: '#cfa974',
-    front: '#b88f54',
-    side: '#9a733e',
-    stroke: '#6e502f',
+    top: 'hsl(34.9 48.7% 63.3%)',
+    front: 'hsl(35.4 41.3% 52.5%)',
+    side: 'hsl(34.6 42.6% 42.4%)',
+    stroke: 'hsl(31.4 40.1% 30.8%)',
   };
   const frontBlocksX = [x, x + (dx - wTaco) / 2, x + dx - wTaco];
   const orderedFrontX = dirSign === 1 ? frontBlocksX : [...frontBlocksX].reverse();
@@ -293,7 +293,7 @@ function Palete3D({
             y1={a.y}
             x2={b.x}
             y2={b.y}
-            stroke="#9a7b4f"
+            stroke="hsl(35.2 32.2% 45.7%)"
             strokeWidth={0.5}
             opacity={0.55}
           />
@@ -375,8 +375,8 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
             toPtFit(layoutGeo.totalX + 18, layoutGeo.maxDepth + 16, 0, dirSign, fit),
             toPtFit(-18, layoutGeo.maxDepth + 16, 0, dirSign, fit),
           ])}
-          fill="#f4f4f5"
-          stroke="#d4d4d8"
+          fill="hsl(240 4.8% 95.9%)"
+          stroke="hsl(240 4.9% 83.9%)"
           strokeWidth={1}
         />
       )}
@@ -392,7 +392,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
               y1={pBase.y}
               x2={pTop.x}
               y2={pTop.y}
-              stroke="#1e40af"
+              stroke="hsl(225.9 70.7% 40.2%)"
               strokeWidth={2.6}
             />
             {(i === 0 || i === postXs.length - 1) &&
@@ -405,8 +405,8 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                 const f2 = toPtFit(px, 0, zb + h, dirSign, fit);
                 return (
                   <g key={`brace-${i}-${a}`} opacity={0.48}>
-                    <line x1={f1.x} y1={f1.y} x2={b2.x} y2={b2.y} stroke="#1d4ed8" strokeWidth={1} />
-                    <line x1={b1.x} y1={b1.y} x2={f2.x} y2={f2.y} stroke="#1d4ed8" strokeWidth={1} />
+                    <line x1={f1.x} y1={f1.y} x2={b2.x} y2={b2.y} stroke="hsl(224.3 76.3% 48%)" strokeWidth={1} />
+                    <line x1={b1.x} y1={b1.y} x2={f2.x} y2={f2.y} stroke="hsl(224.3 76.3% 48%)" strokeWidth={1} />
                   </g>
                 );
               })}
@@ -438,10 +438,10 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                 dy={6}
                 dz={beamThick}
                 colors={{
-                  top: '#d97706',
-                  front: '#b45309',
-                  side: '#92400e',
-                  stroke: '#78350f',
+                  top: 'hsl(32.1 94.6% 43.7%)',
+                  front: 'hsl(26 90.5% 37.1%)',
+                  side: 'hsl(22.7 82.5% 31.4%)',
+                  stroke: 'hsl(21.7 77.8% 26.5%)',
                 }}
                 dirSign={dirSign}
                 fit={fit}
@@ -520,22 +520,22 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                       ])}
                       fill={
                         pos.temEstouro
-                          ? '#fef2f2'
+                          ? 'hsl(0 85.7% 97.3%)'
                           : casaBusca || slotReservadoVazio
-                            ? '#fef3c7'
-                            : '#ffffff'
+                            ? 'hsl(48 96.5% 88.8%)'
+                            : 'hsl(0 0% 100%)'
                       }
                       fillOpacity={
                         slotReservadoVazio ? 0.72 : pos.itens.length > 0 || slotMistoVazio ? 0.45 : 0.28
                       }
                       stroke={
                         casaBusca
-                          ? '#18181b'
+                          ? 'hsl(240 5.9% 10%)'
                           : slotReservadoVazio
-                            ? '#d97706'
+                            ? 'hsl(32.1 94.6% 43.7%)'
                             : pos.compartilhadoFracionado
-                              ? '#71717a'
-                              : '#d4d4d8'
+                              ? 'hsl(240 3.8% 46.1%)'
+                              : 'hsl(240 4.9% 83.9%)'
                       }
                       strokeWidth={casaBusca ? 1.8 : slotReservadoVazio ? 1.1 : 0.65}
                       strokeDasharray={
@@ -568,10 +568,10 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           dy={Math.max(24, pos.comprimentoCm - 20)}
                           dz={altMisto}
                           colors={{
-                            top: '#e7e5e4',
-                            front: '#d6d3d1',
-                            side: '#a8a29e',
-                            stroke: '#57534e',
+                            top: 'hsl(20 5.9% 90%)',
+                            front: 'hsl(24 5.7% 82.9%)',
+                            side: 'hsl(24 5.4% 63.9%)',
+                            stroke: 'hsl(33.3 5.5% 32.4%)',
                           }}
                           dirSign={dirSign}
                           fit={fit}
@@ -585,7 +585,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           fontSize={6.5}
                           fontFamily="ui-monospace, monospace"
                           fontWeight={700}
-                          fill="#292524"
+                          fill="hsl(12 6.5% 15.1%)"
                           className="pointer-events-none"
                         >
                           MISTO
@@ -599,7 +599,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                         fontSize={7.2}
                         fontFamily="ui-monospace, monospace"
                         fontWeight={700}
-                        fill="#b45309"
+                        fill="hsl(26 90.5% 37.1%)"
                         className="pointer-events-none"
                       >
                         {!emFoco ? `${pos.codigo} · RES` : 'RESERVADO'}
@@ -611,7 +611,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           y={pCodigo.y}
                           fontSize={7.5}
                           fontFamily="ui-monospace, monospace"
-                          fill="#a1a1aa"
+                          fill="hsl(240 5% 64.9%)"
                         >
                           {pos.codigo}
                         </text>
@@ -641,7 +641,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                                 toPtFit(sx + 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + PALETE_H, dirSign, fit),
                               ])}
                               fill="none"
-                              stroke="#a1a1aa"
+                              stroke="hsl(240 5% 64.9%)"
                               strokeWidth={0.8}
                               strokeDasharray="3 2"
                             />
@@ -652,7 +652,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                               fontSize={6.6}
                               fontFamily="ui-monospace, monospace"
                               fontWeight={600}
-                              fill="#71717a"
+                              fill="hsl(240 3.8% 46.1%)"
                             >
                               0 cx
                             </text>
@@ -705,10 +705,10 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                 dy={6}
                 dz={beamThick}
                 colors={{
-                  top: '#fbbf24',
-                  front: '#f59e0b',
-                  side: '#d97706',
-                  stroke: '#b45309',
+                  top: 'hsl(43.3 96.4% 56.3%)',
+                  front: 'hsl(37.7 92.1% 50.2%)',
+                  side: 'hsl(32.1 94.6% 43.7%)',
+                  stroke: 'hsl(26 90.5% 37.1%)',
                 }}
                 dirSign={dirSign}
                 fit={fit}
@@ -739,7 +739,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                       fontSize={8.2}
                       fontFamily="ui-monospace, monospace"
                       fontWeight={700}
-                      fill={ehChao ? '#3f3f46' : '#78350f'}
+                      fill={ehChao ? 'hsl(240 5.3% 26.1%)' : 'hsl(21.7 77.8% 26.5%)'}
                       className="pointer-events-none"
                     >
                       {pos.codigo}
@@ -755,7 +755,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
               fontSize={8.8}
               fontFamily="ui-sans-serif, system-ui, sans-serif"
               fontWeight={700}
-              fill="#27272a"
+              fill="hsl(240 3.7% 15.9%)"
             >
               {nivelUnico ? 'Pátio' : `Andar ${andar}`}
             </text>
@@ -765,7 +765,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
               textAnchor="end"
               fontSize={7.4}
               fontFamily="ui-monospace, monospace"
-              fill={acessoTxt === 'Manual' ? '#15803d' : '#52525b'}
+              fill={acessoTxt === 'Manual' ? 'hsl(142.4 71.8% 29.2%)' : 'hsl(240 5.2% 33.9%)'}
             >
               {acessoTxt}
             </text>
@@ -784,10 +784,10 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
           dy={7}
           dz={Math.max(10, zViewMax - zViewMin)}
           colors={{
-            top: '#3b82f6',
-            front: '#1d4ed8',
-            side: '#1e3a8a',
-            stroke: '#1e3a8a',
+            top: 'hsl(217.2 91.2% 59.8%)',
+            front: 'hsl(224.3 76.3% 48%)',
+            side: 'hsl(224.4 64.3% 32.9%)',
+            stroke: 'hsl(224.4 64.3% 32.9%)',
           }}
           dirSign={dirSign}
           fit={fit}
@@ -813,7 +813,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
             fontSize={11.5}
             fontFamily="ui-monospace, monospace"
             fontWeight={700}
-            fill="#18181b"
+            fill="hsl(240 5.9% 10%)"
           >
             {c.col}
           </text>
