@@ -404,10 +404,14 @@ fn parse_data_iso_leniente(raw: Option<&str>) -> Result<Option<NaiveDate>, ErroA
     let Some(s) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
-    let head = if s.len() >= 10 { &s[..10] } else { s };
+    let head = s.get(..10).unwrap_or(s);
     NaiveDate::parse_from_str(head, "%Y-%m-%d")
         .map(Some)
         .map_err(|_| ErroApi::invalido(format!("Data inválida '{s}' (use AAAA-MM-DD).")))
+}
+
+fn validar_reserva_ate(raw: Option<&str>) -> Result<Option<String>, ErroApi> {
+    Ok(parse_data_iso_leniente(raw)?.map(|d| d.format("%Y-%m-%d").to_string()))
 }
 
 fn parse_data_erp_opt(raw: Option<&str>) -> Option<NaiveDate> {
@@ -682,7 +686,17 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
     Ok(out)
 }
 
+struct PainelComContexto {
+    painel: PainelAlocacaoResponse,
+    ops_brutas: Vec<OpBrutaRow>,
+    tarefas_fefo: Vec<TarefaReposicaoFefo>,
+}
+
 pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlocacaoResponse, ErroApi> {
+    Ok(carregar_painel_interno(pool, q).await?.painel)
+}
+
+async fn carregar_painel_interno(pool: &PgPool, q: &PainelQuery) -> Result<PainelComContexto, ErroApi> {
     let janela_meses = q.janela_meses.unwrap_or(12).clamp(1, 36);
     let meta_meses = q.meta_meses.unwrap_or(2.0).clamp(0.25, 24.0);
     let usar_meta_linha = q.usar_meta_linha.unwrap_or(true);
@@ -2050,18 +2064,22 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         linhas_sem_estrutura,
     };
 
-    Ok(PainelAlocacaoResponse {
-        janela_meses,
-        meta_meses,
-        usar_meta_linha,
-        estrutura_ativa_id,
-        estruturas,
-        posicoes: posicoes_com_itens,
-        caixas,
-        atacadistas,
-        produtos,
-        insumos_caixa_erp,
-        resumo,
+    Ok(PainelComContexto {
+        painel: PainelAlocacaoResponse {
+            janela_meses,
+            meta_meses,
+            usar_meta_linha,
+            estrutura_ativa_id,
+            estruturas,
+            posicoes: posicoes_com_itens,
+            caixas,
+            atacadistas,
+            produtos,
+            insumos_caixa_erp,
+            resumo,
+        },
+        ops_brutas,
+        tarefas_fefo,
     })
 }
 
@@ -2540,7 +2558,7 @@ pub async fn listar_ops_chegando(
     pool: &PgPool,
     q: &OpsChegandoQuery,
 ) -> Result<OpsChegandoResponse, ErroApi> {
-    let painel = carregar_painel(
+    let ctx_painel = carregar_painel_interno(
         pool,
         &PainelQuery {
             estrutura_id: q.estrutura_id.clone(),
@@ -2551,7 +2569,8 @@ pub async fn listar_ops_chegando(
         },
     )
     .await?;
-    let ops_brutas = carregar_ops_ativas_brutas(pool).await?;
+    let painel = ctx_painel.painel;
+    let ops_brutas = ctx_painel.ops_brutas;
     let prod_map: HashMap<&str, &ProdutoDimensao> = painel
         .produtos
         .iter()
@@ -2806,17 +2825,33 @@ pub async fn listar_clientes_sugestao(
 
 // --- Estruturas ---
 
-pub async fn criar_estrutura(
-    pool: &PgPool,
-    ctx: &AuthContext,
+struct EstruturaNormalizada {
+    nome: String,
+    desc: Option<String>,
+    galpao: String,
+    zona: String,
+    linhas_permitidas: Vec<String>,
+    largura: f64,
+    comp: f64,
+    folga_largura: f64,
+    picking_min: i32,
+    teto_sku: i32,
+    ordem: i32,
+    ativo: bool,
+}
+
+fn validar_e_normalizar_estrutura(
     input: EstruturaInput,
-    confirmar: bool,
-) -> Result<RespostaAcao<Value>, ErroApi> {
-    let nome = str_trim(Some(&input.nome)).ok_or_else(|| ErroApi::invalido("Informe o nome da estrutura."))?;
+    ordem_padrao: i32,
+) -> Result<EstruturaNormalizada, ErroApi> {
+    let nome = str_trim(Some(&input.nome))
+        .ok_or_else(|| ErroApi::invalido("Informe o nome da estrutura."))?;
     let largura = input.estrado_largura_cm.unwrap_or(100.0);
     let comp = input.estrado_comprimento_cm.unwrap_or(120.0);
     if !pos_finito(largura) || !pos_finito(comp) {
-        return Err(ErroApi::invalido("Largura e comprimento do estrado devem ser positivos."));
+        return Err(ErroApi::invalido(
+            "Largura e comprimento do estrado devem ser positivos.",
+        ));
     }
     let folga_raw = input
         .folga_largura_palete_cm
@@ -2839,8 +2874,44 @@ pub async fn criar_estrutura(
         }
     });
     let linhas_permitidas = normalizar_linhas_permitidas(input.linhas_permitidas);
-    let ordem = input.ordem.unwrap_or(10);
+    let ordem = input.ordem.unwrap_or(ordem_padrao);
     let ativo = input.ativo.unwrap_or(true);
+    Ok(EstruturaNormalizada {
+        nome,
+        desc,
+        galpao,
+        zona,
+        linhas_permitidas,
+        largura,
+        comp,
+        folga_largura,
+        picking_min,
+        teto_sku,
+        ordem,
+        ativo,
+    })
+}
+
+pub async fn criar_estrutura(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    input: EstruturaInput,
+    confirmar: bool,
+) -> Result<RespostaAcao<Value>, ErroApi> {
+    let EstruturaNormalizada {
+        nome,
+        desc,
+        galpao,
+        zona,
+        linhas_permitidas,
+        largura,
+        comp,
+        folga_largura,
+        picking_min,
+        teto_sku,
+        ordem,
+        ativo,
+    } = validar_e_normalizar_estrutura(input, 10)?;
     let id = slug_id("est");
 
     let id_c = id.clone();
@@ -2910,35 +2981,20 @@ pub async fn atualizar_estrutura(
     input: EstruturaInput,
     confirmar: bool,
 ) -> Result<RespostaAcao<Value>, ErroApi> {
-    let nome = str_trim(Some(&input.nome)).ok_or_else(|| ErroApi::invalido("Informe o nome da estrutura."))?;
-    let largura = input.estrado_largura_cm.unwrap_or(100.0);
-    let comp = input.estrado_comprimento_cm.unwrap_or(120.0);
-    if !pos_finito(largura) || !pos_finito(comp) {
-        return Err(ErroApi::invalido("Largura e comprimento do estrado devem ser positivos."));
-    }
-    let folga_raw = input
-        .folga_largura_palete_cm
-        .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
-    if !nao_neg_finito(folga_raw) {
-        return Err(ErroApi::invalido(
-            "Folga de largura do palete deve ser finita e não negativa.",
-        ));
-    }
-    let folga_largura = folga_raw.clamp(0.0, 30.0);
-    let picking_min = input.picking_min_caixas.unwrap_or(2).clamp(0, 50);
-    let teto_sku = input.teto_caixas_sku.unwrap_or(400).clamp(1, 2000);
-    let desc = str_trim(input.descricao.as_deref());
-    let zona = normalizar_zona(input.zona.as_deref());
-    let galpao = str_trim(input.galpao.as_deref()).unwrap_or_else(|| {
-        if zona == "afastado" {
-            "Galpão 2 (Área Secundária)".to_string()
-        } else {
-            "Galpão 1 (Área Nobre)".to_string()
-        }
-    });
-    let linhas_permitidas = normalizar_linhas_permitidas(input.linhas_permitidas);
-    let ordem = input.ordem.unwrap_or(1);
-    let ativo = input.ativo.unwrap_or(true);
+    let EstruturaNormalizada {
+        nome,
+        desc,
+        galpao,
+        zona,
+        linhas_permitidas,
+        largura,
+        comp,
+        folga_largura,
+        picking_min,
+        teto_sku,
+        ordem,
+        ativo,
+    } = validar_e_normalizar_estrutura(input, 1)?;
     let id_c = id.to_string();
     let nome_c = nome.clone();
     let galpao_c = galpao.clone();
@@ -3251,6 +3307,10 @@ pub async fn atualizar_posicao(
             return Err(ErroApi::invalido("Ocupação estimada deve estar entre 0% e 100%."));
         }
     }
+    let reserva_ate_opt = match input.reserva_ate.as_deref() {
+        Some(raw) => Some(validar_reserva_ate(Some(raw))?),
+        None => None,
+    };
 
     let id_c = id.to_string();
     let r = executar_em_2_passos(pool, "atualizar_posicao_expedicao", confirmar, move |tx| {
@@ -3323,10 +3383,9 @@ pub async fn atualizar_posicao(
             } else {
                 antes_res_motivo.clone()
             };
-            let novo_res_ate = if input.reserva_ate.is_some() {
-                str_trim(input.reserva_ate.as_deref())
-            } else {
-                antes_res_ate.clone()
+            let novo_res_ate = match reserva_ate_opt {
+                Some(v) => v,
+                None => antes_res_ate.clone(),
             };
             let novo_compart = input.compartilhado_fracionado.unwrap_or(antes_compart);
 
@@ -5587,7 +5646,7 @@ pub async fn listar_alertas_alocacao(
     pool: &PgPool,
     q: &AlertasQuery,
 ) -> Result<AlertasAlocacaoResponse, ErroApi> {
-    let painel = carregar_painel(
+    let ctx_painel = carregar_painel_interno(
         pool,
         &PainelQuery {
             estrutura_id: Some("TODAS".to_string()),
@@ -5598,12 +5657,12 @@ pub async fn listar_alertas_alocacao(
         },
     )
     .await?;
+    let painel = ctx_painel.painel;
+    let tarefas_fefo = ctx_painel.tarefas_fefo;
+    let ops_brutas = ctx_painel.ops_brutas;
 
     let filtro_est = str_trim(q.estrutura_id.as_deref()).filter(|s| !s.eq_ignore_ascii_case("TODAS"));
     let filtro_tipo = str_trim(q.tipo.as_deref());
-    let lotes_todos = carregar_lotes_estrutura(pool, "TODAS").await?;
-    let tarefas_fefo = calcular_tarefas_reposicao_fefo(&lotes_todos, &painel.posicoes);
-    let ops_brutas = carregar_ops_ativas_brutas(pool).await?;
 
     let est_nome_map: HashMap<&str, &str> = painel
         .estruturas
@@ -6232,5 +6291,62 @@ mod validacao_numerica_tests {
         assert!(atualizar_posicao(&pool, &ctx, "pos_1", pos_nan, false)
             .await
             .is_err());
+
+        let pos_data_invalida = PosicaoUpdateInput {
+            altura_cm: None,
+            largura_cm: None,
+            comprimento_cm: None,
+            papel: None,
+            altura_medida: None,
+            ativo: None,
+            observacoes: None,
+            aplicar_ao_andar: None,
+            tipo_ocupacao: None,
+            ocupacao_manual_pct: None,
+            etiqueta_livre: None,
+            reserva_motivo: None,
+            reserva_ate: Some("31/12/2026".into()),
+            compartilhado_fracionado: None,
+        };
+        assert!(atualizar_posicao(&pool, &ctx, "pos_1", pos_data_invalida, false)
+            .await
+            .is_err());
+    }
+
+    #[test]
+    fn validar_reserva_ate_aceita_iso_e_rejeita_formato_invalido() {
+        assert_eq!(validar_reserva_ate(None).unwrap(), None);
+        assert_eq!(validar_reserva_ate(Some("   ")).unwrap(), None);
+        assert_eq!(
+            validar_reserva_ate(Some("2026-12-31")).unwrap(),
+            Some("2026-12-31".into())
+        );
+        assert_eq!(
+            validar_reserva_ate(Some("2026-12-31T23:59:59Z")).unwrap(),
+            Some("2026-12-31".into())
+        );
+        assert!(validar_reserva_ate(Some("31/12/2026")).is_err());
+        assert!(validar_reserva_ate(Some("2026-02-30")).is_err());
+        assert!(validar_reserva_ate(Some("amanhã")).is_err());
+        assert!(validar_reserva_ate(Some("áááááááááá")).is_err());
+    }
+
+    #[test]
+    fn normalizar_estrutura_aplica_defaults_de_zona_galpao_e_ordem() {
+        let mut inp = estrutura_input_base();
+        inp.zona = Some("afastado".into());
+        inp.linhas_permitidas = Some(vec![" 1.2 ".into(), "1.2".into(), "".into()]);
+        let est = validar_e_normalizar_estrutura(inp, 10).unwrap();
+        assert_eq!(est.zona, "afastado");
+        assert_eq!(est.galpao, "Galpão 2 (Área Secundária)");
+        assert_eq!(est.linhas_permitidas, vec!["1.2".to_string()]);
+        assert_eq!(est.ordem, 10);
+
+        let mut inp2 = estrutura_input_base();
+        inp2.galpao = Some("  Galpão Custom  ".into());
+        let est2 = validar_e_normalizar_estrutura(inp2, 1).unwrap();
+        assert_eq!(est2.zona, "nobre");
+        assert_eq!(est2.galpao, "Galpão Custom");
+        assert_eq!(est2.ordem, 1);
     }
 }
