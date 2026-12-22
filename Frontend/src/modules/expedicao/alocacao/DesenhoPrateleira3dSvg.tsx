@@ -70,6 +70,18 @@ interface VaoCache3d {
   caixas: Array<Caixa3dInstancia & { cor: CoresItem3d; produtoCodigo: string }>;
 }
 
+interface RotuloFrontalVao {
+  id: string;
+  codigo: string;
+  x: number;
+  y: number;
+  slotWPx: number;
+  opacidade: number;
+  vazio: boolean;
+  foraMedicao: boolean;
+  casaBusca: boolean;
+}
+
 const PALETE_H = 11;
 
 function projAxon(x: number, y: number, z: number, dirSign: 1 | -1) {
@@ -358,6 +370,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
   const beamThick = layoutGeo.vigaH;
   const colIndexPorNome = new Map(layoutGeo.xCols.map((c, idx) => [c.col, idx]));
   const leftColName = layoutGeo.xCols[0]?.col;
+  const rotulosFrontais: RotuloFrontalVao[] = [];
 
   return (
     <svg
@@ -502,10 +515,25 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                         ? ` · ~${Math.round(pesoComPalete)} kg`
                         : '';
                     const foraMedicao = ehVaoForaMedicaoReal(pos);
-                    const pCodigo = toPtFit(sx + slotW * 0.24, 4, zTrayTop + 3, dirSign, fit);
+                    const ehVazio =
+                      pos.itens.length === 0 && !slotMistoVazio && !slotReservadoVazio;
                     const pMistoLbl = toPtFit(sx + slotW * 0.5, 4, zTrayTop + PALETE_H + altMisto * 0.5, dirSign, fit);
                     const pResLbl = toPtFit(sx + slotW * 0.5, compPos * 0.32, zTrayTop + 4, dirSign, fit);
                     const cachedVao = layoutsPorVao.get(pos.id);
+                    const ptSlot = ehChao
+                      ? toPtFit(sx + slotW * 0.5, -6, 0, dirSign, fit)
+                      : toPtFit(sx + slotW * 0.5, 0, zFloor + beamThick * 0.5, dirSign, fit);
+                    rotulosFrontais.push({
+                      id: pos.id,
+                      codigo: pos.codigo,
+                      x: ptSlot.x,
+                      y: ptSlot.y,
+                      slotWPx: slotW * 0.96 * fit.scale,
+                      opacidade: opVao,
+                      vazio: ehVazio,
+                      foraMedicao,
+                      casaBusca,
+                    });
 
                     return (
                       <g
@@ -621,21 +649,9 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                             fill="hsl(26 90.5% 37.1%)"
                             className="pointer-events-none"
                           >
-                            {!emFoco ? `${pos.codigo} · RES` : 'RESERVADO'}
+                            {!emFoco ? 'RES' : 'RESERVADO'}
                           </text>
-                        ) : pos.itens.length === 0 ? (
-                          !emFoco && (
-                            <text
-                              x={pCodigo.x}
-                              y={pCodigo.y}
-                              fontSize={7.5}
-                              fontFamily="ui-monospace, monospace"
-                              fill="hsl(240 5% 64.9%)"
-                            >
-                              {pos.codigo}
-                            </text>
-                          )
-                        ) : (
+                        ) : pos.itens.length === 0 ? null : (
                           <>
                             <Palete3D
                               x={sx + 3}
@@ -733,30 +749,6 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                       strokeWidth={0.65}
                     />
                   )}
-
-                  {emFoco &&
-                    slots.map((pos, sIdx) => {
-                      const orderIdx = dirSign === 1 ? sIdx : slotCount - 1 - sIdx;
-                      const sx = colMeta.x0 + orderIdx * slotW;
-                      const ptSlot = ehChao
-                        ? toPtFit(sx + slotW * 0.5, -5, 0, dirSign, fit)
-                        : toPtFit(sx + slotW * 0.5, -0.4, zFloor + 2.2, dirSign, fit);
-                      return (
-                        <text
-                          key={`foco-lbl-${pos.id}`}
-                          x={ptSlot.x}
-                          y={ptSlot.y}
-                          textAnchor="middle"
-                          fontSize={8.2}
-                          fontFamily="ui-monospace, monospace"
-                          fontWeight={700}
-                          fill={ehChao ? 'hsl(240 5.3% 26.1%)' : 'hsl(21.7 77.8% 26.5%)'}
-                          className="pointer-events-none"
-                        >
-                          {pos.codigo}
-                        </text>
-                      );
-                    })}
                 </g>
               );
             })}
@@ -823,6 +815,69 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
           strokeWidth={0.6}
         />
       ))}
+
+      {/* Camada frontal de códigos dos vãos (sempre por cima de caixas e paletes) */}
+      <g className="pointer-events-none" data-layer="slot-labels-front">
+        {rotulosFrontais.map((rot) => {
+          const maxPillW = Math.max(16, rot.slotWPx - 6);
+          const maxFontBySlot = Math.max(
+            5.8,
+            Math.min(emFoco ? 8.8 : 7.8, rot.slotWPx * 0.145),
+          );
+          const maxFontByChars = (maxPillW - 6) / Math.max(1, rot.codigo.length * 0.62);
+          const fontSize = Math.max(5.4, Math.min(maxFontBySlot, maxFontByChars));
+          const pillW = Math.min(
+            maxPillW,
+            Math.max(20, rot.codigo.length * fontSize * 0.62 + 9),
+          );
+          const pillH = Math.max(9.5, fontSize + 4.2);
+
+          const bgFill = rot.foraMedicao
+            ? 'hsl(48 100% 96% / 0.94)'
+            : rot.vazio
+              ? 'hsl(0 0% 100% / 0.86)'
+              : 'hsl(0 0% 100% / 0.92)';
+          const borderStroke = rot.casaBusca
+            ? 'hsl(240 5.9% 10%)'
+            : rot.foraMedicao
+              ? 'hsl(37.7 92.1% 50.2%)'
+              : rot.vazio
+                ? 'hsl(240 6% 82%)'
+                : 'hsl(240 6% 78%)';
+          const textFill = rot.foraMedicao
+            ? 'hsl(26 90.5% 32%)'
+            : rot.vazio
+              ? 'hsl(240 5% 36%)'
+              : 'hsl(240 10% 14%)';
+
+          return (
+            <g key={`slot-lbl-front-${rot.id}`} opacity={rot.opacidade}>
+              <rect
+                x={numFinito(rot.x - pillW / 2)}
+                y={numFinito(rot.y - pillH / 2)}
+                width={numFinito(pillW)}
+                height={numFinito(pillH)}
+                rx={3}
+                fill={bgFill}
+                stroke={borderStroke}
+                strokeWidth={rot.casaBusca ? 1.25 : rot.foraMedicao ? 1.0 : 0.75}
+              />
+              <text
+                x={numFinito(rot.x)}
+                y={numFinito(rot.y)}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={numFinito(fontSize)}
+                fontFamily="ui-monospace, monospace"
+                fontWeight={700}
+                fill={textFill}
+              >
+                {rot.codigo}
+              </text>
+            </g>
+          );
+        })}
+      </g>
 
       {/* Rótulos das colunas acima da prateleira */}
       {layoutGeo.xCols.map((c) => {
