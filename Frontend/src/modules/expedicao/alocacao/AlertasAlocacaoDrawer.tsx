@@ -29,6 +29,7 @@ const ROTULOS_TIPO: Record<string, string> = {
   op_falta_espaco: 'OP falta espaço',
   lote_fora_fefo: 'Violação FEFO',
   altura_nao_medida: 'Altura n/ medida',
+  vao_fora_medicao_real: 'Fora da medição',
 };
 
 const TIPOS_OPERACIONAIS = new Set([
@@ -36,6 +37,7 @@ const TIPOS_OPERACIONAIS = new Set([
   'op_falta_espaco',
   'lote_fora_fefo',
   'vao_sem_estoque',
+  'vao_fora_medicao_real',
   'amarracao_nao_aplicada',
   'linha_sem_estrutura',
 ]);
@@ -124,6 +126,7 @@ export function AlertasAlocacaoDrawer({
       resumo.opFaltaEspaco +
       resumo.loteForaFefo +
       resumo.vaoSemEstoque +
+      (resumo.vaoForaMedicaoReal ?? 0) +
       resumo.amarracaoNaoAplicada +
       resumo.linhaSemEstrutura
     : 0;
@@ -173,6 +176,7 @@ export function AlertasAlocacaoDrawer({
             { id: 'lote_fora_fefo', qtd: resumo.loteForaFefo },
             { id: 'linha_sem_estrutura', qtd: resumo.linhaSemEstrutura },
             { id: 'op_falta_espaco', qtd: resumo.opFaltaEspaco },
+            { id: 'vao_fora_medicao_real', qtd: resumo.vaoForaMedicaoReal ?? 0 },
             { id: 'vao_sem_estoque', qtd: resumo.vaoSemEstoque },
             { id: 'amarracao_nao_aplicada', qtd: resumo.amarracaoNaoAplicada },
             { id: 'produto_sem_caixa', qtd: resumo.produtoSemCaixa },

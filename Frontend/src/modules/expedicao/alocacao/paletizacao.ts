@@ -1,4 +1,5 @@
 import type { PosicaoComItens } from './types';
+import { numFinito } from './utils';
 
 export type PadraoPaletizacao = 'normal' | 'rotacionado' | 'amarracao';
 
@@ -161,7 +162,14 @@ export function verificarApoioCamada(
   const baseMinY = base.reduce((m, c) => Math.min(m, c.y), Infinity);
   const baseMaxY = base.reduce((m, c) => Math.max(m, c.y + c.h), -Infinity);
 
+  if (!Number.isFinite(baseMinX) || !Number.isFinite(baseMaxX) || !Number.isFinite(baseMinY) || !Number.isFinite(baseMaxY)) {
+    return false;
+  }
+
   for (const t of topo) {
+    if (!Number.isFinite(t.x) || !Number.isFinite(t.y) || !Number.isFinite(t.w) || !Number.isFinite(t.h)) {
+      return false;
+    }
     const balX = maxBalancoCm !== undefined ? maxBalancoCm : Math.max(1.5, t.w * 0.25);
     const balY = maxBalancoCm !== undefined ? maxBalancoCm : Math.max(1.5, t.h * 0.25);
     if (
@@ -173,7 +181,7 @@ export function verificarApoioCamada(
       return false;
     }
     const areaT = t.w * t.h;
-    if (areaT <= 0) return false;
+    if (!Number.isFinite(areaT) || areaT <= 0) return false;
     let overlap = 0;
     for (const b of base) {
       const ix = Math.max(0, Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x));
@@ -591,20 +599,24 @@ export function calcularPlantaVao(
   for (const item of posicao.itens) {
     if (item.empilhadoSobre) continue;
     const rot = item.orientacaoEfetiva === 'rotacionado';
+    const fileirasSafe = Math.max(1, Math.round(numFinito(item.fileirasLargura, 1)));
+    const camadasSafe = Math.max(1, Math.round(numFinito(item.camadasAltura, 1)));
+    const largOcupSafe = numFinito(item.larguraOcupadaCm, 0);
+    const altOcupSafe = numFinito(item.alturaOcupadaCm, 0);
+    const cxLargSafe = numFinito(item.caixaLarguraCm, 0);
+    const cxCompSafe = numFinito(item.caixaComprimentoCm, 0);
     const largCx = rot
-      ? (item.caixaComprimentoCm && item.caixaComprimentoCm > 0 ? item.caixaComprimentoCm : 20)
-      : (item.caixaLarguraCm && item.caixaLarguraCm > 0
-          ? item.caixaLarguraCm
-          : item.fileirasLargura > 0 && item.larguraOcupadaCm > 0
-            ? item.larguraOcupadaCm / item.fileirasLargura
+      ? (cxCompSafe > 0 ? cxCompSafe : 20)
+      : (cxLargSafe > 0
+          ? cxLargSafe
+          : largOcupSafe > 0
+            ? largOcupSafe / fileirasSafe
             : 15);
     const compCx = rot
-      ? (item.caixaLarguraCm && item.caixaLarguraCm > 0 ? item.caixaLarguraCm : 15)
-      : (item.caixaComprimentoCm && item.caixaComprimentoCm > 0
-          ? item.caixaComprimentoCm
-          : 20);
-    const w = arred(Math.max(1, item.fileirasLargura) * largCx);
-    const prof = Math.max(1, item.caixasComprimento || 1);
+      ? (cxLargSafe > 0 ? cxLargSafe : 15)
+      : (cxCompSafe > 0 ? cxCompSafe : 20);
+    const w = arred(fileirasSafe * largCx);
+    const prof = Math.max(1, Math.round(numFinito(item.caixasComprimento, 1)));
     const h = arred(Math.min(dVao, prof * compCx));
     const x = arred(cursorX);
     cursorX = arred(cursorX + w);
@@ -619,11 +631,11 @@ export function calcularPlantaVao(
       y: 0,
       w,
       h,
-      fileiras: Math.max(1, item.fileirasLargura),
+      fileiras: fileirasSafe,
       profundidade: prof,
-      camadas: Math.max(1, item.camadasAltura),
-      totalCaixas: item.totalCaixas,
-      estouroAltura: item.estouroAltura || item.alturaOcupadaCm > hVao + 0.1,
+      camadas: camadasSafe,
+      totalCaixas: Math.max(0, Math.round(numFinito(item.totalCaixas, 0))),
+      estouroAltura: item.estouroAltura || altOcupSafe > hVao + 0.1,
       estouroLargura: cursorX > wVao + 0.1,
       ehKit: Boolean(meta?.ehKit),
       ehColoracao: Boolean(meta?.ehColoracao),
@@ -634,9 +646,11 @@ export function calcularPlantaVao(
   for (const item of posicao.itens) {
     if (!item.empilhadoSobre) continue;
     const b = bases.get(item.empilhadoSobre);
-    const w = arred(item.larguraOcupadaCm > 0 ? item.larguraOcupadaCm : 20);
-    const compCx = item.caixaComprimentoCm && item.caixaComprimentoCm > 0 ? item.caixaComprimentoCm : 20;
-    const prof = Math.max(1, item.caixasComprimento || 1);
+    const largOcupSafe = numFinito(item.larguraOcupadaCm, 0);
+    const w = arred(largOcupSafe > 0 ? largOcupSafe : 20);
+    const cxCompSafe = numFinito(item.caixaComprimentoCm, 0);
+    const compCx = cxCompSafe > 0 ? cxCompSafe : 20;
+    const prof = Math.max(1, Math.round(numFinito(item.caixasComprimento, 1)));
     const h = arred(Math.min(dVao, prof * compCx));
     const x = b ? arred(b.x + Math.max(0, (b.w - w) / 2)) : 0;
     const meta = gruposPorCodigo?.get(item.produtoCodigo);
@@ -649,11 +663,11 @@ export function calcularPlantaVao(
       y: 0,
       w,
       h,
-      fileiras: Math.max(1, item.fileirasLargura),
+      fileiras: Math.max(1, Math.round(numFinito(item.fileirasLargura, 1))),
       profundidade: prof,
-      camadas: Math.max(1, item.camadasAltura),
-      totalCaixas: item.totalCaixas,
-      estouroAltura: item.estouroAltura,
+      camadas: Math.max(1, Math.round(numFinito(item.camadasAltura, 1))),
+      totalCaixas: Math.max(0, Math.round(numFinito(item.totalCaixas, 0))),
+      estouroAltura: Boolean(item.estouroAltura),
       estouroLargura: false,
       ehKit: Boolean(meta?.ehKit),
       ehColoracao: Boolean(meta?.ehColoracao),
@@ -661,7 +675,7 @@ export function calcularPlantaVao(
     });
   }
 
-  const ocupada = cursorX > 0 ? cursorX : posicao.larguraOcupadaCm;
+  const ocupada = cursorX > 0 ? cursorX : numFinito(posicao.larguraOcupadaCm, 0);
   return {
     larguraVaoCm: wVao,
     comprimentoVaoCm: dVao,

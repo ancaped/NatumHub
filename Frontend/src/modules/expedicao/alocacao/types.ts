@@ -543,6 +543,7 @@ export interface AlertasAlocacaoResumo {
   opFaltaEspaco: number;
   loteForaFefo: number;
   alturaNaoMedida: number;
+  vaoForaMedicaoReal?: number;
 }
 
 export interface AlertasAlocacaoResponse {

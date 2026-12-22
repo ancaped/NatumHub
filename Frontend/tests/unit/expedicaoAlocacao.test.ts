@@ -673,3 +673,82 @@ test('matriz_parametrica_paletizacao_e_3d_sem_nan_nem_flutuar', () => {
     }
   }
 });
+
+test('calcularPlantaVao e verificarApoioCamada não propagam NaN nem Infinity', () => {
+  const posNan: PosicaoComItens = {
+    id: 'pos-nan',
+    estruturaId: 'est',
+    codigo: 'A1',
+    coluna: 'A',
+    colunaOrdem: 1,
+    nivel: 1,
+    andar: 1,
+    lado: 1,
+    papel: 'picking',
+    larguraCm: Number.NaN,
+    comprimentoCm: Number.POSITIVE_INFINITY,
+    alturaCm: 80,
+    ativo: true,
+    observacoes: null,
+    larguraOcupadaCm: Number.NaN,
+    larguraLivreCm: Number.NaN,
+    ocupacaoPct: 0,
+    temEstouro: false,
+    totalCaixas: 0,
+    totalUnidades: 0,
+    itens: [
+      {
+        id: 'it-nan',
+        posicaoId: 'pos-nan',
+        posicaoCodigo: 'A1',
+        estruturaId: 'est',
+        papel: 'picking',
+        andar: 1,
+        nivel: 1,
+        produtoCodigo: '2.01.001',
+        produtoDescricao: 'ITEM NAN',
+        linhaPrefix: '2.01',
+        nomeLinha: 'Hair',
+        fileirasLargura: Number.NaN,
+        camadasAltura: Number.NaN,
+        fixado: false,
+        observacoes: null,
+        caixaId: null,
+        caixaCodigo: null,
+        caixaAlturaCm: Number.NaN,
+        caixaComprimentoCm: Number.POSITIVE_INFINITY,
+        caixaLarguraCm: Number.NaN,
+        caixasComprimento: Number.POSITIVE_INFINITY,
+        maxCamadas: 1,
+        totalCaixas: Number.NaN,
+        qtdeCx: 12,
+        totalUnidades: 0,
+        larguraOcupadaCm: Number.NaN,
+        alturaOcupadaCm: Number.NaN,
+        alturaVaoCm: 80,
+        estouroAltura: false,
+        coberturaMeses: null,
+      },
+    ],
+  };
+
+  const planta = calcularPlantaVao(posNan);
+  assert.ok(Number.isFinite(planta.larguraVaoCm));
+  assert.ok(Number.isFinite(planta.comprimentoVaoCm));
+  assert.ok(Number.isFinite(planta.larguraOcupadaCm));
+  assert.ok(Number.isFinite(planta.larguraLivreCm));
+  assert.equal(planta.blocos.length, 1);
+  const b = planta.blocos[0];
+  assert.ok(Number.isFinite(b.w) && Number.isFinite(b.h) && Number.isFinite(b.x));
+  assert.equal(b.fileiras, 1);
+  assert.equal(b.camadas, 1);
+  assert.equal(b.totalCaixas, 0);
+
+  assert.equal(
+    verificarApoioCamada(
+      [{ x: 0, y: 0, w: 50, h: 50, rotacionada: false }],
+      [{ x: 0, y: 0, w: Number.NaN, h: 20, rotacionada: false }],
+    ),
+    false,
+  );
+});

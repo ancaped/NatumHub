@@ -862,6 +862,8 @@ pub struct AlertasAlocacaoResumo {
     pub op_falta_espaco: usize,
     pub lote_fora_fefo: usize,
     pub altura_nao_medida: usize,
+    #[serde(default)]
+    pub vao_fora_medicao_real: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

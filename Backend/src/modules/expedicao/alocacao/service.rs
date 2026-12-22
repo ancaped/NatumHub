@@ -5769,8 +5769,67 @@ pub async fn desfazer_ultima_organizacao(
     Ok(r)
 }
 
-/// Central única de alertas operacionais (B5): vão sem estoque, caixa incompleta, produto sem caixa,
-/// caixa ERP não cadastrada, amarração não aplicada, OPs, linhas sem estrutura, FEFO e altura não medida.
+/// Central única de alertas operacionais (B5): vão sem estoque, vão fora da medição real com item,
+/// caixa incompleta, produto sem caixa, caixa ERP não cadastrada, amarração não aplicada, OPs,
+/// linhas sem estrutura, FEFO e altura não medida.
+fn alerta_vao_fora_medicao_real(
+    pos: &PosicaoComItens,
+    est_nome: Option<String>,
+) -> Option<AlertaAlocacaoItem> {
+    if pos.itens.is_empty() {
+        return None;
+    }
+    let obs = pos.posicao.observacoes.as_deref()?;
+    if !obs.to_lowercase().contains("fora da medição real") {
+        return None;
+    }
+    let total_cx: i32 = pos.itens.iter().map(|it| it.total_caixas).sum();
+    let resumo_itens = pos
+        .itens
+        .iter()
+        .take(3)
+        .map(|it| format!("{} ({} cx)", it.produto_codigo, it.total_caixas))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sufixo_mais = if pos.itens.len() > 3 {
+        format!(" +{} item(ns)", pos.itens.len() - 3)
+    } else {
+        String::new()
+    };
+    let unico = if pos.itens.len() == 1 {
+        Some(&pos.itens[0])
+    } else {
+        None
+    };
+    Some(AlertaAlocacaoItem {
+        tipo: "vao_fora_medicao_real".into(),
+        severidade: "aviso".into(),
+        estrutura_id: Some(pos.posicao.estrutura_id.clone()),
+        estrutura_nome: est_nome,
+        posicao_id: Some(pos.posicao.id.clone()),
+        posicao_codigo: Some(pos.posicao.codigo.clone()),
+        produto_codigo: unico.map(|it| it.produto_codigo.clone()),
+        produto_descricao: unico.map(|it| it.produto_descricao.clone()),
+        lote: None,
+        titulo: format!(
+            "Vão {} fora da medição real com item alocado",
+            pos.posicao.codigo
+        ),
+        detalhe: format!(
+            "Andar {} · {} item(ns) ({} cx): {}{}",
+            pos.posicao.andar,
+            pos.itens.len(),
+            total_cx,
+            resumo_itens,
+            sufixo_mais
+        ),
+        sugestao: Some(
+            "Realocar os itens para vãos ativos dentro da medição real e desativar este vão."
+                .into(),
+        ),
+    })
+}
+
 pub async fn listar_alertas_alocacao(
     pool: &PgPool,
     q: &AlertasQuery,
@@ -5820,6 +5879,7 @@ pub async fn listar_alertas_alocacao(
     let mut op_falta_espaco = 0usize;
     let mut lote_fora_fefo = 0usize;
     let mut altura_nao_medida = 0usize;
+    let mut vao_fora_medicao_real = 0usize;
 
     for pos in &painel.posicoes {
         if let Some(ref fe) = filtro_est {
@@ -5830,6 +5890,11 @@ pub async fn listar_alertas_alocacao(
         let est_nome = est_nome_map
             .get(pos.posicao.estrutura_id.as_str())
             .map(|s| (*s).to_string());
+
+        if let Some(alerta) = alerta_vao_fora_medicao_real(pos, est_nome.clone()) {
+            vao_fora_medicao_real += 1;
+            itens.push(alerta);
+        }
 
         if pos.posicao.ativo && !pos.posicao.altura_medida {
             altura_nao_medida += 1;
@@ -6105,7 +6170,8 @@ pub async fn listar_alertas_alocacao(
         + linha_sem_estrutura
         + op_falta_espaco
         + lote_fora_fefo
-        + altura_nao_medida;
+        + altura_nao_medida
+        + vao_fora_medicao_real;
 
     if let Some(ref ft) = filtro_tipo {
         itens.retain(|a| a.tipo == *ft);
@@ -6125,6 +6191,7 @@ pub async fn listar_alertas_alocacao(
             op_falta_espaco,
             lote_fora_fefo,
             altura_nao_medida,
+            vao_fora_medicao_real,
         },
         itens,
     })
@@ -6477,6 +6544,126 @@ mod validacao_numerica_tests {
         assert_eq!(est2.zona, "nobre");
         assert_eq!(est2.galpao, "Galpão Custom");
         assert_eq!(est2.ordem, 1);
+    }
+
+    #[test]
+    fn alerta_vao_fora_medicao_real_detecta_apenas_vaos_com_itens() {
+        let base_pos = Posicao {
+            id: "estante_principal:A11".into(),
+            estrutura_id: "estante_principal".into(),
+            codigo: "A11".into(),
+            coluna: "A".into(),
+            coluna_ordem: 1,
+            nivel: 11,
+            andar: 6,
+            lado: 1,
+            papel: "pulmao".into(),
+            largura_cm: 100.0,
+            comprimento_cm: 120.0,
+            altura_cm: 74.0,
+            ativo: true,
+            observacoes: Some("ATENÇÃO: fora da medição real — realocar itens antes de desativar.".into()),
+            tipo_ocupacao: "padrao".into(),
+            ocupacao_manual_pct: None,
+            etiqueta_livre: None,
+            reserva_motivo: None,
+            reserva_ate: None,
+            compartilhado_fracionado: false,
+            altura_medida: false,
+        };
+        let base_item = AlocacaoItemView {
+            id: "al_1".into(),
+            posicao_id: "estante_principal:A11".into(),
+            posicao_codigo: "A11".into(),
+            estrutura_id: "estante_principal".into(),
+            papel: "pulmao".into(),
+            andar: 6,
+            nivel: 11,
+            produto_codigo: "2.13.023".into(),
+            produto_descricao: "MASCARA TESTE".into(),
+            linha_prefix: "2.13".into(),
+            nome_linha: "Hair".into(),
+            fileiras_largura: 2,
+            camadas_altura: 3,
+            fixado: false,
+            observacoes: None,
+            caixa_id: None,
+            caixa_codigo: None,
+            caixa_altura_cm: None,
+            caixa_comprimento_cm: None,
+            caixa_largura_cm: None,
+            caixas_comprimento: 4,
+            max_camadas: 3,
+            total_caixas: 24,
+            qtde_cx: Some(12),
+            total_unidades: 288,
+            largura_ocupada_cm: 40.0,
+            altura_ocupada_cm: 60.0,
+            altura_vao_cm: 74.0,
+            estouro_altura: false,
+            cobertura_meses: None,
+            peso_estimado_kg: None,
+            orientacao_modo: "auto".into(),
+            orientacao_efetiva: "normal".into(),
+            modo_pedido: "normal".into(),
+            modo_aplicado: "normal".into(),
+            motivo_aplicacao: String::new(),
+            estabilidade_status: "ok".into(),
+            empilhado_sobre: None,
+            z_base_cm: 0.0,
+            volume_ocupado_m3: 0.0,
+            amarrado: false,
+            apoio_pct: None,
+            alerta_estabilidade: None,
+        };
+        let make_pos = |obs: Option<&str>, itens: Vec<AlocacaoItemView>| PosicaoComItens {
+            posicao: Posicao {
+                observacoes: obs.map(str::to_string),
+                ..base_pos.clone()
+            },
+            itens,
+            lotes: vec![],
+            largura_ocupada_cm: 40.0,
+            largura_livre_cm: 60.0,
+            ocupacao_pct: 40.0,
+            tem_estouro: false,
+            total_caixas: 24,
+            total_unidades: 288,
+            peso_carga_kg: 0.0,
+            peso_total_com_palete_kg: 0.0,
+            cota_base_cm: 0.0,
+            acesso_equipamento: "empilhadeira".into(),
+            volume_vao_m3: 0.88,
+            volume_ocupado_m3: 0.0,
+            cubagem_pct: 0.0,
+            area_ocupada_pct: 0.0,
+            estabilidade_status: "ok".into(),
+            estabilidade_resumo: String::new(),
+        };
+
+        // Vão vazio mesmo com observação não gera alerta
+        assert!(alerta_vao_fora_medicao_real(
+            &make_pos(Some("Desativada: fora da medição real"), vec![]),
+            Some("P1".into())
+        )
+        .is_none());
+
+        // Vão com item sem observação não gera alerta
+        assert!(alerta_vao_fora_medicao_real(&make_pos(None, vec![base_item.clone()]), None).is_none());
+
+        // Vão com item e observação gera alerta claro
+        let alerta = alerta_vao_fora_medicao_real(
+            &make_pos(
+                Some("ATENÇÃO: fora da medição real — realocar itens antes de desativar."),
+                vec![base_item],
+            ),
+            Some("Prateleira 1".into()),
+        )
+        .expect("deve emitir alerta para vao fora da medicao com item");
+        assert_eq!(alerta.tipo, "vao_fora_medicao_real");
+        assert_eq!(alerta.posicao_codigo.as_deref(), Some("A11"));
+        assert_eq!(alerta.produto_codigo.as_deref(), Some("2.13.023"));
+        assert!(alerta.detalhe.contains("2.13.023 (24 cx)"));
     }
 }
 

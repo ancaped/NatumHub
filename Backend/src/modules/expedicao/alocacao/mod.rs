@@ -77,7 +77,7 @@ pub fn acoes() -> Vec<Acao> {
         Acao::leitura(
             "consultar_painel_alocacao_expedicao",
             "expedicao_alocacao",
-            "Retorna o painel completo da Alocação e Endereços da Expedição: estruturas e posições (vãos A1..G12 com ocupação cm/% e itens), caixas cadastradas, clientes atacadistas, Curva ABC com demanda Varejo × Atacado, estoque atual, diagnóstico de caixas do ERP e resumo geral (suporta estruturaId='TODAS').",
+            "Retorna o painel completo da Alocação e Endereços da Expedição: estruturas e posições (vãos cadastrados da estrutura com ocupação cm/% e itens), caixas cadastradas, clientes atacadistas, Curva ABC com demanda Varejo × Atacado, estoque atual, diagnóstico de caixas do ERP e resumo geral (suporta estruturaId='TODAS').",
             "/api/expedicao/alocacao/painel",
             vec![
                 param("estruturaId", "query", "texto", false, "Id da estrutura física ou 'TODAS' para visão geral consolidada."),
@@ -91,11 +91,11 @@ pub fn acoes() -> Vec<Acao> {
         Acao::leitura(
             "listar_alertas_alocacao_expedicao",
             "expedicao_alocacao",
-            "Central única de alertas operacionais da Alocação e Endereços: lista estouros físicos, produtos sem endereço em nenhuma estrutura, linhas sem prateleira liberada, violações FEFO, caixas incompletas e saldos negativos no Pulmão.",
+            "Central única de alertas operacionais da Alocação e Endereços: lista estouros físicos, vãos fora da medição real com item alocado, produtos sem endereço em nenhuma estrutura, linhas sem prateleira liberada, violações FEFO, caixas incompletas e saldos negativos no Pulmão.",
             "/api/expedicao/alocacao/alertas",
             vec![
                 param("estruturaId", "query", "texto", false, "Filtra alertas de vão por estrutura específica ou 'TODAS'."),
-                param("tipo", "query", "texto", false, "Filtra por tipo de alerta (estouro_vao, fefo_violacao, caixa_incompleta, etc.)."),
+                param("tipo", "query", "texto", false, "Filtra por tipo de alerta (estouro_vao, vao_fora_medicao_real, fefo_violacao, caixa_incompleta, etc.)."),
             ],
         )
         .com_familias(FAMILIAS),

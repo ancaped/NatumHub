@@ -87,25 +87,32 @@ export function GalpoesTab({
   const [salvandoEst, setSalvandoEst] = useState(false);
 
   // --- Drawer Configurar Grade ---
+  const PRESET_PORTA_PALETES_COLUNAS = 'A,B,C,D,E,F';
+  const PRESET_PORTA_PALETES_PRATELEIRAS: Array<{
+    andar: number;
+    alturaCm: number;
+    papel: 'picking' | 'pulmao';
+    lados: number;
+  }> = [
+    { andar: 1, alturaCm: 80, papel: 'picking', lados: 2 },
+    { andar: 2, alturaCm: 80, papel: 'picking', lados: 2 },
+    { andar: 3, alturaCm: 80, papel: 'pulmao', lados: 2 },
+    { andar: 4, alturaCm: 80, papel: 'pulmao', lados: 2 },
+    { andar: 5, alturaCm: 80, papel: 'pulmao', lados: 2 },
+  ];
+
   const [drawerGradeOpen, setDrawerGradeOpen] = useState(false);
   const estAtiva = useMemo(
     () => estruturas.find((e) => e.id === estruturaAtivaId) ?? estruturas[0] ?? null,
     [estruturas, estruturaAtivaId],
   );
-  const [gradeColunas, setGradeColunas] = useState('A,B,C,D,E,F,G');
+  const [gradeColunas, setGradeColunas] = useState(PRESET_PORTA_PALETES_COLUNAS);
   const [gradeLarg, setGradeLarg] = useState('100');
   const [gradeComp, setGradeComp] = useState('120');
   const [gradeSubstituir, setGradeSubstituir] = useState(false);
   const [gradePrateleiras, setGradePrateleiras] = useState<
     Array<{ andar: number; alturaCm: number; papel: 'picking' | 'pulmao'; lados: number }>
-  >([
-    { andar: 1, alturaCm: 74.1, papel: 'picking', lados: 2 },
-    { andar: 2, alturaCm: 74, papel: 'picking', lados: 2 },
-    { andar: 3, alturaCm: 74, papel: 'pulmao', lados: 2 },
-    { andar: 4, alturaCm: 100, papel: 'pulmao', lados: 2 },
-    { andar: 5, alturaCm: 74, papel: 'pulmao', lados: 2 },
-    { andar: 6, alturaCm: 74, papel: 'pulmao', lados: 2 },
-  ]);
+  >(() => PRESET_PORTA_PALETES_PRATELEIRAS.map((p) => ({ ...p })));
 
   // --- Atacadistas ---
   const [atNome, setAtNome] = useState('');
@@ -314,17 +321,10 @@ export function GalpoesTab({
       setGradeComp('120');
       setGradePrateleiras([{ andar: 1, alturaCm: 180, papel: 'pulmao', lados: 1 }]);
     } else {
-      setGradeColunas('A,B,C,D,E,F,G');
+      setGradeColunas(PRESET_PORTA_PALETES_COLUNAS);
       setGradeLarg('100');
       setGradeComp('120');
-      setGradePrateleiras([
-        { andar: 1, alturaCm: 74.1, papel: 'picking', lados: 2 },
-        { andar: 2, alturaCm: 74, papel: 'picking', lados: 2 },
-        { andar: 3, alturaCm: 74, papel: 'pulmao', lados: 2 },
-        { andar: 4, alturaCm: 100, papel: 'pulmao', lados: 2 },
-        { andar: 5, alturaCm: 74, papel: 'pulmao', lados: 2 },
-        { andar: 6, alturaCm: 74, papel: 'pulmao', lados: 2 },
-      ]);
+      setGradePrateleiras(PRESET_PORTA_PALETES_PRATELEIRAS.map((p) => ({ ...p })));
     }
   };
 
@@ -931,7 +931,7 @@ export function GalpoesTab({
               onClick={() => aplicarPresetEstrutura('estante')}
               className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold cursor-pointer"
             >
-              Porta-paletes (6 andares × 2 vãos)
+              Porta-paletes (5 andares × 2 vãos)
             </button>
             <button
               type="button"
