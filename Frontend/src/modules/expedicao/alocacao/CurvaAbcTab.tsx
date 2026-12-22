@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckSquare, FileText, SlidersHorizontal, Sparkles, Square } from 'lucide-react';
 import {
   BotaoAcao,
@@ -13,6 +13,7 @@ import type { PedidoPrevia } from '../../producao/lib/usePreviaServidor';
 import { agruparLinhas, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import { atualizarAbcLote, rotuloGrupoAlocacao } from './api';
 import type { ProdutoDimensao } from './types';
+import { rotuloSituacaoAlocacao } from './utils';
 
 interface CurvaAbcTabProps {
   produtos: ProdutoDimensao[];
@@ -36,21 +37,19 @@ interface CurvaAbcTabProps {
 }
 
 function situacaoBadge(s: string): { label: string; variante: VarianteBadge } {
+  const label = rotuloSituacaoAlocacao(s);
   switch (s) {
     case 'ok':
-      return { label: 'OK', variante: 'saudavel' };
+      return { label, variante: 'saudavel' };
     case 'sem_caixa':
-      return { label: 'Sem caixa', variante: 'critico' };
     case 'sem_qtde_cx':
-      return { label: 'Sem un./cx', variante: 'critico' };
-    case 'sem_endereco':
-      return { label: 'Sem endereço', variante: 'ordem' };
-    case 'estoque_acima_capacidade':
-      return { label: 'Acima cap.', variante: 'ordem' };
     case 'estouro_vao':
-      return { label: 'Estouro vão', variante: 'critico' };
+      return { label, variante: 'critico' };
+    case 'sem_endereco':
+    case 'estoque_acima_capacidade':
+      return { label, variante: 'ordem' };
     default:
-      return { label: s, variante: 'aguardando' };
+      return { label, variante: 'aguardando' };
   }
 }
 
@@ -422,7 +421,7 @@ export function CurvaAbcTab({
             <button
               type="button"
               onClick={() => setSelecionados(new Set())}
-              className="text-zinc-300 hover:text-white underline cursor-pointer"
+              className="text-zinc-300 hover:text-white underline cursor-pointer max-sm:min-h-[40px] max-sm:px-2"
             >
               Limpar
             </button>
@@ -430,21 +429,21 @@ export function CurvaAbcTab({
           <button
             type="button"
             onClick={() => aplicarAbcEmLote(true)}
-            className="px-3 py-1.5 rounded-lg bg-white text-zinc-900 hover:bg-zinc-100 font-bold cursor-pointer"
+            className="px-3 py-1.5 max-sm:min-h-[40px] rounded-lg bg-white text-zinc-900 hover:bg-zinc-100 font-bold cursor-pointer"
           >
             Incluir na ABC
           </button>
           <button
             type="button"
             onClick={() => aplicarAbcEmLote(false)}
-            className="px-3 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-white hover:bg-zinc-700 font-bold cursor-pointer"
+            className="px-3 py-1.5 max-sm:min-h-[40px] rounded-lg bg-zinc-800 border border-zinc-700 text-white hover:bg-zinc-700 font-bold cursor-pointer"
           >
             Retirar da ABC
           </button>
           <button
             type="button"
             onClick={() => aplicarAbcEmLote(null)}
-            className="px-3 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:bg-zinc-700 font-semibold cursor-pointer"
+            className="px-3 py-1.5 max-sm:min-h-[40px] rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 hover:bg-zinc-700 font-semibold cursor-pointer"
           >
             Regra automática
           </button>
@@ -463,7 +462,7 @@ export function CurvaAbcTab({
           <button
             type="button"
             onClick={() => setMostrarTodos(true)}
-            className="font-bold text-zinc-800 underline cursor-pointer"
+            className="font-bold text-zinc-800 underline cursor-pointer max-sm:min-h-[40px] max-sm:px-2 inline-flex items-center"
           >
             Mostrar todos ({filtrados.length})
           </button>
@@ -815,7 +814,7 @@ export function CurvaAbcTab({
                           key={`mpk-${e}`}
                           type="button"
                           onClick={() => onAbrirPosicaoCodigo(e)}
-                          className="px-2 py-1 min-h-[32px] rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold"
+                          className="px-2.5 py-1 min-h-[38px] max-sm:min-h-[42px] rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold cursor-pointer"
                         >
                           Pick {e}
                         </button>
@@ -834,7 +833,7 @@ export function CurvaAbcTab({
                           key={`mpl-${e}`}
                           type="button"
                           onClick={() => onAbrirPosicaoCodigo(e)}
-                          className="px-2 py-1 min-h-[32px] rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-bold"
+                          className="px-2.5 py-1 min-h-[38px] max-sm:min-h-[42px] rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-bold cursor-pointer"
                         >
                           Pulm {e}
                         </button>

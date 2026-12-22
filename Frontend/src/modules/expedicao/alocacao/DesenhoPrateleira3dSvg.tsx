@@ -1157,7 +1157,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setModoQtd('estoque')}
-              className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'estoque' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
               title="Exibir estoque físico + produção futura chegando (OPs, Quadro e Kits)"
@@ -1167,7 +1167,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setModoQtd('fisico')}
-              className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'fisico' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
               title="Exibir apenas estoque físico atual no ERP"
@@ -1177,7 +1177,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setModoQtd('capacidade')}
-              className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'capacidade' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
               title="Exibir capacidade cheia planejada do vão"
@@ -1191,7 +1191,7 @@ export function DesenhoPrateleira3dSvg({
               <button
                 type="button"
                 onClick={() => setAndarFoco('ALL')}
-                className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+                className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                   andarEfetivo === 'ALL' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                 }`}
               >
@@ -1204,7 +1204,7 @@ export function DesenhoPrateleira3dSvg({
                     key={`3d-foco-${a}`}
                     type="button"
                     onClick={() => setAndarFoco(a)}
-                    className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+                    className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                       andarEfetivo === a ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                     }`}
                   >
@@ -1218,7 +1218,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setAngulo('dir')}
-              className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 angulo === 'dir' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1227,7 +1227,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setAngulo('esq')}
-              className={`px-2 py-0.5 max-sm:py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 angulo === 'esq' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1239,7 +1239,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setZoomMobile('inteira')}
-              className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2.5 py-1 min-h-[36px] max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 zoomMobile === 'inteira' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1248,7 +1248,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setZoomMobile('ampliar')}
-              className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+              className={`px-2.5 py-1 min-h-[36px] max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
                 zoomMobile === 'ampliar' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >

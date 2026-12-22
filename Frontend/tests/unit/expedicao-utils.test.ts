@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   classificarStatusValidade,
   ehLoteErpReal,
+  parseFloatSafe,
   parseIntSafe,
+  rotuloSituacaoAlocacao,
 } from '../../src/modules/expedicao/alocacao/utils';
 
 test('parseIntSafe trata entradas inválidas, limites min/max e números finitos', () => {
@@ -72,4 +74,38 @@ test('classificarStatusValidade retorna label, variante e className consistentes
     variante: 'descontinuado',
     className: 'status-badge descontinuado',
   });
+});
+
+test('parseFloatSafe trata decimais com ponto/vírgula, inválidos e limites min/max', () => {
+  assert.equal(parseFloatSafe('22.5', 10), 22.5);
+  assert.equal(parseFloatSafe(' 14,7 ', 10), 14.7);
+  assert.equal(parseFloatSafe('', 20), 20);
+  assert.equal(parseFloatSafe('   ', 20), 20);
+  assert.equal(parseFloatSafe('abc', 15.5), 15.5);
+  assert.equal(parseFloatSafe(null, 5.2), 5.2);
+  assert.equal(parseFloatSafe(undefined, 9.1), 9.1);
+  assert.equal(parseFloatSafe(Number.NaN, 4.5), 4.5);
+  assert.equal(parseFloatSafe(Number.POSITIVE_INFINITY, 4.5), 4.5);
+  assert.equal(parseFloatSafe('0', 20, 0.1, 100), 0.1);
+  assert.equal(parseFloatSafe('-3,5', 5, 0, 30), 0);
+  assert.equal(parseFloatSafe('45.8', 5, 0, 30), 30);
+  assert.equal(parseFloatSafe(12.34, 1, 0, 50), 12.34);
+});
+
+test('rotuloSituacaoAlocacao retorna rótulos consistentes nos modos curto e completo', () => {
+  assert.equal(rotuloSituacaoAlocacao('ok'), 'OK');
+  assert.equal(rotuloSituacaoAlocacao('sem_caixa'), 'Sem caixa');
+  assert.equal(rotuloSituacaoAlocacao('sem_qtde_cx'), 'Sem un./cx');
+  assert.equal(rotuloSituacaoAlocacao('sem_qtde_cx', 'completo'), 'Sem qtde/cx');
+  assert.equal(rotuloSituacaoAlocacao('sem_endereco'), 'Sem endereço');
+  assert.equal(rotuloSituacaoAlocacao('alocado_outra_estrutura'), 'Outra estante');
+  assert.equal(rotuloSituacaoAlocacao('linha_sem_estrutura'), 'Linha s/ estante');
+  assert.equal(rotuloSituacaoAlocacao('estoque_acima_capacidade'), 'Acima cap.');
+  assert.equal(
+    rotuloSituacaoAlocacao('estoque_acima_capacidade', 'completo'),
+    'Estoque > capacidade',
+  );
+  assert.equal(rotuloSituacaoAlocacao('estouro_vao'), 'Estouro vão');
+  assert.equal(rotuloSituacaoAlocacao('estouro_vao', 'completo'), 'Estouro de vão');
+  assert.equal(rotuloSituacaoAlocacao('outro_codigo'), 'outro_codigo');
 });

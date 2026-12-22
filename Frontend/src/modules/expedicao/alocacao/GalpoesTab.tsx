@@ -17,6 +17,7 @@ import {
   salvarEstrutura,
 } from './api';
 import type { Atacadista, ClienteSugestao, Estrutura, PosicaoComItens } from './types';
+import { parseFloatSafe, parseIntSafe } from './utils';
 
 interface GalpoesTabProps {
   estruturaAtivaId: string;
@@ -217,17 +218,11 @@ export function GalpoesTab({
           galpao: estGalpao.trim() || 'Galpão 1 (Área Nobre)',
           zona: estZona,
           linhasPermitidas: Array.from(estLinhas),
-          estradoLarguraCm: Number(estLarg) || 100,
-          estradoComprimentoCm: Number(estComp) || 120,
-          folgaLarguraPaleteCm: Number.isFinite(Number(estFolga))
-            ? Math.max(0, Math.min(30, Number(estFolga)))
-            : 5,
-          pickingMinCaixas: Number.isFinite(Number(estPickingMin))
-            ? Math.max(0, Math.min(50, parseInt(estPickingMin || '1', 10)))
-            : 1,
-          tetoCaixasSku: Number.isFinite(Number(estTetoSku))
-            ? Math.max(1, Math.min(2000, parseInt(estTetoSku || '240', 10)))
-            : 240,
+          estradoLarguraCm: parseFloatSafe(estLarg, 100, 1),
+          estradoComprimentoCm: parseFloatSafe(estComp, 120, 1),
+          folgaLarguraPaleteCm: parseFloatSafe(estFolga, 5, 0, 30),
+          pickingMinCaixas: parseIntSafe(estPickingMin, 1, 0, 50),
+          tetoCaixasSku: parseIntSafe(estTetoSku, 240, 1, 2000),
           ordem: existente?.ordem ?? estruturas.length + 1,
           ativo: existente?.ativo ?? true,
         },
@@ -255,8 +250,8 @@ export function GalpoesTab({
     const body = {
       colunas: cols,
       andares: gradePrateleiras,
-      larguraCm: Number(gradeLarg) || 100,
-      comprimentoCm: Number(gradeComp) || 120,
+      larguraCm: parseFloatSafe(gradeLarg, 100, 1),
+      comprimentoCm: parseFloatSafe(gradeComp, 120, 1),
       substituirNaoFixadas: gradeSubstituir,
     };
     void pedirPrevia({
@@ -401,7 +396,7 @@ export function GalpoesTab({
                       <div className="font-bold text-zinc-900">{e.nome}</div>
                       <div className="text-[11px] font-mono text-zinc-500">
                         {e.estradoLarguraCm}×{e.estradoComprimentoCm} cm · Folga{' '}
-                        {e.folgaLarguraPaleteCm ?? 5} cm · Pick mín. {e.pickingMinCaixas ?? 1} ·{' '}
+                        {e.folgaLarguraPaleteCm ?? 5} cm · Picking mín. {e.pickingMinCaixas ?? 1} ·{' '}
                         <span className="whitespace-nowrap">Teto {e.tetoCaixasSku ?? 240}</span>
                       </div>
                     </td>
@@ -488,7 +483,7 @@ export function GalpoesTab({
                         : ''}
                     </div>
                     <div className="text-[11px] font-mono text-zinc-500">
-                      Folga {e.folgaLarguraPaleteCm ?? 5} cm · Pick mín. {e.pickingMinCaixas ?? 1} · Teto{' '}
+                      Folga {e.folgaLarguraPaleteCm ?? 5} cm · Picking mín. {e.pickingMinCaixas ?? 1} · Teto{' '}
                       {e.tetoCaixasSku ?? 240}
                     </div>
                   </div>
@@ -511,7 +506,7 @@ export function GalpoesTab({
                   <button
                     type="button"
                     onClick={() => onVerNoMapa(e.id)}
-                    className="px-3 py-2 min-h-[40px] rounded-lg border border-zinc-200 bg-white font-semibold"
+                    className="px-3 py-2 min-h-[42px] rounded-lg border border-zinc-200 bg-white font-semibold"
                   >
                     Abrir mapa
                   </button>
@@ -520,14 +515,14 @@ export function GalpoesTab({
                       <button
                         type="button"
                         onClick={() => abrirEditarEstrutura(e)}
-                        className="px-3 py-2 min-h-[40px] rounded-lg bg-zinc-900 text-white font-semibold"
+                        className="px-3 py-2 min-h-[42px] rounded-lg bg-zinc-900 text-white font-semibold"
                       >
                         Editar regra
                       </button>
                       <button
                         type="button"
                         onClick={() => abrirGradeEstrutura(e)}
-                        className="px-3 py-2 min-h-[40px] rounded-lg border border-zinc-200 bg-white font-semibold"
+                        className="px-3 py-2 min-h-[42px] rounded-lg border border-zinc-200 bg-white font-semibold"
                       >
                         Grade
                       </button>
@@ -559,7 +554,7 @@ export function GalpoesTab({
                   setMostrarErpClientes(next);
                   if (next && clientesErp.length === 0) void buscarClientesErp();
                 }}
-                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 flex items-center gap-1 cursor-pointer"
               >
                 <Search className="h-3.5 w-3.5" />
                 {mostrarErpClientes ? 'Ocultar busca ERP' : 'Buscar no ERP'}
@@ -588,7 +583,7 @@ export function GalpoesTab({
                       <button
                         type="button"
                         onClick={() => removerAtacadista(a)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                        className="p-1.5 min-h-[36px] min-w-[36px] max-sm:min-h-[42px] max-sm:min-w-[42px] inline-flex items-center justify-center text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                         title="Remover"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -630,14 +625,11 @@ export function GalpoesTab({
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    void gravarAtacadista(
-                      atNome,
-                      atTermo,
-                      atCod.trim() ? parseInt(atCod.trim(), 10) : null,
-                    )
-                  }
-                  className="px-3 py-2 rounded-xl bg-zinc-900 text-white font-bold flex items-center gap-1 cursor-pointer"
+                  onClick={() => {
+                    const cod = atCod.trim() ? parseIntSafe(atCod, 0, 0) : 0;
+                    void gravarAtacadista(atNome, atTermo, cod > 0 ? cod : null);
+                  }}
+                  className="px-3 py-2 min-h-[38px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" /> Adicionar
                 </button>
@@ -661,7 +653,7 @@ export function GalpoesTab({
                   <button
                     type="button"
                     onClick={() => void buscarClientesErp()}
-                    className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border border-zinc-200 bg-white font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Search className="h-3.5 w-3.5" />
                     {carregandoClientes ? 'Buscando...' : 'Buscar'}
@@ -690,7 +682,7 @@ export function GalpoesTab({
                         <button
                           type="button"
                           onClick={() => void gravarAtacadista(c.nome, c.nome, c.codigo)}
-                          className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold shrink-0 cursor-pointer"
+                          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold shrink-0 cursor-pointer"
                         >
                           + Atacadista
                         </button>
@@ -716,7 +708,7 @@ export function GalpoesTab({
             <button
               type="button"
               onClick={() => setDrawerEstOpen(false)}
-              className="px-3 py-2 text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+              className="px-3 py-2 min-h-[38px] max-sm:min-h-[44px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
             >
               Cancelar
             </button>
@@ -724,7 +716,7 @@ export function GalpoesTab({
               type="button"
               disabled={salvandoEst || !estNome.trim()}
               onClick={() => void gravarEstrutura()}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 min-h-[38px] max-sm:min-h-[44px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 cursor-pointer"
             >
               {salvandoEst ? 'Salvando...' : editEstId ? 'Salvar Prateleira' : 'Criar Prateleira'}
             </button>
@@ -848,7 +840,7 @@ export function GalpoesTab({
                 return (
                   <label
                     key={op.valor}
-                    className={`px-2.5 py-1.5 min-h-[36px] rounded-lg border flex items-center gap-1.5 cursor-pointer font-semibold ${
+                    className={`px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border flex items-center gap-1.5 cursor-pointer font-semibold ${
                       marcada
                         ? 'bg-zinc-900 text-white border-zinc-900'
                         : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -880,14 +872,14 @@ export function GalpoesTab({
             <button
               type="button"
               onClick={() => setDrawerGradeOpen(false)}
-              className="px-3 py-2 text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+              className="px-3 py-2 min-h-[38px] max-sm:min-h-[44px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={aplicarGrade}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-zinc-900 text-white cursor-pointer"
+              className="px-4 py-2 min-h-[38px] max-sm:min-h-[44px] text-xs font-bold rounded-xl bg-zinc-900 text-white cursor-pointer"
             >
               Pré-visualizar e Aplicar Grade
             </button>
@@ -899,14 +891,14 @@ export function GalpoesTab({
             <button
               type="button"
               onClick={() => aplicarPresetEstrutura('estante')}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold cursor-pointer"
+              className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold cursor-pointer"
             >
               Porta-paletes (6 andares × 2 vãos)
             </button>
             <button
               type="button"
               onClick={() => aplicarPresetEstrutura('patio')}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold cursor-pointer"
+              className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold cursor-pointer"
             >
               Pátio / Chão (1 nível)
             </button>
@@ -956,7 +948,7 @@ export function GalpoesTab({
                     { andar: prev.length + 1, alturaCm: 74, papel: 'pulmao', lados: 2 },
                   ])
                 }
-                className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white font-bold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 min-h-[36px] max-sm:min-h-[42px] rounded-lg border border-zinc-300 bg-white font-bold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" /> Adicionar andar
               </button>
@@ -1017,7 +1009,7 @@ export function GalpoesTab({
                   <button
                     type="button"
                     onClick={() => setGradePrateleiras((prev) => prev.slice(0, -1))}
-                    className="ml-auto text-red-600 font-bold cursor-pointer"
+                    className="ml-auto px-2 py-1 min-h-[36px] max-sm:min-h-[42px] text-red-600 font-bold cursor-pointer"
                   >
                     Remover
                   </button>

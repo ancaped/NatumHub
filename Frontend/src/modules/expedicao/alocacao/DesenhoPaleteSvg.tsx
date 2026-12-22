@@ -1,4 +1,3 @@
-import React from 'react';
 import type { BlocoVaoPlanta, LayoutPalete, PlantaVaoResultado } from './paletizacao';
 
 function fmtCm(v: number): string {

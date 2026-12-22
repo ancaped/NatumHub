@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -1082,7 +1082,7 @@ export function PosicaoDrawer({
                                   <option value="">Mover / duplicar para vão...</option>
                                   {destinosDisponiveis.map((d) => (
                                     <option key={d.id} value={d.id}>
-                                      {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Pick'} · livre{' '}
+                                      {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Picking'} · livre{' '}
                                       {d.larguraLivreCm.toFixed(0)}cm)
                                     </option>
                                   ))}
@@ -1334,7 +1334,7 @@ export function PosicaoDrawer({
                             <option value="">Mover lote para vão...</option>
                             {destinosDisponiveis.map((d) => (
                               <option key={`ml-${d.id}`} value={d.id}>
-                                {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
+                                {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Picking'})
                               </option>
                             ))}
                           </select>

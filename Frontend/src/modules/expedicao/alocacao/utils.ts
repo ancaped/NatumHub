@@ -1,5 +1,12 @@
 import type { VarianteBadge } from '../../geral/components/ui/ReportKit';
 
+function clampNumber(value: number, min?: number, max?: number): number {
+  let out = value;
+  if (min !== undefined && Number.isFinite(min) && out < min) out = min;
+  if (max !== undefined && Number.isFinite(max) && out > max) out = max;
+  return out;
+}
+
 /**
  * Converte string/número em inteiro seguro sem retornar NaN ou Infinity,
  * respeitando limites opcionais `min` e `max`.
@@ -21,9 +28,61 @@ export function parseIntSafe(
   } else {
     parsed = fb;
   }
-  if (min !== undefined && Number.isFinite(min) && parsed < min) parsed = min;
-  if (max !== undefined && Number.isFinite(max) && parsed > max) parsed = max;
-  return parsed;
+  return clampNumber(parsed, min, max);
+}
+
+/**
+ * Converte string/número em decimal finito (aceita vírgula ou ponto decimal),
+ * retornando `fallback` quando inválido e respeitando limites opcionais `min` e `max`.
+ */
+export function parseFloatSafe(
+  raw: string | number | null | undefined,
+  fallback: number,
+  min?: number,
+  max?: number,
+): number {
+  const fb = Number.isFinite(fallback) ? fallback : 0;
+  let parsed: number;
+  if (typeof raw === 'number') {
+    parsed = Number.isFinite(raw) ? raw : fb;
+  } else if (typeof raw === 'string') {
+    const normalized = raw.trim().replace(',', '.');
+    const num = normalized ? Number(normalized) : Number.NaN;
+    parsed = Number.isFinite(num) ? num : fb;
+  } else {
+    parsed = fb;
+  }
+  return clampNumber(parsed, min, max);
+}
+
+/**
+ * Retorna o rótulo legível de uma situação de alocação.
+ * `modo = 'completo'` preserva descrições mais explícitas para planilhas exportadas.
+ */
+export function rotuloSituacaoAlocacao(
+  situacao: string,
+  modo: 'curto' | 'completo' = 'curto',
+): string {
+  switch (situacao) {
+    case 'ok':
+      return 'OK';
+    case 'sem_caixa':
+      return 'Sem caixa';
+    case 'sem_qtde_cx':
+      return modo === 'completo' ? 'Sem qtde/cx' : 'Sem un./cx';
+    case 'sem_endereco':
+      return 'Sem endereço';
+    case 'alocado_outra_estrutura':
+      return 'Outra estante';
+    case 'linha_sem_estrutura':
+      return 'Linha s/ estante';
+    case 'estoque_acima_capacidade':
+      return modo === 'completo' ? 'Estoque > capacidade' : 'Acima cap.';
+    case 'estouro_vao':
+      return modo === 'completo' ? 'Estouro de vão' : 'Estouro vão';
+    default:
+      return situacao;
+  }
 }
 
 /**

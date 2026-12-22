@@ -20,27 +20,7 @@ import { salvarCaixa, salvarVinculoProdutoCaixa } from './api';
 import { DesenhoCaixaIsometrico, DesenhoPlantaPalete } from './DesenhoPaleteSvg';
 import { calcularPaletizacao, type PadraoPaletizacao } from './paletizacao';
 import type { Caixa, InsumoCaixaErpNaoVinculado, ProdutoDimensao } from './types';
-
-function rotuloPendencia(s: string): string {
-  switch (s) {
-    case 'sem_caixa':
-      return 'Sem caixa';
-    case 'sem_qtde_cx':
-      return 'Sem un./cx';
-    case 'sem_endereco':
-      return 'Sem endereço';
-    case 'alocado_outra_estrutura':
-      return 'Outra estante';
-    case 'linha_sem_estrutura':
-      return 'Linha s/ estante';
-    case 'estoque_acima_capacidade':
-      return 'Acima cap.';
-    case 'estouro_vao':
-      return 'Estouro vão';
-    default:
-      return s;
-  }
-}
+import { parseFloatSafe, parseIntSafe, rotuloSituacaoAlocacao } from './utils';
 
 interface CaixasTabProps {
   caixas: Caixa[];
@@ -188,15 +168,18 @@ export function CaixasTab({
   const pesoAutoSelecionado = editCxId ? pesoAutoPorCaixaId.get(editCxId) ?? null : null;
 
   const paletizacaoLive = useMemo(() => {
-    const pesoManual = cxPeso.trim() ? Number(cxPeso) : null;
+    const pesoManual = cxPeso.trim() ? parseFloatSafe(cxPeso, 0, 0) : null;
     const pesoUsado =
       pesoManual != null && pesoManual > 0 ? pesoManual : pesoAutoSelecionado;
+    const altVal = parseFloatSafe(cxAlt, 20);
+    const compVal = parseFloatSafe(cxComp, 20);
+    const largVal = parseFloatSafe(cxLarg, 15);
     return calcularPaletizacao(
       {
-        alturaCm: Number(cxAlt) > 0 ? Number(cxAlt) : 20,
-        comprimentoCm: Number(cxComp) > 0 ? Number(cxComp) : 20,
-        larguraCm: Number(cxLarg) > 0 ? Number(cxLarg) : 15,
-        empilhamentoMax: Math.max(1, parseInt(cxEmp || '4', 10) || 4),
+        alturaCm: altVal > 0 ? altVal : 20,
+        comprimentoCm: compVal > 0 ? compVal : 20,
+        larguraCm: largVal > 0 ? largVal : 15,
+        empilhamentoMax: parseIntSafe(cxEmp, 4, 1),
         podeGirar: cxPodeGirar,
         pesoBrutoKg: pesoUsado,
       },
@@ -308,19 +291,19 @@ export function CaixasTab({
     if (!canEdit) return;
     setSalvandoCx(true);
     try {
-      const pesoNum = cxPeso.trim() ? Number(cxPeso) : null;
+      const pesoNum = cxPeso.trim() ? parseFloatSafe(cxPeso, 0, 0) : null;
       await salvarCaixa(
         editCxId,
         {
           codigo: cxCod.trim(),
           nome: cxNome.trim(),
-          alturaCm: Number(cxAlt),
-          comprimentoCm: Number(cxComp),
-          larguraCm: Number(cxLarg),
-          empilhamentoMax: Math.max(1, parseInt(cxEmp || '4', 10)),
+          alturaCm: parseFloatSafe(cxAlt, 20, 0.1),
+          comprimentoCm: parseFloatSafe(cxComp, 20, 0.1),
+          larguraCm: parseFloatSafe(cxLarg, 15, 0.1),
+          empilhamentoMax: parseIntSafe(cxEmp, 4, 1),
           insumoErpCodigo: cxInsumo.trim() || null,
           podeGirar: cxPodeGirar,
-          pesoBrutoKg: pesoNum != null && Number.isFinite(pesoNum) && pesoNum > 0 ? pesoNum : null,
+          pesoBrutoKg: pesoNum != null && pesoNum > 0 ? pesoNum : null,
           ativo: true,
           observacoes: null,
         },
@@ -397,7 +380,7 @@ export function CaixasTab({
   const salvarInlineProduto = async (p: ProdutoDimensao) => {
     const cid = caixaInline[p.codigo] ?? p.caixaId ?? '';
     const qRaw = qtdeInline[p.codigo];
-    const qMan = qRaw && qRaw.trim() ? parseInt(qRaw.trim(), 10) : null;
+    const qMan = qRaw && qRaw.trim() ? parseIntSafe(qRaw, 1, 1) : null;
     try {
       await salvarVinculoProdutoCaixa(
         p.codigo,
@@ -448,7 +431,7 @@ export function CaixasTab({
   const aplicarEmLote = () => {
     const codigos = Array.from(selecionados);
     if (codigos.length === 0) return;
-    const qtdeNum = loteQtde.trim() ? parseInt(loteQtde.trim(), 10) : null;
+    const qtdeNum = loteQtde.trim() ? parseIntSafe(loteQtde, 0, 0) : null;
     if (qtdeNum !== null && !(qtdeNum > 0)) {
       avisar('Informe uma Qtde/Cx válida maior que zero.', 'erro');
       return;
@@ -1002,7 +985,7 @@ export function CaixasTab({
                             Ficha
                           </button>
                         )}
-                        <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
+                        <StatusBadge variante="ordem">{rotuloSituacaoAlocacao(p.situacaoAlocacao)}</StatusBadge>
                       </div>
                           </td>
                           <td className="font-mono text-xs text-zinc-500 space-y-1">
@@ -1138,7 +1121,7 @@ export function CaixasTab({
                             Ficha
                           </button>
                         )}
-                        <StatusBadge variante="ordem">{rotuloPendencia(p.situacaoAlocacao)}</StatusBadge>
+                        <StatusBadge variante="ordem">{rotuloSituacaoAlocacao(p.situacaoAlocacao)}</StatusBadge>
                       </div>
                     </div>
                     {p.sugestaoCaixaCodigo && !p.caixaId && (
@@ -1232,13 +1215,13 @@ export function CaixasTab({
           {/* Coluna esquerda (7 cols): Desenhos proporcionais de Caixa + Palete */}
           <div className="lg:col-span-7 space-y-3">
             <DesenhoCaixaIsometrico
-              alturaCm={Number(cxAlt) || 20}
-              comprimentoCm={Number(cxComp) || 20}
-              larguraCm={Number(cxLarg) || 15}
+              alturaCm={parseFloatSafe(cxAlt, 20, 0.1)}
+              comprimentoCm={parseFloatSafe(cxComp, 20, 0.1)}
+              larguraCm={parseFloatSafe(cxLarg, 15, 0.1)}
               codigo={cxCod.trim() || undefined}
               pesoBrutoKg={
-                cxPeso.trim() && Number(cxPeso) > 0
-                  ? Number(cxPeso)
+                cxPeso.trim() && parseFloatSafe(cxPeso, 0, 0) > 0
+                  ? parseFloatSafe(cxPeso, 0, 0)
                   : pesoAutoSelecionado
               }
               podeGirar={cxPodeGirar}
@@ -1369,7 +1352,9 @@ export function CaixasTab({
                   {' · '}
                   {(
                     ((layoutAtivo.totalCaixasPalete *
-                      ((Number(cxAlt) || 20) * (Number(cxComp) || 20) * (Number(cxLarg) || 15))) /
+                      (parseFloatSafe(cxAlt, 20, 0.1) *
+                        parseFloatSafe(cxComp, 20, 0.1) *
+                        parseFloatSafe(cxLarg, 15, 0.1))) /
                       Math.max(
                         1,
                         paletizacaoLive.paleteLarguraCm *

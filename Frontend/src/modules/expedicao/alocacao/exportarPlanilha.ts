@@ -1,24 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { PainelAlocacaoResponse, PosicaoComItens, ProdutoDimensao } from './types';
-
-function rotuloSituacao(s: string): string {
-  switch (s) {
-    case 'ok':
-      return 'OK';
-    case 'sem_caixa':
-      return 'Sem caixa';
-    case 'sem_qtde_cx':
-      return 'Sem qtde/cx';
-    case 'sem_endereco':
-      return 'Sem endereço';
-    case 'estoque_acima_capacidade':
-      return 'Estoque > capacidade';
-    case 'estouro_vao':
-      return 'Estouro de vão';
-    default:
-      return s;
-  }
-}
+import { rotuloSituacaoAlocacao } from './utils';
 
 function round2(n: number | null | undefined): number | string {
   if (n === null || n === undefined || Number.isNaN(n)) return '';
@@ -103,7 +85,7 @@ export function montarWorkbookAlocacao(
       round2(p.coberturaMesesAlocada),
       round2(p.estoqueAtual),
       p.estoqueCaixas ?? '',
-      rotuloSituacao(p.situacaoAlocacao),
+      rotuloSituacaoAlocacao(p.situacaoAlocacao, 'completo'),
     ];
   });
 
@@ -238,7 +220,7 @@ export function montarWorkbookAlocacao(
       p.codigo,
       p.descricao,
       `${p.linhaPrefix} - ${p.nomeLinha}`,
-      rotuloSituacao(p.situacaoAlocacao),
+      rotuloSituacaoAlocacao(p.situacaoAlocacao, 'completo'),
       p.caixaCodigo ?? '',
       p.insumoCaixaErp ? `${p.insumoCaixaErp} (${p.insumoCaixaErpDesc ?? ''})` : '',
       p.qtdeCxEfetiva ?? '',
