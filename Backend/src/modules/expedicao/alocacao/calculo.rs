@@ -1865,6 +1865,94 @@ pub fn familia_produto_alocacao(prod: &ProdutoDimensao) -> &'static str {
     }
 }
 
+/// Extrai volume ou peso canônico da embalagem a partir da descrição do produto
+/// (ex.: `"5L"` / `"5 l"` -> `("5000ml", 5000)`, `"1,5L"` -> `("1500ml", 1500)`, `"500G"` -> `("500g", 500)`).
+/// Ignora números isolados sem unidade de embalagem (ex.: `"Nº 5"`, `"10"`, `"TINTURA 7.1"`).
+pub fn assinatura_volume_embalagem(descricao: &str) -> Option<(String, u32)> {
+    let chars: Vec<char> = descricao.chars().collect();
+    let len = chars.len();
+    let mut i = 0;
+
+    while i < len {
+        if !chars[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        if i > 0 {
+            let prev = chars[i - 1];
+            let x_mult = (prev == 'x' || prev == 'X')
+                && (i < 2 || chars[i - 2].is_ascii_digit() || !chars[i - 2].is_alphanumeric());
+            if (prev.is_alphanumeric() && !x_mult) || prev == '.' || prev == ',' {
+                i += 1;
+                continue;
+            }
+        }
+
+        let num_start = i;
+        while i < len && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i < len && (chars[i] == ',' || chars[i] == '.') && i + 1 < len && chars[i + 1].is_ascii_digit() {
+            i += 1;
+            while i < len && chars[i].is_ascii_digit() {
+                i += 1;
+            }
+        }
+        let num_end = i;
+        if i < len && (chars[i] == '.' || chars[i] == ',') {
+            continue;
+        }
+
+        while i < len && chars[i] == ' ' {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+
+        let c0 = chars[i].to_ascii_uppercase();
+        let c1 = chars.get(i + 1).map(|c| c.to_ascii_uppercase());
+        let (unidade, unit_len) = match (c0, c1) {
+            ('M', Some('L')) => ("ml", 2),
+            ('K', Some('G')) => ("kg", 2),
+            ('L', _) => ("l", 1),
+            ('G', _) => ("g", 1),
+            _ => continue,
+        };
+
+        let after_unit = i + unit_len;
+        if after_unit < len && chars[after_unit].is_alphanumeric() {
+            continue;
+        }
+
+        let num_str: String = chars[num_start..num_end]
+            .iter()
+            .map(|&c| if c == ',' { '.' } else { c })
+            .collect();
+        let Ok(val) = num_str.parse::<f64>() else {
+            continue;
+        };
+        if !val.is_finite() || val <= 0.0 {
+            continue;
+        }
+
+        let (base_unit, fator) = match unidade {
+            "l" => ("ml", 1000.0),
+            "ml" => ("ml", 1.0),
+            "kg" => ("g", 1000.0),
+            "g" => ("g", 1.0),
+            _ => continue,
+        };
+        let qtd_f = (val * fator).round();
+        if !qtd_f.is_finite() || qtd_f < 1.0 || qtd_f > (u32::MAX as f64) {
+            continue;
+        }
+        let qtd = qtd_f as u32;
+        return Some((format!("{qtd}{base_unit}"), qtd));
+    }
+    None
+}
+
 fn rotulo_familia_alocacao(fam: &str) -> &'static str {
     match fam {
         "coloracao" => "Coloração",
@@ -1916,6 +2004,28 @@ fn tem_mesmo_par_vao(coords: Option<&Vec<(i32, i32, i32)>>, pos: &Posicao) -> bo
             .iter()
             .any(|&(a0, c0, _)| a0 == pos.andar && c0 == pos.coluna_ordem)
     })
+}
+
+fn bonus_proximidade_volume_picking(coords: Option<&Vec<(i32, i32, i32)>>, pos: &Posicao) -> i32 {
+    let Some(lista) = coords else {
+        return 0;
+    };
+    let mut melhor = 0;
+    for &(a0, c0, _) in lista {
+        let da = (pos.andar - a0).abs();
+        let dc = (pos.coluna_ordem - c0).abs();
+        let bonus = if da == 0 && dc <= 1 {
+            -3
+        } else if da == 1 && dc == 0 {
+            -1
+        } else {
+            0
+        };
+        if bonus < melhor {
+            melhor = bonus;
+        }
+    }
+    melhor
 }
 
 fn score_contiguity_pulmao(
@@ -2298,8 +2408,10 @@ struct EstadoSugestao {
     picking_coords_por_prod: HashMap<String, Vec<(i32, i32, i32)>>,
     picking_pos_por_familia: HashMap<(String, &'static str), Vec<(i32, i32, i32)>>,
     picking_pos_por_familia_caixa: HashMap<(String, &'static str, String), Vec<(i32, i32, i32)>>,
+    picking_pos_por_familia_volume: HashMap<(String, &'static str, String), Vec<(i32, i32, i32)>>,
     pulmao_pos_do_prod: HashMap<String, Vec<(i32, i32, i32)>>,
     pulmao_pos_por_familia: HashMap<(String, &'static str), Vec<(i32, i32, i32)>>,
+    pulmao_pos_por_familia_volume: HashMap<(String, &'static str, String), Vec<(i32, i32, i32)>>,
     produtos_ja_alocados: HashSet<String>,
     bases_por_posicao: HashMap<String, Vec<BasePilhaSnapshot>>,
 }
@@ -2328,8 +2440,10 @@ impl EstadoSugestao {
             picking_coords_por_prod: HashMap::new(),
             picking_pos_por_familia: HashMap::new(),
             picking_pos_por_familia_caixa: HashMap::new(),
+            picking_pos_por_familia_volume: HashMap::new(),
             pulmao_pos_do_prod: HashMap::new(),
             pulmao_pos_por_familia: HashMap::new(),
+            pulmao_pos_por_familia_volume: HashMap::new(),
             produtos_ja_alocados: HashSet::new(),
             bases_por_posicao: HashMap::new(),
         };
@@ -2471,6 +2585,11 @@ impl EstadoSugestao {
         }
 
         let coord = (pos.andar, pos.coluna_ordem, pos.nivel);
+        let vol_canonico = if eh_base {
+            assinatura_volume_embalagem(&prod.descricao).map(|(rotulo, _)| rotulo)
+        } else {
+            None
+        };
         if pos.papel == "picking" {
             self.picking_colunas_por_prod
                 .entry(prod.codigo.clone())
@@ -2483,13 +2602,25 @@ impl EstadoSugestao {
             if eh_base {
                 self.picking_pos_por_familia.entry((lg.clone(), fam)).or_default().push(coord);
                 self.picking_pos_por_familia_caixa
-                    .entry((lg, fam, cid.to_string()))
+                    .entry((lg.clone(), fam, cid.to_string()))
                     .or_default()
                     .push(coord);
+                if let Some(vol) = vol_canonico {
+                    self.picking_pos_por_familia_volume
+                        .entry((lg, fam, vol))
+                        .or_default()
+                        .push(coord);
+                }
             }
         } else if eh_base {
             self.pulmao_pos_do_prod.entry(prod.codigo.clone()).or_default().push(coord);
-            self.pulmao_pos_por_familia.entry((lg, fam)).or_default().push(coord);
+            self.pulmao_pos_por_familia.entry((lg.clone(), fam)).or_default().push(coord);
+            if let Some(vol) = vol_canonico {
+                self.pulmao_pos_por_familia_volume
+                    .entry((lg, fam, vol))
+                    .or_default()
+                    .push(coord);
+            }
         }
     }
 }
@@ -2565,6 +2696,16 @@ fn filtrar_e_ordenar_candidatos<'a>(
         "saindo_de_linha" => 2,
         _ => 3,
     };
+    let volume_por_cod: HashMap<&str, (u8, u32, String)> = candidatos
+        .iter()
+        .map(|p| {
+            let chave = match assinatura_volume_embalagem(&p.descricao) {
+                Some((rotulo, peso)) => (0u8, peso, rotulo),
+                None => (1u8, u32::MAX, String::new()),
+            };
+            (p.codigo.as_str(), chave)
+        })
+        .collect();
 
     candidatos.sort_by(|a, b| {
         let (ba, bb) = (base_key(a), base_key(b));
@@ -2576,6 +2717,8 @@ fn filtrar_e_ordenar_candidatos<'a>(
         let dfb = demanda_familia.get(&(bb, b.eh_kit, fb)).copied().unwrap_or(0.0);
         let dfca = demanda_familia_caixa.get(&(ba, a.eh_kit, fa, ca)).copied().unwrap_or(0.0);
         let dfcb = demanda_familia_caixa.get(&(bb, b.eh_kit, fb, cb)).copied().unwrap_or(0.0);
+        let va = volume_por_cod.get(a.codigo.as_str());
+        let vb = volume_por_cod.get(b.codigo.as_str());
 
         db.partial_cmp(&da)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -2586,6 +2729,7 @@ fn filtrar_e_ordenar_candidatos<'a>(
             .then_with(|| dfcb.partial_cmp(&dfca).unwrap_or(std::cmp::Ordering::Equal))
             .then_with(|| ca.cmp(cb))
             .then_with(|| situacao_rank(&a.situacao).cmp(&situacao_rank(&b.situacao)))
+            .then_with(|| va.cmp(&vb))
             .then_with(|| {
                 b.frequencia_pedidos_mes
                     .partial_cmp(&a.frequencia_pedidos_mes)
@@ -2651,6 +2795,10 @@ fn pontuar_vao_sugestao(
             0
         };
         let score_viz = score_vizinhanca_picking(estado.picking_pos_por_familia.get(&key_fam), pos) + bonus_cx;
+        let bonus_vol = assinatura_volume_embalagem(&prod.descricao).map_or(0, |(vol, _)| {
+            let key_fam_vol = (lg.to_string(), fam, vol);
+            bonus_proximidade_volume_picking(estado.picking_pos_por_familia_volume.get(&key_fam_vol), pos)
+        });
         let score_afinidade = if prod.afinidade_top.is_empty() {
             0
         } else {
@@ -2683,6 +2831,7 @@ fn pontuar_vao_sugestao(
         };
         let prio = score_conteudo
             + score_viz
+            + bonus_vol
             + score_afinidade
             + score_porta
             + score_compartilhado(prod, pos)
@@ -2749,11 +2898,28 @@ fn pontuar_vao_sugestao(
     } else {
         0
     };
+    let bonus_vol_pulmao = if !ja_tem_pulmao && score_viz_fam < 0 {
+        assinatura_volume_embalagem(&prod.descricao).map_or(0, |(vol, _)| {
+            let key_fam_vol = (lg.to_string(), fam, vol);
+            score_contiguity_pulmao(
+                estado.pulmao_pos_por_familia_volume.get(&key_fam_vol),
+                pos,
+                -1,
+                -1,
+                -1,
+                0,
+            )
+            .0
+        })
+    } else {
+        0
+    };
 
     let prio = score_frag
         + score_contiguo_sku
         + score_conteudo
         + score_viz_fam
+        + bonus_vol_pulmao
         + score_afinidade_pick
         + score_vao_alto
         + score_compartilhado(prod, pos)
@@ -6695,5 +6861,156 @@ mod tests {
         assert_eq!(calcular_alvo_estoque_caixas(120.0, 60, 24, true, Some(12), 240), 13);
         assert_eq!(calcular_alvo_estoque_caixas(-50.0, 60, 200, true, Some(12), 240), 5);
         assert_eq!(calcular_alvo_estoque_caixas(120.0, 0, 0, false, Some(12), 5), 5);
+    }
+
+    #[test]
+    fn assinatura_volume_embalagem_extrai_e_normaliza_corretamente() {
+        assert_eq!(assinatura_volume_embalagem("SHAMPOO NEUTRO 5L"), Some(("5000ml".into(), 5000)));
+        assert_eq!(assinatura_volume_embalagem("SHAMPOO NEUTRO 5 l"), Some(("5000ml".into(), 5000)));
+        assert_eq!(assinatura_volume_embalagem("CONDICIONADOR 1,5L"), Some(("1500ml".into(), 1500)));
+        assert_eq!(assinatura_volume_embalagem("CONDICIONADOR 1.5 L"), Some(("1500ml".into(), 1500)));
+        assert_eq!(assinatura_volume_embalagem("OXIDANTE 900ML"), Some(("900ml".into(), 900)));
+        assert_eq!(assinatura_volume_embalagem("SHAMPOO 300 ml"), Some(("300ml".into(), 300)));
+        assert_eq!(assinatura_volume_embalagem("OLEO REPARADOR 90ML"), Some(("90ml".into(), 90)));
+        assert_eq!(assinatura_volume_embalagem("OLEO REPARADOR 90 ml"), Some(("90ml".into(), 90)));
+        assert_eq!(assinatura_volume_embalagem("OLEO 60ML"), Some(("60ml".into(), 60)));
+        assert_eq!(assinatura_volume_embalagem("OLEO 45ML"), Some(("45ml".into(), 45)));
+        assert_eq!(assinatura_volume_embalagem("MASCARA 1KG"), Some(("1000g".into(), 1000)));
+        assert_eq!(assinatura_volume_embalagem("MASCARA 500G"), Some(("500g".into(), 500)));
+        assert_eq!(assinatura_volume_embalagem("PO DESCOLORANTE 300G"), Some(("300g".into(), 300)));
+        assert_eq!(assinatura_volume_embalagem("AMPOLA 3X15ML"), Some(("15ml".into(), 15)));
+        assert_eq!(assinatura_volume_embalagem("SHAMPOO SEM VOLUME"), None);
+        assert_eq!(assinatura_volume_embalagem("TINTURA 7.1"), None);
+        assert_eq!(assinatura_volume_embalagem("SHAMPOO Nº 5"), None);
+        assert_eq!(assinatura_volume_embalagem("KIT 10"), None);
+        assert_eq!(assinatura_volume_embalagem("SHAMPOO 500 LOTE 1"), None);
+    }
+
+    #[test]
+    fn agrupamento_por_volume_aproxima_5l_e_ordena_oleos_crescente() {
+        // 1) Proximidade por volume no Picking: SHAMPOO KERATRIX 5L (caixa distinta)
+        //    deve preferir o vão vizinho de SHAMPOO NEUTRO 5L (D1 -> C1) ao vão vizinho de SHAMPOO 300ML (A1 -> B1).
+        let mut cx_300 = caixa_exemplo("CX300", 22.5, 60.0, 60.0, 4);
+        cx_300.pode_girar = false;
+        let mut cx_5l_a = caixa_exemplo("CX5LA", 22.5, 60.0, 60.0, 4);
+        cx_5l_a.pode_girar = false;
+        let mut cx_5l_b = caixa_exemplo("CX5LB", 22.5, 60.0, 60.0, 4);
+        cx_5l_b.pode_girar = false;
+
+        let pos_sh = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1),
+            pos_exemplo("B1", 2, 1, "picking", 74.1),
+            pos_exemplo("C1", 3, 1, "picking", 74.1),
+            pos_exemplo("D1", 4, 1, "picking", 74.1),
+        ];
+
+        let mut p_300 = prod_teste_abc("2.11.010", "SHAMPOO 300ML", "2.11", Some("2"), 1200.0, None);
+        p_300.familia = Some("shampoo".into());
+        p_300.caixa_id = Some("CX300".into());
+        p_300.caixa_comprimento_cm = Some(60.0);
+        p_300.caixa_largura_cm = Some(60.0);
+
+        let mut p_5l_a = prod_teste_abc("2.11.011", "SHAMPOO NEUTRO 5L", "2.11", Some("2"), 1200.0, None);
+        p_5l_a.familia = Some("shampoo".into());
+        p_5l_a.caixa_id = Some("CX5LA".into());
+        p_5l_a.caixa_comprimento_cm = Some(60.0);
+        p_5l_a.caixa_largura_cm = Some(60.0);
+
+        let mut p_5l_b = prod_teste_abc("2.11.012", "SHAMPOO KERATRIX 5L", "2.11", Some("2"), 600.0, None);
+        p_5l_b.familia = Some("shampoo".into());
+        p_5l_b.caixa_id = Some("CX5LB".into());
+        p_5l_b.caixa_comprimento_cm = Some(60.0);
+        p_5l_b.caixa_largura_cm = Some(60.0);
+
+        let ex_sh = vec![
+            AlocacaoExistente {
+                id: "fix-300".into(),
+                posicao_id: "est:A1".into(),
+                produto_codigo: "2.11.010".into(),
+                fileiras_largura: 1,
+                camadas_altura: 3,
+                fixado: true,
+                largura_ocupada_cm: 60.0,
+                orientacao_modo: "normal".into(),
+                empilhado_sobre: None,
+            },
+            AlocacaoExistente {
+                id: "fix-5l".into(),
+                posicao_id: "est:D1".into(),
+                produto_codigo: "2.11.011".into(),
+                fileiras_largura: 1,
+                camadas_altura: 3,
+                fixado: true,
+                largura_ocupada_cm: 60.0,
+                orientacao_modo: "normal".into(),
+                empilhado_sobre: None,
+            },
+        ];
+
+        let res_sh = sugerir_alocacao(
+            "est",
+            &pos_sh,
+            &[cx_300, cx_5l_a, cx_5l_b],
+            &ex_sh,
+            &[p_300, p_5l_a, p_5l_b],
+            &[],
+            true,
+            true,
+            false,
+        );
+        let prop_5l_b = res_sh
+            .propostas
+            .iter()
+            .find(|pr| pr.produto_codigo == "2.11.012")
+            .expect("SHAMPOO KERATRIX 5L deve ser alocado");
+        assert_eq!(prop_5l_b.posicao_codigo, "C1");
+
+        // 2) Óleos 45ML, 60ML e 90ML na mesma (linha, familia, caixa_id) saem agrupados em ordem crescente de volume.
+        let mut cx_oleo = caixa_exemplo("CXOL", 22.5, 60.0, 60.0, 4);
+        cx_oleo.pode_girar = false;
+
+        let mut o_90 = prod_teste_abc("2.11.103", "OLEO REPARADOR 90ML", "2.11", Some("2"), 3600.0, None);
+        o_90.familia = Some("oleo_reparador".into());
+        o_90.caixa_id = Some("CXOL".into());
+        o_90.caixa_comprimento_cm = Some(60.0);
+        o_90.caixa_largura_cm = Some(60.0);
+
+        let mut o_45 = prod_teste_abc("2.11.101", "OLEO REPARADOR 45ML", "2.11", Some("2"), 600.0, None);
+        o_45.familia = Some("oleo_reparador".into());
+        o_45.caixa_id = Some("CXOL".into());
+        o_45.caixa_comprimento_cm = Some(60.0);
+        o_45.caixa_largura_cm = Some(60.0);
+
+        let mut o_60 = prod_teste_abc("2.11.102", "OLEO REPARADOR 60ML", "2.11", Some("2"), 2400.0, None);
+        o_60.familia = Some("oleo_reparador".into());
+        o_60.caixa_id = Some("CXOL".into());
+        o_60.caixa_comprimento_cm = Some(60.0);
+        o_60.caixa_largura_cm = Some(60.0);
+
+        let pos_oleos = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1),
+            pos_exemplo("B1", 2, 1, "picking", 74.1),
+            pos_exemplo("C1", 3, 1, "picking", 74.1),
+        ];
+
+        let res_oleos = sugerir_alocacao(
+            "est",
+            &pos_oleos,
+            &[cx_oleo],
+            &[],
+            &[o_90, o_45, o_60],
+            &[],
+            true,
+            true,
+            false,
+        );
+        let pos_oleo_por_cod: HashMap<&str, &str> = res_oleos
+            .propostas
+            .iter()
+            .map(|pr| (pr.produto_codigo.as_str(), pr.posicao_codigo.as_str()))
+            .collect();
+        assert_eq!(pos_oleo_por_cod.get("2.11.101"), Some(&"A1"));
+        assert_eq!(pos_oleo_por_cod.get("2.11.102"), Some(&"B1"));
+        assert_eq!(pos_oleo_por_cod.get("2.11.103"), Some(&"C1"));
     }
 }
