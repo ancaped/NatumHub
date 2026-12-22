@@ -252,7 +252,7 @@ pub struct ProdutoDimensao {
     pub total_caixas_alocadas_global: i32,
     #[serde(default)]
     pub total_unidades_alocadas_global: i32,
-    #[serde(default = "default_true_bool")]
+    #[serde(default = "default_true")]
     pub tem_estrutura_liberada: bool,
     #[serde(default)]
     pub sugestao_caixa_id: Option<String>,
@@ -270,10 +270,6 @@ pub struct ProdutoDimensao {
     pub estabilidade_picking: String,
     #[serde(default)]
     pub afinidade_top: Vec<String>,
-}
-
-fn default_true_bool() -> bool {
-    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -626,7 +622,7 @@ pub struct OpChegandoItem {
     pub estruturas_alocadas: Vec<String>,
     #[serde(default)]
     pub alocado_em_outra_estrutura: bool,
-    #[serde(default = "default_true_bool")]
+    #[serde(default = "default_true")]
     pub tem_estrutura_liberada: bool,
     #[serde(default)]
     pub enderecos_outras_estruturas: Vec<String>,
@@ -907,4 +903,522 @@ pub struct HistoricoAlocacaoItem {
 pub struct DesfazerOrganizacaoInput {
     pub estrutura_id: Option<String>,
     pub historico_id: Option<String>,
+}
+
+fn validar_texto_obrigatorio(valor: &str, max_chars: usize, msg_vazio: &str, msg_longo: &str) -> Result<(), crate::core::acao::ErroApi> {
+    let t = valor.trim();
+    if t.is_empty() {
+        return Err(crate::core::acao::ErroApi::invalido(msg_vazio));
+    }
+    if t.chars().count() > max_chars {
+        return Err(crate::core::acao::ErroApi::invalido(msg_longo));
+    }
+    Ok(())
+}
+
+fn validar_f64_faixa(v: f64, min: f64, max: f64, msg: &str) -> Result<(), crate::core::acao::ErroApi> {
+    if !v.is_finite() || v < min || v > max {
+        return Err(crate::core::acao::ErroApi::invalido(msg));
+    }
+    Ok(())
+}
+
+fn validar_i32_faixa(v: i32, min: i32, max: i32, msg: &str) -> Result<(), crate::core::acao::ErroApi> {
+    if v < min || v > max {
+        return Err(crate::core::acao::ErroApi::invalido(msg));
+    }
+    Ok(())
+}
+
+impl PainelQuery {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(j) = self.janela_meses {
+            validar_i32_faixa(j, 1, 120, "Janela de vendas deve estar entre 1 e 120 meses.")?;
+        }
+        if let Some(m) = self.meta_meses {
+            if !m.is_finite() || m <= 0.0 || m > 120.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Meta de cobertura (meses) deve ser finita, positiva e até 120.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ClientesSugestaoQuery {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(j) = self.janela_meses {
+            validar_i32_faixa(j, 1, 120, "Janela de vendas deve estar entre 1 e 120 meses.")?;
+        }
+        Ok(())
+    }
+}
+
+impl EstruturaInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.nome,
+            200,
+            "Informe o nome da estrutura.",
+            "Nome da estrutura excede o limite de 200 caracteres.",
+        )?;
+        if let Some(l) = self.estrado_largura_cm {
+            if !l.is_finite() || l <= 0.0 || l > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Largura do estrado deve ser positiva e até 5000 cm.",
+                ));
+            }
+        }
+        if let Some(c) = self.estrado_comprimento_cm {
+            if !c.is_finite() || c <= 0.0 || c > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Comprimento do estrado deve ser positivo e até 5000 cm.",
+                ));
+            }
+        }
+        if let Some(f) = self.folga_largura_palete_cm {
+            validar_f64_faixa(
+                f,
+                0.0,
+                100.0,
+                "Folga de largura do palete deve estar entre 0 e 100 cm.",
+            )?;
+        }
+        if let Some(p) = self.picking_min_caixas {
+            validar_i32_faixa(p, 0, 500, "Mínimo de caixas no picking deve estar entre 0 e 500.")?;
+        }
+        if let Some(t) = self.teto_caixas_sku {
+            validar_i32_faixa(t, 1, 50_000, "Teto de caixas por SKU deve estar entre 1 e 50000.")?;
+        }
+        Ok(())
+    }
+}
+
+impl GerarGradeInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if self.colunas.len() > 200 {
+            return Err(crate::core::acao::ErroApi::invalido(
+                "Limite máximo de 200 colunas por grade.",
+            ));
+        }
+        if self.andares.len() > 50 {
+            return Err(crate::core::acao::ErroApi::invalido(
+                "Limite máximo de 50 andares por grade.",
+            ));
+        }
+        for a in &self.andares {
+            validar_i32_faixa(a.andar, 1, 50, "Número do andar deve estar entre 1 e 50.")?;
+            if !a.altura_cm.is_finite() || a.altura_cm <= 0.0 || a.altura_cm > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Altura do andar deve ser positiva e até 5000 cm.",
+                ));
+            }
+            if let Some(lados) = a.lados {
+                validar_i32_faixa(lados, 1, 2, "Quantidade de lados do andar deve ser 1 ou 2.")?;
+            }
+        }
+        if let Some(l) = self.largura_cm {
+            if !l.is_finite() || l <= 0.0 || l > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Largura da posição deve ser positiva e até 5000 cm.",
+                ));
+            }
+        }
+        if let Some(c) = self.comprimento_cm {
+            if !c.is_finite() || c <= 0.0 || c > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Comprimento da posição deve ser positivo e até 5000 cm.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl PosicaoUpdateInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(a) = self.altura_cm {
+            if !a.is_finite() || a <= 0.0 || a > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Altura do vão deve ser positiva e até 5000 cm.",
+                ));
+            }
+        }
+        if let Some(l) = self.largura_cm {
+            if !l.is_finite() || l <= 0.0 || l > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Largura do vão deve ser positiva e até 5000 cm.",
+                ));
+            }
+        }
+        if let Some(c) = self.comprimento_cm {
+            if !c.is_finite() || c <= 0.0 || c > 5000.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Comprimento do vão deve ser positivo e até 5000 cm.",
+                ));
+            }
+        }
+        if let Some(pct) = self.ocupacao_manual_pct {
+            validar_f64_faixa(pct, 0.0, 100.0, "Ocupação estimada deve estar entre 0% e 100%.")?;
+        }
+        Ok(())
+    }
+}
+
+impl CaixaInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.codigo,
+            120,
+            "Informe o código da caixa.",
+            "Código da caixa excede o limite de 120 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.nome,
+            200,
+            "Informe o nome da caixa.",
+            "Nome da caixa excede o limite de 200 caracteres.",
+        )?;
+        if !self.altura_cm.is_finite()
+            || !self.comprimento_cm.is_finite()
+            || !self.largura_cm.is_finite()
+            || !(0.5..=250.0).contains(&self.altura_cm)
+            || !(0.5..=250.0).contains(&self.comprimento_cm)
+            || !(0.5..=250.0).contains(&self.largura_cm)
+        {
+            return Err(crate::core::acao::ErroApi::invalido(
+                "Altura, comprimento e largura da caixa devem estar entre 0,5 cm e 250 cm.",
+            ));
+        }
+        if let Some(emp) = self.empilhamento_max {
+            validar_i32_faixa(emp, 1, 200, "Empilhamento máximo deve estar entre 1 e 200.")?;
+        }
+        if let Some(p) = self.peso_bruto_kg {
+            validar_f64_faixa(p, 0.0, 10_000.0, "Peso bruto (kg) deve estar entre 0 e 10000 kg.")?;
+        }
+        if let Some(t) = self.peso_tara_kg {
+            validar_f64_faixa(t, 0.0, 10_000.0, "Tara da caixa (kg) deve estar entre 0 e 10000 kg.")?;
+        }
+        Ok(())
+    }
+}
+
+impl ProdutoCaixaInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(q) = self.qtde_cx_manual {
+            validar_i32_faixa(q, 1, 100_000, "Qtde/caixa manual deve estar entre 1 e 100000.")?;
+        }
+        if let Some(c) = self.camadas_override {
+            validar_i32_faixa(c, 1, 100, "Camadas por pilha deve estar entre 1 e 100.")?;
+        }
+        Ok(())
+    }
+}
+
+impl AtacadistaInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.nome_exibicao,
+            200,
+            "Informe o nome do cliente atacadista.",
+            "Nome do cliente atacadista excede o limite de 200 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.termo_busca,
+            200,
+            "Informe o termo de busca (como aparece no ERP).",
+            "Termo de busca excede o limite de 200 caracteres.",
+        )?;
+        if let Some(cod) = self.cliente_codigo {
+            if cod <= 0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Código do cliente deve ser positivo.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl AlocacaoUpsertInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.posicao_id,
+            120,
+            "Informe a posição.",
+            "Identificador da posição excede o limite de 120 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.produto_codigo,
+            120,
+            "Informe o produto.",
+            "Código do produto excede o limite de 120 caracteres.",
+        )?;
+        validar_i32_faixa(
+            self.fileiras_largura,
+            1,
+            500,
+            "Fileiras na largura devem estar entre 1 e 500.",
+        )?;
+        validar_i32_faixa(
+            self.camadas_altura,
+            1,
+            100,
+            "Camadas na altura devem estar entre 1 e 100.",
+        )?;
+        Ok(())
+    }
+}
+
+impl SugerirInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(j) = self.janela_meses {
+            validar_i32_faixa(j, 1, 120, "Janela de vendas deve estar entre 1 e 120 meses.")?;
+        }
+        if let Some(m) = self.meta_meses {
+            if !m.is_finite() || m <= 0.0 || m > 120.0 {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Meta de cobertura (meses) deve ser finita, positiva e até 120.",
+                ));
+            }
+        }
+        if let Some(p) = self.picking_min_caixas {
+            validar_i32_faixa(p, 0, 500, "Mínimo de caixas no picking deve estar entre 0 e 500.")?;
+        }
+        if let Some(t) = self.teto_caixas_sku {
+            validar_i32_faixa(t, 1, 50_000, "Teto de caixas por SKU deve estar entre 1 e 50000.")?;
+        }
+        Ok(())
+    }
+}
+
+impl MoverAlocacaoInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.alocacao_id,
+            120,
+            "Informe a alocação de origem.",
+            "Identificador da alocação excede o limite de 120 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.destino_posicao_id,
+            120,
+            "Informe a posição de destino.",
+            "Identificador da posição de destino excede o limite de 120 caracteres.",
+        )?;
+        if let Some(f) = self.fileiras_largura {
+            validar_i32_faixa(f, 1, 500, "Fileiras na largura devem estar entre 1 e 500.")?;
+        }
+        if let Some(c) = self.camadas_altura {
+            validar_i32_faixa(c, 1, 100, "Camadas na altura devem estar entre 1 e 100.")?;
+        }
+        Ok(())
+    }
+}
+
+impl ProdutoCaixaLoteInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(q) = self.qtde_cx_manual {
+            validar_i32_faixa(q, 1, 100_000, "Qtde/Cx manual deve estar entre 1 e 100000.")?;
+        }
+        Ok(())
+    }
+}
+
+impl ImportarMapaLoteInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.estrutura_id,
+            120,
+            "Informe a estrutura de destino.",
+            "Identificador da estrutura excede o limite de 120 caracteres.",
+        )?;
+        if self.itens.is_empty() || self.itens.len() > 2000 {
+            return Err(crate::core::acao::ErroApi::invalido(
+                "Envie entre 1 e 2000 itens para importar no mapa.",
+            ));
+        }
+        for it in &self.itens {
+            validar_i32_faixa(
+                it.fileiras_largura,
+                0,
+                500,
+                "Fileiras na largura de cada item devem estar entre 0 e 500.",
+            )?;
+            if let Some(c) = it.camadas_altura {
+                validar_i32_faixa(c, 0, 100, "Camadas de cada item devem estar entre 0 e 100.")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl SalvarLotePosicaoInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.posicao_id,
+            120,
+            "Informe o vão de destino.",
+            "Identificador do vão excede o limite de 120 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.produto_codigo,
+            120,
+            "Informe o código do produto.",
+            "Código do produto excede o limite de 120 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.lote,
+            120,
+            "Informe o número do lote.",
+            "Número do lote excede o limite de 120 caracteres.",
+        )?;
+        validar_i32_faixa(
+            self.caixas,
+            0,
+            1_000_000,
+            "Quantidade de caixas do lote deve estar entre 0 e 1000000.",
+        )?;
+        Ok(())
+    }
+}
+
+impl MoverLoteInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        validar_texto_obrigatorio(
+            &self.lote_id,
+            120,
+            "Informe o lote de origem.",
+            "Identificador do lote excede o limite de 120 caracteres.",
+        )?;
+        validar_texto_obrigatorio(
+            &self.destino_posicao_id,
+            120,
+            "Informe o vão de destino.",
+            "Identificador do vão de destino excede o limite de 120 caracteres.",
+        )?;
+        if let Some(cx) = self.caixas {
+            validar_i32_faixa(
+                cx,
+                1,
+                1_000_000,
+                "Quantidade de caixas para mover deve estar entre 1 e 1000000.",
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl HistoricoQuery {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(l) = self.limit {
+            if !(0..=10_000).contains(&l) {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Limite do histórico deve estar entre 0 e 10000.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl DesfazerOrganizacaoInput {
+    pub fn validar(&self) -> Result<(), crate::core::acao::ErroApi> {
+        if let Some(ref est) = self.estrutura_id {
+            if est.trim().is_empty() {
+                return Err(crate::core::acao::ErroApi::invalido(
+                    "Informe a estrutura específica para desfazer.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validacao_rejeita_nan_infinito_e_limites_absurdos_em_queries_e_inputs() {
+        let q_nan = PainelQuery {
+            estrutura_id: None,
+            janela_meses: Some(12),
+            meta_meses: Some(f64::NAN),
+            usar_meta_linha: None,
+            incluir_inativos: None,
+        };
+        assert!(q_nan.validar().is_err());
+
+        let q_inf = PainelQuery {
+            estrutura_id: None,
+            janela_meses: Some(12),
+            meta_meses: Some(f64::INFINITY),
+            usar_meta_linha: None,
+            incluir_inativos: None,
+        };
+        assert!(q_inf.validar().is_err());
+
+        let q_ok = PainelQuery {
+            estrutura_id: Some("TODAS".into()),
+            janela_meses: Some(12),
+            meta_meses: Some(2.0),
+            usar_meta_linha: Some(true),
+            incluir_inativos: Some(false),
+        };
+        assert!(q_ok.validar().is_ok());
+
+        let sug_zero_meta = SugerirInput {
+            estrutura_id: Some("est".into()),
+            janela_meses: Some(12),
+            meta_meses: Some(0.0),
+            usar_meta_linha: None,
+            linha_prefix: None,
+            incluir_saindo_de_linha: None,
+            manter_fixados: None,
+            limpar_nao_fixados: None,
+            considerar_ops_chegando: None,
+            picking_min_caixas: Some(-1),
+            teto_caixas_sku: None,
+        };
+        assert!(sug_zero_meta.validar().is_err());
+
+        let imp_absurdo = ImportarMapaLoteInput {
+            estrutura_id: "est".into(),
+            substituir_estrutura: false,
+            itens: vec![ImportarMapaItemInput {
+                posicao_codigo: "A1".into(),
+                produto_codigo: "2.11.001".into(),
+                fileiras_largura: 9999,
+                camadas_altura: None,
+                fixado: true,
+            }],
+        };
+        assert!(imp_absurdo.validar().is_err());
+
+        let at_cod_zero = AtacadistaInput {
+            nome_exibicao: "Cliente".into(),
+            termo_busca: "CLIENTE".into(),
+            cliente_codigo: Some(0),
+            ativo: Some(true),
+        };
+        assert!(at_cod_zero.validar().is_err());
+
+        let est_absurda = EstruturaInput {
+            nome: "Est".into(),
+            descricao: None,
+            galpao: None,
+            zona: None,
+            linhas_permitidas: None,
+            estrado_largura_cm: Some(100_000.0),
+            estrado_comprimento_cm: None,
+            folga_largura_palete_cm: None,
+            picking_min_caixas: None,
+            teto_caixas_sku: None,
+            ordem: None,
+            ativo: None,
+        };
+        assert!(est_absurda.validar().is_err());
+    }
 }

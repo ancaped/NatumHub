@@ -32,7 +32,13 @@ pub fn largura_util_vao(largura_nominal_cm: f64, folga_largura_cm: f64) -> f64 {
 /// (ex.: 4º andar com 100 cm) em comparação à altura padrão de referência (ex.: 74 cm),
 /// respeitando `empilhamento_max`.
 pub fn ganha_camada_no_vao_alto(cx: &Caixa, altura_vao_cm: f64, altura_referencia_cm: f64) -> bool {
-    if cx.altura_cm <= EPS || altura_vao_cm <= altura_referencia_cm + EPS {
+    if !cx.altura_cm.is_finite()
+        || !altura_vao_cm.is_finite()
+        || !altura_referencia_cm.is_finite()
+        || cx.altura_cm <= EPS
+        || altura_referencia_cm < 0.0
+        || altura_vao_cm <= altura_referencia_cm + EPS
+    {
         return false;
     }
     let lim = cx.empilhamento_max.max(1);
@@ -158,7 +164,11 @@ pub fn calcular_camadas_compat_vao(
 }
 
 pub fn arred4(v: f64) -> f64 {
-    (v * 10_000.0).round() / 10_000.0
+    if !v.is_finite() {
+        return 0.0;
+    }
+    let res = (v * 10_000.0).round() / 10_000.0;
+    if res == 0.0 { 0.0 } else { res }
 }
 
 pub fn normalizar_orientacao_modo(raw: Option<&str>) -> String {
@@ -351,10 +361,21 @@ fn centralizar_grade_sobre(
 
 /// Gerador 1: faixas verticais (k colunas 0° + restante 90°, centralizadas em Y).
 fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 {
-    let max_nx_n = ((larg_disp + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-    let ny_n = ((prof_vao + EPS) / cx.comprimento_cm.max(EPS)).floor() as i32;
-    let ny_r = ((prof_vao + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-    if ny_n <= 0 || ny_r <= 0 {
+    if !larg_disp.is_finite()
+        || !prof_vao.is_finite()
+        || !cx.largura_cm.is_finite()
+        || !cx.comprimento_cm.is_finite()
+        || larg_disp <= EPS
+        || prof_vao <= EPS
+        || cx.largura_cm <= EPS
+        || cx.comprimento_cm <= EPS
+    {
+        return 0;
+    }
+    let max_nx_n = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
+    let ny_n = ((prof_vao + EPS) / cx.comprimento_cm).floor() as i32;
+    let ny_r = ((prof_vao + EPS) / cx.largura_cm).floor() as i32;
+    if max_nx_n <= 1 || max_nx_n > 500 || ny_n <= 0 || ny_n > 500 || ny_r <= 0 || ny_r > 500 {
         return 0;
     }
     let d_n = (ny_n as f64) * cx.comprimento_cm;
@@ -364,10 +385,10 @@ fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> 
     let dy_r = ((max_d - d_r) / 2.0).max(0.0);
 
     let mut best = 0;
-    for nx_n in 1..max_nx_n.max(0) {
+    for nx_n in 1..max_nx_n {
         let x_base = (nx_n as f64) * cx.largura_cm;
-        let nx_r = (((larg_disp - x_base) + EPS) / cx.comprimento_cm.max(EPS)).floor() as i32;
-        if nx_r <= 0 {
+        let nx_r = (((larg_disp - x_base) + EPS) / cx.comprimento_cm).floor() as i32;
+        if nx_r <= 0 || nx_r > 500 {
             continue;
         }
         let mut rects = grade_rects(nx_n, ny_n, cx.largura_cm, cx.comprimento_cm, 0.0, dy_n);
@@ -381,10 +402,21 @@ fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> 
 
 /// Gerador 2: faixas horizontais (k fileiras 0° + restante 90°, centralizadas em X).
 fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 {
-    let nx_n = ((larg_disp + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-    let nx_r = ((larg_disp + EPS) / cx.comprimento_cm.max(EPS)).floor() as i32;
-    let max_ny_n = ((prof_vao + EPS) / cx.comprimento_cm.max(EPS)).floor() as i32;
-    if nx_n <= 0 || nx_r <= 0 {
+    if !larg_disp.is_finite()
+        || !prof_vao.is_finite()
+        || !cx.largura_cm.is_finite()
+        || !cx.comprimento_cm.is_finite()
+        || larg_disp <= EPS
+        || prof_vao <= EPS
+        || cx.largura_cm <= EPS
+        || cx.comprimento_cm <= EPS
+    {
+        return 0;
+    }
+    let nx_n = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
+    let nx_r = ((larg_disp + EPS) / cx.comprimento_cm).floor() as i32;
+    let max_ny_n = ((prof_vao + EPS) / cx.comprimento_cm).floor() as i32;
+    if nx_n <= 0 || nx_n > 500 || nx_r <= 0 || nx_r > 500 || max_ny_n <= 1 || max_ny_n > 500 {
         return 0;
     }
     let w_n = (nx_n as f64) * cx.largura_cm;
@@ -394,10 +426,10 @@ fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -
     let dx_r = ((max_w - w_r) / 2.0).max(0.0);
 
     let mut best = 0;
-    for ny_n in 1..max_ny_n.max(0) {
+    for ny_n in 1..max_ny_n {
         let y_base = (ny_n as f64) * cx.comprimento_cm;
-        let ny_r = (((prof_vao - y_base) + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-        if ny_r <= 0 {
+        let ny_r = (((prof_vao - y_base) + EPS) / cx.largura_cm).floor() as i32;
+        if ny_r <= 0 || ny_r > 500 {
             continue;
         }
         let mut rects = grade_rects(nx_n, ny_n, cx.largura_cm, cx.comprimento_cm, dx_n, 0.0);
@@ -411,17 +443,28 @@ fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -
 
 /// Gerador 3: alternância clássica camada ímpar 0° × camada par 90° para caixas retangulares.
 fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 {
+    if !larg_disp.is_finite()
+        || !prof_vao.is_finite()
+        || !cx.largura_cm.is_finite()
+        || !cx.comprimento_cm.is_finite()
+        || larg_disp <= EPS
+        || prof_vao <= EPS
+        || cx.largura_cm <= EPS
+        || cx.comprimento_cm <= EPS
+    {
+        return 0;
+    }
     if (cx.comprimento_cm - cx.largura_cm).abs() <= 0.5 {
         return 0;
     }
-    let nx_n = ((larg_disp + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-    let ny_n = ((prof_vao + EPS) / cx.comprimento_cm.max(EPS)).floor() as i32;
-    let nx_r = ((larg_disp + EPS) / cx.comprimento_cm.max(EPS)).floor() as i32;
-    let ny_r = ((prof_vao + EPS) / cx.largura_cm.max(EPS)).floor() as i32;
-    if nx_n <= 0 || ny_n <= 0 || nx_r <= 0 || ny_r <= 0 {
+    let nx_n = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
+    let ny_n = ((prof_vao + EPS) / cx.comprimento_cm).floor() as i32;
+    let nx_r = ((larg_disp + EPS) / cx.comprimento_cm).floor() as i32;
+    let ny_r = ((prof_vao + EPS) / cx.largura_cm).floor() as i32;
+    if nx_n <= 0 || ny_n <= 0 || nx_r <= 0 || ny_r <= 0 || nx_n > 500 || ny_n > 500 || nx_r > 500 || ny_r > 500 {
         return 0;
     }
-    let cap_alt = (nx_n * ny_n).min(nx_r * ny_r);
+    let cap_alt = nx_n.saturating_mul(ny_n).min(nx_r.saturating_mul(ny_r));
     let norm_rects = grade_rects(nx_n, ny_n, cx.largura_cm, cx.comprimento_cm, 0.0, 0.0);
     let rot_rects = grade_rects(nx_r, ny_r, cx.comprimento_cm, cx.largura_cm, 0.0, 0.0);
     let n_max_x = (nx_n as f64) * cx.largura_cm;
@@ -441,12 +484,23 @@ fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 
 
 /// Gerador 4: amarração por transpasse / tijolinho (brick-bond) para caixas quadradas ou faixas estreitas.
 fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm: i32) -> i32 {
-    if cx.largura_cm <= EPS || cx.comprimento_cm <= EPS {
+    if !larg_disp.is_finite()
+        || !prof_vao.is_finite()
+        || !cx.largura_cm.is_finite()
+        || !cx.comprimento_cm.is_finite()
+        || larg_disp <= EPS
+        || prof_vao <= EPS
+        || cx.largura_cm <= EPS
+        || cx.comprimento_cm <= EPS
+    {
         return 0;
     }
     let max_nx = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
     let max_ny = ((prof_vao + EPS) / cx.comprimento_cm).floor() as i32;
-    let min_qtd = (((max_nx * max_ny).max(cap_norm).max(1) as f64) * 0.75).floor().max(2.0);
+    if max_nx <= 0 || max_ny <= 0 || max_nx > 500 || max_ny > 500 {
+        return 0;
+    }
+    let min_qtd = ((max_nx.saturating_mul(max_ny).max(cap_norm).max(1) as f64) * 0.75).floor().max(2.0);
     let grades = [
         (max_nx, max_ny),
         (max_nx, (max_ny - 1).max(1)),
@@ -455,7 +509,8 @@ fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm:
 
     let mut best = 0;
     for &(nx_use, ny_use) in &grades {
-        if nx_use < 1 || ny_use < 1 || (nx_use < 2 && ny_use < 2) || ((nx_use * ny_use) as f64) < min_qtd {
+        let total_grade = nx_use.saturating_mul(ny_use);
+        if nx_use < 1 || ny_use < 1 || (nx_use < 2 && ny_use < 2) || (total_grade as f64) < min_qtd {
             continue;
         }
         let slack_x = larg_disp - (nx_use as f64) * cx.largura_cm;
@@ -468,7 +523,7 @@ fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm:
                 continue;
             }
             let (dx, dy) = (dx_v.unwrap_or(0.0), dy_v.unwrap_or(0.0));
-            let mut rects = Vec::with_capacity((nx_use * ny_use) as usize);
+            let mut rects = Vec::with_capacity(total_grade as usize);
             for ix in 0..nx_use {
                 for iy in 0..ny_use {
                     rects.push(Rect2d {
@@ -523,9 +578,28 @@ pub fn calcular_melhor_lastro_faixa(
     palete_inteiro: bool,
 ) -> MelhorLastro {
     let fil = fileiras_largura.max(1);
-    let comp_norm = caixas_comprimento(profundidade_vao_cm, cx.comprimento_cm);
-    let cap_norm = fil * comp_norm.max(0);
     let modo = normalizar_orientacao_modo(Some(orientacao_modo));
+    if !largura_disponivel_cm.is_finite()
+        || !profundidade_vao_cm.is_finite()
+        || !cx.largura_cm.is_finite()
+        || !cx.comprimento_cm.is_finite()
+        || largura_disponivel_cm <= EPS
+        || profundidade_vao_cm <= EPS
+        || cx.largura_cm <= EPS
+        || cx.comprimento_cm <= EPS
+    {
+        return MelhorLastro {
+            orientacao_efetiva: "normal".into(),
+            caixas_por_lastro: 0,
+            caixas_comp: 0,
+            largura_caixa_efetiva_cm: if cx.largura_cm.is_finite() { cx.largura_cm.max(0.0) } else { 0.0 },
+            profundidade_caixa_efetiva_cm: if cx.comprimento_cm.is_finite() { cx.comprimento_cm.max(0.0) } else { 0.0 },
+            amarrado: false,
+        };
+    }
+
+    let comp_norm = caixas_comprimento(profundidade_vao_cm, cx.comprimento_cm);
+    let cap_norm = fil.saturating_mul(comp_norm.max(0));
 
     let comp_rot = if cx.pode_girar {
         caixas_comprimento(profundidade_vao_cm, cx.largura_cm)
@@ -537,12 +611,14 @@ pub fn calcular_melhor_lastro_faixa(
     } else {
         0
     };
-    let cap_rot = if larg_rot_cabe >= fil { fil * comp_rot.max(0) } else { 0 };
+    let cap_rot = if larg_rot_cabe >= fil {
+        fil.saturating_mul(comp_rot.max(0))
+    } else {
+        0
+    };
 
     let (best_amar_qtd, best_amar_mista) = if cx.pode_girar
         && (palete_inteiro || modo == "amarracao")
-        && largura_disponivel_cm > EPS
-        && profundidade_vao_cm > EPS
     {
         melhor_amarracao_lastro(largura_disponivel_cm, profundidade_vao_cm, cx, cap_norm)
     } else {
@@ -789,24 +865,35 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
         (pos.largura_cm, l)
     };
     let total_caixas = if lastro.orientacao_efetiva == "amarracao" {
-        lastro.caixas_por_lastro * camadas_eff
+        lastro.caixas_por_lastro.saturating_mul(camadas_eff)
     } else {
-        fileiras_eff * lastro.caixas_comp.max(0) * camadas_eff
+        fileiras_eff
+            .saturating_mul(lastro.caixas_comp.max(0))
+            .saturating_mul(camadas_eff)
     };
-    let total_unidades = qtde_cx.filter(|&q| q > 0).map(|q| total_caixas * q).unwrap_or(0);
+    let total_unidades = qtde_cx
+        .filter(|&q| q > 0)
+        .map(|q| total_caixas.saturating_mul(q))
+        .unwrap_or(0);
     let largura_ocupada_cm = if lastro.orientacao_efetiva == "amarracao" {
         arred2(largura_para_lastro)
+    } else if lastro.largura_caixa_efetiva_cm.is_finite() {
+        (fileiras_eff as f64) * lastro.largura_caixa_efetiva_cm.max(0.0)
     } else {
-        (fileiras_eff as f64) * lastro.largura_caixa_efetiva_cm
+        0.0
     };
-    let altura_ocupada_cm = (camadas_eff as f64) * cx.altura_cm;
-    let estouro_altura = altura_ocupada_cm > pos.altura_cm + EPS;
-    let cobertura_meses = if media_mensal_total > 0.0 && total_unidades > 0 {
+    let cx_h = if cx.altura_cm.is_finite() { cx.altura_cm.max(0.0) } else { 0.0 };
+    let cx_c = if cx.comprimento_cm.is_finite() { cx.comprimento_cm.max(0.0) } else { 0.0 };
+    let cx_l = if cx.largura_cm.is_finite() { cx.largura_cm.max(0.0) } else { 0.0 };
+    let pos_h = if pos.altura_cm.is_finite() { pos.altura_cm.max(0.0) } else { 0.0 };
+    let altura_ocupada_cm = (camadas_eff as f64) * cx_h;
+    let estouro_altura = pos_h > 0.0 && altura_ocupada_cm > pos_h + EPS;
+    let cobertura_meses = if media_mensal_total.is_finite() && media_mensal_total > 0.0 && total_unidades > 0 {
         Some(total_unidades as f64 / media_mensal_total)
     } else {
         None
     };
-    let volume_unitario_m3 = (cx.altura_cm * cx.comprimento_cm * cx.largura_cm) / 1_000_000.0;
+    let volume_unitario_m3 = (cx_h * cx_c * cx_l) / 1_000_000.0;
     let volume_ocupado_m3 = arred4((total_caixas.max(0) as f64) * volume_unitario_m3);
 
     let amarrado_real = lastro.amarrado && camadas_eff >= 2;
@@ -890,7 +977,21 @@ pub fn validar_empilhamento_misto(
     topo_classe: &str,
     altura_vao_cm: f64,
 ) -> (bool, f64, Option<String>) {
-    if base_w <= EPS || base_d <= EPS || topo_w <= EPS || topo_d <= EPS {
+    if !base_w.is_finite()
+        || !base_d.is_finite()
+        || !base_h.is_finite()
+        || !topo_w.is_finite()
+        || !topo_d.is_finite()
+        || !topo_h.is_finite()
+        || !altura_vao_cm.is_finite()
+        || base_w <= EPS
+        || base_d <= EPS
+        || base_h <= EPS
+        || topo_w <= EPS
+        || topo_d <= EPS
+        || topo_h <= EPS
+        || altura_vao_cm <= EPS
+    {
         return (false, 0.0, Some("Dimensões da caixa insuficientes para apoio".into()));
     }
     if base_h + topo_h > altura_vao_cm + EPS {
@@ -917,7 +1018,10 @@ pub fn validar_empilhamento_misto(
             Some("Caixa pesada em cima de caixa padrão: risco de esmagamento".into()),
         );
     }
-    if let (Some(pb), Some(pt)) = (base_peso_cx, topo_peso_cx) {
+    if let (Some(pb), Some(pt)) = (
+        base_peso_cx.filter(|v| v.is_finite() && *v > 0.0),
+        topo_peso_cx.filter(|v| v.is_finite() && *v >= 0.0),
+    ) {
         if pt > pb * 1.05 {
             return (
                 false,
@@ -952,6 +1056,14 @@ pub fn validar_empilhamento_misto(
     (true, arred2(apoio_pct), None)
 }
 
+fn profundidade_caixa_orientacao(it: &AlocacaoItemView) -> f64 {
+    let raw = match it.orientacao_efetiva.as_str() {
+        "rotacionado" => it.caixa_largura_cm,
+        _ => it.caixa_comprimento_cm,
+    };
+    raw.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(20.0)
+}
+
 /// Consolida cubagem real (`m³` e `%`), área de lastro (`%`), coordenadas verticais (`z_base_cm`)
 /// e estabilidade física (amarração / empilhamento misto / esbeltez) do vão.
 pub fn avaliar_estabilidade_vao(
@@ -960,7 +1072,10 @@ pub fn avaliar_estabilidade_vao(
     peso_cx_por_prod: &HashMap<String, f64>,
     classe_por_prod: &HashMap<String, String>,
 ) -> (f64, f64, f64, f64, String, String) {
-    let volume_vao_m3 = arred4((pos.largura_cm * pos.comprimento_cm * pos.altura_cm) / 1_000_000.0);
+    let pos_w = if pos.largura_cm.is_finite() { pos.largura_cm.max(0.0) } else { 0.0 };
+    let pos_d = if pos.comprimento_cm.is_finite() { pos.comprimento_cm.max(0.0) } else { 0.0 };
+    let pos_h = if pos.altura_cm.is_finite() { pos.altura_cm.max(0.0) } else { 0.0 };
+    let volume_vao_m3 = arred4((pos_w * pos_d * pos_h) / 1_000_000.0);
     if itens.is_empty() {
         return (volume_vao_m3, 0.0, 0.0, 0.0, "vazio".into(), "Vão livre".into());
     }
@@ -975,23 +1090,30 @@ pub fn avaliar_estabilidade_vao(
 
     let mut bases_geo: HashMap<String, BaseGeo> = HashMap::new();
     let mut area_base_cm2 = 0.0;
-    let area_vao_cm2 = (pos.largura_cm * pos.comprimento_cm).max(1.0);
+    let area_vao_cm2 = (pos_w * pos_d).max(1.0);
 
     for it in itens.iter() {
         if it.empilhado_sobre.is_none() {
-            let prof_cx = match it.orientacao_efetiva.as_str() {
-                "rotacionado" => it.caixa_largura_cm.unwrap_or(20.0),
-                _ => it.caixa_comprimento_cm.unwrap_or(20.0),
+            let prof_cx = profundidade_caixa_orientacao(it);
+            let w_occ = if it.largura_ocupada_cm.is_finite() {
+                it.largura_ocupada_cm.max(0.0)
+            } else {
+                0.0
+            };
+            let h_occ = if it.altura_ocupada_cm.is_finite() {
+                it.altura_ocupada_cm.max(0.0)
+            } else {
+                0.0
             };
             let d = (it.caixas_comprimento.max(1) as f64) * prof_cx;
-            let d_eff = d.min(pos.comprimento_cm);
-            area_base_cm2 += it.largura_ocupada_cm * d_eff;
+            let d_eff = d.min(pos_d);
+            area_base_cm2 += w_occ * d_eff;
             bases_geo.insert(
                 it.produto_codigo.clone(),
                 BaseGeo {
-                    w: it.largura_ocupada_cm,
+                    w: w_occ,
                     d: d_eff,
-                    h: it.altura_ocupada_cm,
+                    h: h_occ,
                     peso_cx: peso_cx_por_prod.get(&it.produto_codigo).copied(),
                     classe: classe_por_prod
                         .get(&it.produto_codigo)
@@ -1008,17 +1130,18 @@ pub fn avaliar_estabilidade_vao(
     let mut primeiro_alerta: Option<String> = None;
 
     for it in itens.iter_mut() {
-        volume_ocupado_m3 += it.volume_ocupado_m3;
+        if it.volume_ocupado_m3.is_finite() && it.volume_ocupado_m3 > 0.0 {
+            volume_ocupado_m3 += it.volume_ocupado_m3;
+        }
+        let it_w = if it.largura_ocupada_cm.is_finite() { it.largura_ocupada_cm.max(0.0) } else { 0.0 };
+        let it_h = if it.altura_ocupada_cm.is_finite() { it.altura_ocupada_cm.max(0.0) } else { 0.0 };
         if let Some(ref base_cod) = it.empilhado_sobre {
             tem_misto = true;
             if let Some(base) = bases_geo.get(base_cod) {
                 it.z_base_cm = base.h;
-                it.estouro_altura = (base.h + it.altura_ocupada_cm) > pos.altura_cm + EPS;
-                let prof_topo = match it.orientacao_efetiva.as_str() {
-                    "rotacionado" => it.caixa_largura_cm.unwrap_or(20.0),
-                    _ => it.caixa_comprimento_cm.unwrap_or(20.0),
-                };
-                let d_topo = ((it.caixas_comprimento.max(1) as f64) * prof_topo).min(pos.comprimento_cm);
+                it.estouro_altura = (base.h + it_h) > pos_h + EPS;
+                let prof_topo = profundidade_caixa_orientacao(it);
+                let d_topo = ((it.caixas_comprimento.max(1) as f64) * prof_topo).min(pos_d);
                 let topo_peso = peso_cx_por_prod.get(&it.produto_codigo).copied();
                 let topo_classe = classe_por_prod
                     .get(&it.produto_codigo)
@@ -1030,12 +1153,12 @@ pub fn avaliar_estabilidade_vao(
                     base.h,
                     base.peso_cx,
                     &base.classe,
-                    it.largura_ocupada_cm,
+                    it_w,
                     d_topo,
-                    it.altura_ocupada_cm,
+                    it_h,
                     topo_peso,
                     topo_classe,
-                    pos.altura_cm,
+                    pos_h,
                 );
                 it.apoio_pct = Some(apoio);
                 if !ok {
@@ -1058,13 +1181,10 @@ pub fn avaliar_estabilidade_vao(
             if it.amarrado {
                 tem_amarrado = true;
             } else if it.camadas_altura >= 3 {
-                let prof_cx = match it.orientacao_efetiva.as_str() {
-                    "rotacionado" => it.caixa_largura_cm.unwrap_or(20.0),
-                    _ => it.caixa_comprimento_cm.unwrap_or(20.0),
-                };
+                let prof_cx = profundidade_caixa_orientacao(it);
                 let d = ((it.caixas_comprimento.max(1) as f64) * prof_cx).max(1.0);
-                let menor_lado = it.largura_ocupada_cm.min(d).max(1.0);
-                if it.altura_ocupada_cm / menor_lado > 2.3 {
+                let menor_lado = it_w.min(d).max(1.0);
+                if it_h / menor_lado > 2.3 {
                     let msg = "Pilha estreita sem amarração (esbeltez > 2,3x)".to_string();
                     it.alerta_estabilidade = Some(msg.clone());
                     if primeiro_alerta.is_none() {
@@ -1075,7 +1195,7 @@ pub fn avaliar_estabilidade_vao(
             if it.estouro_altura && it.alerta_estabilidade.is_none() {
                 let msg = format!(
                     "Estouro de altura ({:.1} > {:.1} cm)",
-                    it.altura_ocupada_cm, pos.altura_cm
+                    it_h, pos_h
                 );
                 it.alerta_estabilidade = Some(msg.clone());
                 if primeiro_alerta.is_none() {
@@ -1127,7 +1247,11 @@ pub const TARA_PALETE_PBR_KG: f64 = 25.0;
 pub const ALTURA_LIMITE_ACESSO_MANUAL_CM: f64 = 120.0;
 
 pub fn arred2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
+    if !v.is_finite() {
+        return 0.0;
+    }
+    let res = (v * 100.0).round() / 100.0;
+    if res == 0.0 { 0.0 } else { res }
 }
 
 pub fn calcular_peso_caixa_estimado_kg(
@@ -1186,7 +1310,7 @@ pub fn calcular_cotas_base_andares(posicoes: &[Posicao]) -> HashMap<i32, f64> {
     let mut acum = 0.0;
     for (andar, h) in alt_por_andar {
         cotas.insert(andar, arred2(acum));
-        acum += if h > 0.0 { h } else { 74.0 };
+        acum += if h.is_finite() && h > 0.0 { h } else { 74.0 };
     }
     cotas
 }
@@ -1205,7 +1329,7 @@ pub fn elegibilidade_abc_efetiva(
         None => {
             if prod_tipo.trim() == "apoio" {
                 (false, Some("Item de apoio (catálogo)".into()))
-            } else if vendas_total <= 0.0 {
+            } else if !vendas_total.is_finite() || vendas_total <= 0.0 {
                 (false, Some("Sem vendas no período".into()))
             } else if situacao == "descontinuado" {
                 (false, Some("Produto descontinuado".into()))
@@ -1309,9 +1433,12 @@ pub fn aplicar_curva_abc(produtos: &mut [ProdutoDimensao]) {
     for (_linha, indices) in grupos {
         let soma_total: f64 = indices
             .iter()
-            .map(|&i| produtos[i].vendas_total.max(0.0))
+            .map(|&i| {
+                let v = produtos[i].vendas_total;
+                if v.is_finite() { v.max(0.0) } else { 0.0 }
+            })
             .sum();
-        if soma_total <= 0.0 {
+        if !soma_total.is_finite() || soma_total <= 0.0 {
             for i in indices {
                 produtos[i].percentual_abc = 0.0;
                 produtos[i].acumulado_abc = 0.0;
@@ -1321,7 +1448,8 @@ pub fn aplicar_curva_abc(produtos: &mut [ProdutoDimensao]) {
         }
         let mut acumulado = 0.0;
         for (pos, &i) in indices.iter().enumerate() {
-            let v = produtos[i].vendas_total.max(0.0);
+            let v_raw = produtos[i].vendas_total;
+            let v = if v_raw.is_finite() { v_raw.max(0.0) } else { 0.0 };
             let pct = (v / soma_total) * 100.0;
             acumulado = (acumulado + pct).min(100.0);
             produtos[i].percentual_abc = pct;
@@ -1467,13 +1595,13 @@ pub fn calcular_alvo_estoque_caixas(
 /// Diagnóstico de completude cadastral de uma caixa (B1).
 pub fn diagnosticar_completude_caixa(cx: &Caixa) -> (bool, Vec<String>) {
     let mut faltas: Vec<String> = Vec::new();
-    if cx.altura_cm <= 0.5 || cx.altura_cm > 250.0 {
+    if !cx.altura_cm.is_finite() || cx.altura_cm <= 0.5 || cx.altura_cm > 250.0 {
         faltas.push("Altura (cm)".into());
     }
-    if cx.comprimento_cm <= 0.5 || cx.comprimento_cm > 250.0 {
+    if !cx.comprimento_cm.is_finite() || cx.comprimento_cm <= 0.5 || cx.comprimento_cm > 250.0 {
         faltas.push("Comprimento (cm)".into());
     }
-    if cx.largura_cm <= 0.5 || cx.largura_cm > 250.0 {
+    if !cx.largura_cm.is_finite() || cx.largura_cm <= 0.5 || cx.largura_cm > 250.0 {
         faltas.push("Largura (cm)".into());
     }
     if cx.empilhamento_max <= 0 {
@@ -1488,11 +1616,11 @@ pub fn diagnosticar_completude_caixa(cx: &Caixa) -> (bool, Vec<String>) {
     {
         faltas.push("Código ERP (9.04.xxx)".into());
     }
-    if cx.peso_tara_kg.filter(|&v| v > 0.0).is_none() {
+    if cx.peso_tara_kg.filter(|&v| v.is_finite() && v > 0.0).is_none() {
         faltas.push("Tara da caixa (kg)".into());
     }
     if let (Some(tara), Some(bruto)) = (cx.peso_tara_kg, cx.peso_bruto_kg) {
-        if tara > 0.0 && bruto > 0.0 && tara >= bruto {
+        if tara.is_finite() && bruto.is_finite() && tara > 0.0 && bruto > 0.0 && tara >= bruto {
             faltas.push("Tara maior ou igual ao peso bruto".into());
         }
     }
@@ -1582,14 +1710,20 @@ pub fn calcular_unidades_op(
     peso_unit_kg: Option<f64>,
     envasado_parcial: f64,
 ) -> i32 {
-    let bruto = if let Some(u) = prog_envase_un.filter(|&v| v.is_finite() && v > 1.0) {
-        u.round()
-    } else if let Some(pu) = peso_unit_kg.filter(|&v| v.is_finite() && v > 0.0) {
-        (kg.max(0.0) / pu).round()
+    let kg_ok = if kg.is_finite() { kg.max(0.0) } else { 0.0 };
+    let env_ok = if envasado_parcial.is_finite() {
+        envasado_parcial.max(0.0)
     } else {
         0.0
     };
-    (bruto - envasado_parcial.max(0.0)).max(0.0).round() as i32
+    let bruto = if let Some(u) = prog_envase_un.filter(|&v| v.is_finite() && v > 1.0) {
+        u.round()
+    } else if let Some(pu) = peso_unit_kg.filter(|&v| v.is_finite() && v > 0.0) {
+        (kg_ok / pu).round()
+    } else {
+        0.0
+    };
+    (bruto - env_ok).max(0.0).round() as i32
 }
 
 /// Avalia se o endereço atual comporta o estoque + caixas chegando de OP.
@@ -1606,8 +1740,8 @@ pub fn classificar_espaco_op(
     if !tem_endereco {
         return ("sem_endereco".into(), op_cx.max(1));
     }
-    let necessidade = estoque_cx.unwrap_or(0).max(0) + op_cx.max(0);
-    let deficit = (necessidade - cap_alocada_cx.max(0)).max(0);
+    let necessidade = estoque_cx.unwrap_or(0).max(0).saturating_add(op_cx.max(0));
+    let deficit = necessidade.saturating_sub(cap_alocada_cx.max(0)).max(0);
     if deficit > 0 {
         ("falta_espaco".into(), deficit)
     } else {
@@ -3632,7 +3766,7 @@ pub fn calcular_tarefas_reposicao_fefo(
             _ => false,
         };
 
-        let caixas_no_picking: i32 = picking.iter().map(|l| l.caixas).sum();
+        let caixas_no_picking: i32 = picking.iter().fold(0i32, |acc, l| acc.saturating_add(l.caixas));
         let meta_reposicao = (cap_picking / 2).max(1);
         let precisa_repor = caixas_no_picking == 0 || caixas_no_picking < meta_reposicao;
 
@@ -6321,5 +6455,152 @@ mod tests {
         assert_eq!(res_hist.resumo.pickings_mantidos_estaveis, 1);
         assert_eq!(res_hist.resumo.removidas_count, 0);
         assert!(res_hist.propostas.iter().any(|pr| pr.posicao_codigo == "B1" && pr.produto_codigo == "2.11.401"));
+    }
+
+    #[test]
+    fn casos_de_borda_matematicos_nan_inf_zero_e_overflow() {
+        // 1) arred2 / arred4 com NaN, Inf e -0.0
+        assert_eq!(arred2(f64::NAN), 0.0);
+        assert_eq!(arred2(f64::INFINITY), 0.0);
+        assert_eq!(arred4(f64::NEG_INFINITY), 0.0);
+        assert_eq!(arred2(-0.0).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(arred4(-0.0).to_bits(), 0.0_f64.to_bits());
+
+        // 2) largura_util_vao, caixas_comprimento, max_camadas e ganha_camada_no_vao_alto
+        assert_eq!(largura_util_vao(f64::NAN, 5.0), 0.0);
+        assert_eq!(largura_util_vao(5.0, 10.0), 5.0);
+        assert_eq!(caixas_comprimento(0.0, 20.0), 0);
+        assert_eq!(caixas_comprimento(100.0, f64::NAN), 0);
+        assert_eq!(max_camadas(100.0, 0.0, 4), 0);
+        assert_eq!(max_camadas(100.0, 20.0, 0), 1);
+
+        let mut cx_nan = caixa_exemplo("nan", f64::NAN, 20.0, 20.0, 4);
+        assert!(!ganha_camada_no_vao_alto(&cx_nan, 100.0, 74.0));
+        cx_nan.altura_cm = 24.0;
+        assert!(!ganha_camada_no_vao_alto(&cx_nan, f64::INFINITY, 74.0));
+        assert!(!ganha_camada_no_vao_alto(&cx_nan, 100.0, f64::NAN));
+
+        // 3) Geradores de lastro não travam nem dão panic com dimensões 0 / minúsculas / NaN / Inf
+        let cx_zero = caixa_exemplo("z", 10.0, 0.0, 10.0, 4);
+        let l_zero = calcular_melhor_lastro_faixa(100.0, 120.0, &cx_zero, 2, "amarracao", true);
+        assert_eq!(l_zero.caixas_por_lastro, 0);
+        assert!(!l_zero.amarrado);
+
+        let cx_micro = caixa_exemplo("micro", 10.0, 1e-6, 1e-6, 4);
+        let l_micro = calcular_melhor_lastro_faixa(100.0, 120.0, &cx_micro, 1, "amarracao", true);
+        assert_eq!(l_micro.caixas_por_lastro, 0);
+
+        // 4) Geometria com media_mensal_total = Inf/NaN e sem overflow
+        let pos = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let cx9 = caixa_exemplo("9", 22.5, 19.5, 14.7, 4);
+        let g_inf = calcular_geometria_alocacao(&pos, Some(&cx9), 2, 3, Some(12), f64::INFINITY);
+        assert_eq!(g_inf.cobertura_meses, None);
+        let g_nan = calcular_geometria_alocacao(&pos, Some(&cx9), 2, 3, Some(12), f64::NAN);
+        assert_eq!(g_nan.cobertura_meses, None);
+        let g_ovf = calcular_geometria_alocacao(&pos, Some(&cx9), i32::MAX, 3, Some(i32::MAX), 100.0);
+        assert_eq!(g_ovf.total_unidades, i32::MAX);
+
+        // 5) validar_empilhamento_misto rejeita NaN, Inf e altura <= 0
+        assert!(!validar_empilhamento_misto(f64::NAN, 40.0, 20.0, None, "padrao", 30.0, 30.0, 10.0, None, "padrao", 74.0).0);
+        assert!(!validar_empilhamento_misto(40.0, 40.0, -5.0, None, "padrao", 30.0, 30.0, 10.0, None, "padrao", 74.0).0);
+        assert!(!validar_empilhamento_misto(40.0, 40.0, 20.0, None, "padrao", 30.0, 30.0, f64::INFINITY, None, "padrao", 74.0).0);
+
+        // 6) avaliar_estabilidade_vao com vão vazio e dimensões NaN
+        let mut vazio: Vec<AlocacaoItemView> = vec![];
+        let mut pos_nan = pos.clone();
+        pos_nan.altura_cm = f64::NAN;
+        let (vv, vo, cub, area, st, _) =
+            avaliar_estabilidade_vao(&pos_nan, &mut vazio, &HashMap::new(), &HashMap::new());
+        assert_eq!((vv, vo, cub, area, st.as_str()), (0.0, 0.0, 0.0, 0.0, "vazio"));
+
+        // 7) calcular_cotas_base_andares não propaga INFINITY
+        let mut pos_inf = pos_exemplo("A1", 1, 1, "picking", f64::INFINITY);
+        pos_inf.andar = 1;
+        let mut pos_2 = pos_exemplo("A3", 1, 3, "pulmao", 74.0);
+        pos_2.andar = 2;
+        let cotas = calcular_cotas_base_andares(&[pos_inf, pos_2]);
+        assert_eq!(cotas.get(&1), Some(&0.0));
+        assert_eq!(cotas.get(&2), Some(&74.0));
+
+        // 8) elegibilidade_abc_efetiva e aplicar_curva_abc com NaN / Inf
+        assert!(!elegibilidade_abc_efetiva(None, "acabado", f64::NAN, "ativo").0);
+        assert!(!elegibilidade_abc_efetiva(None, "acabado", 0.0, "ativo").0);
+        let mut p_inf = prod_teste_abc("2.11.999", "INF", "2.11", Some("2"), f64::INFINITY, Some(true));
+        p_inf.vendas_total = f64::INFINITY;
+        aplicar_curva_abc(std::slice::from_mut(&mut p_inf));
+        assert!(p_inf.percentual_abc.is_finite());
+        assert!(p_inf.acumulado_abc.is_finite());
+
+        // 9) diagnosticar_completude_caixa rejeita NaN
+        let mut cx_diag = caixa_exemplo("d", f64::NAN, 20.0, 20.0, 4);
+        cx_diag.insumo_erp_codigo = Some("9.04.001".into());
+        cx_diag.peso_tara_kg = Some(0.5);
+        let (incomp, faltas) = diagnosticar_completude_caixa(&cx_diag);
+        assert!(incomp);
+        assert!(faltas.iter().any(|f| f.contains("Altura")));
+
+        // 10) calcular_unidades_op e classificar_espaco_op com NaN e saturação
+        assert_eq!(calcular_unidades_op(f64::NAN, None, Some(0.5), 0.0), 0);
+        assert_eq!(calcular_unidades_op(f64::INFINITY, None, Some(0.5), 0.0), 0);
+        assert_eq!(calcular_unidades_op(100.0, None, Some(0.5), f64::NAN), 200);
+        let (sit_ovf, def_ovf) = classificar_espaco_op(Some(12), Some(i32::MAX), 10, 0, true);
+        assert_eq!(sit_ovf, "falta_espaco");
+        assert_eq!(def_ovf, i32::MAX);
+    }
+
+    #[test]
+    fn funcoes_puras_auxiliares_cobertura() {
+        // normalizar_orientacao_modo
+        assert_eq!(normalizar_orientacao_modo(Some("0")), "normal");
+        assert_eq!(normalizar_orientacao_modo(Some(" 90 ")), "rotacionado");
+        assert_eq!(normalizar_orientacao_modo(Some("amarrado")), "amarracao");
+        assert_eq!(normalizar_orientacao_modo(Some("desconhecido")), "auto");
+
+        // calcular_peso_caixa_com_tara_kg
+        assert_eq!(calcular_peso_caixa_com_tara_kg(Some(10.125), Some(0.5), Some(12), None), Some(10.13));
+        assert_eq!(calcular_peso_caixa_com_tara_kg(None, Some(0.5), Some(12), Some(0.25)), Some(6.25));
+        assert_eq!(calcular_peso_caixa_com_tara_kg(None, Some(f64::NAN), Some(12), None), None);
+        assert_eq!(calcular_peso_caixa_com_tara_kg(None, Some(0.5), Some(0), None), None);
+
+        // produto_pertence_a_linhas
+        let mut p = prod_teste_abc("2.11.01", "SH", "2.11.01", Some("2.11"), 100.0, None);
+        assert!(produto_pertence_a_linhas(&p, &[]));
+        assert!(produto_pertence_a_linhas(&p, &["2.11".into()]));
+        assert!(!produto_pertence_a_linhas(&p, &["3.10".into()]));
+        p.eh_coloracao = true;
+        assert!(!produto_pertence_a_linhas(&p, &["2.11".into()]));
+        assert!(produto_pertence_a_linhas(&p, &["coloracao".into()]));
+
+        // agrupar_insumos_caixa_nao_vinculados deduplica produtos
+        let mapa = agrupar_insumos_caixa_nao_vinculados(vec![
+            ("9.04.001".into(), "CX 1".into(), "2.11.01".into()),
+            ("9.04.001".into(), "CX 1".into(), "2.11.01".into()),
+            ("9.04.001".into(), "CX 1".into(), "2.11.02".into()),
+        ]);
+        assert_eq!(mapa.get("9.04.001").map(|v| v.1.len()), Some(2));
+
+        // situacao_alocacao_produto e situacao_alocacao_produto_global
+        assert_eq!(situacao_alocacao_produto(&None, Some(12), &[], Some(5), 0), "sem_caixa");
+        assert_eq!(situacao_alocacao_produto(&Some("cx".into()), Some(0), &[], Some(5), 0), "sem_qtde_cx");
+        assert_eq!(situacao_alocacao_produto(&Some("cx".into()), Some(12), &[], Some(5), 0), "sem_endereco");
+        assert_eq!(
+            situacao_alocacao_produto_global(&Some("cx".into()), Some(12), &[], &["est2".into()], true, Some(5), 0, 240),
+            "alocado_outra_estrutura"
+        );
+        assert_eq!(
+            situacao_alocacao_produto_global(&Some("cx".into()), Some(12), &[], &[], false, Some(5), 0, 240),
+            "linha_sem_estrutura"
+        );
+
+        // rotulo_e_ordem_status_erp e prioridade_etapa_op
+        assert_eq!(rotulo_e_ordem_status_erp("en"), ("Em Envase (EN)", 1));
+        assert_eq!(rotulo_e_ordem_status_erp("XX"), ("Em Aberto", 9));
+        assert_eq!(prioridade_etapa_op("Rotulagem"), 1);
+        assert_eq!(prioridade_etapa_op("Desconhecida"), 9);
+
+        // calcular_alvo_estoque_caixas
+        assert_eq!(calcular_alvo_estoque_caixas(120.0, 60, 24, true, Some(12), 240), 13);
+        assert_eq!(calcular_alvo_estoque_caixas(-50.0, 60, 200, true, Some(12), 240), 5);
+        assert_eq!(calcular_alvo_estoque_caixas(120.0, 0, 0, false, Some(12), 5), 5);
     }
 }
