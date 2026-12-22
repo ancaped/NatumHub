@@ -19,12 +19,12 @@ use super::calculo::{
     calcular_cotas_base_andares, calcular_necessidades_caixas, calcular_peso_caixa_com_tara_kg,
     calcular_tarefas_reposicao_fefo, calcular_unidades_op, classificar_empilhamento,
     classificar_espaco_op, classificar_estabilidade_picking, classificar_validade_fefo,
-    definir_grupo_alocacao,
-    diagnosticar_completude_caixa, e_cliente_atacadista, elegibilidade_abc_efetiva,
-    extrair_campo_details_erp, linhas_efetivas_vao, normalizar_orientacao_modo, parse_unidades_details_erp,
-    produto_pertence_a_linhas, resolver_geometria_leitura, rotulo_e_ordem_status_erp,
-    situacao_alocacao_produto_global, status_erp_op_aberto, sugerir_alocacao_com_config,
-    sugerir_validade_padrao_24m, AlocacaoExistente, SugerirConfig, FOLGA_LARGURA_PALETE_PADRAO_CM,
+    definir_grupo_alocacao, diagnosticar_completude_caixa, e_cliente_atacadista,
+    elegibilidade_abc_efetiva, extrair_campo_details_erp, linhas_efetivas_vao,
+    normalizar_orientacao_modo, parse_unidades_details_erp, produto_pertence_a_linhas,
+    resolver_geometria_leitura, rotulo_e_ordem_status_erp, situacao_alocacao_produto_global,
+    status_erp_op_aberto, sugerir_alocacao_com_config, sugerir_validade_padrao_24m,
+    AlocacaoExistente, GeometriaAlocacao, SugerirConfig, FOLGA_LARGURA_PALETE_PADRAO_CM,
     TARA_PALETE_PBR_KG,
 };
 use super::models::*;
@@ -278,6 +278,35 @@ fn montar_estruturas_com_ocupacao(
         .collect()
 }
 
+fn pos_from_row(r: &sqlx::postgres::PgRow) -> Posicao {
+    Posicao {
+        id: r.get("id"),
+        estrutura_id: r.get("estrutura_id"),
+        codigo: r.get("codigo"),
+        coluna: r.get("coluna"),
+        coluna_ordem: r.get("coluna_ordem"),
+        nivel: r.get("nivel"),
+        andar: r.get("andar"),
+        lado: r.get("lado"),
+        papel: r.get("papel"),
+        largura_cm: r.get("largura_cm"),
+        comprimento_cm: r.get("comprimento_cm"),
+        altura_cm: r.get("altura_cm"),
+        altura_medida: r.get("altura_medida"),
+        ativo: r.get("ativo"),
+        observacoes: r.get("observacoes"),
+        tipo_ocupacao: r.get("tipo_ocupacao"),
+        ocupacao_manual_pct: r.get("ocupacao_manual_pct"),
+        etiqueta_livre: r.get("etiqueta_livre"),
+        reserva_motivo: r.get("reserva_motivo"),
+        reserva_ate: r.get("reserva_ate"),
+        compartilhado_fracionado: r.get("compartilhado_fracionado"),
+        linhas_permitidas: r
+            .get::<Option<Vec<String>>, _>("linhas_permitidas")
+            .unwrap_or_default(),
+    }
+}
+
 async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posicao>, ErroApi> {
     let rows = sqlx::query(
         "SELECT id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, \
@@ -295,33 +324,34 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
     .bind(estrutura_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| Posicao {
-            id: r.get("id"),
-            estrutura_id: r.get("estrutura_id"),
-            codigo: r.get("codigo"),
-            coluna: r.get("coluna"),
-            coluna_ordem: r.get("coluna_ordem"),
-            nivel: r.get("nivel"),
-            andar: r.get("andar"),
-            lado: r.get("lado"),
-            papel: r.get("papel"),
-            largura_cm: r.get("largura_cm"),
-            comprimento_cm: r.get("comprimento_cm"),
-            altura_cm: r.get("altura_cm"),
-            altura_medida: r.get("altura_medida"),
-            ativo: r.get("ativo"),
-            observacoes: r.get("observacoes"),
-            tipo_ocupacao: r.get("tipo_ocupacao"),
-            ocupacao_manual_pct: r.get("ocupacao_manual_pct"),
-            etiqueta_livre: r.get("etiqueta_livre"),
-            reserva_motivo: r.get("reserva_motivo"),
-            reserva_ate: r.get("reserva_ate"),
-            compartilhado_fracionado: r.get("compartilhado_fracionado"),
-            linhas_permitidas: r.get::<Option<Vec<String>>, _>("linhas_permitidas").unwrap_or_default(),
-        })
-        .collect())
+    Ok(rows.iter().map(pos_from_row).collect())
+}
+
+async fn carregar_posicao_e_folga_tx(
+    tx: &mut PgConnection,
+    posicao_id: &str,
+) -> Result<Option<(Posicao, f64)>, ErroApi> {
+    let row = sqlx::query(
+        "SELECT p.id, p.estrutura_id, p.codigo, p.coluna, p.coluna_ordem, p.nivel, p.andar, p.lado, p.papel, \
+                p.largura_cm, p.comprimento_cm, p.altura_cm, COALESCE(p.altura_medida, FALSE) AS altura_medida, \
+                p.ativo, p.observacoes, \
+                COALESCE(p.tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
+                p.ocupacao_manual_pct, p.etiqueta_livre, p.reserva_motivo, p.reserva_ate, \
+                COALESCE(p.compartilhado_fracionado, FALSE) AS compartilhado_fracionado, \
+                COALESCE(p.linhas_permitidas, '{}'::TEXT[]) AS linhas_permitidas, \
+                COALESCE(e.folga_largura_palete_cm, $2)::double precision AS folga_largura_palete_cm \
+         FROM expedicao_posicoes p \
+         LEFT JOIN expedicao_estruturas e ON e.id = p.estrutura_id \
+         WHERE p.id = $1",
+    )
+    .bind(posicao_id)
+    .bind(FOLGA_LARGURA_PALETE_PADRAO_CM)
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(row.map(|r| {
+        let folga: f64 = r.get("folga_largura_palete_cm");
+        (pos_from_row(&r), folga)
+    }))
 }
 
 async fn carregar_caixas(pool: &PgPool) -> Result<Vec<Caixa>, ErroApi> {
@@ -4248,6 +4278,108 @@ pub async fn excluir_atacadista(
 
 // --- Alocações ---
 
+/// Resolve orientação, amarração e métricas geométricas de uma alocação com a mesma
+/// função canônica de `carregar_painel` (`resolver_geometria_leitura`), garantindo
+/// paridade entre escrita (`salvar_alocacao` / `mover_alocacao`) e leitura.
+#[allow(clippy::too_many_arguments)]
+async fn resolver_geometria_alocacao_tx(
+    tx: &mut PgConnection,
+    pos: &Posicao,
+    folga_est: f64,
+    prod_cod: &str,
+    cx_opt: Option<&Caixa>,
+    fileiras_largura: i32,
+    camadas_altura: i32,
+    qtde_cx: Option<i32>,
+    orientacao_modo: &str,
+    empilhado_sobre: Option<&str>,
+) -> Result<GeometriaAlocacao, ErroApi> {
+    let emp_limpo = empilhado_sobre
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != prod_cod);
+
+    let outros_na_base: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM expedicao_alocacoes \
+         WHERE posicao_id = $1 AND produto_codigo <> $2 AND NULLIF(TRIM(empilhado_sobre), '') IS NULL",
+    )
+    .bind(&pos.id)
+    .bind(prod_cod)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let unico_na_base = emp_limpo.is_none() && outros_na_base == 0;
+
+    let pos_efetiva = if let Some(base_cod) = emp_limpo {
+        let base_row = sqlx::query(
+            "SELECT fileiras_largura, camadas_altura, COALESCE(orientacao_modo, 'auto') AS orientacao_modo, \
+                    NULLIF(TRIM(empilhado_sobre), '') AS emp_base \
+             FROM expedicao_alocacoes \
+             WHERE posicao_id = $1 AND produto_codigo = $2",
+        )
+        .bind(&pos.id)
+        .bind(base_cod)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if let Some(br) = base_row {
+            let base_emp: Option<String> = br.get("emp_base");
+            if base_emp.is_none() {
+                let base_fil: i32 = br.get("fileiras_largura");
+                let base_cam: i32 = br.get("camadas_altura");
+                let base_ori: String = br.get("orientacao_modo");
+                let base_unico = outros_na_base == 1;
+                let base_cx_map =
+                    carregar_mapa_caixas_produtos_tx(&mut *tx, &[base_cod.to_string()]).await?;
+                let base_cx = base_cx_map.get(base_cod);
+                let base_geom = resolver_geometria_leitura(
+                    pos,
+                    base_cx,
+                    base_fil,
+                    base_cam,
+                    None,
+                    0.0,
+                    &base_ori,
+                    base_unico,
+                    folga_est,
+                );
+                let prof_cx = match base_geom.orientacao_efetiva.as_str() {
+                    "rotacionado" => base_cx.map(|c| c.largura_cm).unwrap_or(20.0),
+                    _ => base_cx.map(|c| c.comprimento_cm).unwrap_or(20.0),
+                };
+                let bw = base_geom.largura_ocupada_cm.min(pos.largura_cm);
+                let bd = if base_geom.palete_inteiro && base_geom.amarrado {
+                    pos.comprimento_cm
+                } else {
+                    ((base_geom.caixas_comp.max(1) as f64) * prof_cx).min(pos.comprimento_cm)
+                };
+                Posicao {
+                    largura_cm: pos.largura_cm.min(bw),
+                    comprimento_cm: pos.comprimento_cm.min(bd),
+                    ..pos.clone()
+                }
+            } else {
+                pos.clone()
+            }
+        } else {
+            pos.clone()
+        }
+    } else {
+        pos.clone()
+    };
+
+    Ok(resolver_geometria_leitura(
+        &pos_efetiva,
+        cx_opt,
+        fileiras_largura,
+        camadas_altura,
+        qtde_cx,
+        0.0,
+        orientacao_modo,
+        unico_na_base,
+        folga_est,
+    ))
+}
+
 pub async fn salvar_alocacao(
     pool: &PgPool,
     ctx: &AuthContext,
@@ -4275,22 +4407,26 @@ pub async fn salvar_alocacao(
     let ori_c = orientacao_modo.clone();
     let r = executar_em_2_passos(pool, "salvar_alocacao_expedicao", confirmar, move |tx| {
         Box::pin(async move {
-            let pos_cod: Option<String> =
-                sqlx::query_scalar("SELECT codigo FROM expedicao_posicoes WHERE id = $1")
-                    .bind(&pos_c)
-                    .fetch_optional(&mut **tx)
-                    .await?;
-            let Some(pos_cod) = pos_cod else {
+            let Some((pos, folga_est)) = carregar_posicao_e_folga_tx(&mut **tx, &pos_c).await?
+            else {
                 return Err(ErroApi::nao_encontrado("Posição não encontrada."));
             };
-            let prod_desc: Option<String> =
-                sqlx::query_scalar("SELECT descricao FROM produtos WHERE codigo = $1")
-                    .bind(&prod_c)
-                    .fetch_optional(&mut **tx)
-                    .await?;
-            let Some(prod_desc) = prod_desc else {
+            let pos_cod = pos.codigo.clone();
+
+            let prod_row = sqlx::query(
+                "SELECT p.descricao, COALESCE(epc.qtde_cx_manual, p.qtde_cx) AS qtde_cx \
+                 FROM produtos p \
+                 LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = p.codigo \
+                 WHERE p.codigo = $1",
+            )
+            .bind(&prod_c)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let Some(prod_row) = prod_row else {
                 return Err(ErroApi::nao_encontrado(format!("Produto '{prod_c}' não encontrado.")));
             };
+            let prod_desc: String = prod_row.get("descricao");
+            let qtde_cx: Option<i32> = prod_row.get::<Option<i32>, _>("qtde_cx").filter(|&q| q > 0);
 
             if let Some(ref base_cod) = emp_c {
                 let base_row: Option<Option<String>> = sqlx::query_scalar(
@@ -4313,21 +4449,19 @@ pub async fn salvar_alocacao(
             let caixas_map =
                 carregar_mapa_caixas_produtos_tx(&mut **tx, std::slice::from_ref(&prod_c)).await?;
             let cx_opt = caixas_map.get(&prod_c);
-            let modo_pedido = ori_c.clone();
-            let (modo_aplicado, motivo_aplicacao) =
-                if (modo_pedido == "amarracao" || modo_pedido == "rotacionado")
-                    && cx_opt.is_some_and(|c| !c.pode_girar)
-                {
-                    (
-                        "normal".to_string(),
-                        "Caixa bloqueada (podeGirar=false): aplicado alinhamento normal".to_string(),
-                    )
-                } else {
-                    (
-                        modo_pedido.clone(),
-                        format!("Orientação '{modo_pedido}' aplicada manualmente"),
-                    )
-                };
+            let geom = resolver_geometria_alocacao_tx(
+                &mut **tx,
+                &pos,
+                folga_est,
+                &prod_c,
+                cx_opt,
+                input.fileiras_largura,
+                input.camadas_altura,
+                qtde_cx,
+                &ori_c,
+                emp_c.as_deref(),
+            )
+            .await?;
 
             let antes: Option<Value> = sqlx::query_scalar(
                 "SELECT to_jsonb(a) FROM expedicao_alocacoes a WHERE a.posicao_id = $1 AND a.produto_codigo = $2 FOR UPDATE",
@@ -4362,7 +4496,7 @@ pub async fn salvar_alocacao(
             .bind(input.camadas_altura)
             .bind(fixado)
             .bind(&obs)
-            .bind(&modo_aplicado)
+            .bind(&geom.modo_aplicado)
             .bind(&emp_c)
             .execute(&mut **tx)
             .await?;
@@ -4385,16 +4519,41 @@ pub async fn salvar_alocacao(
                 "posicaoCodigo": pos_cod,
                 "produtoCodigo": prod_c,
                 "produtoDescricao": prod_desc,
-                "modoPedido": modo_pedido,
-                "modoAplicado": modo_aplicado,
-                "motivoAplicacao": motivo_aplicacao,
+                "modoPedido": geom.modo_pedido,
+                "modoAplicado": geom.modo_aplicado,
+                "motivoAplicacao": geom.motivo_aplicacao,
+                "orientacaoEfetiva": geom.orientacao_efetiva,
+                "amarrado": geom.amarrado,
+                "paleteInteiro": geom.palete_inteiro,
+                "caixasComprimento": geom.caixas_comp,
+                "maxCamadas": geom.max_cam,
+                "totalCaixas": geom.total_caixas,
+                "totalUnidades": geom.total_unidades,
+                "larguraOcupadaCm": geom.largura_ocupada_cm,
+                "alturaOcupadaCm": geom.altura_ocupada_cm,
+                "estouroAltura": geom.estouro_altura,
+                "volumeOcupadoM3": geom.volume_ocupado_m3,
                 "antes": antes,
                 "depois": {
                     "fileirasLargura": input.fileiras_largura,
                     "camadasAltura": input.camadas_altura,
                     "fixado": fixado,
                     "observacoes": obs,
-                    "orientacaoModo": modo_aplicado,
+                    "orientacaoModo": geom.modo_aplicado,
+                    "orientacaoEfetiva": geom.orientacao_efetiva,
+                    "modoPedido": geom.modo_pedido,
+                    "modoAplicado": geom.modo_aplicado,
+                    "motivoAplicacao": geom.motivo_aplicacao,
+                    "amarrado": geom.amarrado,
+                    "paleteInteiro": geom.palete_inteiro,
+                    "caixasComprimento": geom.caixas_comp,
+                    "maxCamadas": geom.max_cam,
+                    "totalCaixas": geom.total_caixas,
+                    "totalUnidades": geom.total_unidades,
+                    "larguraOcupadaCm": geom.largura_ocupada_cm,
+                    "alturaOcupadaCm": geom.altura_ocupada_cm,
+                    "estouroAltura": geom.estouro_altura,
+                    "volumeOcupadoM3": geom.volume_ocupado_m3,
                     "empilhadoSobre": emp_c,
                 }
             }))
@@ -4958,10 +5117,12 @@ pub async fn mover_alocacao(
             let orig = sqlx::query(
                 "SELECT a.id, a.posicao_id, a.produto_codigo, a.fileiras_largura, a.camadas_altura, a.fixado, a.observacoes, \
                         COALESCE(a.orientacao_modo, 'auto') AS orientacao_modo, \
-                        p.codigo AS pos_codigo, prod.descricao AS prod_desc \
+                        p.codigo AS pos_codigo, prod.descricao AS prod_desc, \
+                        COALESCE(epc.qtde_cx_manual, prod.qtde_cx) AS qtde_cx \
                  FROM expedicao_alocacoes a \
                  JOIN expedicao_posicoes p ON p.id = a.posicao_id \
                  JOIN produtos prod ON prod.codigo = a.produto_codigo \
+                 LEFT JOIN expedicao_produto_caixa epc ON epc.produto_codigo = a.produto_codigo \
                  WHERE a.id = $1 FOR UPDATE OF a",
             )
             .bind(&aloc_c)
@@ -4976,33 +5137,23 @@ pub async fn mover_alocacao(
             let orig_pos_cod: String = orig.get("pos_codigo");
             let prod_cod: String = orig.get("produto_codigo");
             let prod_desc: String = orig.get("prod_desc");
+            let qtde_cx: Option<i32> = orig.get::<Option<i32>, _>("qtde_cx").filter(|&q| q > 0);
             let orig_fil: i32 = orig.get("fileiras_largura");
             let orig_cam: i32 = orig.get("camadas_altura");
             let orig_fixado: bool = orig.get("fixado");
             let orig_obs: Option<String> = orig.get("observacoes");
             let orig_ori: String = orig.get("orientacao_modo");
 
-            let dest = sqlx::query(
-                "SELECT id, codigo, altura_cm FROM expedicao_posicoes WHERE id = $1",
-            )
-            .bind(&dest_c)
-            .fetch_optional(&mut **tx)
-            .await?
-            .ok_or_else(|| ErroApi::nao_encontrado("Posição de destino não encontrada."))?;
-            let dest_cod: String = dest.get("codigo");
-            let dest_altura: f64 = dest.get("altura_cm");
+            let Some((dest_pos, dest_folga)) = carregar_posicao_e_folga_tx(&mut **tx, &dest_c).await?
+            else {
+                return Err(ErroApi::nao_encontrado("Posição de destino não encontrada."));
+            };
+            let dest_cod = dest_pos.codigo.clone();
+            let dest_altura = dest_pos.altura_cm;
 
             let caixas_map =
                 carregar_mapa_caixas_produtos_tx(&mut **tx, std::slice::from_ref(&prod_cod)).await?;
             let cx_opt = caixas_map.get(&prod_cod);
-            let ori_norm = normalizar_orientacao_modo(Some(&orig_ori));
-            let ori_efetiva = if (ori_norm == "amarracao" || ori_norm == "rotacionado")
-                && cx_opt.is_some_and(|c| !c.pode_girar)
-            {
-                "normal".to_string()
-            } else {
-                ori_norm
-            };
             let fileiras = fil_opt.unwrap_or(orig_fil);
             if fileiras < 1 {
                 return Err(ErroApi::invalido(
@@ -5016,8 +5167,8 @@ pub async fn mover_alocacao(
                 orig_cam,
             );
 
-            let existente_dest: Option<(String, i32)> = sqlx::query_as(
-                "SELECT id, fileiras_largura FROM expedicao_alocacoes \
+            let existente_dest: Option<(String, i32, Option<String>)> = sqlx::query_as(
+                "SELECT id, fileiras_largura, empilhado_sobre FROM expedicao_alocacoes \
                  WHERE posicao_id = $1 AND produto_codigo = $2 FOR UPDATE",
             )
             .bind(&dest_c)
@@ -5025,20 +5176,38 @@ pub async fn mover_alocacao(
             .fetch_optional(&mut **tx)
             .await?;
 
-            let dest_aloc_id = if let Some((id_ex, fil_ex)) = &existente_dest {
-                let soma_fil = fil_ex + fileiras;
-                if soma_fil < 1 {
-                    return Err(ErroApi::invalido(
-                        "O item deve manter pelo menos 1 fileira de frente (fileiras na largura >= 1).",
-                    ));
-                }
+            let fileiras_finais = existente_dest
+                .as_ref()
+                .map(|(_, f, _)| f + fileiras)
+                .unwrap_or(fileiras);
+            if fileiras_finais < 1 {
+                return Err(ErroApi::invalido(
+                    "O item deve manter pelo menos 1 fileira de frente (fileiras na largura >= 1).",
+                ));
+            }
+            let dest_emp_sobre = existente_dest.as_ref().and_then(|(_, _, e)| e.as_deref());
+            let geom = resolver_geometria_alocacao_tx(
+                &mut **tx,
+                &dest_pos,
+                dest_folga,
+                &prod_cod,
+                cx_opt,
+                fileiras_finais,
+                camadas,
+                qtde_cx,
+                &orig_ori,
+                dest_emp_sobre,
+            )
+            .await?;
+
+            let dest_aloc_id = if let Some((id_ex, _, _)) = &existente_dest {
                 sqlx::query(
                     "UPDATE expedicao_alocacoes SET fileiras_largura = $2, camadas_altura = $3, orientacao_modo = $4, updated_at = NOW() WHERE id = $1",
                 )
                 .bind(id_ex)
-                .bind(soma_fil)
+                .bind(fileiras_finais)
                 .bind(camadas)
-                .bind(&ori_efetiva)
+                .bind(&geom.modo_aplicado)
                 .execute(&mut **tx)
                 .await?;
                 id_ex.clone()
@@ -5052,11 +5221,11 @@ pub async fn mover_alocacao(
                 .bind(&novo_id)
                 .bind(&dest_c)
                 .bind(&prod_cod)
-                .bind(fileiras)
+                .bind(fileiras_finais)
                 .bind(camadas)
                 .bind(orig_fixado)
                 .bind(&orig_obs)
-                .bind(&ori_efetiva)
+                .bind(&geom.modo_aplicado)
                 .execute(&mut **tx)
                 .await?;
                 novo_id
@@ -5086,9 +5255,23 @@ pub async fn mover_alocacao(
                 "produtoCodigo": prod_cod,
                 "produtoDescricao": prod_desc,
                 "copiar": copiar,
-                "fileirasLargura": existente_dest.as_ref().map(|(_, f)| f + fileiras).unwrap_or(fileiras),
+                "fileirasLargura": fileiras_finais,
                 "camadasAltura": camadas,
-                "orientacaoModo": ori_efetiva,
+                "orientacaoModo": geom.modo_aplicado,
+                "modoPedido": geom.modo_pedido,
+                "modoAplicado": geom.modo_aplicado,
+                "motivoAplicacao": geom.motivo_aplicacao,
+                "orientacaoEfetiva": geom.orientacao_efetiva,
+                "amarrado": geom.amarrado,
+                "paleteInteiro": geom.palete_inteiro,
+                "caixasComprimento": geom.caixas_comp,
+                "maxCamadas": geom.max_cam,
+                "totalCaixas": geom.total_caixas,
+                "totalUnidades": geom.total_unidades,
+                "larguraOcupadaCm": geom.largura_ocupada_cm,
+                "alturaOcupadaCm": geom.altura_ocupada_cm,
+                "estouroAltura": geom.estouro_altura,
+                "volumeOcupadoM3": geom.volume_ocupado_m3,
                 "somadoNoDestino": existente_dest.is_some(),
             }))
         })
@@ -6752,6 +6935,89 @@ mod validacao_numerica_tests {
         assert_eq!(alerta_multi.produto_codigo, None);
         assert_eq!(alerta_multi.produto_descricao, None);
     }
+
+    #[test]
+    fn loop24_cx_132_1x2_amarracao_rebaixo_canonico_normal_sem_amarrar() {
+        let pos = Posicao {
+            id: "est_l24:A1".into(),
+            estrutura_id: "est_l24".into(),
+            codigo: "A1".into(),
+            coluna: "A".into(),
+            coluna_ordem: 1,
+            nivel: 1,
+            andar: 1,
+            lado: 1,
+            papel: "picking".into(),
+            largura_cm: 100.0,
+            comprimento_cm: 120.0,
+            altura_cm: 74.1,
+            ativo: true,
+            observacoes: None,
+            tipo_ocupacao: "padrao".into(),
+            ocupacao_manual_pct: None,
+            etiqueta_livre: None,
+            reserva_motivo: None,
+            reserva_ate: None,
+            compartilhado_fracionado: false,
+            altura_medida: true,
+            linhas_permitidas: vec![],
+        };
+        let cx_132 = Caixa {
+            id: "cx_132".into(),
+            codigo: "CX132".into(),
+            nome: "Caixa 132".into(),
+            altura_cm: 17.6,
+            comprimento_cm: 26.4,
+            largura_cm: 26.4,
+            empilhamento_max: 4,
+            insumo_erp_codigo: None,
+            pode_girar: true,
+            peso_bruto_kg: None,
+            peso_tara_kg: None,
+            ativo: true,
+            observacoes: None,
+            cadastro_incompleto: false,
+            campos_pendentes: vec![],
+        };
+
+        let g_salva = resolver_geometria_leitura(
+            &pos,
+            Some(&cx_132),
+            1,
+            2,
+            Some(12),
+            0.0,
+            "amarracao",
+            true,
+            FOLGA_LARGURA_PALETE_PADRAO_CM,
+        );
+        assert_eq!(g_salva.modo_aplicado, "normal");
+        assert!(!g_salva.amarrado);
+        assert_eq!(g_salva.orientacao_efetiva, "normal");
+        let motivo_salva_low = g_salva.motivo_aplicacao.to_lowercase();
+        assert!(
+            motivo_salva_low.contains("1 fileira") || motivo_salva_low.contains("quadrada"),
+            "motivo inesperado: {}",
+            g_salva.motivo_aplicacao
+        );
+
+        let g_leitura = resolver_geometria_leitura(
+            &pos,
+            Some(&cx_132),
+            1,
+            2,
+            Some(12),
+            0.0,
+            &g_salva.modo_aplicado,
+            true,
+            FOLGA_LARGURA_PALETE_PADRAO_CM,
+        );
+        assert_eq!(g_leitura.modo_aplicado, "normal");
+        assert!(!g_leitura.amarrado);
+        assert_eq!(g_leitura.orientacao_efetiva, "normal");
+        assert_eq!(g_leitura.total_caixas, g_salva.total_caixas);
+        assert!(!g_leitura.motivo_aplicacao.trim().is_empty());
+    }
 }
 
 #[cfg(test)]
@@ -7352,6 +7618,217 @@ mod loop7_batch_tests {
             .execute(&pool)
             .await;
         let _ = sqlx::query("DELETE FROM produtos WHERE codigo IN ('L7.B1', 'L7.B2', 'L7.B3')")
+            .execute(&pool)
+            .await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requer PostgreSQL de teste (NEXUS_TEST_DATABASE_URL)"]
+    async fn loop24_salvar_e_mover_alocacao_paridade_amarracao_cx132_com_painel() {
+        let pool = setup_pool_loop7().await;
+        let ctx = ctx_loop7();
+        let est_id = "est_l24_paridade";
+        let pos_alta_id = "l24_p_alta";
+        let pos_baixa_id = "l24_p_baixa";
+        let prod_cod = "L24.CX132";
+        let caixa_id = "cx_132_l24";
+
+        let _ = sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_produto_caixa WHERE produto_codigo = $1")
+            .bind(prod_cod)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_caixas WHERE id = $1")
+            .bind(caixa_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM produtos WHERE codigo = $1")
+            .bind(prod_cod)
+            .execute(&pool)
+            .await;
+
+        sqlx::query(
+            "INSERT INTO expedicao_estruturas (id, nome, estrado_largura_cm, estrado_comprimento_cm, folga_largura_palete_cm, ordem, ativo) \
+             VALUES ($1, 'Est Paridade L24', 100.0, 120.0, 5.0, 96, TRUE)",
+        )
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_posicoes (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, ativo) \
+             VALUES ($1, $3, 'A1', 'A', 1, 1, 1, 1, 'picking', 100.0, 120.0, 74.1, TRUE), \
+                    ($2, $3, 'A2', 'A', 1, 2, 2, 1, 'picking', 100.0, 120.0, 30.0, TRUE)",
+        )
+        .bind(pos_alta_id)
+        .bind(pos_baixa_id)
+        .bind(est_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO produtos (codigo, descricao, linha_prefix, qtde_cx) VALUES ($1, 'Prod CX 132 L24', '1', 12)",
+        )
+        .bind(prod_cod)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_caixas (id, codigo, nome, altura_cm, comprimento_cm, largura_cm, empilhamento_max, pode_girar, ativo) \
+             VALUES ($1, 'CX132L24', 'Caixa 132', 17.6, 26.4, 26.4, 4, TRUE, TRUE)",
+        )
+        .bind(caixa_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO expedicao_produto_caixa (produto_codigo, caixa_id, updated_at) VALUES ($1, $2, NOW())",
+        )
+        .bind(prod_cod)
+        .bind(caixa_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // 1) cx_132 em 1x2 pedindo "amarracao" deve salvar e retornar modo_aplicado="normal", amarrado=false
+        let r_1x2 = salvar_alocacao(
+            &pool,
+            &ctx,
+            AlocacaoUpsertInput {
+                posicao_id: pos_alta_id.into(),
+                produto_codigo: prod_cod.into(),
+                fileiras_largura: 1,
+                camadas_altura: 2,
+                fixado: Some(true),
+                observacoes: None,
+                orientacao_modo: Some("amarracao".into()),
+                empilhado_sobre: None,
+            },
+            true,
+        )
+        .await
+        .expect("salvar_alocacao 1x2");
+        assert_eq!(r_1x2.resultado["modoPedido"], "amarracao");
+        assert_eq!(r_1x2.resultado["modoAplicado"], "normal");
+        assert_eq!(r_1x2.resultado["amarrado"], false);
+        assert_eq!(r_1x2.resultado["orientacaoEfetiva"], "normal");
+        assert_eq!(r_1x2.resultado["depois"]["orientacaoModo"], "normal");
+        let motivo_1x2 = r_1x2.resultado["motivoAplicacao"].as_str().unwrap_or("").to_lowercase();
+        assert!(
+            motivo_1x2.contains("1 fileira") || motivo_1x2.contains("quadrada"),
+            "motivo inesperado: {motivo_1x2}"
+        );
+
+        let painel_1x2 = carregar_painel(
+            &pool,
+            &PainelQuery {
+                estrutura_id: Some(est_id.into()),
+                janela_meses: None,
+                meta_meses: None,
+                usar_meta_linha: None,
+                incluir_inativos: Some(true),
+            },
+        )
+        .await
+        .expect("carregar_painel apos 1x2");
+        let item_1x2 = painel_1x2
+            .posicoes
+            .iter()
+            .flat_map(|p| p.itens.iter())
+            .find(|i| i.produto_codigo == prod_cod && i.posicao_id == pos_alta_id)
+            .expect("item 1x2 no painel");
+        assert_eq!(item_1x2.modo_aplicado, "normal");
+        assert!(!item_1x2.amarrado);
+        assert_eq!(item_1x2.orientacao_efetiva, "normal");
+        assert!(!item_1x2.motivo_aplicacao.trim().is_empty());
+        assert_eq!(item_1x2.total_caixas, r_1x2.resultado["totalCaixas"].as_i64().unwrap() as i32);
+
+        // 2) cx_132 em 3x2 (palete inteiro) pedindo "amarracao" amarra, e ao mover para vão baixo (1 camada) rebaixa para normal
+        let r_3x2 = salvar_alocacao(
+            &pool,
+            &ctx,
+            AlocacaoUpsertInput {
+                posicao_id: pos_alta_id.into(),
+                produto_codigo: prod_cod.into(),
+                fileiras_largura: 3,
+                camadas_altura: 2,
+                fixado: Some(true),
+                observacoes: None,
+                orientacao_modo: Some("amarracao".into()),
+                empilhado_sobre: None,
+            },
+            true,
+        )
+        .await
+        .expect("salvar_alocacao 3x2");
+        assert_eq!(r_3x2.resultado["modoAplicado"], "amarracao");
+        assert_eq!(r_3x2.resultado["amarrado"], true);
+
+        let aloc_id = r_3x2.resultado["id"].as_str().unwrap().to_string();
+        let r_mov = mover_alocacao(
+            &pool,
+            &ctx,
+            MoverAlocacaoInput {
+                alocacao_id: aloc_id,
+                destino_posicao_id: pos_baixa_id.into(),
+                copiar: false,
+                fileiras_largura: None,
+                camadas_altura: None,
+            },
+            true,
+        )
+        .await
+        .expect("mover_alocacao para vao baixo");
+        assert_eq!(r_mov.resultado["camadasAltura"], 1);
+        assert_eq!(r_mov.resultado["modoAplicado"], "normal");
+        assert_eq!(r_mov.resultado["amarrado"], false);
+        assert_eq!(r_mov.resultado["orientacaoModo"], "normal");
+        assert!(r_mov.resultado["motivoAplicacao"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .contains("camada única"));
+
+        let painel_mov = carregar_painel(
+            &pool,
+            &PainelQuery {
+                estrutura_id: Some(est_id.into()),
+                janela_meses: None,
+                meta_meses: None,
+                usar_meta_linha: None,
+                incluir_inativos: Some(true),
+            },
+        )
+        .await
+        .expect("carregar_painel apos mover");
+        let item_mov = painel_mov
+            .posicoes
+            .iter()
+            .flat_map(|p| p.itens.iter())
+            .find(|i| i.produto_codigo == prod_cod && i.posicao_id == pos_baixa_id)
+            .expect("item movido no painel");
+        assert_eq!(item_mov.modo_aplicado, "normal");
+        assert!(!item_mov.amarrado);
+        assert_eq!(item_mov.orientacao_efetiva, "normal");
+        assert_eq!(item_mov.total_caixas, r_mov.resultado["totalCaixas"].as_i64().unwrap() as i32);
+
+        let _ = sqlx::query("DELETE FROM expedicao_estruturas WHERE id = $1")
+            .bind(est_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_produto_caixa WHERE produto_codigo = $1")
+            .bind(prod_cod)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM expedicao_caixas WHERE id = $1")
+            .bind(caixa_id)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM produtos WHERE codigo = $1")
+            .bind(prod_cod)
             .execute(&pool)
             .await;
     }
