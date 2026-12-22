@@ -10,6 +10,8 @@ use super::models::{
 
 const EPS: f64 = 1e-6;
 pub const FOLGA_LARGURA_PALETE_PADRAO_CM: f64 = 5.0;
+pub const MIN_APOIO_AMARRACAO: f64 = 0.80;
+pub const MIN_CRUZAMENTO_JUNTA: f64 = 0.12;
 
 /// Largura útil disponível no palete/vão descontando a folga operacional lateral/manuseio.
 /// Em paletes de 100 cm com folga padrão de 5 cm, retorna 95 cm úteis.
@@ -220,8 +222,8 @@ fn verificar_apoio_camada(base: &[Rect2d], topo: &[Rect2d], min_apoio: f64) -> b
     let base_max_y = base.iter().map(|r| r.y + r.h).fold(f64::NEG_INFINITY, f64::max);
 
     for t in topo {
-        let balanco_x = (t.w * 0.25).max(1.5);
-        let balanco_y = (t.h * 0.25).max(1.5);
+        let balanco_x = t.w * 0.20 + 0.05;
+        let balanco_y = t.h * 0.20 + 0.05;
         if t.x < base_min_x - balanco_x
             || t.x + t.w > base_max_x + balanco_x
             || t.y < base_min_y - balanco_y
@@ -250,6 +252,43 @@ fn verificar_apoio_camada(base: &[Rect2d], topo: &[Rect2d], min_apoio: f64) -> b
         }
     }
     true
+}
+
+/// Verifica se a amarração realmente cruza juntas entre camadas (pelo menos 50% das caixas
+/// apoiam em ≥ 2 caixas distintas da camada adjacente, cada uma com ≥ 12% da área).
+fn cruza_juntas_reais(base: &[Rect2d], topo: &[Rect2d]) -> bool {
+    if base.len() < 2 || topo.len() < 2 {
+        return false;
+    }
+    let conta_cruzando = |upper: &[Rect2d], lower: &[Rect2d]| -> bool {
+        let mut bridged = 0usize;
+        for t in upper {
+            let area_t = t.w * t.h;
+            if area_t <= EPS {
+                continue;
+            }
+            let mut touches = 0usize;
+            for b in lower {
+                let ix = (t.x + t.w).min(b.x + b.w) - t.x.max(b.x);
+                if ix <= 0.0 {
+                    continue;
+                }
+                let iy = (t.y + t.h).min(b.y + b.h) - t.y.max(b.y);
+                if iy <= 0.0 {
+                    continue;
+                }
+                if (ix * iy) >= area_t * MIN_CRUZAMENTO_JUNTA - EPS {
+                    touches += 1;
+                }
+            }
+            if touches >= 2 {
+                bridged += 1;
+            }
+        }
+        let min_bridged = ((upper.len() as f64) * 0.5).ceil().max(1.0) as usize;
+        bridged >= min_bridged
+    };
+    conta_cruzando(topo, base) && conta_cruzando(base, topo)
 }
 
 fn espelhar_eixo_rect(
@@ -298,7 +337,7 @@ fn retangulos_sobrepostos(rects: &[Rect2d]) -> bool {
 }
 
 fn apoio_espelhado_retangulos(rects: &[Rect2d]) -> bool {
-    if rects.is_empty() {
+    if rects.len() < 2 {
         return false;
     }
     let min_x = rects.iter().map(|r| r.x).fold(f64::INFINITY, f64::min);
@@ -311,8 +350,9 @@ fn apoio_espelhado_retangulos(rects: &[Rect2d]) -> bool {
     for &(mx, my) in &[(true, false), (false, true), (true, true)] {
         let par = espelhar_eixo_rect(rects, min_x, max_x, min_y, max_y, mx, my);
         if layouts_diferentes(rects, &par)
-            && verificar_apoio_camada(rects, &par, 0.75)
-            && verificar_apoio_camada(&par, rects, 0.75)
+            && verificar_apoio_camada(rects, &par, MIN_APOIO_AMARRACAO)
+            && verificar_apoio_camada(&par, rects, MIN_APOIO_AMARRACAO)
+            && cruza_juntas_reais(rects, &par)
         {
             return true;
         }
@@ -360,7 +400,7 @@ fn centralizar_grade_sobre(
 }
 
 /// Gerador 1: faixas verticais (k colunas 0° + restante 90°, centralizadas em Y).
-fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 {
+fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm: i32) -> i32 {
     if !larg_disp.is_finite()
         || !prof_vao.is_finite()
         || !cx.largura_cm.is_finite()
@@ -370,6 +410,9 @@ fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> 
         || cx.largura_cm <= EPS
         || cx.comprimento_cm <= EPS
     {
+        return 0;
+    }
+    if (cx.comprimento_cm - cx.largura_cm).abs() < 0.5 {
         return 0;
     }
     let max_nx_n = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
@@ -383,6 +426,7 @@ fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> 
     let max_d = d_n.max(d_r);
     let dy_n = ((max_d - d_n) / 2.0).max(0.0);
     let dy_r = ((max_d - d_r) / 2.0).max(0.0);
+    let min_qtd = ((cap_norm.max(1) as f64) * 0.75).floor().max(2.0) as i32;
 
     let mut best = 0;
     for nx_n in 1..max_nx_n {
@@ -393,15 +437,16 @@ fn melhor_lastro_faixas_verticais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> 
         }
         let mut rects = grade_rects(nx_n, ny_n, cx.largura_cm, cx.comprimento_cm, 0.0, dy_n);
         rects.extend(grade_rects(nx_r, ny_r, cx.comprimento_cm, cx.largura_cm, x_base, dy_r));
-        if apoio_espelhado_retangulos(&rects) {
-            best = best.max(rects.len() as i32);
+        let qtd = rects.len() as i32;
+        if qtd >= min_qtd && apoio_espelhado_retangulos(&rects) {
+            best = best.max(qtd);
         }
     }
     best
 }
 
 /// Gerador 2: faixas horizontais (k fileiras 0° + restante 90°, centralizadas em X).
-fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 {
+fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm: i32) -> i32 {
     if !larg_disp.is_finite()
         || !prof_vao.is_finite()
         || !cx.largura_cm.is_finite()
@@ -411,6 +456,9 @@ fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -
         || cx.largura_cm <= EPS
         || cx.comprimento_cm <= EPS
     {
+        return 0;
+    }
+    if (cx.comprimento_cm - cx.largura_cm).abs() < 0.5 {
         return 0;
     }
     let nx_n = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
@@ -424,6 +472,7 @@ fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -
     let max_w = w_n.max(w_r);
     let dx_n = ((max_w - w_n) / 2.0).max(0.0);
     let dx_r = ((max_w - w_r) / 2.0).max(0.0);
+    let min_qtd = ((cap_norm.max(1) as f64) * 0.75).floor().max(2.0) as i32;
 
     let mut best = 0;
     for ny_n in 1..max_ny_n {
@@ -434,15 +483,16 @@ fn melhor_lastro_faixas_horizontais(larg_disp: f64, prof_vao: f64, cx: &Caixa) -
         }
         let mut rects = grade_rects(nx_n, ny_n, cx.largura_cm, cx.comprimento_cm, dx_n, 0.0);
         rects.extend(grade_rects(nx_r, ny_r, cx.comprimento_cm, cx.largura_cm, dx_r, y_base));
-        if apoio_espelhado_retangulos(&rects) {
-            best = best.max(rects.len() as i32);
+        let qtd = rects.len() as i32;
+        if qtd >= min_qtd && apoio_espelhado_retangulos(&rects) {
+            best = best.max(qtd);
         }
     }
     best
 }
 
 /// Gerador 3: alternância clássica camada ímpar 0° × camada par 90° para caixas retangulares.
-fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 {
+fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm: i32) -> i32 {
     if !larg_disp.is_finite()
         || !prof_vao.is_finite()
         || !cx.largura_cm.is_finite()
@@ -454,7 +504,7 @@ fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 
     {
         return 0;
     }
-    if (cx.comprimento_cm - cx.largura_cm).abs() <= 0.5 {
+    if (cx.comprimento_cm - cx.largura_cm).abs() < 0.5 {
         return 0;
     }
     let nx_n = ((larg_disp + EPS) / cx.largura_cm).floor() as i32;
@@ -465,16 +515,30 @@ fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 
         return 0;
     }
     let cap_alt = nx_n.saturating_mul(ny_n).min(nx_r.saturating_mul(ny_r));
+    let min_qtd = ((cap_norm.max(1) as f64) * 0.75).floor().max(2.0) as i32;
+    if cap_alt < min_qtd {
+        return 0;
+    }
     let norm_rects = grade_rects(nx_n, ny_n, cx.largura_cm, cx.comprimento_cm, 0.0, 0.0);
     let rot_rects = grade_rects(nx_r, ny_r, cx.comprimento_cm, cx.largura_cm, 0.0, 0.0);
     let n_max_x = (nx_n as f64) * cx.largura_cm;
     let n_max_y = (ny_n as f64) * cx.comprimento_cm;
-    let Some(rot_cent) = centralizar_grade_sobre(&rot_rects, n_max_x, n_max_y, larg_disp, prof_vao)
+    let r_max_x = (nx_r as f64) * cx.comprimento_cm;
+    let r_max_y = (ny_r as f64) * cx.largura_cm;
+    let sh_w = n_max_x.max(r_max_x).min(larg_disp);
+    let sh_d = n_max_y.max(r_max_y).min(prof_vao);
+    let Some(norm_cent) = centralizar_grade_sobre(&norm_rects, sh_w, sh_d, larg_disp, prof_vao)
     else {
         return 0;
     };
-    if verificar_apoio_camada(&norm_rects, &rot_cent, 0.75)
-        && verificar_apoio_camada(&rot_cent, &norm_rects, 0.75)
+    let Some(rot_cent) = centralizar_grade_sobre(&rot_rects, sh_w, sh_d, larg_disp, prof_vao)
+    else {
+        return 0;
+    };
+    if layouts_diferentes(&norm_cent, &rot_cent)
+        && verificar_apoio_camada(&norm_cent, &rot_cent, MIN_APOIO_AMARRACAO)
+        && verificar_apoio_camada(&rot_cent, &norm_cent, MIN_APOIO_AMARRACAO)
+        && cruza_juntas_reais(&norm_cent, &rot_cent)
     {
         cap_alt
     } else {
@@ -482,7 +546,7 @@ fn melhor_lastro_alternado_90(larg_disp: f64, prof_vao: f64, cx: &Caixa) -> i32 
     }
 }
 
-/// Gerador 4: amarração por transpasse / tijolinho (brick-bond) para caixas quadradas ou faixas estreitas.
+/// Gerador 4: amarração por transpasse / tijolinho (brick-bond) para caixas quadradas ou blocos sem giro 90°.
 fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm: i32) -> i32 {
     if !larg_disp.is_finite()
         || !prof_vao.is_finite()
@@ -500,7 +564,11 @@ fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm:
     if max_nx <= 0 || max_ny <= 0 || max_nx > 500 || max_ny > 500 {
         return 0;
     }
-    let min_qtd = ((max_nx.saturating_mul(max_ny).max(cap_norm).max(1) as f64) * 0.75).floor().max(2.0);
+    let min_qtd = ((max_nx.saturating_mul(max_ny).max(cap_norm).max(1) as f64) * 0.85)
+        .ceil()
+        .max(2.0);
+    let min_dx = (cx.largura_cm * MIN_CRUZAMENTO_JUNTA).max(1.2);
+    let min_dy = (cx.comprimento_cm * MIN_CRUZAMENTO_JUNTA).max(1.2);
     let grades = [
         (max_nx, max_ny),
         (max_nx, (max_ny - 1).max(1)),
@@ -515,14 +583,20 @@ fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm:
         }
         let slack_x = larg_disp - (nx_use as f64) * cx.largura_cm;
         let slack_y = prof_vao - (ny_use as f64) * cx.comprimento_cm;
-        let dy_opt = (nx_use >= 2 && slack_y >= 3.0 - EPS).then(|| slack_y.min(cx.comprimento_cm * 0.22));
-        let dx_opt = (ny_use >= 2 && slack_x >= 3.0 - EPS).then(|| slack_x.min(cx.largura_cm * 0.22));
+        let dx_opt = (ny_use >= 2 && slack_x >= min_dx - EPS).then(|| slack_x.min(cx.largura_cm * 0.14));
+        let dy_opt = (nx_use >= 2 && slack_y >= min_dy - EPS).then(|| slack_y.min(cx.comprimento_cm * 0.14));
 
-        for &(dx_v, dy_v) in &[(None, dy_opt), (dx_opt, None), (dx_opt, dy_opt)] {
+        for &(dx_v, dy_v) in &[(dx_opt, None), (None, dy_opt)] {
             if dx_v.is_none() && dy_v.is_none() {
                 continue;
             }
             let (dx, dy) = (dx_v.unwrap_or(0.0), dy_v.unwrap_or(0.0));
+            if dx > 0.0 && dx < min_dx - EPS {
+                continue;
+            }
+            if dy > 0.0 && dy < min_dy - EPS {
+                continue;
+            }
             let mut rects = Vec::with_capacity(total_grade as usize);
             for ix in 0..nx_use {
                 for iy in 0..ny_use {
@@ -547,9 +621,9 @@ fn melhor_lastro_transpasse(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm:
 }
 
 fn melhor_amarracao_lastro(larg_disp: f64, prof_vao: f64, cx: &Caixa, cap_norm: i32) -> (i32, bool) {
-    let best_rot = melhor_lastro_faixas_verticais(larg_disp, prof_vao, cx)
-        .max(melhor_lastro_faixas_horizontais(larg_disp, prof_vao, cx))
-        .max(melhor_lastro_alternado_90(larg_disp, prof_vao, cx));
+    let best_rot = melhor_lastro_faixas_verticais(larg_disp, prof_vao, cx, cap_norm)
+        .max(melhor_lastro_faixas_horizontais(larg_disp, prof_vao, cx, cap_norm))
+        .max(melhor_lastro_alternado_90(larg_disp, prof_vao, cx, cap_norm));
     if best_rot > 0 {
         return (best_rot, true);
     }
@@ -905,19 +979,25 @@ pub fn calcular_geometria_alocacao_com_modo_e_folga(
         "normal".to_string()
     };
     let motivo_aplicacao = if !cx.pode_girar && (modo_norm == "amarracao" || modo_norm == "rotacionado") {
-        format!("Solicitado {modo_norm}, mas caixa tem podeGirar=false; aplicado alinhado (normal)")
+        format!("Solicitado {modo_norm}, mas caixa não permite giro (podeGirar=false); aplicado alinhado (normal)")
     } else if modo_norm == "amarracao" && modo_aplicado != "amarracao" {
         if camadas_eff < 2 {
-            "Solicitada amarração, mas pilha tem menos de 2 camadas; aplicado normal".into()
+            "Camada única (< 2 camadas): amarração não aplicável; aplicado normal".into()
+        } else if (cx.comprimento_cm - cx.largura_cm).abs() < 0.5 {
+            "Caixa quadrada sem defasagem segura para cruzar juntas; aplicado normal".into()
+        } else if !palete_inteiro && fileiras_eff < 2 {
+            "Faixa de 1 fileira sem trava cruzada segura; aplicado normal".into()
         } else {
-            "Amarração sem ganho/apoio espelhado seguro neste vão; aplicado normal".into()
+            "Amarração sem apoio ≥ 80% ou trava cruzada real neste vão; aplicado normal".into()
         }
     } else if !cx.pode_girar {
-        "Caixa com podeGirar=false; alinhado normal".into()
+        "Caixa não permite giro (podeGirar=false); alinhado normal".into()
     } else if modo_aplicado == "amarracao" {
-        "Amarração espelhada ativa entre camadas".into()
+        "Amarração cruzada ativa entre camadas (apoio ≥ 80%)".into()
     } else if modo_aplicado == "rotacionado" {
         "Caixa girada 90° no estrado".into()
+    } else if camadas_eff < 2 {
+        "Camada única (1 camada): aplicado alinhado normal".into()
     } else {
         "Alinhado normal".into()
     };
@@ -2309,9 +2389,9 @@ fn escolher_melhor_encaixe_lastro(
                             modo_pedido: "amarracao".into(),
                             modo_aplicado: "amarracao".into(),
                             motivo_aplicacao: if pal_int_cand {
-                                "Amarração espelhada aplicada (apoio >= 75% entre camadas)".into()
+                                "Amarração espelhada aplicada (apoio >= 80% e trava cruzada entre camadas)".into()
                             } else {
-                                "Amarração aplicada em bloco parcial (apoio >= 75% entre camadas)".into()
+                                "Amarração aplicada em bloco parcial (apoio >= 80% e trava cruzada entre camadas)".into()
                             },
                             estabilidade_status: "amarrado".into(),
                             apoio_pct: Some(100.0),
@@ -2348,6 +2428,11 @@ fn escolher_melhor_encaixe_lastro(
                     continue;
                 }
                 let fil = (((qtd_desejada.max(1) as f64) / (comp as f64)).ceil() as i32).clamp(1, max_fil);
+                let motivo = if max_fil < 2 {
+                    "Espaço residual estreito: limitado a 1 camada plana para evitar pilha sem amarração"
+                } else {
+                    "Sem amarração segura (apoio ≥ 80% / trava cruzada): limitado a 1 camada plana"
+                };
                 opcoes.push(montar_opcao_plana(
                     ori,
                     cx,
@@ -2357,7 +2442,7 @@ fn escolher_melhor_encaixe_lastro(
                     d_cx,
                     livre_cm,
                     "amarracao",
-                    "Espaço residual estreito: limitado a 1 camada plana para evitar pilha sem amarração".into(),
+                    motivo.into(),
                 ));
             }
         }
@@ -7200,5 +7285,94 @@ mod tests {
         // A3 tem ["coloracao"] próprio -> aceita Coloração mesmo a estrutura sendo ["2"]
         assert_eq!(por_cod.get("1.34.001"), Some(&"A3"));
         assert!(!por_cod.contains_key("1.01.001"));
+    }
+
+    #[test]
+    fn loop22_amarracao_fisica_caixas_reais_e_rejeicoes_seguras() {
+        let cx29 = caixa_exemplo("cx_29", 20.0, 23.0, 15.0, 4);
+        let cx24 = caixa_exemplo("cx_24", 24.7, 26.8, 15.8, 4);
+        let cx132 = caixa_exemplo("cx_132", 17.6, 26.4, 26.4, 4);
+        let cx19 = caixa_exemplo("cx_19", 29.0, 36.0, 26.0, 4);
+        let mut cx_fix = caixa_exemplo("cx_fix", 20.0, 23.0, 15.0, 4);
+        cx_fix.pode_girar = false;
+        let cx_quase_quad = caixa_exemplo("cx_qq", 20.0, 26.3, 26.0, 4);
+        let cx_faixa_fake = caixa_exemplo("cx_ff", 20.0, 32.0, 30.0, 4);
+
+        let pos_vao = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let pos_baixo = pos_exemplo("A0", 1, 1, "picking", 35.0);
+
+        // 1) Caixas retangulares reais com 2+ camadas e pode_girar=true DEVEM amarrar
+        let g_29 = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_vao, Some(&cx29), 6, 3, Some(12), 10.0, "auto", true, 5.0,
+        );
+        assert!(g_29.amarrado && g_29.modo_aplicado == "amarracao");
+        assert_eq!(g_29.total_caixas, 93); // 31/lastro * 3 camadas
+
+        let g_24 = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_vao, Some(&cx24), 6, 3, Some(12), 10.0, "auto", true, 5.0,
+        );
+        assert!(g_24.amarrado && g_24.modo_aplicado == "amarracao");
+        assert_eq!(g_24.total_caixas, 69); // 23/lastro * 3 camadas
+
+        let g_19 = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_vao, Some(&cx19), 3, 2, Some(6), 10.0, "auto", true, 5.0,
+        );
+        assert!(g_19.amarrado && g_19.modo_aplicado == "amarracao");
+        assert_eq!(g_19.total_caixas, 20); // 10/lastro * 2 camadas
+
+        // 2) Camada única (camadas == 1) NUNCA marca amarrado = true
+        let g_1cam = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_baixo, Some(&cx19), 3, 1, Some(6), 10.0, "amarracao", true, 5.0,
+        );
+        assert!(!g_1cam.amarrado);
+        assert_eq!(g_1cam.modo_aplicado, "normal");
+        assert!(g_1cam.motivo_aplicacao.to_lowercase().contains("camada única"));
+
+        // 3) pode_girar = false NUNCA gira nem amarra
+        let g_fix = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_vao, Some(&cx_fix), 6, 3, Some(12), 10.0, "amarracao", true, 5.0,
+        );
+        assert!(!g_fix.amarrado);
+        assert_eq!(g_fix.modo_aplicado, "normal");
+        assert!(g_fix.motivo_aplicacao.contains("não permite giro"));
+
+        // 4) Caixa quadrada cx_132: amarra por transpasse seguro quando há folga (95x120),
+        //    mas rejeita quando é faixa 1xN (28x120) ou sem folga segura (53x53)
+        let l_132_ok = calcular_melhor_lastro_faixa(95.0, 120.0, &cx132, 3, "amarracao", true);
+        assert!(l_132_ok.amarrado);
+        assert_eq!(l_132_ok.caixas_por_lastro, 12);
+
+        let l_132_1fil = calcular_melhor_lastro_faixa(28.0, 120.0, &cx132, 1, "amarracao", true);
+        assert!(!l_132_1fil.amarrado);
+        assert_eq!(l_132_1fil.orientacao_efetiva, "normal");
+
+        let pos_quad_apertado = Posicao {
+            largura_cm: 53.0,
+            comprimento_cm: 53.0,
+            ..pos_vao.clone()
+        };
+        let g_132_apertado = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_quad_apertado, Some(&cx132), 2, 3, Some(6), 10.0, "amarracao", true, 0.0,
+        );
+        assert!(!g_132_apertado.amarrado);
+        assert_eq!(g_132_apertado.modo_aplicado, "normal");
+        assert!(g_132_apertado.motivo_aplicacao.to_lowercase().contains("quadrada"));
+
+        // 5) Caixa quase quadrada (26.0 x 26.3) sem folga para transpasse seguro -> normal (não finge giro 90°)
+        let pos_qq = Posicao {
+            largura_cm: 79.0,
+            comprimento_cm: 106.0,
+            ..pos_vao.clone()
+        };
+        let g_qq = calcular_geometria_alocacao_com_modo_e_folga(
+            &pos_qq, Some(&cx_quase_quad), 3, 3, Some(12), 10.0, "amarracao", true, 0.0,
+        );
+        assert!(!g_qq.amarrado);
+        assert_eq!(g_qq.modo_aplicado, "normal");
+
+        // 6) Faixa 1xN com diferença mínima (30x32 em 40x120) sem trava cruzada real -> não amarra
+        let l_1xn_fake = calcular_melhor_lastro_faixa(40.0, 120.0, &cx_faixa_fake, 1, "amarracao", true);
+        assert!(!l_1xn_fake.amarrado);
+        assert_eq!(l_1xn_fake.orientacao_efetiva, "normal");
     }
 }

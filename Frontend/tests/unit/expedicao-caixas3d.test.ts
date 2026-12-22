@@ -1248,3 +1248,112 @@ test('caixas3d protege funções puras contra NaN, Infinity e divisão por zero'
   assert.equal(resumoVao.pctMisto, 50);
   assert.ok(Number.isFinite(resumoVao.alturaMistoCm));
 });
+
+test('loop22: gerarCaixasItem3d nunca amarra 1 camada, caixa quase quadrada sem folga ou podeGirar=false', () => {
+  // 1) 1 camada por altura (nz = 1) -> amarrado = false
+  const umaCamada = gerarCaixasItem3d({
+    xStart: 0,
+    yStart: 0,
+    zBase: 11,
+    maxWidthCm: 100,
+    slotDepthCm: 120,
+    maxHeightCm: 35,
+    fileirasLargura: 3,
+    caixasComprimento: 3,
+    camadasAltura: 1,
+    larguraOcupadaCm: 100,
+    alturaOcupadaCm: 29,
+    caixaLarguraCm: 26,
+    caixaComprimentoCm: 36,
+    caixaAlturaCm: 29,
+    qtdCaixasAlvo: 10,
+    dirSign: 1,
+    modoDetalhe: 'foco',
+    usarAmarracao: true,
+    podeGirar: true,
+    aplicarCulling: false,
+  });
+  assert.equal(umaCamada.amarrado, false);
+
+  // 2) Quantidade alvo cabe na 1ª camada (sem 2ª camada física) -> amarrado = false
+  const soPrimeiraCamada = gerarCaixasItem3d({
+    xStart: 0,
+    yStart: 0,
+    zBase: 11,
+    maxWidthCm: 95,
+    slotDepthCm: 120,
+    maxHeightCm: 74,
+    fileirasLargura: 6,
+    caixasComprimento: 5,
+    camadasAltura: 3,
+    larguraOcupadaCm: 95,
+    alturaOcupadaCm: 60,
+    caixaLarguraCm: 15,
+    caixaComprimentoCm: 23,
+    caixaAlturaCm: 20,
+    qtdCaixasAlvo: 12,
+    dirSign: 1,
+    modoDetalhe: 'foco',
+    usarAmarracao: true,
+    podeGirar: true,
+    aplicarCulling: false,
+  });
+  assert.equal(soPrimeiraCamada.amarrado, false);
+
+  // 3) Caixa quase quadrada 26.0 x 26.3 sem folga (79x106) -> amarrado = false
+  const quaseQuad = gerarCaixasItem3d({
+    xStart: 0,
+    yStart: 0,
+    zBase: 11,
+    maxWidthCm: 79,
+    slotDepthCm: 106,
+    maxHeightCm: 74,
+    fileirasLargura: 3,
+    caixasComprimento: 4,
+    camadasAltura: 3,
+    larguraOcupadaCm: 79,
+    alturaOcupadaCm: 60,
+    caixaLarguraCm: 26.0,
+    caixaComprimentoCm: 26.3,
+    caixaAlturaCm: 20,
+    qtdCaixasAlvo: 36,
+    dirSign: 1,
+    modoDetalhe: 'foco',
+    usarAmarracao: true,
+    podeGirar: true,
+    aplicarCulling: false,
+  });
+  assert.equal(quaseQuad.amarrado, false);
+
+  // 4) Backend rejeitou amarração (modoPedido=amarracao, modoAplicado=normal) -> 3D segue paridade
+  const itemRejeitado = makeItem({
+    id: 'al-rej',
+    fileirasLargura: 2,
+    caixasComprimento: 2,
+    camadasAltura: 3,
+    caixaLarguraCm: 26.4,
+    caixaComprimentoCm: 26.4,
+    caixaAlturaCm: 17.6,
+    larguraOcupadaCm: 52.8,
+    alturaOcupadaCm: 52.8,
+    totalCaixas: 12,
+    orientacaoModo: 'amarracao',
+    modoPedido: 'amarracao',
+    modoAplicado: 'normal',
+    amarrado: false,
+  });
+  const posRej = makePos('p-rej', 'R1', 'picking', 1, [itemRejeitado]);
+  posRej.larguraCm = 53;
+  posRej.comprimentoCm = 53;
+  const saldos = distribuirEstoquePorAlocacao([posRej], new Map());
+  const layoutRej = gerarLayoutVao3d({
+    posicao: posRej,
+    saldos,
+    caixaPorId: new Map(),
+    modoQtd: 'capacidade',
+    usarAmarracao: true,
+    aplicarCulling: false,
+    dirSign: 1,
+  });
+  assert.equal(layoutRej.itens[0].amarrado, false);
+});

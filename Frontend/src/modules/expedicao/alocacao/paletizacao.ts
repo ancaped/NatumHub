@@ -78,6 +78,8 @@ export interface PlantaVaoResultado {
 }
 
 const EPS = 1e-6;
+export const MIN_APOIO_AMARRACAO = 0.8;
+export const MIN_CRUZAMENTO_JUNTA = 0.12;
 
 function arred(n: number): number {
   return Number(n.toFixed(3));
@@ -116,7 +118,7 @@ function caixasSobrepostas(caixas: CaixaNoPalete[]): boolean {
 }
 
 function espelharMelhorPar(cand: CaixaNoPalete[]): CaixaNoPalete[] | null {
-  if (cand.length === 0) return null;
+  if (cand.length < 2) return null;
   const minX = cand.reduce((m, c) => Math.min(m, c.x), Infinity);
   const maxX = cand.reduce((m, c) => Math.max(m, c.x + c.w), 0);
   const minY = cand.reduce((m, c) => Math.min(m, c.y), Infinity);
@@ -139,11 +141,45 @@ function espelharMelhorPar(cand: CaixaNoPalete[]): CaixaNoPalete[] | null {
         Math.abs(c.w - parOrd[i].w) > 0.2 ||
         Math.abs(c.h - parOrd[i].h) > 0.2,
     );
-    if (dif && verificarApoioCamada(cand, par, 0.75) && verificarApoioCamada(par, cand, 0.75)) {
+    if (
+      dif &&
+      verificarApoioCamada(cand, par, MIN_APOIO_AMARRACAO) &&
+      verificarApoioCamada(par, cand, MIN_APOIO_AMARRACAO) &&
+      cruzaJuntasReais(cand, par)
+    ) {
       return par;
     }
   }
   return null;
+}
+
+/**
+ * Verifica se há trava cruzada real entre camadas (pelo menos 50% das caixas apoiam em
+ * >= 2 caixas distintas da camada adjacente com >= 12% da área em cada).
+ */
+export function cruzaJuntasReais(base: CaixaNoPalete[], topo: CaixaNoPalete[]): boolean {
+  if (base.length < 2 || topo.length < 2) return false;
+  const contaCruzando = (upper: CaixaNoPalete[], lower: CaixaNoPalete[]): boolean => {
+    let bridged = 0;
+    for (const t of upper) {
+      const areaT = t.w * t.h;
+      if (!Number.isFinite(areaT) || areaT <= EPS) continue;
+      let touches = 0;
+      for (const b of lower) {
+        const ix = Math.max(0, Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x));
+        if (ix <= 0) continue;
+        const iy = Math.max(0, Math.min(t.y + t.h, b.y + b.h) - Math.max(t.y, b.y));
+        if (iy <= 0) continue;
+        if (ix * iy >= areaT * MIN_CRUZAMENTO_JUNTA - EPS) {
+          touches++;
+        }
+      }
+      if (touches >= 2) bridged++;
+    }
+    const minBridged = Math.max(1, Math.ceil(upper.length * 0.5));
+    return bridged >= minBridged;
+  };
+  return contaCruzando(topo, base) && contaCruzando(base, topo);
 }
 
 /**
@@ -153,7 +189,7 @@ function espelharMelhorPar(cand: CaixaNoPalete[]): CaixaNoPalete[] | null {
 export function verificarApoioCamada(
   base: CaixaNoPalete[],
   topo: CaixaNoPalete[],
-  minApoioPct = 0.75,
+  minApoioPct = MIN_APOIO_AMARRACAO,
   maxBalancoCm?: number,
 ): boolean {
   if (base.length === 0 || topo.length === 0) return false;
@@ -170,8 +206,8 @@ export function verificarApoioCamada(
     if (!Number.isFinite(t.x) || !Number.isFinite(t.y) || !Number.isFinite(t.w) || !Number.isFinite(t.h)) {
       return false;
     }
-    const balX = maxBalancoCm !== undefined ? maxBalancoCm : Math.max(1.5, t.w * 0.25);
-    const balY = maxBalancoCm !== undefined ? maxBalancoCm : Math.max(1.5, t.h * 0.25);
+    const balX = maxBalancoCm !== undefined ? maxBalancoCm : t.w * 0.2 + 0.05;
+    const balY = maxBalancoCm !== undefined ? maxBalancoCm : t.h * 0.2 + 0.05;
     if (
       t.x < baseMinX - balX ||
       t.x + t.w > baseMaxX + balX ||
@@ -221,6 +257,44 @@ function gradeUniforme(
   return out;
 }
 
+function layoutsDiferentes(a: CaixaNoPalete[], b: CaixaNoPalete[]): boolean {
+  if (a.length !== b.length) return true;
+  const sortFn = (u: CaixaNoPalete, v: CaixaNoPalete) =>
+    u.x - v.x || u.y - v.y || u.w - v.w || u.h - v.h;
+  const sa = [...a].sort(sortFn);
+  const sb = [...b].sort(sortFn);
+  return sa.some(
+    (c, i) =>
+      Math.abs(c.x - sb[i].x) > 0.2 ||
+      Math.abs(c.y - sb[i].y) > 0.2 ||
+      Math.abs(c.w - sb[i].w) > 0.2 ||
+      Math.abs(c.h - sb[i].h) > 0.2,
+  );
+}
+
+function centralizarGradeSobre(
+  rects: CaixaNoPalete[],
+  refW: number,
+  refD: number,
+  limW: number,
+  limD: number,
+): CaixaNoPalete[] | null {
+  if (rects.length === 0) return null;
+  const mMaxX = rects.reduce((m, r) => Math.max(m, r.x + r.w), 0);
+  const mMaxY = rects.reduce((m, r) => Math.max(m, r.y + r.h), 0);
+  const dx = Math.max(0, Math.min(limW - mMaxX, (refW - mMaxX) / 2));
+  const dy = Math.max(0, Math.min(limD - mMaxY, (refD - mMaxY) / 2));
+  const out = rects.map((r) => ({
+    ...r,
+    x: arred(r.x + dx),
+    y: arred(r.y + dy),
+  }));
+  const cabe = out.every(
+    (r) => r.x >= -EPS && r.x + r.w <= limW + EPS && r.y >= -EPS && r.y + r.h <= limD + EPS,
+  );
+  return cabe ? out : null;
+}
+
 function montarLayout(
   padrao: PadraoPaletizacao,
   rotulo: string,
@@ -232,6 +306,7 @@ function montarLayout(
   empilhamentoMax: number,
   alturaVaoCm: number,
   pesoBrutoKg: number | null,
+  parExplicito: CaixaNoPalete[] | null = null,
 ): LayoutPalete {
   const count = caixasImpar.length;
   const maxX = caixasImpar.reduce((m, c) => Math.max(m, c.x + c.w), 0);
@@ -251,16 +326,24 @@ function montarLayout(
 
   const qtdNormais = caixasImpar.filter((c) => !c.rotacionada).length;
   const qtdRotacionadas = count - qtdNormais;
-  const parEspelho = padrao === 'amarracao' ? espelharMelhorPar(caixasImpar) : null;
+  const parCalculado =
+    padrao === 'amarracao' && maxCamadas >= 2
+      ? parExplicito ?? espelharMelhorPar(caixasImpar)
+      : null;
   const temAmarracaoReal =
-    (qtdNormais > 0 && qtdRotacionadas > 0) ||
-    (padrao === 'amarracao' && parEspelho !== null);
+    padrao === 'amarracao' &&
+    maxCamadas >= 2 &&
+    parCalculado !== null &&
+    layoutsDiferentes(caixasImpar, parCalculado) &&
+    verificarApoioCamada(caixasImpar, parCalculado, MIN_APOIO_AMARRACAO) &&
+    verificarApoioCamada(parCalculado, caixasImpar, MIN_APOIO_AMARRACAO) &&
+    cruzaJuntasReais(caixasImpar, parCalculado);
 
   return {
     padrao,
     rotulo,
     caixasImpar,
-    caixasPar: parEspelho ?? espelharCamada(caixasImpar, maxX > 0 ? maxX : wPalete, maxY > 0 ? maxY : dPalete),
+    caixasPar: temAmarracaoReal && parCalculado ? parCalculado : caixasImpar.map((c) => ({ ...c })),
     caixasPorLastro: count,
     aproveitamentoAreaPct,
     sobraLarguraCm: Number(Math.max(0, wPalete - maxX).toFixed(1)),
@@ -275,8 +358,9 @@ function montarLayout(
   };
 }
 
-function particaoEstavelPorEspelho(cand: CaixaNoPalete[]): boolean {
-  return espelharMelhorPar(cand) !== null;
+interface ParticaoAmarracao {
+  impar: CaixaNoPalete[];
+  par: CaixaNoPalete[];
 }
 
 function melhorParticaoAmarracao(
@@ -284,136 +368,166 @@ function melhorParticaoAmarracao(
   compBox: number,
   wPalete: number,
   dPalete: number,
-): CaixaNoPalete[] {
-  let melhorEstavel: CaixaNoPalete[] = [];
-  let melhorEstavelQtd = -1;
-  let melhorBruto: CaixaNoPalete[] = [];
-  let melhorBrutoQtd = -1;
-  let melhorBrutoMista = false;
+): ParticaoAmarracao | null {
+  const maxNy = Math.floor((dPalete + EPS) / compBox);
+  const nxNormal = Math.floor((wPalete + EPS) / largBox);
+  const maxNx = Math.floor((wPalete + EPS) / largBox);
+  const nyNormal = Math.floor((dPalete + EPS) / compBox);
+  const capNorm = nxNormal * nyNormal;
+  const minQtd75 = Math.max(2, Math.floor(Math.max(1, capNorm) * 0.75));
 
-  const avaliar = (cand: CaixaNoPalete[]) => {
-    const qtd = cand.length;
-    if (qtd === 0) return;
-    const norm = cand.filter((c) => !c.rotacionada).length;
-    const rot = qtd - norm;
-    const mista = norm > 0 && rot > 0;
-    if (mista && particaoEstavelPorEspelho(cand)) {
-      if (qtd > melhorEstavelQtd) {
-        melhorEstavel = cand;
-        melhorEstavelQtd = qtd;
-      }
+  let melhorRot: ParticaoAmarracao | null = null;
+  let melhorRotQtd = -1;
+
+  const avaliarRot = (cand: CaixaNoPalete[], parExplicito: CaixaNoPalete[] | null = null, qtdOverride?: number) => {
+    const qtd = qtdOverride ?? cand.length;
+    if (qtd < minQtd75) return;
+    const par = parExplicito ?? espelharMelhorPar(cand);
+    if (!par) return;
+    if (
+      !layoutsDiferentes(cand, par) ||
+      !verificarApoioCamada(cand, par, MIN_APOIO_AMARRACAO) ||
+      !verificarApoioCamada(par, cand, MIN_APOIO_AMARRACAO) ||
+      !cruzaJuntasReais(cand, par)
+    ) {
+      return;
     }
-    if (qtd > melhorBrutoQtd || (qtd === melhorBrutoQtd && mista && !melhorBrutoMista)) {
-      melhorBruto = cand;
-      melhorBrutoQtd = qtd;
-      melhorBrutoMista = mista;
+    if (qtd > melhorRotQtd) {
+      melhorRot = { impar: cand, par };
+      melhorRotQtd = qtd;
     }
   };
 
-  // 1) Faixas horizontais ao longo do comprimento (Y): k fileiras normais + resto girado 90°, centralizadas em X
-  const maxNy = Math.floor((dPalete + EPS) / compBox);
-  const nxNormal = Math.floor((wPalete + EPS) / largBox);
-  const nxRot = Math.floor((wPalete + EPS) / compBox);
-  for (let k = 0; k <= maxNy; k++) {
-    const yBase = k * compBox;
-    const nyRot = Math.floor((dPalete - yBase + EPS) / largBox);
-    const wNorm = nxNormal * largBox;
-    const wRot = nxRot * compBox;
-    const maxW = Math.max(k > 0 ? wNorm : 0, nyRot > 0 ? wRot : 0);
-    const dxNorm = k > 0 && nyRot > 0 ? Math.max(0, (maxW - wNorm) / 2) : 0;
-    const dxRot = k > 0 && nyRot > 0 ? Math.max(0, (maxW - wRot) / 2) : 0;
+  // Geradores com giro 90° só se a caixa não for praticamente quadrada (|C - L| >= 0.5 cm)
+  if (Math.abs(compBox - largBox) >= 0.5) {
+    // 1) Faixas horizontais ao longo do comprimento (Y): k fileiras normais + resto girado 90°, centralizadas em X
+    const nxRot = Math.floor((wPalete + EPS) / compBox);
+    if (nxNormal > 0 && nxRot > 0 && maxNy > 1) {
+      for (let k = 1; k < maxNy; k++) {
+        const yBase = k * compBox;
+        const nyRot = Math.floor((dPalete - yBase + EPS) / largBox);
+        if (nyRot <= 0) continue;
+        const wNorm = nxNormal * largBox;
+        const wRot = nxRot * compBox;
+        const maxW = Math.max(wNorm, wRot);
+        const dxNorm = Math.max(0, (maxW - wNorm) / 2);
+        const dxRot = Math.max(0, (maxW - wRot) / 2);
 
-    const list: CaixaNoPalete[] = [];
-    for (let iy = 0; iy < k; iy++) {
-      for (let ix = 0; ix < nxNormal; ix++) {
-        list.push({
-          x: arred(dxNorm + ix * largBox),
-          y: arred(iy * compBox),
-          w: arred(largBox),
-          h: arred(compBox),
-          rotacionada: false,
-        });
+        const list: CaixaNoPalete[] = [];
+        for (let iy = 0; iy < k; iy++) {
+          for (let ix = 0; ix < nxNormal; ix++) {
+            list.push({
+              x: arred(dxNorm + ix * largBox),
+              y: arred(iy * compBox),
+              w: arred(largBox),
+              h: arred(compBox),
+              rotacionada: false,
+            });
+          }
+        }
+        for (let ry = 0; ry < nyRot; ry++) {
+          for (let rx = 0; rx < nxRot; rx++) {
+            list.push({
+              x: arred(dxRot + rx * compBox),
+              y: arred(yBase + ry * largBox),
+              w: arred(compBox),
+              h: arred(largBox),
+              rotacionada: true,
+            });
+          }
+        }
+        avaliarRot(list);
       }
     }
-    for (let ry = 0; ry < nyRot; ry++) {
-      for (let rx = 0; rx < nxRot; rx++) {
-        list.push({
-          x: arred(dxRot + rx * compBox),
-          y: arred(yBase + ry * largBox),
-          w: arred(compBox),
-          h: arred(largBox),
-          rotacionada: true,
-        });
+
+    // 2) Faixas verticais ao longo da largura (X): k colunas normais + resto girado 90°, centralizadas em Y
+    const nyRot = Math.floor((dPalete + EPS) / largBox);
+    if (nyNormal > 0 && nyRot > 0 && maxNx > 1) {
+      for (let k = 1; k < maxNx; k++) {
+        const xBase = k * largBox;
+        const nxRotRem = Math.floor((wPalete - xBase + EPS) / compBox);
+        if (nxRotRem <= 0) continue;
+        const dNorm = nyNormal * compBox;
+        const dRot = nyRot * largBox;
+        const maxD = Math.max(dNorm, dRot);
+        const dyNorm = Math.max(0, (maxD - dNorm) / 2);
+        const dyRot = Math.max(0, (maxD - dRot) / 2);
+
+        const list: CaixaNoPalete[] = [];
+        for (let ix = 0; ix < k; ix++) {
+          for (let iy = 0; iy < nyNormal; iy++) {
+            list.push({
+              x: arred(ix * largBox),
+              y: arred(dyNorm + iy * compBox),
+              w: arred(largBox),
+              h: arred(compBox),
+              rotacionada: false,
+            });
+          }
+        }
+        for (let rx = 0; rx < nxRotRem; rx++) {
+          for (let ry = 0; ry < nyRot; ry++) {
+            list.push({
+              x: arred(xBase + rx * compBox),
+              y: arred(dyRot + ry * largBox),
+              w: arred(compBox),
+              h: arred(largBox),
+              rotacionada: true,
+            });
+          }
+        }
+        avaliarRot(list);
       }
     }
-    avaliar(list);
+
+    // 3) Alternância clássica 0° × 90° entre camadas ímpares e pares
+    if (nxNormal > 0 && nyNormal > 0 && nxRot > 0 && nyRot > 0) {
+      const nGrid = gradeUniforme(largBox, compBox, wPalete, dPalete, false);
+      const rGrid = gradeUniforme(compBox, largBox, wPalete, dPalete, true);
+      const shW = Math.min(wPalete, Math.max(nxNormal * largBox, nxRot * compBox));
+      const shD = Math.min(dPalete, Math.max(nyNormal * compBox, nyRot * largBox));
+      const nCent = centralizarGradeSobre(nGrid, shW, shD, wPalete, dPalete);
+      const rCent = centralizarGradeSobre(rGrid, shW, shD, wPalete, dPalete);
+      if (nCent && rCent) {
+        const capAlt = Math.min(nCent.length, rCent.length);
+        const [imparAlt, parAlt] = nCent.length <= rCent.length ? [nCent, rCent] : [rCent, nCent];
+        avaliarRot(imparAlt, parAlt, capAlt);
+      }
+    }
   }
 
-  // 2) Faixas verticais ao longo da largura (X): k colunas normais + resto girado 90°, centralizadas em Y
-  const maxNx = Math.floor((wPalete + EPS) / largBox);
-  const nyNormal = Math.floor((dPalete + EPS) / compBox);
-  const nyRot = Math.floor((dPalete + EPS) / largBox);
-  for (let k = 0; k <= maxNx; k++) {
-    const xBase = k * largBox;
-    const nxRotRem = Math.floor((wPalete - xBase + EPS) / compBox);
-    const dNorm = nyNormal * compBox;
-    const dRot = nyRot * largBox;
-    const maxD = Math.max(k > 0 ? dNorm : 0, nxRotRem > 0 ? dRot : 0);
-    const dyNorm = k > 0 && nxRotRem > 0 ? Math.max(0, (maxD - dNorm) / 2) : 0;
-    const dyRot = k > 0 && nxRotRem > 0 ? Math.max(0, (maxD - dRot) / 2) : 0;
-
-    const list: CaixaNoPalete[] = [];
-    for (let ix = 0; ix < k; ix++) {
-      for (let iy = 0; iy < nyNormal; iy++) {
-        list.push({
-          x: arred(ix * largBox),
-          y: arred(dyNorm + iy * compBox),
-          w: arred(largBox),
-          h: arred(compBox),
-          rotacionada: false,
-        });
-      }
-    }
-    for (let rx = 0; rx < nxRotRem; rx++) {
-      for (let ry = 0; ry < nyRot; ry++) {
-        list.push({
-          x: arred(xBase + rx * compBox),
-          y: arred(dyRot + ry * largBox),
-          w: arred(compBox),
-          h: arred(largBox),
-          rotacionada: true,
-        });
-      }
-    }
-    avaliar(list);
+  if (melhorRot) {
+    return melhorRot;
   }
 
-  // 4) Amarração por Transpasse / Tijolinho (brick-bond) quando faixa mista 90° não passar
-  // (cobre caixa quadrada Cx 132 no E12 e blocos estreitos de 2 fileiras no G1)
-  if (melhorEstavel.length === 0 && largBox > EPS && compBox > EPS) {
-    const maxNxT = Math.floor((wPalete + EPS) / largBox);
-    const maxNyT = Math.floor((dPalete + EPS) / compBox);
-    const capNormT = maxNxT * maxNyT;
-    const minQtdT = Math.max(2, Math.floor(capNormT * 0.75));
+  // 4) Amarração por Transpasse / Tijolinho (brick-bond) quando giro 90° não passar
+  // (cobre caixa quadrada Cx 132 no E12 e blocos parciais >= 2 fileiras no G1)
+  if (largBox > EPS && compBox > EPS && maxNx > 0 && maxNy > 0) {
+    const minQtdT = Math.max(2, Math.ceil(capNorm * 0.85));
+    const minDx = Math.max(1.2, largBox * MIN_CRUZAMENTO_JUNTA);
+    const minDy = Math.max(1.2, compBox * MIN_CRUZAMENTO_JUNTA);
     const grades: Array<[number, number]> = [
-      [maxNxT, maxNyT],
-      [maxNxT, Math.max(1, maxNyT - 1)],
-      [Math.max(1, maxNxT - 1), maxNyT],
+      [maxNx, maxNy],
+      [maxNx, Math.max(1, maxNy - 1)],
+      [Math.max(1, maxNx - 1), maxNy],
     ];
+    let melhorTrans: ParticaoAmarracao | null = null;
+    let melhorTransQtd = -1;
     for (const [nxUse, nyUse] of grades) {
       if (nxUse < 1 || nyUse < 1 || (nxUse < 2 && nyUse < 2)) continue;
       if (nxUse * nyUse < minQtdT) continue;
       const slackX = wPalete - nxUse * largBox;
       const slackY = dPalete - nyUse * compBox;
-      const dyOpt = nxUse >= 2 && slackY >= 3.0 - EPS ? Math.min(slackY, compBox * 0.22) : 0;
-      const dxOpt = nyUse >= 2 && slackX >= 3.0 - EPS ? Math.min(slackX, largBox * 0.22) : 0;
+      const dxOpt = nyUse >= 2 && slackX >= minDx - EPS ? Math.min(slackX, largBox * 0.14) : 0;
+      const dyOpt = nxUse >= 2 && slackY >= minDy - EPS ? Math.min(slackY, compBox * 0.14) : 0;
       const variantes: Array<[number, number]> = [
-        [0, dyOpt],
         [dxOpt, 0],
-        [dxOpt, dyOpt],
+        [0, dyOpt],
       ];
       for (const [dxV, dyV] of variantes) {
         if (dxV <= 0 && dyV <= 0) continue;
+        if (dxV > 0 && dxV < minDx - EPS) continue;
+        if (dyV > 0 && dyV < minDy - EPS) continue;
         const cand: CaixaNoPalete[] = [];
         for (let ix = 0; ix < nxUse; ix++) {
           for (let iy = 0; iy < nyUse; iy++) {
@@ -435,24 +549,19 @@ function melhorParticaoAmarracao(
             c.y >= -EPS &&
             c.y + c.h <= dPalete + EPS,
         );
-        if (
-          cabe &&
-          !caixasSobrepostas(cand) &&
-          particaoEstavelPorEspelho(cand) &&
-          cand.length > melhorEstavelQtd
-        ) {
-          melhorEstavel = cand;
-          melhorEstavelQtd = cand.length;
+        if (!cabe || caixasSobrepostas(cand)) continue;
+        const par = espelharMelhorPar(cand);
+        if (par && cand.length > melhorTransQtd) {
+          melhorTrans = { impar: cand, par };
+          melhorTransQtd = cand.length;
           break;
         }
       }
     }
+    if (melhorTrans) return melhorTrans;
   }
 
-  if (melhorEstavel.length > 0 && melhorEstavelQtd >= Math.floor(Math.max(1, melhorBrutoQtd) * 0.75)) {
-    return melhorEstavel;
-  }
-  return melhorBruto;
+  return null;
 }
 
 const PALETIZACAO_CACHE = new Map<string, ResultadoPaletizacao>();
@@ -534,13 +643,20 @@ export function calcularPaletizacao(
       )
     : null;
 
-  const caixasAmarracao = podeGirar
-    ? melhorParticaoAmarracao(larg, comp, wPal, dPal)
-    : caixasNormais;
+  const particaoAmarracao =
+    podeGirar && normal.maxCamadas >= 2
+      ? melhorParticaoAmarracao(larg, comp, wPal, dPal)
+      : null;
   const amarracao = montarLayout(
     'amarracao',
-    podeGirar ? 'Amarração' : 'Normal (sem giro)',
-    caixasAmarracao,
+    !podeGirar
+      ? 'Normal (sem giro)'
+      : normal.maxCamadas < 2
+        ? 'Normal (camada única)'
+        : particaoAmarracao
+          ? 'Amarração'
+          : 'Normal (sem trava cruzada)',
+    particaoAmarracao ? particaoAmarracao.impar : caixasNormais,
     areaCaixa,
     wPal,
     dPal,
@@ -548,6 +664,7 @@ export function calcularPaletizacao(
     emp,
     hVao,
     peso,
+    particaoAmarracao?.par ?? null,
   );
 
   let melhorPadrao: PadraoPaletizacao = 'normal';
@@ -557,8 +674,10 @@ export function calcularPaletizacao(
     melhorPadrao = 'rotacionado';
   }
   if (
-    amarracao.caixasPorLastro > melhorQtd ||
-    (amarracao.caixasPorLastro === melhorQtd && amarracao.temAmarracaoReal)
+    amarracao.temAmarracaoReal &&
+    normal.maxCamadas >= 2 &&
+    (amarracao.caixasPorLastro >= melhorQtd ||
+      amarracao.caixasPorLastro >= Math.ceil(Math.max(1, melhorQtd) * 0.85))
   ) {
     melhorPadrao = 'amarracao';
   }

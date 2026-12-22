@@ -1,5 +1,7 @@
 import {
+  MIN_APOIO_AMARRACAO,
   calcularPaletizacao,
+  cruzaJuntasReais,
   verificarApoioCamada,
   type CaixaNoPalete,
 } from './paletizacao';
@@ -41,41 +43,11 @@ function layoutsIguais(a: CaixaNoPalete[], b: CaixaNoPalete[]): boolean {
   );
 }
 
-function centralizarSobre(
-  molde: CaixaNoPalete[],
-  refMaxX: number,
-  refMaxY: number,
-  limW: number,
-  limD: number,
-): CaixaNoPalete[] | null {
-  if (
-    molde.length === 0 ||
-    !Number.isFinite(refMaxX) ||
-    !Number.isFinite(refMaxY) ||
-    !Number.isFinite(limW) ||
-    !Number.isFinite(limD)
-  ) {
-    return null;
-  }
-  const mMaxX = molde.reduce((m, c) => Math.max(m, c.x + c.w), 0);
-  const mMaxY = molde.reduce((m, c) => Math.max(m, c.y + c.h), 0);
-  const dx = Math.max(0, Math.min(limW - mMaxX, (refMaxX - mMaxX) / 2));
-  const dy = Math.max(0, Math.min(limD - mMaxY, (refMaxY - mMaxY) / 2));
-  const out = molde.map((c) => ({
-    ...c,
-    x: Number((c.x + dx).toFixed(3)),
-    y: Number((c.y + dy).toFixed(3)),
-  }));
-  const cabe = out.every(
-    (c) => c.x >= -1e-6 && c.x + c.w <= limW + 1e-6 && c.y >= -1e-6 && c.y + c.h <= limD + 1e-6,
-  );
-  return cabe ? out : null;
-}
-
 function parEstavel(impar: CaixaNoPalete[], par: CaixaNoPalete[], nz: number): boolean {
-  if (!verificarApoioCamada(impar, par, 0.75)) return false;
-  if (nz >= 3 && !verificarApoioCamada(par, impar, 0.75)) return false;
-  return true;
+  if (nz < 2) return false;
+  if (!verificarApoioCamada(impar, par, MIN_APOIO_AMARRACAO)) return false;
+  if (!verificarApoioCamada(par, impar, MIN_APOIO_AMARRACAO)) return false;
+  return cruzaJuntasReais(impar, par);
 }
 import type {
   AlocacaoItemView,
@@ -569,6 +541,7 @@ export function gerarCaixasItem3d(
   if (
     usarAmarracao &&
     podeGirar &&
+    nz >= 2 &&
     caixaLarguraCm &&
     Number.isFinite(caixaLarguraCm) &&
     caixaLarguraCm > 0 &&
@@ -616,32 +589,6 @@ export function gerarCaixasItem3d(
         footprintD = depthDisponivel;
       }
     }
-    if (
-      !amarrado &&
-      nz > 1 &&
-      resPal.rotacionado &&
-      resPal.rotacionado.caixasPorLastro > 0 &&
-      resPal.normal.caixasPorLastro > 0 &&
-      Math.abs(caixaLarguraCm - caixaComprimentoCm) > 0.5 &&
-      resPal.rotacionado.caixasPorLastro >= Math.floor(resPal.normal.caixasPorLastro * 0.8)
-    ) {
-      const impar = resPal.normal.caixasImpar;
-      const maxX = impar.reduce((m, c) => Math.max(m, c.x + c.w), 0);
-      const maxY = impar.reduce((m, c) => Math.max(m, c.y + c.h), 0);
-      const rotCentralizado = centralizarSobre(
-        resPal.rotacionado.caixasImpar,
-        maxX,
-        maxY,
-        footprintW,
-        depthDisponivel,
-      );
-      if (rotCentralizado && parEstavel(impar, rotCentralizado, nz)) {
-        camadaImpar = impar;
-        camadaPar = rotCentralizado;
-        amarrado = true;
-        footprintD = depthDisponivel;
-      }
-    }
   }
 
   const usarLayoutAmarrado =
@@ -680,7 +627,7 @@ export function gerarCaixasItem3d(
           h: c.h,
           rotacionada: c.rotacionada,
         };
-        if (iz >= 1 && !verificarApoioCamada(prevLayerMold, [moldRect], 0.75)) {
+        if (iz >= 1 && !verificarApoioCamada(prevLayerMold, [moldRect], MIN_APOIO_AMARRACAO)) {
           continue;
         }
         curLayerMold.push(moldRect);
@@ -709,6 +656,7 @@ export function gerarCaixasItem3d(
     }
 
     const caixas = ordenarCaixas3dPorCamera(brutas, dirSign === 1 ? 35 : -35);
+    const temSegundaCamada = brutas.some((b) => b.iz >= 1);
     const heightReal =
       caixas.length > 0
         ? caixas.reduce((m, c) => Math.max(m, c.z + c.dz), safeZBase) - safeZBase
@@ -721,7 +669,7 @@ export function gerarCaixasItem3d(
       nx,
       ny,
       nz,
-      amarrado,
+      amarrado: amarrado && temSegundaCamada,
     };
   }
 
@@ -1529,9 +1477,11 @@ export function gerarLayoutVao3d(params: {
     const cxPodeGirar = caixaPorId.get(item.caixaId ?? '')?.podeGirar !== false;
     const camadasEfetivas = numFinito(item.camadasAltura, 1);
     const forcouSemAmarracao =
-      (item.fixado && modoItem === 'normal') || modoItem === 'rotacionado';
+      (item.fixado && modoItem === 'normal') ||
+      modoItem === 'rotacionado' ||
+      (item.modoPedido === 'amarracao' && item.modoAplicado === 'normal');
     const usarAmarracaoItem =
-      !forcouSemAmarracao && usarAmarracao && cxPodeGirar && camadasEfetivas >= 2;
+      !forcouSemAmarracao && usarAmarracao && cxPodeGirar && camadasEfetivas >= 2 && qtdAlvo >= 2;
     const podeGirarItem = !forcouSemAmarracao && cxPodeGirar;
 
     const wItem =

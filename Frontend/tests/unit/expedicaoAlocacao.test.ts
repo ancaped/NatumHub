@@ -6,6 +6,7 @@ import { parsearPlanilhaMapa } from '../../src/modules/expedicao/alocacao/import
 import {
   calcularPaletizacao,
   calcularPlantaVao,
+  cruzaJuntasReais,
   verificarApoioCamada,
 } from '../../src/modules/expedicao/alocacao/paletizacao';
 import {
@@ -932,4 +933,64 @@ test('montarWorkbookAlocacao não propaga NaN ou Infinity com DTOs parciais', ()
       }
     }
   }
+});
+
+test('loop22: calcularPaletizacao aplica regras físicas (>=80% apoio, trava cruzada real, 1 camada e caixas reais)', () => {
+  // 1) Caixas reais em 95x120 (com folga de 5 cm): pilhas >= 2 camadas priorizam amarração real
+  const cx29 = { alturaCm: 20, comprimentoCm: 23, larguraCm: 15, empilhamentoMax: 4, podeGirar: true };
+  const p29 = calcularPaletizacao(cx29, 95, 120, 74.1);
+  assert.equal(p29.amarracao.temAmarracaoReal, true);
+  assert.equal(p29.melhorPadrao, 'amarracao');
+  assert.equal(verificarApoioCamada(p29.amarracao.caixasImpar, p29.amarracao.caixasPar, 0.8), true);
+  assert.equal(cruzaJuntasReais(p29.amarracao.caixasImpar, p29.amarracao.caixasPar), true);
+
+  const cx24 = { alturaCm: 24.7, comprimentoCm: 26.8, larguraCm: 15.8, empilhamentoMax: 4, podeGirar: true };
+  const p24 = calcularPaletizacao(cx24, 95, 120, 74.1);
+  assert.equal(p24.amarracao.temAmarracaoReal, true);
+  assert.equal(p24.melhorPadrao, 'amarracao');
+  assert.equal(verificarApoioCamada(p24.amarracao.caixasImpar, p24.amarracao.caixasPar, 0.8), true);
+  assert.equal(cruzaJuntasReais(p24.amarracao.caixasImpar, p24.amarracao.caixasPar), true);
+
+  const cx19 = { alturaCm: 29, comprimentoCm: 36, larguraCm: 26, empilhamentoMax: 4, podeGirar: true };
+  const p19 = calcularPaletizacao(cx19, 95, 120, 74.1);
+  assert.equal(p19.amarracao.temAmarracaoReal, true);
+  assert.equal(p19.melhorPadrao, 'amarracao');
+  assert.equal(p19.amarracao.maxCamadas, 2);
+  assert.equal(verificarApoioCamada(p19.amarracao.caixasImpar, p19.amarracao.caixasPar, 0.8), true);
+  assert.equal(cruzaJuntasReais(p19.amarracao.caixasImpar, p19.amarracao.caixasPar), true);
+
+  // 2) Camada única (altura do vão permite apenas 1 camada): nunca marca amarrado
+  const p19UmaCam = calcularPaletizacao(cx19, 100, 120, 35);
+  assert.equal(p19UmaCam.amarracao.maxCamadas, 1);
+  assert.equal(p19UmaCam.amarracao.temAmarracaoReal, false);
+  assert.notEqual(p19UmaCam.melhorPadrao, 'amarracao');
+
+  // 3) Caixa quadrada cx_132: 100x120 tem transpasse com >=80% apoio; 1xN (28x120) ou apertado (53x53) não amarra
+  const cx132 = { alturaCm: 17.6, comprimentoCm: 26.4, larguraCm: 26.4, empilhamentoMax: 4, podeGirar: true };
+  const p132 = calcularPaletizacao(cx132, 95, 120, 74.1);
+  assert.equal(p132.amarracao.temAmarracaoReal, true);
+  assert.equal(verificarApoioCamada(p132.amarracao.caixasImpar, p132.amarracao.caixasPar, 0.8), true);
+  assert.equal(cruzaJuntasReais(p132.amarracao.caixasImpar, p132.amarracao.caixasPar), true);
+
+  const p132_1fil = calcularPaletizacao(cx132, 28, 120, 74.1);
+  assert.equal(p132_1fil.amarracao.temAmarracaoReal, false);
+  assert.equal(p132_1fil.melhorPadrao, 'normal');
+
+  const p132Apertado = calcularPaletizacao(cx132, 53, 53, 74.1);
+  assert.equal(p132Apertado.amarracao.temAmarracaoReal, false);
+  assert.equal(p132Apertado.melhorPadrao, 'normal');
+
+  // 4) Quase quadrada (26.0 x 26.3) sem folga e faixa 1xN sem trava real (30x32 em 40x120) -> normal
+  const cxQuaseQuad = { alturaCm: 20, comprimentoCm: 26.3, larguraCm: 26.0, empilhamentoMax: 4, podeGirar: true };
+  const pQQ = calcularPaletizacao(cxQuaseQuad, 79, 106, 74.1);
+  assert.equal(pQQ.amarracao.temAmarracaoReal, false);
+  assert.equal(pQQ.melhorPadrao, 'normal');
+
+  const p1xNFake = calcularPaletizacao(
+    { alturaCm: 20, comprimentoCm: 32, larguraCm: 30, empilhamentoMax: 4, podeGirar: true },
+    40,
+    120,
+    74.1,
+  );
+  assert.equal(p1xNFake.amarracao.temAmarracaoReal, false);
 });
