@@ -9,7 +9,7 @@ import {
   moverLotePosicao,
   salvarLotePosicao,
 } from './api';
-import { classificarStatusValidade, ehLoteErpReal, parseIntSafe } from './utils';
+import { classificarStatusValidade, ehLoteErpReal, numFinito, parseIntSafe } from './utils';
 import type {
   LoteErpSugestao,
   PosicaoComItens,
@@ -36,8 +36,8 @@ type AbaOperacao = 'tarefas' | 'lotes' | 'alertas';
 
 function formatarDataBr(iso: string | null) {
   if (!iso || iso.length < 10) return '—';
-  const [y, m, d] = iso.slice(0, 10).split('-');
-  return `${d}/${m}/${y}`;
+  const partes = iso.slice(0, 10).split('-');
+  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : iso;
 }
 
 export function OperacaoDiariaDrawer({
@@ -118,7 +118,7 @@ export function OperacaoDiariaDrawer({
         setDados(res);
         const iniciais: Record<string, number> = {};
         for (const t of res.tarefas) {
-          iniciais[t.loteId] = t.caixasSugeridas;
+          iniciais[t.loteId] = parseIntSafe(t.caixasSugeridas, 1, 1);
         }
         setQtdMover(iniciais);
       } catch (e) {
@@ -155,6 +155,7 @@ export function OperacaoDiariaDrawer({
   }, [lotePosId, posicoesAtivas]);
 
   const buscarLotesErp = async () => {
+    if (carregandoErp) return;
     const cod = loteProdCodigo.trim();
     if (!cod) {
       avisar('Selecione ou informe o código do produto primeiro.', 'erro');
@@ -163,37 +164,41 @@ export function OperacaoDiariaDrawer({
     setCarregandoErp(true);
     try {
       const lista = await fetchLotesErpProduto(cod);
+      if (!mountedRef.current) return;
       setLotesErp(lista.slice(0, 8));
       if (lista.length === 0) {
         avisar(`Nenhum lote recente encontrado no ERP para ${cod}.`, 'info');
       }
     } catch (e) {
+      if (!mountedRef.current) return;
       avisar(e instanceof Error ? e.message : 'Erro ao buscar lotes do ERP.', 'erro');
       setLotesErp([]);
     } finally {
-      setCarregandoErp(false);
+      if (mountedRef.current) {
+        setCarregandoErp(false);
+      }
     }
   };
 
+  const montarPayloadLote = () => ({
+    posicaoId: lotePosId,
+    produtoCodigo: loteProdCodigo.trim(),
+    lote: loteNum.trim(),
+    caixas: parseIntSafe(loteCaixas, 1, 1),
+    dataFabricacao: loteFab || null,
+    dataValidade: loteVal || null,
+    garantirAlocacao: true,
+  });
+
   const previsualizarLote = async () => {
+    if (salvandoLote) return;
     if (!lotePosId || !loteProdCodigo.trim() || !loteNum.trim()) {
       avisar('Informe vão, produto e número do lote.', 'erro');
       return;
     }
     setSalvandoLote(true);
     try {
-      const res = (await salvarLotePosicao(
-        {
-          posicaoId: lotePosId,
-          produtoCodigo: loteProdCodigo.trim(),
-          lote: loteNum.trim(),
-          caixas: Math.max(1, loteCaixas),
-          dataFabricacao: loteFab || null,
-          dataValidade: loteVal || null,
-          garantirAlocacao: true,
-        },
-        false,
-      )) as Record<string, unknown>;
+      const res = (await salvarLotePosicao(montarPayloadLote(), false)) as Record<string, unknown>;
       setPreviaLote((res.resultado as Record<string, unknown>) ?? res);
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao validar lançamento de lote.', 'erro');
@@ -203,21 +208,10 @@ export function OperacaoDiariaDrawer({
   };
 
   const confirmarLote = async () => {
-    if (!lotePosId || !loteProdCodigo.trim() || !loteNum.trim()) return;
+    if (salvandoLote || !lotePosId || !loteProdCodigo.trim() || !loteNum.trim()) return;
     setSalvandoLote(true);
     try {
-      await salvarLotePosicao(
-        {
-          posicaoId: lotePosId,
-          produtoCodigo: loteProdCodigo.trim(),
-          lote: loteNum.trim(),
-          caixas: Math.max(1, loteCaixas),
-          dataFabricacao: loteFab || null,
-          dataValidade: loteVal || null,
-          garantirAlocacao: true,
-        },
-        true,
-      );
+      await salvarLotePosicao(montarPayloadLote(), true);
       avisar(`Lote #${loteNum.trim()} (${loteProdCodigo.trim()}) lançado com sucesso.`, 'sucesso');
       setPreviaLote(null);
       setLoteNum('');
@@ -273,7 +267,9 @@ export function OperacaoDiariaDrawer({
   if (!open) return null;
 
   const moverParaPicking = async (loteId: string, destinoPosicaoId: string, maxCx: number) => {
-    const cx = Math.max(1, Math.min(maxCx, qtdMover[loteId] ?? 1));
+    if (movendoId !== null) return;
+    const limite = Math.max(1, numFinito(maxCx, 1));
+    const cx = parseIntSafe(qtdMover[loteId], 1, 1, limite);
     setMovendoId(loteId);
     try {
       const res = await moverLotePosicao({ loteId, destinoPosicaoId, caixas: cx }, true);
@@ -320,7 +316,7 @@ export function OperacaoDiariaDrawer({
           type="button"
           onClick={() => void carregar()}
           disabled={carregando}
-          className="px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} />
           Atualizar
@@ -420,7 +416,7 @@ export function OperacaoDiariaDrawer({
                     type="button"
                     disabled={!loteProdCodigo || carregandoErp}
                     onClick={() => void buscarLotesErp()}
-                    className="px-2.5 py-1.5 min-h-[34px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
+                    className="px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
                   >
                     {carregandoErp ? 'Buscando ERP...' : 'Buscar lotes do ERP'}
                   </button>
@@ -444,7 +440,7 @@ export function OperacaoDiariaDrawer({
                         setLoteVal(le.dataValidadeSugerida ?? '');
                         setPreviaLote(null);
                       }}
-                      className="px-2 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer"
+                      className="px-2 py-1 max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer"
                     >
                       #{le.lote}
                       {le.dataFabricacao ? ` · fab ${le.dataFabricacao}` : ''}
@@ -516,11 +512,12 @@ export function OperacaoDiariaDrawer({
                   <strong>{String(previaLote.produtoCodigo ?? loteProdCodigo)}</strong> no vão{' '}
                   <strong>{String(previaLote.posicaoCodigo ?? '')}</strong> ({String(previaLote.caixas ?? loteCaixas)} cx).
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
+                    disabled={salvandoLote}
                     onClick={() => setPreviaLote(null)}
-                    className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold cursor-pointer"
+                    className="px-2.5 py-1 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     Editar
                   </button>
@@ -528,7 +525,7 @@ export function OperacaoDiariaDrawer({
                     type="button"
                     disabled={salvandoLote}
                     onClick={() => void confirmarLote()}
-                    className="px-3 py-1 rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-50 cursor-pointer"
+                    className="px-3 py-1 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-50 cursor-pointer"
                   >
                     {salvandoLote ? 'Gravando...' : 'Confirmar gravação'}
                   </button>
@@ -537,11 +534,12 @@ export function OperacaoDiariaDrawer({
             )}
 
             {!previaLote && (
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
+                  disabled={salvandoLote}
                   onClick={() => setFormLoteAberto(false)}
-                  className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold cursor-pointer"
+                  className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -549,7 +547,7 @@ export function OperacaoDiariaDrawer({
                   type="button"
                   disabled={salvandoLote || !loteProdCodigo || !loteNum.trim() || !lotePosId}
                   onClick={() => void previsualizarLote()}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-40 cursor-pointer"
+                  className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-40 cursor-pointer"
                 >
                   {salvandoLote ? 'Validando...' : 'Pré-visualizar lançamento'}
                 </button>
@@ -573,7 +571,7 @@ export function OperacaoDiariaDrawer({
             <button
               type="button"
               onClick={() => setAba('tarefas')}
-              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer ${
+              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer ${
                 aba === 'tarefas'
                   ? 'bg-zinc-900 text-white border-zinc-900'
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -584,7 +582,7 @@ export function OperacaoDiariaDrawer({
             <button
               type="button"
               onClick={() => setAba('lotes')}
-              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer ${
+              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer ${
                 aba === 'lotes'
                   ? 'bg-zinc-900 text-white border-zinc-900'
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -595,7 +593,7 @@ export function OperacaoDiariaDrawer({
             <button
               type="button"
               onClick={() => setAba('alertas')}
-              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer ${
+              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer ${
                 aba === 'alertas'
                   ? 'bg-zinc-900 text-white border-zinc-900'
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -648,7 +646,7 @@ export function OperacaoDiariaDrawer({
                           <button
                             type="button"
                             onClick={() => onAbrirLoteErp(t.lote)}
-                            className="px-2 py-0.5 max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                            className="px-2 py-0.5 max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
                           >
                             Ver lote
                           </button>
@@ -671,11 +669,11 @@ export function OperacaoDiariaDrawer({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100">
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
                       <button
                         type="button"
                         onClick={() => onAbrirPosicaoId(t.origemPosicaoId)}
-                        className="px-2 py-0.5 max-sm:min-h-[40px] rounded bg-zinc-100 border border-zinc-200 font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
+                        className="px-2 py-0.5 max-sm:min-h-[44px] rounded bg-zinc-100 border border-zinc-200 font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
                       >
                         Pulmão {t.origemPosicaoCodigo}
                       </button>
@@ -683,7 +681,7 @@ export function OperacaoDiariaDrawer({
                       <button
                         type="button"
                         onClick={() => onAbrirPosicaoId(t.destinoPosicaoId)}
-                        className="px-2 py-0.5 max-sm:min-h-[40px] rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                        className="px-2 py-0.5 max-sm:min-h-[44px] rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
                       >
                         Picking {t.destinoPosicaoCodigo}
                       </button>
@@ -691,7 +689,7 @@ export function OperacaoDiariaDrawer({
                     </div>
 
                     {canEdit && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <input
                           type="number"
                           min={1}
@@ -700,7 +698,12 @@ export function OperacaoDiariaDrawer({
                           onChange={(e) =>
                             setQtdMover((m) => ({
                               ...m,
-                              [t.loteId]: parseIntSafe(e.target.value, 1, 1),
+                              [t.loteId]: parseIntSafe(
+                                e.target.value,
+                                1,
+                                1,
+                                Math.max(1, numFinito(t.caixasDisponiveis, 1)),
+                              ),
                             }))
                           }
                           aria-label={`Caixas para mover do lote ${t.lote}`}
@@ -708,7 +711,7 @@ export function OperacaoDiariaDrawer({
                         />
                         <button
                           type="button"
-                          disabled={movendoId === t.loteId}
+                          disabled={movendoId !== null}
                           onClick={() =>
                             moverParaPicking(t.loteId, t.destinoPosicaoId, t.caixasDisponiveis)
                           }
@@ -758,7 +761,7 @@ export function OperacaoDiariaDrawer({
                     <button
                       type="button"
                       onClick={() => onAbrirPosicaoId(l.posicaoId)}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 max-sm:min-h-[40px] rounded bg-zinc-100 border border-zinc-200 font-mono text-[11px] font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 max-sm:min-h-[44px] rounded bg-zinc-100 border border-zinc-200 font-mono text-[11px] font-bold text-zinc-800 hover:bg-zinc-200 cursor-pointer"
                     >
                       <MapPin className="h-2.5 w-2.5" />
                       {l.posicaoCodigo} ({l.papel === 'pulmao' ? 'Pulmão' : 'Pick'})
@@ -767,7 +770,7 @@ export function OperacaoDiariaDrawer({
                       <button
                         type="button"
                         onClick={() => onAbrirLoteErp(l.lote)}
-                        className="px-2 py-0.5 max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                        className="px-2 py-0.5 max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
                       >
                         Ver lote
                       </button>

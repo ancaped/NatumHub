@@ -30,7 +30,13 @@ import {
 } from './api';
 import { distribuirEstoquePorAlocacao } from './caixas3d';
 import { DesenhoPalete3dGiravel } from './DesenhoPalete3dGiravel';
-import { classificarStatusValidade, ehLoteErpReal, parseIntSafe } from './utils';
+import {
+  classificarStatusValidade,
+  ehLoteErpReal,
+  numFinito,
+  parseFloatSafe,
+  parseIntSafe,
+} from './utils';
 import type {
   Caixa,
   Estrutura,
@@ -62,6 +68,12 @@ interface PosicaoDrawerProps {
 }
 
 type AbaPosicao = 'resumo' | 'lotes' | 'config';
+
+function formatarDataBr(iso: string | null | undefined): string {
+  if (!iso || iso.length < 10) return '—';
+  const partes = iso.slice(0, 10).split('-');
+  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : iso;
+}
 
 export function PosicaoDrawer({
   posicao,
@@ -109,6 +121,7 @@ export function PosicaoDrawer({
 
   const [destinoMover, setDestinoMover] = useState<Record<string, string>>({});
   const [movendoId, setMovendoId] = useState<string | null>(null);
+  const [salvandoItemId, setSalvandoItemId] = useState<string | null>(null);
 
   const [formLoteAberto, setFormLoteAberto] = useState(false);
   const [loteProdCodigo, setLoteProdCodigo] = useState('');
@@ -158,9 +171,7 @@ export function PosicaoDrawer({
         ? posicao.tipoOcupacao
         : 'padrao';
     setTipoOcupacao(tipoNorm);
-    setOcupacaoManualPct(
-      typeof posicao.ocupacaoManualPct === 'number' ? posicao.ocupacaoManualPct : 50,
-    );
+    setOcupacaoManualPct(numFinito(posicao.ocupacaoManualPct, 50));
     setEtiquetaLivre(posicao.etiquetaLivre ?? '');
     setReservaMotivo(posicao.reservaMotivo ?? '');
     setReservaAte(posicao.reservaAte ?? '');
@@ -259,14 +270,14 @@ export function PosicaoDrawer({
 
   useEffect(() => {
     if (!posicao || !produtoEscolhido) return;
-    const altCx = produtoEscolhido.caixaAlturaCm ?? 0;
-    const largCx = produtoEscolhido.caixaLarguraCm ?? 0;
-    const compCx = produtoEscolhido.caixaComprimentoCm ?? 0;
-    const emp = produtoEscolhido.empilhamentoMax ?? 4;
+    const altCx = numFinito(produtoEscolhido.caixaAlturaCm);
+    const largCx = numFinito(produtoEscolhido.caixaLarguraCm);
+    const compCx = numFinito(produtoEscolhido.caixaComprimentoCm);
+    const emp = parseIntSafe(produtoEscolhido.empilhamentoMax, 4, 1);
 
     let camadasCalc = 1;
-    if (altCx > 0) {
-      const cabem = Math.floor((posicao.alturaCm + 1e-6) / altCx);
+    if (altCx > 0 && posicao.alturaCm > 0) {
+      const cabem = Math.floor((numFinito(posicao.alturaCm) + 1e-6) / altCx);
       const sugerido = Math.max(1, Math.min(cabem || 1, emp));
       camadasCalc = produtoEscolhido.camadasOverride ?? sugerido;
     }
@@ -274,8 +285,14 @@ export function PosicaoDrawer({
 
     let fileirasCalc = 1;
     if (largCx > 0 && compCx > 0) {
-      const cabemLargLivre = Math.max(1, Math.floor((posicao.larguraLivreCm + 1e-6) / largCx));
-      const cabemComp = Math.max(1, Math.floor((posicao.comprimentoCm + 1e-6) / compCx));
+      const cabemLargLivre = Math.max(
+        1,
+        Math.floor((numFinito(posicao.larguraLivreCm) + 1e-6) / largCx),
+      );
+      const cabemComp = Math.max(
+        1,
+        Math.floor((numFinito(posicao.comprimentoCm) + 1e-6) / compCx),
+      );
       const cxPorFileira = Math.max(1, cabemComp * camadasCalc);
       const alvoCx =
         posicao.papel === 'pulmao'
@@ -323,9 +340,10 @@ export function PosicaoDrawer({
   if (!posicao) return null;
 
   const salvarPosicaoProps = async () => {
-    const a = Number(alturaCm);
-    const l = Number(larguraCm);
-    const c = Number(comprimentoCm);
+    if (salvandoPos) return;
+    const a = parseFloatSafe(alturaCm, 0);
+    const l = parseFloatSafe(larguraCm, 0);
+    const c = parseFloatSafe(comprimentoCm, 0);
     if (!(a > 0 && l > 0 && c > 0)) {
       avisar('Informe medidas positivas para a posição.', 'erro');
       return;
@@ -359,6 +377,7 @@ export function PosicaoDrawer({
   };
 
   const salvarUsoVao = async () => {
+    if (salvandoUso) return;
     if (tipoOcupacao === 'reservado' && !reservaMotivo.trim()) {
       avisar('Informe um motivo curto para a reserva deste vão.', 'erro');
       return;
@@ -387,15 +406,17 @@ export function PosicaoDrawer({
   };
 
   const salvarItemExistente = async (itemId: string, produtoCodigo: string) => {
+    if (salvandoItemId !== null) return;
     const ed = edicoes[itemId];
     if (!ed) return;
+    setSalvandoItemId(itemId);
     try {
       await salvarAlocacaoPosicao(
         {
           posicaoId: posicao.id,
           produtoCodigo,
-          fileirasLargura: Math.max(1, ed.fileiras),
-          camadasAltura: Math.max(1, ed.camadas),
+          fileirasLargura: parseIntSafe(ed.fileiras, 1, 1),
+          camadasAltura: parseIntSafe(ed.camadas, 1, 1),
           fixado: ed.fixado,
           observacoes: null,
           orientacaoModo: ed.amarracao,
@@ -407,10 +428,13 @@ export function PosicaoDrawer({
       await onSaved();
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao salvar alocação.', 'erro');
+    } finally {
+      setSalvandoItemId(null);
     }
   };
 
   const moverOuDuplicarItem = async (itemId: string, copiar: boolean) => {
+    if (movendoId !== null) return;
     const destId = destinoMover[itemId];
     if (!destId) {
       avisar('Escolha a posição de destino primeiro.', 'erro');
@@ -446,6 +470,7 @@ export function PosicaoDrawer({
   };
 
   const salvarNovoLote = async () => {
+    if (salvandoLote) return;
     if (!loteProdCodigo || !loteNum.trim()) {
       avisar('Selecione o produto e informe o número do lote.', 'erro');
       return;
@@ -457,7 +482,7 @@ export function PosicaoDrawer({
           posicaoId: posicao.id,
           produtoCodigo: loteProdCodigo,
           lote: loteNum.trim(),
-          caixas: Math.max(1, loteCaixas),
+          caixas: parseIntSafe(loteCaixas, 1, 1),
           dataFabricacao: loteDataFab || null,
           dataValidade: loteDataVal || null,
           garantirAlocacao: true,
@@ -478,12 +503,14 @@ export function PosicaoDrawer({
   };
 
   const moverLote = async (loteId: string, maxCaixas: number) => {
+    if (movendoLoteId !== null) return;
     const destId = destinoMoverLote[loteId];
     if (!destId) {
       avisar('Selecione o vão de destino do lote.', 'erro');
       return;
     }
-    const cx = Math.max(1, Math.min(maxCaixas, qtdMoverLote[loteId] ?? maxCaixas));
+    const limite = Math.max(1, numFinito(maxCaixas, 1));
+    const cx = parseIntSafe(qtdMoverLote[loteId], limite, 1, limite);
     setMovendoLoteId(loteId);
     try {
       const res = await moverLotePosicao(
@@ -524,15 +551,15 @@ export function PosicaoDrawer({
   };
 
   const adicionarProduto = async () => {
-    if (!produtoEscolhido) return;
+    if (!produtoEscolhido || salvandoNovo) return;
     setSalvandoNovo(true);
     try {
       await salvarAlocacaoPosicao(
         {
           posicaoId: posicao.id,
           produtoCodigo: produtoEscolhido.codigo,
-          fileirasLargura: Math.max(1, novoFileiras),
-          camadasAltura: Math.max(1, novoCamadas),
+          fileirasLargura: parseIntSafe(novoFileiras, 1, 1),
+          camadasAltura: parseIntSafe(novoCamadas, 1, 1),
           fixado: novoFixado,
           observacoes: null,
         },
@@ -551,11 +578,14 @@ export function PosicaoDrawer({
 
   const previaLarguraNovo =
     produtoEscolhido?.caixaLarguraCm != null
-      ? novoFileiras * produtoEscolhido.caixaLarguraCm
+      ? novoFileiras * numFinito(produtoEscolhido.caixaLarguraCm)
       : null;
   const previaCompNovo =
     produtoEscolhido?.caixaComprimentoCm && produtoEscolhido.caixaComprimentoCm > 0
-      ? Math.max(1, Math.floor((posicao.comprimentoCm + 1e-6) / produtoEscolhido.caixaComprimentoCm))
+      ? Math.max(
+          1,
+          Math.floor((numFinito(posicao.comprimentoCm) + 1e-6) / produtoEscolhido.caixaComprimentoCm),
+        )
       : null;
   const previaCaixasNovo =
     previaCompNovo != null ? novoFileiras * previaCompNovo * Math.max(1, novoCamadas) : null;
@@ -612,7 +642,7 @@ export function PosicaoDrawer({
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-zinc-800">
-                      Palete Misto · ~{(posicao.ocupacaoManualPct ?? 50).toFixed(0)}%
+                      Palete Misto · ~{numFinito(posicao.ocupacaoManualPct, 50).toFixed(0)}%
                     </span>
                     <span className="font-mono text-zinc-500">Sem SKU fixo</span>
                   </div>
@@ -620,7 +650,7 @@ export function PosicaoDrawer({
                     <div
                       className="h-full bg-zinc-600"
                       style={{
-                        width: `${Math.min(100, Math.max(0, posicao.ocupacaoManualPct ?? 50))}%`,
+                        width: `${Math.min(100, Math.max(0, numFinito(posicao.ocupacaoManualPct, 50)))}%`,
                       }}
                     />
                   </div>
@@ -646,8 +676,8 @@ export function PosicaoDrawer({
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold text-zinc-800">
-                      Largura {posicao.larguraOcupadaCm.toFixed(0)}/{posicao.larguraCm} cm (
-                      {posicao.ocupacaoPct.toFixed(0)}%)
+                      Largura {numFinito(posicao.larguraOcupadaCm).toFixed(0)}/{posicao.larguraCm} cm (
+                      {numFinito(posicao.ocupacaoPct).toFixed(0)}%)
                     </span>
                     {resumoSaldoVao ? (
                       <span className="font-mono text-[11px] text-zinc-700 flex flex-wrap items-center gap-x-2">
@@ -663,7 +693,7 @@ export function PosicaoDrawer({
                       </span>
                     ) : (
                       <span className="font-mono text-zinc-500">
-                        Livre {posicao.larguraLivreCm.toFixed(0)} cm
+                        Livre {numFinito(posicao.larguraLivreCm).toFixed(0)} cm
                       </span>
                     )}
                   </div>
@@ -672,11 +702,11 @@ export function PosicaoDrawer({
                       className={`h-full transition-all ${
                         posicao.temEstouro
                           ? 'bg-red-500'
-                          : posicao.ocupacaoPct >= 90
+                          : numFinito(posicao.ocupacaoPct) >= 90
                             ? 'bg-amber-500'
                             : 'bg-emerald-500'
                       }`}
-                      style={{ width: `${Math.min(100, Math.max(0, posicao.ocupacaoPct))}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, numFinito(posicao.ocupacaoPct)))}%` }}
                     />
                   </div>
                 </>
@@ -723,7 +753,7 @@ export function PosicaoDrawer({
                   <button
                     type="button"
                     onClick={() => setFormAddAberto((v) => !v)}
-                    className="px-2.5 py-1.5 min-h-[34px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {formAddAberto ? 'Fechar' : 'Adicionar produto'}
@@ -797,9 +827,9 @@ export function PosicaoDrawer({
                       </div>
                       {previaLarguraNovo !== null && (
                         <div className="text-[11px] text-zinc-700 font-mono">
-                          {novoFileiras} fil. × {novoCamadas} cam. · {previaLarguraNovo.toFixed(1)} cm
+                          {novoFileiras} fil. × {novoCamadas} cam. · {numFinito(previaLarguraNovo).toFixed(1)} cm
                           {previaCaixasNovo !== null ? ` · ${previaCaixasNovo} cx` : ''} (livre:{' '}
-                          {posicao.larguraLivreCm.toFixed(1)} cm)
+                          {numFinito(posicao.larguraLivreCm).toFixed(1)} cm)
                         </div>
                       )}
                       {produtoForaDasLinhasDaEstante(produtoEscolhido, estruturaAtiva) && (
@@ -820,7 +850,7 @@ export function PosicaoDrawer({
                         type="button"
                         disabled={salvandoNovo}
                         onClick={adicionarProduto}
-                        className="w-full py-2 min-h-[40px] rounded-xl bg-zinc-900 text-white font-bold flex items-center justify-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+                        className="w-full py-2 min-h-[40px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold flex items-center justify-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
                       >
                         <Plus className="h-4 w-4" />
                         {salvandoNovo ? 'Adicionando...' : `Adicionar em ${posicao.codigo}`}
@@ -850,12 +880,12 @@ export function PosicaoDrawer({
                       apoiadoSobre: item.empilhadoSobre ?? null,
                     };
                     const cx = item.caixaId ? caixasById.get(item.caixaId) : undefined;
-                    const largPrev = cx ? ed.fileiras * cx.larguraCm : item.larguraOcupadaCm;
-                    const altPrev = cx ? ed.camadas * cx.alturaCm : item.alturaOcupadaCm;
+                    const largPrev = cx ? ed.fileiras * numFinito(cx.larguraCm) : numFinito(item.larguraOcupadaCm);
+                    const altPrev = cx ? ed.camadas * numFinito(cx.alturaCm) : numFinito(item.alturaOcupadaCm);
                     const totalCxPrev = cx
-                      ? ed.fileiras * item.caixasComprimento * ed.camadas
-                      : item.totalCaixas;
-                    const totalUnPrev = item.qtdeCx ? totalCxPrev * item.qtdeCx : item.totalUnidades;
+                      ? ed.fileiras * numFinito(item.caixasComprimento) * ed.camadas
+                      : numFinito(item.totalCaixas);
+                    const totalUnPrev = item.qtdeCx ? totalCxPrev * numFinito(item.qtdeCx) : numFinito(item.totalUnidades);
                     const estouroPrev = cx ? altPrev > posicao.alturaCm + 1e-6 : item.estouroAltura;
                     const prodItem = prodPorCodigo.get(item.produtoCodigo);
                     const outrasBases = posicao.itens.filter(
@@ -868,7 +898,7 @@ export function PosicaoDrawer({
                         key={item.id}
                         className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono font-bold text-zinc-900">
@@ -911,7 +941,7 @@ export function PosicaoDrawer({
                               <button
                                 type="button"
                                 onClick={() => onAbrirFichaProduto(item.produtoCodigo)}
-                                className="px-2 py-1 min-h-[32px] max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <FileText className="h-3 w-3" /> Ficha
                               </button>
@@ -920,7 +950,7 @@ export function PosicaoDrawer({
                               <button
                                 type="button"
                                 onClick={() => onAbrirKit(item.produtoCodigo, item.produtoDescricao)}
-                                className="px-2 py-1 min-h-[32px] max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Package className="h-3 w-3" /> Kit
                               </button>
@@ -939,7 +969,7 @@ export function PosicaoDrawer({
                                     ? 'Fixado (organização automática não move)'
                                     : 'Livre (organização automática pode ajustar)'
                                 }
-                                className={`px-2 py-1 min-h-[32px] max-sm:min-h-[40px] rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                                className={`px-2 py-1 min-h-[32px] max-sm:min-h-[44px] rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
                                   ed.fixado
                                     ? 'bg-zinc-900 text-white border-zinc-900'
                                     : 'bg-white text-zinc-600 border-zinc-200'
@@ -998,24 +1028,26 @@ export function PosicaoDrawer({
                               />
                             </label>
                             <span className="text-zinc-600 font-mono text-[11px]">
-                              {largPrev.toFixed(0)} cm · {totalCxPrev} cx ·{' '}
-                              {totalUnPrev.toLocaleString('pt-BR')} un
+                              {numFinito(largPrev).toFixed(0)} cm · {totalCxPrev} cx ·{' '}
+                              {Math.round(numFinito(totalUnPrev)).toLocaleString('pt-BR')} un
                             </span>
                           </div>
                           {canEdit && (
                             <button
                               type="button"
+                              disabled={salvandoItemId !== null}
                               onClick={() => salvarItemExistente(item.id, item.produtoCodigo)}
-                              className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                             >
-                              <Save className="h-3.5 w-3.5" /> Salvar
+                              <Save className="h-3.5 w-3.5" />{' '}
+                              {salvandoItemId === item.id ? 'Salvando...' : 'Salvar'}
                             </button>
                           )}
                         </div>
 
                         {canEdit && (
                           <details className="pt-1.5 border-t border-zinc-100 group">
-                            <summary className="cursor-pointer list-none text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 inline-flex items-center gap-1">
+                            <summary className="cursor-pointer list-none text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 inline-flex items-center gap-1 min-h-[32px] max-sm:min-h-[44px]">
                               <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
                               Ajustar amarração, mover ou remover
                             </summary>
@@ -1089,30 +1121,30 @@ export function PosicaoDrawer({
                                   {destinosDisponiveis.map((d) => (
                                     <option key={d.id} value={d.id}>
                                       {d.codigo} ({d.papel === 'pulmao' ? 'Pulmão' : 'Picking'} · livre{' '}
-                                      {d.larguraLivreCm.toFixed(0)}cm)
+                                      {numFinito(d.larguraLivreCm).toFixed(0)}cm)
                                     </option>
                                   ))}
                                 </select>
                                 <button
                                   type="button"
-                                  disabled={!destinoMover[item.id] || movendoId === item.id}
+                                  disabled={!destinoMover[item.id] || movendoId !== null}
                                   onClick={() => moverOuDuplicarItem(item.id, false)}
-                                  className="px-2.5 py-1.5 max-sm:min-h-[40px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1.5 max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <ArrowRight className="h-3 w-3" /> Mover
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={!destinoMover[item.id] || movendoId === item.id}
+                                  disabled={!destinoMover[item.id] || movendoId !== null}
                                   onClick={() => moverOuDuplicarItem(item.id, true)}
-                                  className="px-2.5 py-1.5 max-sm:min-h-[40px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1.5 max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <Copy className="h-3 w-3" /> Duplicar
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removerItem(item.id, item.produtoCodigo)}
-                                  className="ml-auto px-2.5 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[40px] rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                                  className="ml-auto px-2.5 py-1.5 max-sm:min-h-[44px] max-sm:min-w-[44px] rounded-lg border border-red-200 text-red-600 hover:bg-red-50 font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" /> Remover
                                 </button>
@@ -1140,7 +1172,7 @@ export function PosicaoDrawer({
                 <button
                   type="button"
                   onClick={() => setFormLoteAberto((v) => !v)}
-                  className="px-3 py-1.5 min-h-[36px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {formLoteAberto ? 'Fechar formulário' : 'Dar entrada / Registrar lote'}
@@ -1163,7 +1195,7 @@ export function PosicaoDrawer({
                         {it.produtoCodigo} — {it.produtoDescricao}
                       </option>
                     ))}
-                    {candidatos.slice(0, 60).map((p) => (
+                    {candidatos.map((p) => (
                       <option key={`lp-cd-${p.codigo}`} value={p.codigo}>
                         {p.codigo} — {p.descricao}
                       </option>
@@ -1188,7 +1220,7 @@ export function PosicaoDrawer({
                             setLoteDataFab(le.dataFabricacao ?? '');
                             setLoteDataVal(le.dataValidadeSugerida ?? '');
                           }}
-                          className="px-2 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer inline-flex items-center gap-1"
+                          className="px-2 py-1 max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-mono text-[11px] font-semibold text-zinc-800 cursor-pointer inline-flex items-center gap-1"
                         >
                           <span>
                             #{le.lote}
@@ -1251,11 +1283,12 @@ export function PosicaoDrawer({
                     />
                   </label>
                 </div>
-                <div className="flex justify-end gap-1.5">
+                <div className="flex flex-wrap justify-end gap-1.5">
                   <button
                     type="button"
+                    disabled={salvandoLote}
                     onClick={() => setFormLoteAberto(false)}
-                    className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold cursor-pointer"
+                    className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -1263,7 +1296,7 @@ export function PosicaoDrawer({
                     type="button"
                     disabled={salvandoLote}
                     onClick={salvarNovoLote}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
+                    className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     {salvandoLote ? 'Salvando...' : 'Salvar lote'}
                   </button>
@@ -1308,18 +1341,15 @@ export function PosicaoDrawer({
                           <span className="font-mono text-zinc-600">{l.produtoCodigo}</span>
                           <StatusBadge variante={statusVal.variante}>{statusVal.label}</StatusBadge>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-[11px] font-bold text-zinc-800">
-                            {l.caixas} cx · Val.{' '}
-                            {l.dataValidade
-                              ? l.dataValidade.split('-').reverse().join('/')
-                              : '—'}
+                            {l.caixas} cx · Val. {formatarDataBr(l.dataValidade)}
                           </span>
                           {loteReal && onAbrirLoteErp && (
                             <button
                               type="button"
                               onClick={() => onAbrirLoteErp(l.lote)}
-                              className="px-2 py-1 max-sm:min-h-[40px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
+                              className="px-2 py-1 max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[11px] font-semibold text-zinc-700 cursor-pointer"
                             >
                               Ver lote
                             </button>
@@ -1352,23 +1382,28 @@ export function PosicaoDrawer({
                             onChange={(e) =>
                               setQtdMoverLote((q) => ({
                                 ...q,
-                                [l.id]: parseIntSafe(e.target.value, 1, 1),
+                                [l.id]: parseIntSafe(
+                                  e.target.value,
+                                  1,
+                                  1,
+                                  Math.max(1, numFinito(l.caixas, 1)),
+                                ),
                               }))
                             }
                             className="w-14 px-2 py-1 border border-zinc-200 rounded-lg bg-white font-mono text-[11px]"
                           />
                           <button
                             type="button"
-                            disabled={!destinoMoverLote[l.id] || movendoLoteId === l.id}
+                            disabled={!destinoMoverLote[l.id] || movendoLoteId !== null}
                             onClick={() => moverLote(l.id, l.caixas)}
-                            className="px-2.5 py-1 max-sm:min-h-[40px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
+                            className="px-2.5 py-1 max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-100 font-semibold text-zinc-800 disabled:opacity-40 cursor-pointer"
                           >
                             Mover
                           </button>
                           <button
                             type="button"
                             onClick={() => removerLote(l.id, l.lote, l.produtoCodigo)}
-                            className="p-1.5 max-sm:min-h-[40px] max-sm:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                            className="p-1.5 max-sm:min-h-[44px] max-sm:min-w-[44px] inline-flex items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
                             title="Remover lote"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1475,7 +1510,7 @@ export function PosicaoDrawer({
                     type="button"
                     disabled={salvandoPos}
                     onClick={salvarPosicaoProps}
-                    className="px-3 py-2 min-h-[38px] rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold cursor-pointer disabled:opacity-50"
+                    className="px-3 py-2 min-h-[38px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold cursor-pointer disabled:opacity-50"
                   >
                     {salvandoPos ? 'Salvando...' : 'Salvar medidas e papel'}
                   </button>
@@ -1543,13 +1578,13 @@ export function PosicaoDrawer({
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {[25, 50, 75, 100].map((pct) => {
-                          const sel = Math.round(ocupacaoManualPct) === pct;
+                          const sel = Math.round(numFinito(ocupacaoManualPct)) === pct;
                           return (
                             <button
                               key={`pct-${pct}`}
                               type="button"
                               onClick={() => setOcupacaoManualPct(pct)}
-                              className={`px-3 py-1.5 min-h-[36px] rounded-lg border font-mono text-xs font-semibold cursor-pointer ${
+                              className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border font-mono text-xs font-semibold cursor-pointer ${
                                 sel
                                   ? 'bg-zinc-900 text-white border-zinc-900'
                                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100'

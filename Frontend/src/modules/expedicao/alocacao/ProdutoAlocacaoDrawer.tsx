@@ -65,19 +65,23 @@ export function ProdutoAlocacaoDrawer({
     return posicoes.filter((p) => p.ativo && !ocupadas.has(p.id));
   }, [produto, posicoes]);
 
+  const caixasAtivas = useMemo(() => caixas.filter((c) => c.ativo), [caixas]);
+
   useEffect(() => {
     if (!posId || !produto) return;
     const pos = posicoes.find((p) => p.id === posId);
     const cx = caixas.find((c) => c.id === caixaId) ?? (produto.caixaId ? caixas.find((c) => c.id === produto.caixaId) : undefined);
     if (pos && cx && cx.alturaCm > 0) {
-      const cabem = Math.floor((pos.alturaCm + 1e-6) / cx.alturaCm);
-      setCamadas(Math.max(1, Math.min(cabem || 1, cx.empilhamentoMax)));
+      const cabem = Math.floor((numFinito(pos.alturaCm) + 1e-6) / cx.alturaCm);
+      const empMax = parseIntSafe(cx.empilhamentoMax, 1, 1);
+      setCamadas(Math.max(1, Math.min(cabem || 1, empMax)));
     }
   }, [posId, caixaId, caixas, posicoes, produto]);
 
   if (!produto) return null;
 
   const salvarCaixa = async () => {
+    if (salvandoVinculo) return;
     setSalvandoVinculo(true);
     try {
       const qm = qtdeManual.trim() ? parseIntSafe(qtdeManual, 1, 1) : null;
@@ -102,15 +106,15 @@ export function ProdutoAlocacaoDrawer({
   };
 
   const alocarPosicao = async () => {
-    if (!posId) return;
+    if (!posId || salvandoAloc) return;
     setSalvandoAloc(true);
     try {
       await salvarAlocacaoPosicao(
         {
           posicaoId: posId,
           produtoCodigo: produto.codigo,
-          fileirasLargura: Math.max(1, fileiras),
-          camadasAltura: Math.max(1, camadas),
+          fileirasLargura: parseIntSafe(fileiras, 1, 1),
+          camadasAltura: parseIntSafe(camadas, 1, 1),
           fixado,
           observacoes: null,
         },
@@ -126,10 +130,9 @@ export function ProdutoAlocacaoDrawer({
     }
   };
 
+  const rotuloLinhaProduto = rotuloLinha(linhasConfigs, produto.linhaPrefix);
   const nomeLinhaFormatado =
-    rotuloLinha(linhasConfigs, produto.linhaPrefix) !== produto.linhaPrefix
-      ? rotuloLinha(linhasConfigs, produto.linhaPrefix)
-      : produto.nomeLinha;
+    rotuloLinhaProduto !== produto.linhaPrefix ? rotuloLinhaProduto : produto.nomeLinha;
 
   return (
     <Drawer
@@ -147,7 +150,7 @@ export function ProdutoAlocacaoDrawer({
               <button
                 type="button"
                 onClick={() => onAbrirFichaProduto(produto.codigo)}
-                className="px-3 py-2 min-h-[36px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Abrir ficha completa
@@ -157,7 +160,7 @@ export function ProdutoAlocacaoDrawer({
               <button
                 type="button"
                 onClick={() => onAbrirKit(produto.codigo, produto.descricao)}
-                className="px-3 py-2 min-h-[36px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Package className="h-3.5 w-3.5" />
                 Ver composição do kit
@@ -179,7 +182,7 @@ export function ProdutoAlocacaoDrawer({
                   key={a.id}
                   type="button"
                   onClick={() => onAbrirPosicao(a.posicaoId)}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-zinc-200 hover:bg-zinc-50 text-left cursor-pointer"
+                  className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 min-h-[40px] max-sm:min-h-[44px] rounded-xl border border-zinc-200 hover:bg-zinc-50 text-left cursor-pointer"
                 >
                   <div>
                     <span className="font-mono font-bold text-zinc-900">{a.posicaoCodigo}</span>{' '}
@@ -189,7 +192,7 @@ export function ProdutoAlocacaoDrawer({
                     </span>
                   </div>
                   <span className="font-mono font-bold text-zinc-800">
-                    {a.totalCaixas} cx ({a.totalUnidades.toLocaleString('pt-BR')} un)
+                    {a.totalCaixas} cx ({numFinito(a.totalUnidades).toLocaleString('pt-BR')} un)
                   </span>
                 </button>
               ))}
@@ -198,7 +201,7 @@ export function ProdutoAlocacaoDrawer({
           <div className="flex flex-wrap justify-between gap-2 pt-1 text-zinc-600 border-t border-zinc-100">
             <span>
               Capacidade alocada: <strong>{produto.totalCaixasAlocadas} cx</strong> (
-              {produto.totalUnidadesAlocadas.toLocaleString('pt-BR')} un)
+              {numFinito(produto.totalUnidadesAlocadas).toLocaleString('pt-BR')} un)
             </span>
             <span>
               Estoque ERP: <strong>{Math.round(numFinito(produto.estoqueAtual)).toLocaleString('pt-BR')} un</strong>
@@ -212,7 +215,7 @@ export function ProdutoAlocacaoDrawer({
                 lote{(produto.opPendenteLotes ?? 1) > 1 ? 's' : ''})
               </span>
               <strong className="font-mono">
-                +{produto.opPendenteCaixas} cx (~{(produto.opPendenteUnidades ?? 0).toLocaleString('pt-BR')} un)
+                +{produto.opPendenteCaixas} cx (~{numFinito(produto.opPendenteUnidades).toLocaleString('pt-BR')} un)
               </strong>
             </div>
           )}
@@ -256,7 +259,7 @@ export function ProdutoAlocacaoDrawer({
 
         {/* Caixa de embarque e Qtde/Cx */}
         <div className="panel-card !p-3 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-zinc-800 flex items-center gap-1.5">
               <Package className="h-4 w-4" /> Caixa e Embalagem
             </span>
@@ -275,16 +278,14 @@ export function ProdutoAlocacaoDrawer({
               className="w-full px-3 py-2 border border-zinc-200 rounded-xl bg-white"
             >
               <option value="">Sem caixa (usar fórmula ERP se vinculada)</option>
-              {caixas
-                .filter((c) => c.ativo)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.codigo} — {c.nome}
-                  </option>
-                ))}
+              {caixasAtivas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.codigo} — {c.nome}
+                </option>
+              ))}
             </select>
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <label className="space-y-1">
               <span className="text-zinc-500 font-semibold block">
                 Un./cx manual (ERP: {produto.qtdeCxErp ?? '—'})
@@ -317,7 +318,7 @@ export function ProdutoAlocacaoDrawer({
               type="button"
               disabled={salvandoVinculo}
               onClick={salvarCaixa}
-              className="px-3 py-2 rounded-xl bg-zinc-900 text-white font-bold flex items-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+              className="px-3 py-2 min-h-[40px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold flex items-center gap-1.5 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
               {salvandoVinculo ? 'Salvando...' : 'Salvar vínculo de caixa'}
@@ -380,7 +381,7 @@ export function ProdutoAlocacaoDrawer({
                   type="button"
                   disabled={salvandoAloc}
                   onClick={alocarPosicao}
-                  className="ml-auto px-3 py-1.5 rounded-xl bg-zinc-900 text-white font-bold flex items-center gap-1 cursor-pointer"
+                  className="ml-auto px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold flex items-center gap-1 hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {salvandoAloc ? 'Salvando...' : 'Alocar'}

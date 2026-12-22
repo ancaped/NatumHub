@@ -165,26 +165,30 @@ export function AlertasAlocacaoDrawer({
     });
   }, [dados, abaGrupo, tipoFiltro, sevFiltro, busca]);
 
-  if (!open) return null;
+  const chipsTipo = useMemo(
+    () =>
+      resumo
+        ? [
+            { id: 'op_sem_endereco', qtd: resumo.opSemEndereco },
+            { id: 'lote_fora_fefo', qtd: resumo.loteForaFefo },
+            { id: 'linha_sem_estrutura', qtd: resumo.linhaSemEstrutura },
+            { id: 'op_falta_espaco', qtd: resumo.opFaltaEspaco },
+            { id: 'vao_sem_estoque', qtd: resumo.vaoSemEstoque },
+            { id: 'amarracao_nao_aplicada', qtd: resumo.amarracaoNaoAplicada },
+            { id: 'produto_sem_caixa', qtd: resumo.produtoSemCaixa },
+            { id: 'caixa_erp_nao_cadastrada', qtd: resumo.caixaErpNaoCadastrada },
+            { id: 'caixa_incompleta', qtd: resumo.caixaIncompleta },
+            { id: 'altura_nao_medida', qtd: resumo.alturaNaoMedida },
+          ].filter((c) => {
+            if (abaGrupo === 'operacional') return TIPOS_OPERACIONAIS.has(c.id);
+            if (abaGrupo === 'cadastro') return TIPOS_CADASTRO.has(c.id);
+            return true;
+          })
+        : [],
+    [resumo, abaGrupo],
+  );
 
-  const chipsTipo = resumo
-    ? [
-        { id: 'op_sem_endereco', qtd: resumo.opSemEndereco },
-        { id: 'lote_fora_fefo', qtd: resumo.loteForaFefo },
-        { id: 'linha_sem_estrutura', qtd: resumo.linhaSemEstrutura },
-        { id: 'op_falta_espaco', qtd: resumo.opFaltaEspaco },
-        { id: 'vao_sem_estoque', qtd: resumo.vaoSemEstoque },
-        { id: 'amarracao_nao_aplicada', qtd: resumo.amarracaoNaoAplicada },
-        { id: 'produto_sem_caixa', qtd: resumo.produtoSemCaixa },
-        { id: 'caixa_erp_nao_cadastrada', qtd: resumo.caixaErpNaoCadastrada },
-        { id: 'caixa_incompleta', qtd: resumo.caixaIncompleta },
-        { id: 'altura_nao_medida', qtd: resumo.alturaNaoMedida },
-      ].filter((c) => {
-        if (abaGrupo === 'operacional') return TIPOS_OPERACIONAIS.has(c.id);
-        if (abaGrupo === 'cadastro') return TIPOS_CADASTRO.has(c.id);
-        return true;
-      })
-    : [];
+  if (!open) return null;
 
   const totalAbaAtual =
     abaGrupo === 'operacional'
@@ -202,7 +206,7 @@ export function AlertasAlocacaoDrawer({
             onClose();
             onAbrirPosicaoId(it.posicaoId!);
           }}
-          className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
         >
           <MapPin className="h-3 w-3" />
           Abrir {it.posicaoCodigo ?? 'vão'}
@@ -221,7 +225,7 @@ export function AlertasAlocacaoDrawer({
             onClose();
             onIrParaCaixas();
           }}
-          className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold cursor-pointer"
+          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold cursor-pointer"
         >
           Ir para Caixas
         </button>
@@ -235,7 +239,7 @@ export function AlertasAlocacaoDrawer({
             onClose();
             onIrParaGalpoes();
           }}
-          className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold cursor-pointer"
+          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold cursor-pointer"
         >
           Ir para Galpões
         </button>
@@ -270,7 +274,7 @@ export function AlertasAlocacaoDrawer({
           type="button"
           onClick={() => void carregar()}
           disabled={carregando}
-          className="px-2.5 py-1.5 min-h-[36px] rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} />
           Atualizar
@@ -299,7 +303,7 @@ export function AlertasAlocacaoDrawer({
                   setAbaGrupo(t.id);
                   setTipoFiltro('TODOS');
                 }}
-                className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[42px] rounded-xl border font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
                   ativo
                     ? 'bg-zinc-900 text-white border-zinc-900'
                     : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -364,7 +368,7 @@ export function AlertasAlocacaoDrawer({
             <button
               type="button"
               onClick={() => setTipoFiltro('TODOS')}
-              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer ${
+              className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer ${
                 tipoFiltro === 'TODOS'
                   ? 'bg-zinc-900 text-white border-zinc-900'
                   : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -379,7 +383,7 @@ export function AlertasAlocacaoDrawer({
                   key={c.id}
                   type="button"
                   onClick={() => setTipoFiltro(c.id)}
-                  className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer ${
+                  className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer ${
                     tipoFiltro === c.id
                       ? 'bg-zinc-900 text-white border-zinc-900'
                       : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -452,7 +456,7 @@ export function AlertasAlocacaoDrawer({
                           }
                         }}
                         title="Abrir ficha do produto"
-                        className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 font-mono font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 font-mono font-semibold text-zinc-700 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <FileText className="h-3 w-3" />
                         {it.produtoCodigo}

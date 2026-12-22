@@ -133,16 +133,18 @@ export function OpsChegandoDrawer({
       ? posicoesAtivas.find((p) => p.codigo.toUpperCase() === prefCod.toUpperCase())
       : undefined;
     setEntradaPosId(prefPos?.id ?? posicoesAtivas[0]?.id ?? '');
-    setEntradaCaixas(Math.max(1, it.caixasChegando || 1));
+    setEntradaCaixas(parseIntSafe(it.caixasChegando, 1, 1));
     setEntradaValidade('');
     setEntradaKey(k);
   };
 
   const confirmarEntradaOp = async (it: OpChegandoItem) => {
+    if (salvandoEntrada) return;
     if (!entradaPosId) {
       avisar('Escolha um vão de destino para dar entrada.', 'erro');
       return;
     }
+    const caixas = parseIntSafe(entradaCaixas, 1, 1);
     setSalvandoEntrada(true);
     try {
       await salvarLotePosicao(
@@ -150,7 +152,7 @@ export function OpsChegandoDrawer({
           posicaoId: entradaPosId,
           produtoCodigo: it.produtoCodigo,
           lote: it.loteNumber,
-          caixas: Math.max(1, entradaCaixas),
+          caixas,
           dataValidade: entradaValidade || null,
           garantirAlocacao: true,
         },
@@ -158,7 +160,7 @@ export function OpsChegandoDrawer({
       );
       const posSel = posicoesAtivas.find((p) => p.id === entradaPosId);
       avisar(
-        `Lote #${it.loteNumber} (${it.produtoCodigo}) registrado em ${posSel?.codigo ?? 'vão'} (${entradaCaixas} cx).`,
+        `Lote #${it.loteNumber} (${it.produtoCodigo}) registrado em ${posSel?.codigo ?? 'vão'} (${caixas} cx).`,
         'sucesso',
       );
       setEntradaKey(null);
@@ -208,6 +210,7 @@ export function OpsChegandoDrawer({
   useEffect(() => {
     if (!open) {
       reqRef.current += 1;
+      setEntradaKey(null);
       return;
     }
     let cancelado = false;
@@ -274,7 +277,7 @@ export function OpsChegandoDrawer({
           type="button"
           onClick={() => void carregar()}
           disabled={carregando}
-          className="px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
           title="Recarregar OPs"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} />
@@ -314,7 +317,7 @@ export function OpsChegandoDrawer({
                     onClose();
                     onAbrirSugestao();
                   }}
-                  className="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Organizar pulmão
@@ -434,7 +437,7 @@ export function OpsChegandoDrawer({
                   key={f.id}
                   type="button"
                   onClick={() => setFiltro(f.id)}
-                  className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[40px] rounded-lg border font-semibold cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1.5 min-h-[34px] max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer transition-colors ${
                     filtro === f.id
                       ? 'bg-zinc-900 text-white border-zinc-900'
                       : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -516,15 +519,15 @@ export function OpsChegandoDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600 pt-1 border-t border-zinc-100">
                     <div className="font-mono flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                       <span className="text-zinc-800">
-                        Físico: <strong>{it.estoqueCaixas ?? 0} cx</strong>
+                        Físico: <strong>{numFinito(it.estoqueCaixas)} cx</strong>
                       </span>
                       <span>·</span>
                       <span className="font-bold text-sky-800">
-                        Chegando: +{it.caixasChegando} cx
+                        Chegando: +{numFinito(it.caixasChegando)} cx
                       </span>
                       <span>·</span>
                       <span className="text-zinc-600">
-                        Cap.: <strong>{it.capacidadeAlocadaCaixas} cx</strong>
+                        Cap.: <strong>{numFinito(it.capacidadeAlocadaCaixas)} cx</strong>
                       </span>
                       <span className="text-zinc-400">
                         ({Math.round(numFinito(it.quantidadeKg))} kg
@@ -555,7 +558,7 @@ export function OpsChegandoDrawer({
                                 key={`op-pk-${it.loteNumber}-${cod}`}
                                 type="button"
                                 onClick={() => onAbrirPosicaoCodigo(cod)}
-                                className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
+                                className="px-1.5 py-0.5 max-sm:min-h-[44px] rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold hover:bg-emerald-100 cursor-pointer inline-flex items-center"
                               >
                                 {cod}
                               </button>
@@ -565,7 +568,7 @@ export function OpsChegandoDrawer({
                                 key={`op-pl-${it.loteNumber}-${cod}`}
                                 type="button"
                                 onClick={() => onAbrirPosicaoCodigo(cod)}
-                                className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] font-bold hover:bg-zinc-200 cursor-pointer"
+                                className="px-1.5 py-0.5 max-sm:min-h-[44px] rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] font-bold hover:bg-zinc-200 cursor-pointer inline-flex items-center"
                               >
                                 {cod}
                               </button>
@@ -579,7 +582,7 @@ export function OpsChegandoDrawer({
                         <button
                           type="button"
                           onClick={() => onAbrirFichaProduto(it.produtoCodigo)}
-                          className="px-2 py-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 min-h-[34px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <FileText className="h-3 w-3" />
                           Ver ficha
@@ -588,7 +591,7 @@ export function OpsChegandoDrawer({
                       <button
                         type="button"
                         onClick={() => onAbrirProdutoCodigo(it.produtoCodigo)}
-                        className="px-2 py-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 min-h-[34px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <MapPin className="h-3 w-3" />
                         Endereço
@@ -597,7 +600,7 @@ export function OpsChegandoDrawer({
                         <button
                           type="button"
                           onClick={() => abrirEntradaOp(it)}
-                          className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1 min-h-[34px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <PackagePlus className="h-3 w-3" />
                           Dar entrada
@@ -651,11 +654,12 @@ export function OpsChegandoDrawer({
                           />
                         </label>
                       </div>
-                      <div className="flex justify-end gap-1.5">
+                      <div className="flex flex-wrap justify-end gap-1.5">
                         <button
                           type="button"
+                          disabled={salvandoEntrada}
                           onClick={() => setEntradaKey(null)}
-                          className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold cursor-pointer"
+                          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-200 bg-white text-zinc-600 font-semibold disabled:opacity-50 cursor-pointer"
                         >
                           Cancelar
                         </button>
@@ -663,7 +667,7 @@ export function OpsChegandoDrawer({
                           type="button"
                           disabled={salvandoEntrada}
                           onClick={() => confirmarEntradaOp(it)}
-                          className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
+                          className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold disabled:opacity-50 cursor-pointer"
                         >
                           {salvandoEntrada ? 'Gravando...' : 'Confirmar entrada'}
                         </button>

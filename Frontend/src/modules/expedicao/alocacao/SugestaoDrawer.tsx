@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Check, AlertTriangle, History, RotateCcw } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
@@ -10,7 +10,7 @@ import {
   rotuloGrupoAlocacao,
   sugerirAlocacao,
 } from './api';
-import { parseIntSafe } from './utils';
+import { numFinito, parseIntSafe } from './utils';
 import type { Estrutura, HistoricoAlocacaoItem, SugestaoResultado } from './types';
 
 interface SugestaoDrawerProps {
@@ -85,29 +85,44 @@ export function SugestaoDrawer({
   const [desfazendo, setDesfazendo] = useState(false);
 
   const emVisaoGeral = !estruturaId || estruturaId === 'TODAS';
+  const histReqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const carregarHistorico = useCallback(async () => {
+    const reqId = ++histReqRef.current;
     setCarregandoHistorico(true);
     try {
       const lista = await buscarHistoricoAlocacao({
         estruturaId: emVisaoGeral ? undefined : estruturaId,
         limit: 30,
       });
+      if (!mountedRef.current || reqId !== histReqRef.current) return;
       setHistorico(lista);
     } catch (e) {
+      if (!mountedRef.current || reqId !== histReqRef.current) return;
       avisar(e instanceof Error ? e.message : 'Erro ao carregar histórico.', 'erro');
     } finally {
-      setCarregandoHistorico(false);
+      if (mountedRef.current && reqId === histReqRef.current) {
+        setCarregandoHistorico(false);
+      }
     }
   }, [estruturaId, emVisaoGeral, avisar]);
 
   useEffect(() => {
     if (!open) {
+      histReqRef.current += 1;
       setPreviaDesfazer(null);
       return;
     }
-    setPickingMinCaixas(estruturaAtiva?.pickingMinCaixas ?? 1);
-    setTetoCaixasSku(estruturaAtiva?.tetoCaixasSku ?? 240);
+    setPickingMinCaixas(parseIntSafe(estruturaAtiva?.pickingMinCaixas, 1, 0, 50));
+    setTetoCaixasSku(parseIntSafe(estruturaAtiva?.tetoCaixasSku, 240, 1, 2000));
     if (estruturaAtiva?.linhasPermitidas.length === 1) {
       setLinhaPrefix(estruturaAtiva.linhasPermitidas[0]);
     } else if ((estruturaAtiva?.linhasPermitidas.length ?? 0) === 0) {
@@ -121,6 +136,35 @@ export function SugestaoDrawer({
     }
   }, [open, aba, carregarHistorico]);
 
+  const montarPayloadSugestao = useCallback(
+    () => ({
+      estruturaId,
+      janelaMeses,
+      metaMeses,
+      usarMetaLinha,
+      linhaPrefix,
+      incluirSaindoDeLinha: incluirSaindo,
+      manterFixados,
+      limparNaoFixados,
+      considerarOpsChegando,
+      pickingMinCaixas: parseIntSafe(pickingMinCaixas, 1, 0, 50),
+      tetoCaixasSku: parseIntSafe(tetoCaixasSku, 240, 1, 2000),
+    }),
+    [
+      estruturaId,
+      janelaMeses,
+      metaMeses,
+      usarMetaLinha,
+      linhaPrefix,
+      incluirSaindo,
+      manterFixados,
+      limparNaoFixados,
+      considerarOpsChegando,
+      pickingMinCaixas,
+      tetoCaixasSku,
+    ],
+  );
+
   useEffect(() => {
     if (!open || aba !== 'simulacao' || emVisaoGeral) {
       setPrevia(null);
@@ -130,74 +174,37 @@ export function SugestaoDrawer({
     (async () => {
       setCalculando(true);
       try {
-        const res = await sugerirAlocacao(
-          {
-            estruturaId,
-            janelaMeses,
-            metaMeses,
-            usarMetaLinha,
-            linhaPrefix,
-            incluirSaindoDeLinha: incluirSaindo,
-            manterFixados,
-            limparNaoFixados,
-            considerarOpsChegando,
-            pickingMinCaixas: Math.max(0, pickingMinCaixas),
-            tetoCaixasSku: Math.max(1, tetoCaixasSku),
-          },
-          false,
-        );
-        if (!cancelado) setPrevia(res);
+        const res = await sugerirAlocacao(montarPayloadSugestao(), false);
+        if (!cancelado && mountedRef.current) setPrevia(res);
       } catch (e) {
-        if (!cancelado) {
+        if (!cancelado && mountedRef.current) {
           avisar(e instanceof Error ? e.message : 'Erro ao simular sugestão.', 'erro');
         }
       } finally {
-        if (!cancelado) setCalculando(false);
+        if (!cancelado && mountedRef.current) setCalculando(false);
       }
     })();
     return () => {
       cancelado = true;
     };
-  }, [
-    open,
-    aba,
-    emVisaoGeral,
-    estruturaId,
-    janelaMeses,
-    metaMeses,
-    usarMetaLinha,
-    linhaPrefix,
-    incluirSaindo,
-    manterFixados,
-    limparNaoFixados,
-    considerarOpsChegando,
-    pickingMinCaixas,
-    tetoCaixasSku,
-    avisar,
-  ]);
+  }, [open, aba, emVisaoGeral, montarPayloadSugestao, avisar]);
+
+  const opcoesLinhas = useMemo(
+    () => agruparLinhas(linhasConfigs).filter((g) => g.nivel === 0),
+    [linhasConfigs],
+  );
+  const motivosEntries = useMemo(
+    () => Object.entries(previa?.resumo.motivosOrientacao ?? {}),
+    [previa],
+  );
 
   if (!open) return null;
 
   const aplicar = async () => {
-    if (emVisaoGeral) return;
+    if (emVisaoGeral || aplicando) return;
     setAplicando(true);
     try {
-      const res = await sugerirAlocacao(
-        {
-          estruturaId,
-          janelaMeses,
-          metaMeses,
-          usarMetaLinha,
-          linhaPrefix,
-          incluirSaindoDeLinha: incluirSaindo,
-          manterFixados,
-          limparNaoFixados,
-          considerarOpsChegando,
-          pickingMinCaixas: Math.max(0, pickingMinCaixas),
-          tetoCaixasSku: Math.max(1, tetoCaixasSku),
-        },
-        true,
-      );
+      const res = await sugerirAlocacao(montarPayloadSugestao(), true);
       avisar(
         `Sugestão aplicada: ${res.resumo.propostasCount} endereços preenchidos (${res.resumo.produtosAlocados} produtos).`,
         'sucesso',
@@ -212,6 +219,7 @@ export function SugestaoDrawer({
   };
 
   const iniciarPreviaDesfazer = async (estId: string, histId?: string) => {
+    if (desfazendo) return;
     setDesfazendo(true);
     try {
       const res = await desfazerUltimaOrganizacao(
@@ -222,8 +230,8 @@ export function SugestaoDrawer({
       setPreviaDesfazer({
         estruturaId: estId,
         historicoId: dados.historicoId ?? histId,
-        removidas: Number(dados.removidas ?? 0),
-        restauradas: Number(dados.restauradas ?? 0),
+        removidas: parseIntSafe(dados.removidas, 0, 0),
+        restauradas: parseIntSafe(dados.restauradas, 0, 0),
       });
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao gerar prévia para desfazer.', 'erro');
@@ -233,7 +241,7 @@ export function SugestaoDrawer({
   };
 
   const confirmarDesfazer = async () => {
-    if (!previaDesfazer) return;
+    if (!previaDesfazer || desfazendo) return;
     setDesfazendo(true);
     try {
       const res = await desfazerUltimaOrganizacao(
@@ -245,7 +253,7 @@ export function SugestaoDrawer({
       );
       const dados = res.resultado ?? res;
       avisar(
-        `Organização desfeita: ${dados.restauradas ?? previaDesfazer.restauradas} alocações restauradas.`,
+        `Organização desfeita: ${parseIntSafe(dados.restauradas, previaDesfazer.restauradas, 0)} alocações restauradas.`,
         'sucesso',
       );
       setPreviaDesfazer(null);
@@ -258,9 +266,6 @@ export function SugestaoDrawer({
     }
   };
 
-  const opcoesLinhas = agruparLinhas(linhasConfigs).filter((g) => g.nivel === 0);
-  const motivosEntries = Object.entries(previa?.resumo.motivosOrientacao ?? {});
-
   return (
     <Drawer
       isOpen={open}
@@ -269,11 +274,11 @@ export function SugestaoDrawer({
       title="Sugerir Alocação Automática"
       subtitle="Picking estável por pedidos/mês e pico P85 · Pulmão elástico"
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-2 min-h-[40px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
+            className="px-3 py-2 min-h-[40px] max-sm:min-h-[44px] text-xs font-bold rounded-xl border border-zinc-200 bg-white text-zinc-700 cursor-pointer"
           >
             {aba === 'historico' ? 'Fechar' : 'Cancelar'}
           </button>
@@ -288,7 +293,7 @@ export function SugestaoDrawer({
                 previa.propostas.length === 0
               }
               onClick={aplicar}
-              className="px-4 py-2 min-h-[40px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 min-h-[40px] max-sm:min-h-[44px] text-xs font-bold rounded-xl bg-zinc-900 text-white disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="h-4 w-4" />
               {aplicando ? 'Aplicando...' : 'Aplicar Sugestão'}
@@ -349,7 +354,7 @@ export function SugestaoDrawer({
                     )
                   }
                   onClick={() => void iniciarPreviaDesfazer(estruturaId)}
-                  className="px-3 py-2 min-h-[40px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                  className="px-3 py-2 min-h-[40px] max-sm:min-h-[44px] rounded-xl bg-zinc-900 text-white font-bold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Desfazer última organização
@@ -368,8 +373,9 @@ export function SugestaoDrawer({
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
+                    disabled={desfazendo}
                     onClick={() => setPreviaDesfazer(null)}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold cursor-pointer"
+                    className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -377,7 +383,7 @@ export function SugestaoDrawer({
                     type="button"
                     disabled={desfazendo}
                     onClick={() => void confirmarDesfazer()}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-50 cursor-pointer"
+                    className="px-3 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg bg-zinc-900 text-white font-bold disabled:opacity-50 cursor-pointer"
                   >
                     {desfazendo ? 'Restaurando...' : 'Confirmar Desfazer'}
                   </button>
@@ -410,7 +416,7 @@ export function SugestaoDrawer({
                           </span>
                         </div>
                         <div className="text-[11px] text-zinc-600">
-                          Por <strong>{h.usuarioNome}</strong> · {h.createdAt.slice(0, 19).replace('T', ' ')}
+                          Por <strong>{h.usuarioNome}</strong> · {(h.createdAt ?? '').slice(0, 19).replace('T', ' ')}
                         </div>
                         {h.desfeitoEm && (
                           <div className="text-[11px] text-amber-800">
@@ -424,7 +430,7 @@ export function SugestaoDrawer({
                           type="button"
                           disabled={desfazendo}
                           onClick={() => void iniciarPreviaDesfazer(h.estruturaId, h.id)}
-                          className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Desfazer
@@ -566,7 +572,7 @@ export function SugestaoDrawer({
                 <button
                   type="button"
                   onClick={() => setManterFixados(false)}
-                  className="px-2.5 py-1.5 min-h-[36px] text-[11px] font-bold rounded-lg bg-amber-900 text-white hover:bg-amber-800 cursor-pointer shrink-0"
+                  className="px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] text-[11px] font-bold rounded-lg bg-amber-900 text-white hover:bg-amber-800 cursor-pointer shrink-0"
                 >
                   Destravar e simular
                 </button>
@@ -585,7 +591,7 @@ export function SugestaoDrawer({
                       <Sparkles className="h-4 w-4 shrink-0" />
                       Prévia: {previa.resumo.propostasCount} alocações para{' '}
                       {previa.resumo.produtosAlocados} produtos ({previa.resumo.posicoesUsadas} posições ·
-                      ocupação média {previa.resumo.ocupacaoMediaPct.toFixed(0)}%)
+                      ocupação média {numFinito(previa.resumo.ocupacaoMediaPct).toFixed(0)}%)
                     </div>
                     {previa.resumo.removidasCount > 0 && (
                       <span className="text-zinc-500">
@@ -625,10 +631,12 @@ export function SugestaoDrawer({
                       <strong className="font-mono text-zinc-900">
                         {Math.max(
                           1,
-                          (estruturaAtiva?.estradoLarguraCm ?? 100) -
-                            (previa.resumo.folgaLarguraPaleteCm ??
-                              estruturaAtiva?.folgaLarguraPaleteCm ??
-                              5),
+                          numFinito(estruturaAtiva?.estradoLarguraCm, 100) -
+                            numFinito(
+                              previa.resumo.folgaLarguraPaleteCm ??
+                                estruturaAtiva?.folgaLarguraPaleteCm,
+                              5,
+                            ),
                         ).toFixed(0)}{' '}
                         cm
                       </strong>
@@ -636,7 +644,7 @@ export function SugestaoDrawer({
                     <span>
                       Cubagem média:{' '}
                       <strong className="font-mono text-zinc-900">
-                        {(previa.resumo.cubagemMediaPct ?? 0).toFixed(0)}%
+                        {numFinito(previa.resumo.cubagemMediaPct).toFixed(0)}%
                       </strong>
                     </span>
                     <span>
@@ -744,7 +752,7 @@ export function SugestaoDrawer({
                         return (
                           <div
                             key={`${p.posicaoId}-${p.produtoCodigo}-${idx}`}
-                            className="px-3 py-2 flex items-center justify-between gap-2"
+                            className="px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -793,7 +801,7 @@ export function SugestaoDrawer({
                             <div className="text-right font-mono shrink-0">
                               <div className="font-bold text-zinc-900">{p.totalCaixas} cx</div>
                               <div className="text-[11px] text-zinc-500">
-                                {p.fileirasLargura}×{p.camadasAltura} · {p.larguraOcupadaCm.toFixed(1)} cm
+                                {p.fileirasLargura}×{p.camadasAltura} · {numFinito(p.larguraOcupadaCm).toFixed(1)} cm
                               </div>
                             </div>
                           </div>
