@@ -1,10 +1,14 @@
 import * as XLSX from 'xlsx';
 import type { PainelAlocacaoResponse, PosicaoComItens, ProdutoDimensao } from './types';
-import { rotuloSituacaoAlocacao } from './utils';
+import { numFinito, rotuloSituacaoAlocacao } from './utils';
 
 function round2(n: number | null | undefined): number | string {
-  if (n === null || n === undefined || Number.isNaN(n)) return '';
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '';
   return Math.round(n * 100) / 100;
+}
+
+function numeroOuVazio(n: number | null | undefined): number | string {
+  return typeof n === 'number' && Number.isFinite(n) ? n : '';
 }
 
 export function montarWorkbookAlocacao(
@@ -12,7 +16,11 @@ export function montarWorkbookAlocacao(
   produtosFiltrados?: ProdutoDimensao[],
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
-  const listaProds = produtosFiltrados ?? painel.produtos;
+  const produtosPainel = painel.produtos ?? [];
+  const posicoesPainel = painel.posicoes ?? [];
+  const estruturasPainel = painel.estruturas ?? [];
+  const caixasPainel = painel.caixas ?? [];
+  const listaProds = produtosFiltrados ?? produtosPainel;
 
   // 1) Aba Dimensionamento ABC (espelha e amplia a planilha expedição_0309)
   const cabecalhoDim = [
@@ -51,49 +59,52 @@ export function montarWorkbookAlocacao(
   ];
 
   const linhasDim = listaProds.map((p) => {
-    const primeira = p.alocacoes[0];
-    const somaFileiras = p.alocacoes.reduce((acc, a) => acc + a.fileirasLargura, 0);
+    const alocacoes = p.alocacoes ?? [];
+    const primeira = alocacoes[0];
+    const somaFileiras = alocacoes.reduce((acc, a) => acc + numFinito(a.fileirasLargura, 0), 0);
+    const totalCaixasAloc = numFinito(p.totalCaixasAlocadas, 0);
+    const totalUnidAloc = numFinito(p.totalUnidadesAlocadas, 0);
     return [
-      p.enderecosPicking.join(', ') || '—',
-      p.enderecosPulmao.join(', ') || '—',
-      p.codigo,
-      p.descricao,
-      `${p.linhaPrefix} - ${p.nomeLinha}`,
-      p.situacao,
-      p.curvaAbc,
-      Math.round(p.vendasVarejo),
+      (p.enderecosPicking ?? []).join(', ') || '—',
+      (p.enderecosPulmao ?? []).join(', ') || '—',
+      p.codigo ?? '',
+      p.descricao ?? '',
+      `${p.linhaPrefix ?? ''} - ${p.nomeLinha ?? ''}`,
+      p.situacao ?? '',
+      p.curvaAbc ?? '',
+      Math.round(numFinito(p.vendasVarejo, 0)),
       round2(p.mediaVarejo),
-      Math.round(p.vendasAtacado),
+      Math.round(numFinito(p.vendasAtacado, 0)),
       round2(p.mediaAtacado),
-      Math.round(p.vendasTotal),
+      Math.round(numFinito(p.vendasTotal, 0)),
       round2(p.mediaTotal),
-      p.qtdeCxEfetiva ?? '',
-      p.qtdeCxOrigem,
+      numeroOuVazio(p.qtdeCxEfetiva),
+      p.qtdeCxOrigem ?? '',
       p.caixaCodigo ?? '',
-      p.caixaOrigem,
-      p.caixaAlturaCm ?? '',
-      p.caixaComprimentoCm ?? '',
-      p.caixaLarguraCm ?? '',
-      primeira ? primeira.camadasAltura : '',
-      somaFileiras || '',
-      primeira ? primeira.caixasComprimento : '',
-      p.totalCaixasAlocadas || '',
-      p.totalUnidadesAlocadas || '',
-      primeira ? primeira.alturaVaoCm : '',
-      p.caixasNecessariasPicking,
-      p.caixasNecessariasPulmao,
+      p.caixaOrigem ?? '',
+      numeroOuVazio(p.caixaAlturaCm),
+      numeroOuVazio(p.caixaComprimentoCm),
+      numeroOuVazio(p.caixaLarguraCm),
+      primeira ? numeroOuVazio(primeira.camadasAltura) : '',
+      somaFileiras > 0 ? somaFileiras : '',
+      primeira ? numeroOuVazio(primeira.caixasComprimento) : '',
+      totalCaixasAloc || '',
+      totalUnidAloc || '',
+      primeira ? numeroOuVazio(primeira.alturaVaoCm) : '',
+      numFinito(p.caixasNecessariasPicking, 0),
+      numFinito(p.caixasNecessariasPulmao, 0),
       round2(p.coberturaMesesAlocada),
       round2(p.estoqueAtual),
-      p.estoqueCaixas ?? '',
-      rotuloSituacaoAlocacao(p.situacaoAlocacao, 'completo'),
+      numeroOuVazio(p.estoqueCaixas),
+      rotuloSituacaoAlocacao(p.situacaoAlocacao ?? '', 'completo'),
     ];
   });
 
   const wsDim = XLSX.utils.aoa_to_sheet([
     [
       'DIMENSIONAMENTO & CURVA ABC - EXPEDIÇÃO',
-      `Janela: ${painel.janelaMeses} meses`,
-      `Meta: ${painel.usarMetaLinha ? 'Da linha' : `${painel.metaMeses} meses`}`,
+      `Janela: ${numFinito(painel.janelaMeses, 12)} meses`,
+      `Meta: ${painel.usarMetaLinha ? 'Da linha' : `${numFinito(painel.metaMeses, 2)} meses`}`,
       `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
     ],
     [],
@@ -112,33 +123,35 @@ export function montarWorkbookAlocacao(
   XLSX.utils.book_append_sheet(wb, wsDim, 'Dimensionamento ABC');
 
   // 2) Aba Mapa Estantes (grade visual por nível de cima para baixo, colunas G..A como na planilha)
-  const estAtiva = painel.estruturas.find((e) => e.id === painel.estruturaAtivaId);
+  const estAtiva = estruturasPainel.find((e) => e.id === painel.estruturaAtivaId);
   const colunasOrdenadas = Array.from(
-    new Map(painel.posicoes.map((p) => [p.coluna, p.colunaOrdem])).entries(),
+    new Map(posicoesPainel.map((p) => [p.coluna, numFinito(p.colunaOrdem, 0)])).entries(),
   )
     .sort((a, b) => b[1] - a[1])
     .map((e) => e[0]);
 
-  const andaresOrdenados = Array.from(new Set(painel.posicoes.map((p) => p.andar))).sort(
-    (a, b) => b - a,
-  );
-  const porCodigo = new Map<string, PosicaoComItens>();
-  for (const pos of painel.posicoes) {
-    porCodigo.set(pos.codigo, pos);
-  }
+  const andaresOrdenados = Array.from(
+    new Set(posicoesPainel.map((p) => numFinito(p.andar, 0))),
+  ).sort((a, b) => b - a);
 
   const linhasMapa: (string | number)[][] = [
     [
-      `MAPA DA ESTRUTURA: ${estAtiva?.nome ?? painel.estruturaAtivaId}`,
-      `Estrado: ${estAtiva?.estradoLarguraCm ?? 100} × ${estAtiva?.estradoComprimentoCm ?? 120} cm`,
+      `MAPA DA ESTRUTURA: ${estAtiva?.nome ?? painel.estruturaAtivaId ?? ''}`,
+      `Estrado: ${numFinito(estAtiva?.estradoLarguraCm, 100)} × ${numFinito(estAtiva?.estradoComprimentoCm, 120)} cm`,
     ],
     [],
   ];
 
   for (const andar of andaresOrdenados) {
-    const posAndar = painel.posicoes.filter((p) => p.andar === andar);
-    const niveis = Array.from(new Set(posAndar.map((p) => p.nivel))).sort((a, b) => b - a);
-    const alturaAndar = posAndar[0]?.alturaCm ?? 0;
+    const posAndar = posicoesPainel.filter((p) => numFinito(p.andar, 0) === andar);
+    const niveis = Array.from(
+      new Set(posAndar.map((p) => numFinito(p.nivel, 0))),
+    ).sort((a, b) => b - a);
+    const posPorColNivel = new Map<string, PosicaoComItens>();
+    for (const p of posAndar) {
+      posPorColNivel.set(`${p.coluna}\0${numFinito(p.nivel, 0)}`, p);
+    }
+    const alturaAndar = numFinito(posAndar[0]?.alturaCm, 0);
     const papelAndar = posAndar[0]?.papel === 'pulmao' ? 'PULMÃO' : 'PICKING';
 
     const rotuloAndar =
@@ -156,16 +169,18 @@ export function montarWorkbookAlocacao(
 
     const maxItens = Math.max(
       1,
-      ...posAndar.map((p) => p.itens.length),
+      ...posAndar.map((p) => (p.itens ?? []).length),
     );
     for (let idx = 0; idx < maxItens; idx++) {
       const itemRow: (string | number)[] = [idx === 0 ? 'Produtos' : ''];
       for (const col of colunasOrdenadas) {
         for (const nv of niveis) {
-          const pos = posAndar.find((p) => p.coluna === col && p.nivel === nv);
-          const item = pos?.itens[idx];
+          const pos = posPorColNivel.get(`${col}\0${nv}`);
+          const item = (pos?.itens ?? [])[idx];
           if (item) {
-            itemRow.push(`${item.produtoCodigo} (${item.fileirasLargura}x${item.camadasAltura})`);
+            itemRow.push(
+              `${item.produtoCodigo ?? ''} (${numFinito(item.fileirasLargura, 0)}x${numFinito(item.camadasAltura, 0)})`,
+            );
             itemRow.push(round2(item.larguraOcupadaCm));
           } else {
             itemRow.push('');
@@ -179,8 +194,8 @@ export function montarWorkbookAlocacao(
     const totalRow: (string | number)[] = ['Total ocupado (cm)'];
     for (const col of colunasOrdenadas) {
       for (const nv of niveis) {
-        const pos = posAndar.find((p) => p.coluna === col && p.nivel === nv);
-        totalRow.push(pos ? `${pos.totalCaixas} cx` : '');
+        const pos = posPorColNivel.get(`${col}\0${nv}`);
+        totalRow.push(pos ? `${numFinito(pos.totalCaixas, 0)} cx` : '');
         totalRow.push(pos ? round2(pos.larguraOcupadaCm) : '');
       }
     }
@@ -194,13 +209,13 @@ export function montarWorkbookAlocacao(
   // 3) Aba Caixas
   const wsCaixas = XLSX.utils.aoa_to_sheet([
     ['Código', 'Nome', 'Altura (cm)', 'Comprimento (cm)', 'Largura (cm)', 'Empilhamento Máx.', 'Insumo ERP', 'Ativa', 'Observações'],
-    ...painel.caixas.map((c) => [
-      c.codigo,
-      c.nome,
-      c.alturaCm,
-      c.comprimentoCm,
-      c.larguraCm,
-      c.empilhamentoMax,
+    ...caixasPainel.map((c) => [
+      c.codigo ?? '',
+      c.nome ?? '',
+      numeroOuVazio(c.alturaCm),
+      numeroOuVazio(c.comprimentoCm),
+      numeroOuVazio(c.larguraCm),
+      numeroOuVazio(c.empilhamentoMax),
       c.insumoErpCodigo ?? '',
       c.ativo ? 'Sim' : 'Não',
       c.observacoes ?? '',
@@ -213,21 +228,21 @@ export function montarWorkbookAlocacao(
   XLSX.utils.book_append_sheet(wb, wsCaixas, 'Caixas');
 
   // 4) Aba Conferência ERP
-  const pendencias = painel.produtos.filter((p) => p.situacaoAlocacao !== 'ok');
+  const pendencias = produtosPainel.filter((p) => p.situacaoAlocacao !== 'ok');
   const wsConf = XLSX.utils.aoa_to_sheet([
     ['Código', 'Descrição', 'Linha', 'Pendência', 'Caixa Atual', 'Insumo ERP (Fórmula)', 'Qtde/Cx Efetiva', 'Qtde/Cx ERP', 'Estoque (un)', 'Estoque (cx)', 'Cap. Alocada (cx)'],
     ...pendencias.map((p) => [
-      p.codigo,
-      p.descricao,
-      `${p.linhaPrefix} - ${p.nomeLinha}`,
-      rotuloSituacaoAlocacao(p.situacaoAlocacao, 'completo'),
+      p.codigo ?? '',
+      p.descricao ?? '',
+      `${p.linhaPrefix ?? ''} - ${p.nomeLinha ?? ''}`,
+      rotuloSituacaoAlocacao(p.situacaoAlocacao ?? '', 'completo'),
       p.caixaCodigo ?? '',
       p.insumoCaixaErp ? `${p.insumoCaixaErp} (${p.insumoCaixaErpDesc ?? ''})` : '',
-      p.qtdeCxEfetiva ?? '',
-      p.qtdeCxErp ?? '',
+      numeroOuVazio(p.qtdeCxEfetiva),
+      numeroOuVazio(p.qtdeCxErp),
       round2(p.estoqueAtual),
-      p.estoqueCaixas ?? '',
-      p.totalCaixasAlocadas,
+      numeroOuVazio(p.estoqueCaixas),
+      numFinito(p.totalCaixasAlocadas, 0),
     ]),
   ]);
   wsConf['!cols'] = [

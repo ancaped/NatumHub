@@ -1,13 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calcularApoioSobreBase,
   corLinhaVao3d,
   coresCaixaFuturo,
   coresItemVao3d,
+  criarCamera3d,
   distribuirEstoquePorAlocacao,
   gerarCaixasItem3d,
   gerarLayoutVao3d,
   ordenarCaixas3dPorCamera,
+  projetarPonto3d,
+  resumoTipoOcupacaoVao,
 } from '../../src/modules/expedicao/alocacao/caixas3d';
 import { verificarApoioCamada } from '../../src/modules/expedicao/alocacao/paletizacao';
 import type {
@@ -1124,4 +1128,123 @@ test('corLinhaVao3d usa apenas HSL para linhas, kits e coloração sem hex liter
   assert.equal(corEstouro.stroke, 'hsl(0 72% 51%)');
   assert.ok(!corEstouro.stroke.includes('#'));
   assert.equal(corLinhaVao3d('2', false, false).swatch, corLinhaVao3d('2', false, false).swatch);
+});
+
+test('caixas3d protege funções puras contra NaN, Infinity e divisão por zero', () => {
+  const cam = criarCamera3d(Number.NaN, Number.POSITIVE_INFINITY);
+  for (const v of [cam.ux, cam.uy, cam.vx, cam.vy, cam.vz, cam.wx, cam.wy, cam.wz]) {
+    assert.ok(Number.isFinite(v));
+  }
+
+  const pt = projetarPonto3d(cam, Number.NaN, Number.POSITIVE_INFINITY, -10, Number.NaN, 0, 0);
+  assert.ok(Number.isFinite(pt.px) && Number.isFinite(pt.py) && Number.isFinite(pt.depth));
+
+  const corNan = coresItemVao3d(Number.NaN, 3, false, false, false, true);
+  assert.ok(corNan.front.startsWith('hsl('));
+  const corInf = coresItemVao3d(Number.POSITIVE_INFINITY, 3, false, false, false, false);
+  assert.ok(corInf.front.startsWith('hsl('));
+
+  const ordenadas = ordenarCaixas3dPorCamera(
+    [
+      { x: 0, y: 0, z: 0, dx: 10, dy: 10, dz: 10 },
+      { x: 20, y: 0, z: 0, dx: 10, dy: 10, dz: 10 },
+    ],
+    Number.NaN,
+  );
+  assert.equal(ordenadas.length, 2);
+
+  const apoioInvalido = calcularApoioSobreBase(
+    [{ x: 0, y: 0, z: 0, dx: 20, dy: 20, dz: 10, ix: 0, iy: 0, iz: 0, rotacionada: false }],
+    Number.NaN,
+    0,
+    Number.NaN,
+  );
+  assert.equal(apoioInvalido.apoiadoEmCaixa, false);
+  assert.ok(Number.isFinite(apoioInvalido.zTop));
+  assert.ok(Number.isFinite(apoioInvalido.maxX) && Number.isFinite(apoioInvalido.maxY));
+
+  const itemBorda = makeItem({
+    fileirasLargura: Number.NaN,
+    camadasAltura: Number.NaN,
+    caixasComprimento: Number.NaN,
+    larguraOcupadaCm: Number.NaN,
+    alturaOcupadaCm: Number.NaN,
+    caixaLarguraCm: Number.POSITIVE_INFINITY,
+    caixaComprimentoCm: Number.NaN,
+    caixaAlturaCm: Number.NaN,
+    totalCaixas: Number.NaN,
+    qtdeCx: 12,
+  });
+  const posBorda = makePos('p-borda', 'A1', 'picking', 1, [itemBorda]);
+  posBorda.larguraCm = Number.NaN;
+  posBorda.comprimentoCm = Number.NaN;
+  posBorda.alturaCm = Number.POSITIVE_INFINITY;
+  posBorda.ocupacaoManualPct = Number.NaN;
+
+  const prodBorda = makeProd({
+    estoqueAtual: 120,
+    estoqueCaixas: Number.NaN,
+    qtdeCxEfetiva: Number.NaN,
+    opPendenteCaixas: Number.NaN,
+    opPendenteUnidades: Number.POSITIVE_INFINITY,
+  });
+  const saldos = distribuirEstoquePorAlocacao([posBorda], new Map([[prodBorda.codigo, prodBorda]]));
+  const saldo = saldos.get(itemBorda.id);
+  assert.ok(saldo);
+  assert.equal(saldo.caixasFisico, 1);
+  assert.ok(Number.isFinite(saldo.caixasEstoque) && Number.isFinite(saldo.caixasCapacidade));
+
+  const layout = gerarLayoutVao3d({
+    posicao: posBorda,
+    saldos,
+    caixaPorId: new Map<string, Caixa>(),
+    modoQtd: 'estoque',
+    usarAmarracao: true,
+    zBase: Number.NaN,
+    alturaMaxCaixasCm: Number.NaN,
+  });
+  assert.ok(Number.isFinite(layout.wVao) && Number.isFinite(layout.larguraLivreCm));
+  assert.equal(layout.itens.length, 1);
+  for (const c of layout.itens[0].caixas) {
+    assert.ok(
+      Number.isFinite(c.x) &&
+        Number.isFinite(c.y) &&
+        Number.isFinite(c.z) &&
+        Number.isFinite(c.dx) &&
+        Number.isFinite(c.dy) &&
+        Number.isFinite(c.dz),
+    );
+  }
+
+  const genNan = gerarCaixasItem3d({
+    xStart: Number.NaN,
+    yStart: Number.POSITIVE_INFINITY,
+    zBase: Number.NaN,
+    maxWidthCm: 0,
+    slotDepthCm: -10,
+    maxHeightCm: Number.NaN,
+    fileirasLargura: 0,
+    caixasComprimento: Number.NaN,
+    camadasAltura: Number.NaN,
+    larguraOcupadaCm: Number.NaN,
+    alturaOcupadaCm: Number.NaN,
+    caixaLarguraCm: Number.POSITIVE_INFINITY,
+    caixaComprimentoCm: Number.NaN,
+    caixaAlturaCm: Number.NaN,
+    qtdCaixasAlvo: 4,
+    dirSign: 1,
+    modoDetalhe: 'foco',
+  });
+  assert.ok(genNan.caixas.length > 0);
+  for (const c of genNan.caixas) {
+    assert.ok(Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z));
+  }
+
+  const resumoVao = resumoTipoOcupacaoVao(
+    { tipoOcupacao: 'misto', ocupacaoManualPct: Number.NaN, alturaCm: Number.POSITIVE_INFINITY, itens: [] },
+    Number.NaN,
+  );
+  assert.equal(resumoVao.ehMistoVazio, true);
+  assert.equal(resumoVao.pctMisto, 50);
+  assert.ok(Number.isFinite(resumoVao.alturaMistoCm));
 });

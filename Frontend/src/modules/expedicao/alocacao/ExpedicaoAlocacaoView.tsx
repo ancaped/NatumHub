@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Box,
@@ -36,7 +36,12 @@ import { ImportarPlanilhaDrawer } from './ImportarPlanilhaDrawer';
 import { OpsChegandoDrawer } from './OpsChegandoDrawer';
 import { OperacaoDiariaDrawer } from './OperacaoDiariaDrawer';
 import { AlertasAlocacaoDrawer } from './AlertasAlocacaoDrawer';
-import type { PainelAlocacaoResponse, ProdutoDimensao } from './types';
+import type { Caixa, PainelAlocacaoResponse, PosicaoComItens, ProdutoDimensao } from './types';
+import { numFinito } from './utils';
+
+const EMPTY_POSICOES: PosicaoComItens[] = [];
+const EMPTY_PRODUTOS: ProdutoDimensao[] = [];
+const EMPTY_CAIXAS: Caixa[] = [];
 
 type TabId = 'mapa' | 'abc' | 'caixas' | 'galpoes';
 
@@ -93,7 +98,7 @@ export default function ExpedicaoAlocacaoView({
     let cancelado = false;
     apiJson<LinhaBase[]>('/api/configs')
       .then((lista) => {
-        if (!cancelado) setLinhasConfigs(lista);
+        if (!cancelado) setLinhasConfigs(Array.isArray(lista) ? lista : []);
       })
       .catch((e) => {
         if (!cancelado) {
@@ -150,28 +155,40 @@ export default function ExpedicaoAlocacaoView({
     };
   }, [carregarComGuarda]);
 
-  const posicaoAtiva =
-    painel?.posicoes?.find((p) => p.id === posicaoIdSelecionada) ?? null;
-  const produtoAtivo =
-    painel?.produtos?.find((p) => p.codigo === produtoCodigoSelecionado) ?? null;
-  const estruturaAtivaObj = painel?.estruturas?.find((e) => e.id === painel.estruturaAtivaId) ?? null;
+  const posicaoAtiva = useMemo(
+    () => painel?.posicoes?.find((p) => p.id === posicaoIdSelecionada) ?? null,
+    [painel?.posicoes, posicaoIdSelecionada],
+  );
+  const produtoAtivo = useMemo(
+    () => painel?.produtos?.find((p) => p.codigo === produtoCodigoSelecionado) ?? null,
+    [painel?.produtos, produtoCodigoSelecionado],
+  );
+  const estruturaAtivaObj = useMemo(
+    () => painel?.estruturas?.find((e) => e.id === painel.estruturaAtivaId) ?? null,
+    [painel?.estruturas, painel?.estruturaAtivaId],
+  );
 
-  const pendenciasCaixas = painel?.resumo ? (painel.resumo.semCaixa ?? 0) + (painel.resumo.semQtdeCx ?? 0) : 0;
+  const pendenciasCaixas = painel?.resumo
+    ? numFinito(painel.resumo.semCaixa, 0) + numFinito(painel.resumo.semQtdeCx, 0)
+    : 0;
 
-  const sidebarItems: SidebarItem[] = [
-    { id: 'mapa', label: 'Mapa', icon: Grid3X3 },
-    { id: 'abc', label: 'Curva ABC', icon: ListOrdered },
-    {
-      id: 'caixas',
-      label: 'Caixas & Dimensões',
-      icon: Box,
-      badge: pendenciasCaixas > 0 ? pendenciasCaixas : undefined,
-      badgeTone: pendenciasCaixas > 0 ? 'amber' : undefined,
-    },
-    { id: 'galpoes', label: 'Galpões & Regras', icon: Building2 },
-  ];
+  const sidebarItems: SidebarItem[] = useMemo(
+    () => [
+      { id: 'mapa', label: 'Mapa', icon: Grid3X3 },
+      { id: 'abc', label: 'Curva ABC', icon: ListOrdered },
+      {
+        id: 'caixas',
+        label: 'Caixas & Dimensões',
+        icon: Box,
+        badge: pendenciasCaixas > 0 ? pendenciasCaixas : undefined,
+        badgeTone: pendenciasCaixas > 0 ? 'amber' : undefined,
+      },
+      { id: 'galpoes', label: 'Galpões & Regras', icon: Building2 },
+    ],
+    [pendenciasCaixas],
+  );
 
-  const exportarExcel = () => {
+  const exportarExcel = useCallback(() => {
     if (!painel) return;
     try {
       const arquivo = baixarPlanilhaAlocacao(painel, produtosFiltradosExport);
@@ -179,7 +196,7 @@ export default function ExpedicaoAlocacaoView({
     } catch (e) {
       avisar(e instanceof Error ? e.message : 'Erro ao exportar planilha.', 'erro');
     }
-  };
+  }, [painel, produtosFiltradosExport, avisar]);
 
   const executarMovimento = useCallback(
     async (alocacaoId: string, destinoPosicaoId: string, copiar = false) => {
@@ -222,23 +239,24 @@ export default function ExpedicaoAlocacaoView({
 
   const resumo = painel?.resumo;
   const alertasOperacionaisHeader = resumo
-    ? (resumo.produtosSemEstoqueAlocados ?? 0) +
-      (resumo.opsComAlertaEspaco ?? 0) +
-      (resumo.alertasFefoCount ?? 0) +
-      (resumo.linhaSemEstrutura ?? 0)
+    ? numFinito(resumo.produtosSemEstoqueAlocados, 0) +
+      numFinito(resumo.opsComAlertaEspaco, 0) +
+      numFinito(resumo.alertasFefoCount, 0) +
+      numFinito(resumo.linhaSemEstrutura, 0)
     : 0;
   const pendenciasCadastroHeader = resumo
-    ? (resumo.vaosAlturaNaoMedidaCount ?? 0) +
-      (resumo.caixasErpNaoCadastradasCount ?? 0) +
-      (resumo.semCaixaAcabadosKits ?? 0) +
-      (resumo.caixasIncompletasCount ?? 0)
+    ? numFinito(resumo.vaosAlturaNaoMedidaCount, 0) +
+      numFinito(resumo.caixasErpNaoCadastradasCount, 0) +
+      numFinito(resumo.semCaixaAcabadosKits, 0) +
+      numFinito(resumo.caixasIncompletasCount, 0)
     : 0;
   const emVisaoGeral = (painel?.estruturaAtivaId ?? estruturaId) === 'TODAS';
 
   const abrirPosicaoPorCodigo = useCallback(
     (codigo: string) => {
+      const alvoCod = (codigo ?? '').toUpperCase();
       const alvo = painel?.posicoes?.find(
-        (p) => p.codigo.toUpperCase() === codigo.toUpperCase(),
+        (p) => (p.codigo ?? '').toUpperCase() === alvoCod,
       );
       if (!alvo) {
         avisar(`Vão ${codigo} não pertence à estrutura ativa.`, 'erro');
@@ -249,18 +267,98 @@ export default function ExpedicaoAlocacaoView({
     [painel?.posicoes, avisar],
   );
 
+  const handleSelectPosicao = useCallback((pos: PosicaoComItens) => {
+    setPosicaoIdSelecionada(pos.id);
+  }, []);
+
+  const handleAbrirProduto = useCallback((p: ProdutoDimensao) => {
+    setProdutoCodigoSelecionado(p.codigo);
+  }, []);
+
+  const handleAbrirFichaProduto = useCallback((codigo: string) => {
+    setFichaProdutoCodigo(codigo);
+  }, []);
+
+  const handleAbrirKit = useCallback((codigo: string, descricao: string) => {
+    setKitDetalhe({ codigo, descricao });
+  }, []);
+
+  const handleAbrirLoteErp = useCallback((lote: string) => {
+    setLoteDetalheNum(lote);
+  }, []);
+
+  const handleChangeMeta = useCallback((m: number, usarLinha: boolean) => {
+    setMetaMeses(m);
+    setUsarMetaLinha(usarLinha);
+  }, []);
+
+  const handleAbrirSugestao = useCallback(() => {
+    setSugestaoOpen(true);
+  }, []);
+
+  const handleVerNoMapa = useCallback((estId: string) => {
+    setEstruturaId(estId);
+    setAba('mapa');
+  }, []);
+
+  const handleAbrirImportar = useCallback(() => {
+    setImportarOpen(true);
+  }, []);
+
+  const handleAbrirPosicaoOps = useCallback(
+    (codigo: string) => {
+      const alvoCod = (codigo ?? '').toUpperCase();
+      const alvo = painel?.posicoes?.find(
+        (p) => (p.codigo ?? '').toUpperCase() === alvoCod,
+      );
+      if (!alvo) {
+        avisar(`Vão ${codigo} não pertence à estrutura ativa.`, 'erro');
+        return;
+      }
+      setOpsDrawerOpen(false);
+      setAba('mapa');
+      setPosicaoIdSelecionada(alvo.id);
+    },
+    [painel?.posicoes, avisar],
+  );
+
+  const handleAbrirProdutoOps = useCallback((codigo: string) => {
+    setOpsDrawerOpen(false);
+    setProdutoCodigoSelecionado(codigo);
+  }, []);
+
+  const handleAbrirPosicaoFefo = useCallback((posId: string) => {
+    setOperacaoFefoOpen(false);
+    setAba('mapa');
+    setPosicaoIdSelecionada(posId);
+  }, []);
+
+  const handleAbrirProdutoFefo = useCallback((codigo: string) => {
+    setOperacaoFefoOpen(false);
+    setProdutoCodigoSelecionado(codigo);
+  }, []);
+
+  const posicoesPainel = painel?.posicoes ?? EMPTY_POSICOES;
+  const produtosPainel = painel?.produtos ?? EMPTY_PRODUTOS;
+  const caixasPainel = painel?.caixas ?? EMPTY_CAIXAS;
+
+  const vaosFixadosComEstouro = useMemo(
+    () => posicoesPainel.filter((p) => p.temEstouro && p.itens?.some((i) => i.fixado)).length,
+    [posicoesPainel],
+  );
+
   const posOcupHeader =
     !emVisaoGeral && estruturaAtivaObj
-      ? estruturaAtivaObj.posicoesOcupadas
-      : (resumo?.posicoesOcupadas ?? 0);
+      ? numFinito(estruturaAtivaObj.posicoesOcupadas, 0)
+      : numFinito(resumo?.posicoesOcupadas, 0);
   const posTotalHeader =
     !emVisaoGeral && estruturaAtivaObj
-      ? estruturaAtivaObj.totalPosicoes
-      : (resumo?.totalPosicoes ?? 0);
+      ? numFinito(estruturaAtivaObj.totalPosicoes, 0)
+      : numFinito(resumo?.totalPosicoes, 0);
   const posPctHeader =
     !emVisaoGeral && estruturaAtivaObj
-      ? Math.round(estruturaAtivaObj.ocupacaoMediaPct ?? 0)
-      : Math.round(resumo?.ocupacaoMediaPct ?? 0);
+      ? Math.round(numFinito(estruturaAtivaObj.ocupacaoMediaPct, 0))
+      : Math.round(numFinito(resumo?.ocupacaoMediaPct, 0));
 
   const subtitulo = resumo
     ? `${posOcupHeader}/${posTotalHeader} vãos · ${posPctHeader}%`
@@ -393,10 +491,10 @@ export default function ExpedicaoAlocacaoView({
               produtos={painel.produtos}
               caixas={painel.caixas}
               linhasConfigs={linhasConfigs}
-              onSelectPosicao={(pos) => setPosicaoIdSelecionada(pos.id)}
-              onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
-              onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
-              onAbrirKit={(codigo, descricao) => setKitDetalhe({ codigo, descricao })}
+              onSelectPosicao={handleSelectPosicao}
+              onAbrirProduto={handleAbrirProduto}
+              onAbrirFichaProduto={handleAbrirFichaProduto}
+              onAbrirKit={handleAbrirKit}
             />
           )}
 
@@ -410,15 +508,12 @@ export default function ExpedicaoAlocacaoView({
               incluirInativos={incluirInativos}
               canEdit={canEdit}
               onChangeJanela={setJanelaMeses}
-              onChangeMeta={(m, usarLinha) => {
-                setMetaMeses(m);
-                setUsarMetaLinha(usarLinha);
-              }}
+              onChangeMeta={handleChangeMeta}
               onChangeIncluirInativos={setIncluirInativos}
-              onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
-              onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+              onAbrirProduto={handleAbrirProduto}
+              onAbrirFichaProduto={handleAbrirFichaProduto}
               onAbrirPosicaoCodigo={abrirPosicaoPorCodigo}
-              onAbrirSugestao={() => setSugestaoOpen(true)}
+              onAbrirSugestao={handleAbrirSugestao}
               onSaved={carregar}
               avisar={avisar}
               pedirPrevia={pedirPrevia}
@@ -434,8 +529,8 @@ export default function ExpedicaoAlocacaoView({
               insumosCaixaErp={painel.insumosCaixaErp}
               canEdit={canEdit}
               onSaved={carregar}
-              onAbrirProduto={(p) => setProdutoCodigoSelecionado(p.codigo)}
-              onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
+              onAbrirProduto={handleAbrirProduto}
+              onAbrirFichaProduto={handleAbrirFichaProduto}
               avisar={avisar}
               pedirPrevia={pedirPrevia}
             />
@@ -452,11 +547,8 @@ export default function ExpedicaoAlocacaoView({
               janelaMeses={painel.janelaMeses}
               canEdit={canEdit}
               onSaved={carregar}
-              onVerNoMapa={(estId) => {
-                setEstruturaId(estId);
-                setAba('mapa');
-              }}
-              onAbrirImportar={() => setImportarOpen(true)}
+              onVerNoMapa={handleVerNoMapa}
+              onAbrirImportar={handleAbrirImportar}
               avisar={avisar}
               pedirPrevia={pedirPrevia}
             />
@@ -468,24 +560,24 @@ export default function ExpedicaoAlocacaoView({
         posicao={posicaoAtiva}
         estruturaAtiva={estruturaAtivaObj}
         linhasConfigs={linhasConfigs}
-        posicoes={painel?.posicoes ?? []}
-        produtos={painel?.produtos ?? []}
-        caixas={painel?.caixas ?? []}
+        posicoes={posicoesPainel}
+        produtos={produtosPainel}
+        caixas={caixasPainel}
         canEdit={canEdit}
         onClose={() => setPosicaoIdSelecionada(null)}
         onSaved={carregar}
         onMoverAlocacao={executarMovimento}
-        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
-        onAbrirLoteErp={(lote) => setLoteDetalheNum(lote)}
-        onAbrirKit={(codigo, descricao) => setKitDetalhe({ codigo, descricao })}
+        onAbrirFichaProduto={handleAbrirFichaProduto}
+        onAbrirLoteErp={handleAbrirLoteErp}
+        onAbrirKit={handleAbrirKit}
         avisar={avisar}
         pedirPrevia={pedirPrevia}
       />
 
       <ProdutoAlocacaoDrawer
         produto={produtoAtivo}
-        caixas={painel?.caixas ?? []}
-        posicoes={painel?.posicoes ?? []}
+        caixas={caixasPainel}
+        posicoes={posicoesPainel}
         linhasConfigs={linhasConfigs}
         janelaMeses={painel?.janelaMeses ?? janelaMeses}
         canEdit={canEdit}
@@ -495,8 +587,8 @@ export default function ExpedicaoAlocacaoView({
           setProdutoCodigoSelecionado(null);
           setPosicaoIdSelecionada(posId);
         }}
-        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
-        onAbrirKit={(codigo, descricao) => setKitDetalhe({ codigo, descricao })}
+        onAbrirFichaProduto={handleAbrirFichaProduto}
+        onAbrirKit={handleAbrirKit}
         avisar={avisar}
       />
 
@@ -508,9 +600,7 @@ export default function ExpedicaoAlocacaoView({
         metaMeses={metaMeses}
         usarMetaLinha={usarMetaLinha}
         linhasConfigs={linhasConfigs}
-        vaosFixadosComEstouro={
-          painel?.posicoes?.filter((p) => p.temEstouro && p.itens?.some((i) => i.fixado)).length ?? 0
-        }
+        vaosFixadosComEstouro={vaosFixadosComEstouro}
         onClose={() => setSugestaoOpen(false)}
         onApplied={carregar}
         avisar={avisar}
@@ -528,51 +618,30 @@ export default function ExpedicaoAlocacaoView({
       <OpsChegandoDrawer
         open={opsDrawerOpen}
         estruturaId={painel?.estruturaAtivaId ?? ''}
-        posicoes={painel?.posicoes ?? []}
+        posicoes={posicoesPainel}
         canEdit={canEdit}
         onClose={() => setOpsDrawerOpen(false)}
         onSaved={carregar}
-        onAbrirPosicaoCodigo={(codigo) => {
-          const alvo = painel?.posicoes?.find(
-            (p) => p.codigo.toUpperCase() === codigo.toUpperCase(),
-          );
-          if (!alvo) {
-            avisar(`Vão ${codigo} não pertence à estrutura ativa.`, 'erro');
-            return;
-          }
-          setOpsDrawerOpen(false);
-          setAba('mapa');
-          setPosicaoIdSelecionada(alvo.id);
-        }}
-        onAbrirProdutoCodigo={(codigo) => {
-          setOpsDrawerOpen(false);
-          setProdutoCodigoSelecionado(codigo);
-        }}
-        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
-        onAbrirLoteErp={(lote) => setLoteDetalheNum(lote)}
-        onAbrirSugestao={() => setSugestaoOpen(true)}
+        onAbrirPosicaoCodigo={handleAbrirPosicaoOps}
+        onAbrirProdutoCodigo={handleAbrirProdutoOps}
+        onAbrirFichaProduto={handleAbrirFichaProduto}
+        onAbrirLoteErp={handleAbrirLoteErp}
+        onAbrirSugestao={handleAbrirSugestao}
         avisar={avisar}
       />
 
       <OperacaoDiariaDrawer
         open={operacaoFefoOpen}
         estruturaId={painel?.estruturaAtivaId ?? ''}
-        posicoes={painel?.posicoes ?? []}
-        produtos={painel?.produtos ?? []}
+        posicoes={posicoesPainel}
+        produtos={produtosPainel}
         canEdit={canEdit}
         onClose={() => setOperacaoFefoOpen(false)}
         onSaved={carregar}
-        onAbrirPosicaoId={(posId) => {
-          setOperacaoFefoOpen(false);
-          setAba('mapa');
-          setPosicaoIdSelecionada(posId);
-        }}
-        onAbrirProdutoCodigo={(codigo) => {
-          setOperacaoFefoOpen(false);
-          setProdutoCodigoSelecionado(codigo);
-        }}
-        onAbrirFichaProduto={(codigo) => setFichaProdutoCodigo(codigo)}
-        onAbrirLoteErp={(lote) => setLoteDetalheNum(lote)}
+        onAbrirPosicaoId={handleAbrirPosicaoFefo}
+        onAbrirProdutoCodigo={handleAbrirProdutoFefo}
+        onAbrirFichaProduto={handleAbrirFichaProduto}
+        onAbrirLoteErp={handleAbrirLoteErp}
         avisar={avisar}
       />
 

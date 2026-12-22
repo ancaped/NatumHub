@@ -1,5 +1,6 @@
 import { apiJson } from '../../geral/lib/http';
 import { prefixosDaLinha, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
+import { numFinito } from './utils';
 import type {
   AlertasAlocacaoResponse,
   ClienteSugestao,
@@ -18,7 +19,7 @@ import type {
 } from './types';
 
 export function rotuloGrupoAlocacao(codigo: string, linhasConfigs: LinhaBase[]): string {
-  const c = codigo.trim();
+  const c = (codigo ?? '').trim();
   if (c === 'coloracao') return 'Coloração';
   if (c === 'kits') return 'Todos os Kits';
   if (c.startsWith('kits:')) {
@@ -40,12 +41,13 @@ export function produtoForaDasLinhasDaEstante(
   if (prod.ehKit) {
     return !permitidas.some((a) => a === 'kits' || a === prod.grupoAlocacao);
   }
+  const prefixoProd = prod.linhaPrefix ?? '';
   return !permitidas.some(
     (allowed) =>
       allowed === prod.grupoAlocacao ||
-      prod.linhaPrefix === allowed ||
+      prefixoProd === allowed ||
       prod.linhaPrincipal === allowed ||
-      prod.linhaPrefix.startsWith(`${allowed}.`),
+      prefixoProd.startsWith(`${allowed}.`),
   );
 }
 
@@ -62,7 +64,7 @@ export function itemCorrespondeLinhaFiltro(
   if (linhaFiltro === 'coloracao') return Boolean(prodMeta?.ehColoracao);
   if (linhaFiltro.startsWith('kits:')) {
     const base = linhaFiltro.slice(5);
-    const pref = prodMeta?.linhaPrefix ?? linhaPrefixItem;
+    const pref = prodMeta?.linhaPrefix ?? linhaPrefixItem ?? '';
     return (
       Boolean(prodMeta?.ehKit) &&
       (prodMeta?.grupoAlocacao === linhaFiltro ||
@@ -73,7 +75,7 @@ export function itemCorrespondeLinhaFiltro(
   }
   if (prodMeta?.ehKit || prodMeta?.ehColoracao) return false;
   const prefixos = new Set(prefixosDaLinha(linhasConfigs, linhaFiltro));
-  const pref = prodMeta?.linhaPrefix ?? linhaPrefixItem;
+  const pref = prodMeta?.linhaPrefix ?? linhaPrefixItem ?? '';
   return (
     prefixos.has(pref) ||
     prodMeta?.linhaPrincipal === linhaFiltro ||
@@ -112,10 +114,10 @@ export interface PainelParams {
 export function fetchPainelAlocacao(params: PainelParams): Promise<PainelAlocacaoResponse> {
   const qs = new URLSearchParams();
   if (params.estruturaId) qs.set('estruturaId', params.estruturaId);
-  qs.set('janelaMeses', String(params.janelaMeses));
-  qs.set('metaMeses', String(params.metaMeses));
-  qs.set('usarMetaLinha', String(params.usarMetaLinha));
-  qs.set('incluirInativos', String(params.incluirInativos));
+  qs.set('janelaMeses', String(numFinito(params.janelaMeses, 12)));
+  qs.set('metaMeses', String(numFinito(params.metaMeses, 2)));
+  qs.set('usarMetaLinha', String(Boolean(params.usarMetaLinha)));
+  qs.set('incluirInativos', String(Boolean(params.incluirInativos)));
   return apiJson<PainelAlocacaoResponse>(`/expedicao/alocacao/painel?${qs.toString()}`);
 }
 
@@ -128,13 +130,15 @@ export function fetchOpsChegando(params: {
   if (params.estruturaId) qs.set('estruturaId', params.estruturaId);
   if (params.etapa) qs.set('etapa', params.etapa);
   if (params.apenasAlertas) qs.set('apenasAlertas', 'true');
-  return apiJson<OpsChegandoResponse>(`/expedicao/alocacao/ops-chegando?${qs.toString()}`);
+  const s = qs.toString();
+  return apiJson<OpsChegandoResponse>(`/expedicao/alocacao/ops-chegando${s ? `?${s}` : ''}`);
 }
 
 export function fetchReposicaoFefo(estruturaId?: string): Promise<ReposicaoFefoResponse> {
   const qs = new URLSearchParams();
   if (estruturaId) qs.set('estruturaId', estruturaId);
-  return apiJson<ReposicaoFefoResponse>(`/expedicao/alocacao/reposicao-fefo?${qs.toString()}`);
+  const s = qs.toString();
+  return apiJson<ReposicaoFefoResponse>(`/expedicao/alocacao/reposicao-fefo${s ? `?${s}` : ''}`);
 }
 
 export function fetchLotesErpProduto(codigo: string): Promise<LoteErpSugestao[]> {
@@ -188,8 +192,9 @@ export function moverLotePosicao(
 
 export function fetchClientesSugestao(search: string, janelaMeses: number): Promise<ClienteSugestao[]> {
   const qs = new URLSearchParams();
-  if (search.trim()) qs.set('search', search.trim());
-  qs.set('janelaMeses', String(janelaMeses));
+  const termo = (search ?? '').trim();
+  if (termo) qs.set('search', termo);
+  qs.set('janelaMeses', String(numFinito(janelaMeses, 12)));
   return apiJson<ClienteSugestao[]>(`/expedicao/alocacao/clientes-sugestao?${qs.toString()}`);
 }
 
@@ -408,7 +413,7 @@ export function buscarHistoricoAlocacao(params?: {
 }): Promise<HistoricoAlocacaoItem[]> {
   const qs = new URLSearchParams();
   if (params?.estruturaId) qs.set('estruturaId', params.estruturaId);
-  if (params?.limit != null) qs.set('limit', String(params.limit));
+  if (params?.limit != null && Number.isFinite(params.limit)) qs.set('limit', String(params.limit));
   const s = qs.toString();
   return apiJson<HistoricoAlocacaoItem[]>(`/expedicao/alocacao/historico${s ? `?${s}` : ''}`);
 }
