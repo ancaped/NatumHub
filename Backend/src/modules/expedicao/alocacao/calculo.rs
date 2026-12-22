@@ -1395,6 +1395,21 @@ pub fn produto_pertence_a_linhas(prod: &ProdutoDimensao, linhas_permitidas: &[St
     })
 }
 
+/// Retorna a dedicação efetiva de linhas/kits/coloração de um vão: se `pos.linhas_permitidas`
+/// estiver preenchida, ela sobrescreve a da estrutura; se vazia, herda `linhas_estrutura`.
+pub fn linhas_efetivas_vao<'a>(pos: &'a Posicao, linhas_estrutura: &'a [String]) -> &'a [String] {
+    if !pos.linhas_permitidas.is_empty() {
+        &pos.linhas_permitidas
+    } else {
+        linhas_estrutura
+    }
+}
+
+/// Verifica se o produto é aceito por um vão específico considerando sua regra própria ou a da estrutura.
+pub fn vao_aceita_produto(prod: &ProdutoDimensao, pos: &Posicao, linhas_estrutura: &[String]) -> bool {
+    produto_pertence_a_linhas(prod, linhas_efetivas_vao(pos, linhas_estrutura))
+}
+
 /// Classifica os produtos elegíveis por Curva ABC (80% A, 95% B, 100% C) separadamente por `grupo_alocacao`
 /// (Linha Principal, Kits da Linha ou Coloração). Itens com `incluir_abc_efetivo == false` recebem `"FORA"`.
 pub fn aplicar_curva_abc(produtos: &mut [ProdutoDimensao]) {
@@ -2627,6 +2642,7 @@ impl EstadoSugestao {
 
 fn filtrar_e_ordenar_candidatos<'a>(
     produtos: &'a [ProdutoDimensao],
+    posicoes: &[Posicao],
     caixa_map: &HashMap<&str, &Caixa>,
     linhas_permitidas: &[String],
     limpar_nao_fixados: bool,
@@ -2638,11 +2654,19 @@ fn filtrar_e_ordenar_candidatos<'a>(
         *demanda_linha.entry(lg).or_insert(0.0) += p.media_total;
     }
 
+    let tem_pos_ativas = posicoes.iter().any(|pos| pos.ativo);
     let mut candidatos: Vec<&ProdutoDimensao> = Vec::new();
     let mut nao_alocados: Vec<SugestaoNaoAlocado> = Vec::new();
 
     for p in produtos {
-        if !p.incluir_abc_efetivo || !produto_pertence_a_linhas(p, linhas_permitidas) {
+        let aceito_estrutura = if tem_pos_ativas {
+            posicoes
+                .iter()
+                .any(|pos| pos.ativo && vao_aceita_produto(p, pos, linhas_permitidas))
+        } else {
+            produto_pertence_a_linhas(p, linhas_permitidas)
+        };
+        if !p.incluir_abc_efetivo || !aceito_estrutura {
             continue;
         }
         if !limpar_nao_fixados && produtos_ja_alocados.contains(&p.codigo) {
@@ -2940,6 +2964,7 @@ fn tentar_empilhar_sobre_base<'a>(
     prod: &ProdutoDimensao,
     cx: &Caixa,
     qtd_alvo: i32,
+    linhas_estrutura: &[String],
     estado: &EstadoSugestao,
 ) -> Option<(usize, usize, &'a Posicao, String, EscolhaLastroVao)> {
     let fam = familia_produto_alocacao(prod);
@@ -2948,6 +2973,9 @@ fn tentar_empilhar_sobre_base<'a>(
     let mut melhor: Option<(i32, usize, usize, EscolhaLastroVao)> = None;
 
     for (pos_idx, &pos) in posicoes.iter().enumerate() {
+        if !vao_aceita_produto(prod, pos, linhas_estrutura) {
+            continue;
+        }
         if estado.pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone())) {
             continue;
         }
@@ -3183,6 +3211,7 @@ pub fn sugerir_alocacao_com_config(
     );
     let (candidatos, mut nao_alocados) = filtrar_e_ordenar_candidatos(
         produtos,
+        posicoes,
         &caixa_map,
         linhas_permitidas,
         limpar_nao_fixados,
@@ -3228,7 +3257,7 @@ pub fn sugerir_alocacao_com_config(
                 continue;
             };
             if !prod.incluir_abc_efetivo
-                || !produto_pertence_a_linhas(prod, linhas_permitidas)
+                || !vao_aceita_produto(prod, pos, linhas_permitidas)
                 || prod.situacao == "saindo_de_linha"
             {
                 continue;
@@ -3370,7 +3399,9 @@ pub fn sugerir_alocacao_com_config(
         if precisa_picking && !picking_pos.is_empty() {
             let mut melhor_pick: Option<(i32, usize, EscolhaLastroVao)> = None;
             for (idx, &pos) in picking_pos.iter().enumerate() {
-                if estado.pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone())) {
+                if !vao_aceita_produto(prod, pos, linhas_permitidas)
+                    || estado.pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone()))
+                {
                     continue;
                 }
                 let usada = estado.largura_usada.get(&pos.id).copied().unwrap_or(0.0);
@@ -3431,9 +3462,15 @@ pub fn sugerir_alocacao_com_config(
                 produtos_com_proposta.insert(prod.codigo.clone());
                 precisa_picking = false;
             } else if prod.curva_abc == "C" {
-                if let Some((_, b_idx, pos, base_cod, enc)) =
-                    tentar_empilhar_sobre_base("Picking", &picking_pos, prod, cx, rest_pick.max(1), &estado)
-                {
+                if let Some((_, b_idx, pos, base_cod, enc)) = tentar_empilhar_sobre_base(
+                    "Picking",
+                    &picking_pos,
+                    prod,
+                    cx,
+                    rest_pick.max(1),
+                    linhas_permitidas,
+                    &estado,
+                ) {
                     if let Some(base) = estado
                         .bases_por_posicao
                         .get_mut(&pos.id)
@@ -3499,13 +3536,16 @@ pub fn sugerir_alocacao_com_config(
             let mut rem = rest_pulm;
             let ganha_camada_alto = pulmao_pos
                 .iter()
+                .filter(|p| vao_aceita_produto(prod, p, linhas_permitidas))
                 .any(|p| ganha_camada_no_vao_alto(cx, p.altura_cm, altura_padrao_pulmao));
             while rem > 0 {
                 let candidatos_pulm: Vec<(usize, &Posicao, EscolhaLastroVao, f64, f64)> = pulmao_pos
                     .iter()
                     .enumerate()
                     .filter_map(|(idx, &pos)| {
-                        if estado.pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone())) {
+                        if !vao_aceita_produto(prod, pos, linhas_permitidas)
+                            || estado.pares_ocupados.contains(&(pos.id.clone(), prod.codigo.clone()))
+                        {
                             return None;
                         }
                         let usada = estado.largura_usada.get(&pos.id).copied().unwrap_or(0.0);
@@ -3581,9 +3621,15 @@ pub fn sugerir_alocacao_com_config(
                     rem = (rem - enc.total_caixas).max(0);
                     propostas.push(montar_proposta_sugestao(prod, pos, enc, qtde_cx, cota, motivo, None));
                     produtos_com_proposta.insert(prod.codigo.clone());
-                } else if let Some((_, b_idx, pos, base_cod, enc)) =
-                    tentar_empilhar_sobre_base("Pulmão", &pulmao_pos, prod, cx, rem, &estado)
-                {
+                } else if let Some((_, b_idx, pos, base_cod, enc)) = tentar_empilhar_sobre_base(
+                    "Pulmão",
+                    &pulmao_pos,
+                    prod,
+                    cx,
+                    rem,
+                    linhas_permitidas,
+                    &estado,
+                ) {
                     if let Some(base) = estado
                         .bases_por_posicao
                         .get_mut(&pos.id)
@@ -4051,6 +4097,7 @@ mod tests {
             reserva_motivo: None,
             reserva_ate: None,
             compartilhado_fracionado: false,
+            linhas_permitidas: vec![],
         }
     }
 
@@ -6430,6 +6477,7 @@ mod tests {
                 reserva_ate: None,
                 compartilhado_fracionado: false,
                 altura_medida: true,
+                linhas_permitidas: vec![],
             };
 
             let posicoes = vec![
@@ -7012,5 +7060,145 @@ mod tests {
         assert_eq!(pos_oleo_por_cod.get("2.11.101"), Some(&"A1"));
         assert_eq!(pos_oleo_por_cod.get("2.11.102"), Some(&"B1"));
         assert_eq!(pos_oleo_por_cod.get("2.11.103"), Some(&"C1"));
+    }
+
+    #[test]
+    fn loop21_terceiro_andar_dedicado_coloracao_isola_shampoo() {
+        // Caixa ocupa 60 cm de largura em vãos de 100 cm -> apenas 1 SKU por vão (sobra 40 cm < 60 cm)
+        let mut cx = caixa_exemplo("CX9", 22.5, 60.0, 60.0, 4);
+        cx.pode_girar = false;
+        let posicoes = vec![
+            pos_exemplo("A1", 1, 1, "picking", 74.1), // andar 1 (Geral)
+            pos_exemplo("A3", 1, 3, "picking", 74.1), // andar 2 (Geral)
+            Posicao {
+                andar: 3,
+                linhas_permitidas: vec!["coloracao".into()],
+                ..pos_exemplo("A5", 1, 5, "picking", 74.1)
+            },
+        ];
+
+        let mut sh1 = prod_teste_abc("2.11.001", "SHAMPOO HAIR 1", "2.11", Some("2"), 1200.0, None);
+        sh1.caixa_id = Some("CX9".into());
+        let mut sh2 = prod_teste_abc("2.11.002", "SHAMPOO HAIR 2", "2.11", Some("2"), 900.0, None);
+        sh2.caixa_id = Some("CX9".into());
+        let mut sh3 = prod_teste_abc("2.11.003", "SHAMPOO HAIR 3", "2.11", Some("2"), 600.0, None);
+        sh3.caixa_id = Some("CX9".into());
+
+        let mut tint = prod_teste_abc("1.34.001", "COLORACAO PRETO", "1.34", Some("1"), 500.0, None);
+        tint.caixa_id = Some("CX9".into());
+        tint.familia = Some("coloracao".into());
+        tint.eh_coloracao = true;
+        (tint.grupo_alocacao, tint.grupo_alocacao_nome) =
+            definir_grupo_alocacao(Some("coloracao"), false, "1.34", Some("1"), "Natum");
+
+        let mut prods = vec![sh1, sh2, sh3, tint];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao("est", &posicoes, &[cx], &[], &prods, &[], true, true, false);
+        let por_cod: HashMap<&str, &str> = res
+            .propostas
+            .iter()
+            .map(|p| (p.produto_codigo.as_str(), p.posicao_codigo.as_str()))
+            .collect();
+        // Shampoos ocupam 1º e 2º andares (A1 e A3); o 3º shampoo NÃO entra no 3º andar (A5)
+        assert_eq!(por_cod.get("2.11.001"), Some(&"A1"));
+        assert_eq!(por_cod.get("2.11.002"), Some(&"A3"));
+        assert!(!por_cod.contains_key("2.11.003"));
+        // Coloração entra no 3º andar (A5)
+        assert_eq!(por_cod.get("1.34.001"), Some(&"A5"));
+    }
+
+    #[test]
+    fn loop21_primeiro_andar_dedicado_kits_isola_produto_avulso() {
+        let cx = caixa_exemplo("CX9", 22.5, 25.0, 20.0, 4);
+        let posicoes = vec![
+            Posicao {
+                andar: 1,
+                linhas_permitidas: vec!["kits".into()],
+                ..pos_exemplo("A1", 1, 1, "picking", 74.1)
+            },
+            pos_exemplo("A3", 1, 3, "picking", 74.1), // andar 2 Geral -> aceita avulso
+        ];
+
+        let mut kit = prod_teste_abc("2.12.052", "KIT MAIS LISO", "2.12", Some("2"), 500.0, None);
+        kit.caixa_id = Some("CX9".into());
+        kit.tipo = "kit".into();
+        kit.eh_kit = true;
+        (kit.grupo_alocacao, kit.grupo_alocacao_nome) =
+            definir_grupo_alocacao(None, true, "2.12", Some("2"), "Hair");
+
+        let mut avulso = prod_teste_abc("2.11.001", "SHAMPOO AVULSO", "2.11", Some("2"), 500.0, None);
+        avulso.caixa_id = Some("CX9".into());
+
+        let mut prods = vec![kit, avulso];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao("est", &posicoes, &[cx], &[], &prods, &[], true, true, false);
+        let prop_kit = res
+            .propostas
+            .iter()
+            .find(|p| p.produto_codigo == "2.12.052")
+            .expect("Kit deve entrar no 1º andar");
+        let prop_avulso = res
+            .propostas
+            .iter()
+            .find(|p| p.produto_codigo == "2.11.001")
+            .expect("Avulso deve entrar no 2º andar");
+        assert_eq!(prop_kit.posicao_codigo, "A1");
+        assert_eq!(prop_avulso.posicao_codigo, "A3");
+    }
+
+    #[test]
+    fn loop21_andar_vazio_herda_linhas_da_estrutura() {
+        let pos_herda = pos_exemplo("A1", 1, 1, "picking", 74.1);
+        let pos_override = Posicao {
+            andar: 2,
+            linhas_permitidas: vec!["coloracao".into()],
+            ..pos_exemplo("A3", 1, 3, "picking", 74.1)
+        };
+        let regra_est = vec!["2".to_string()];
+
+        assert_eq!(linhas_efetivas_vao(&pos_herda, &regra_est), &["2".to_string()]);
+        assert_eq!(
+            linhas_efetivas_vao(&pos_override, &regra_est),
+            &["coloracao".to_string()]
+        );
+
+        let mut tint = prod_teste_abc("1.34.001", "COLORACAO", "1.34", Some("1"), 500.0, None);
+        tint.caixa_id = Some("CX9".into());
+        tint.familia = Some("coloracao".into());
+        tint.eh_coloracao = true;
+        (tint.grupo_alocacao, tint.grupo_alocacao_nome) =
+            definir_grupo_alocacao(Some("coloracao"), false, "1.34", Some("1"), "Natum");
+
+        let mut hair = prod_teste_abc("2.11.001", "SHAMPOO HAIR", "2.11", Some("2"), 500.0, None);
+        hair.caixa_id = Some("CX9".into());
+        let mut natum = prod_teste_abc("1.01.001", "SABONETE NATUM", "1.01", Some("1"), 500.0, None);
+        natum.caixa_id = Some("CX9".into());
+
+        let mut prods = vec![tint, hair, natum];
+        aplicar_curva_abc(&mut prods);
+
+        let res = sugerir_alocacao(
+            "est",
+            &[pos_herda, pos_override],
+            &[caixa_exemplo("CX9", 22.5, 25.0, 20.0, 4)],
+            &[],
+            &prods,
+            &regra_est,
+            true,
+            true,
+            false,
+        );
+        let por_cod: HashMap<&str, &str> = res
+            .propostas
+            .iter()
+            .map(|p| (p.produto_codigo.as_str(), p.posicao_codigo.as_str()))
+            .collect();
+        // A1 herdou ["2"] da estrutura -> aceita Hair ("2.11"), rejeita Natum ("1.01")
+        assert_eq!(por_cod.get("2.11.001"), Some(&"A1"));
+        // A3 tem ["coloracao"] próprio -> aceita Coloração mesmo a estrutura sendo ["2"]
+        assert_eq!(por_cod.get("1.34.001"), Some(&"A3"));
+        assert!(!por_cod.contains_key("1.01.001"));
     }
 }

@@ -42,6 +42,25 @@ export interface Posicao {
   reservaAte?: string | null;
   compartilhadoFracionado?: boolean;
   alturaMedida?: boolean;
+  linhasPermitidas?: string[];
+}
+
+export interface AtualizarPosicaoInput {
+  alturaCm?: number;
+  larguraCm?: number;
+  comprimentoCm?: number;
+  papel?: string;
+  ativo?: boolean;
+  observacoes?: string | null;
+  aplicarAoAndar?: boolean;
+  tipoOcupacao?: 'padrao' | 'misto' | 'reservado';
+  ocupacaoManualPct?: number | null;
+  etiquetaLivre?: string | null;
+  reservaMotivo?: string | null;
+  reservaAte?: string | null;
+  compartilhadoFracionado?: boolean;
+  alturaMedida?: boolean;
+  linhasPermitidas?: string[];
 }
 
 export interface Caixa {

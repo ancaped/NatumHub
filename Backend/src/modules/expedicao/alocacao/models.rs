@@ -58,6 +58,8 @@ pub struct Posicao {
     pub compartilhado_fracionado: bool,
     #[serde(default)]
     pub altura_medida: bool,
+    #[serde(default)]
+    pub linhas_permitidas: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -410,6 +412,8 @@ pub struct AndarConfigInput {
     pub lados: Option<i32>,
     #[serde(default)]
     pub altura_medida: Option<bool>,
+    #[serde(default)]
+    pub linhas_permitidas: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -440,6 +444,8 @@ pub struct PosicaoUpdateInput {
     pub compartilhado_fracionado: Option<bool>,
     #[serde(default)]
     pub altura_medida: Option<bool>,
+    #[serde(default)]
+    pub linhas_permitidas: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]

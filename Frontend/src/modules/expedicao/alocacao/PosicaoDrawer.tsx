@@ -22,7 +22,9 @@ import type { LinhaBase } from '../../geral/lib/linhas';
 import {
   atualizarPosicao,
   fetchLotesErpProduto,
+  linhasEfetivasPosicao,
   moverLotePosicao,
+  opcoesGruposDedicacaoAlocacao,
   produtoForaDasLinhasDaEstante,
   rotuloGrupoAlocacao,
   salvarAlocacaoPosicao,
@@ -100,8 +102,14 @@ export function PosicaoDrawer({
   const [comprimentoCm, setComprimentoCm] = useState('120');
   const [papel, setPapel] = useState<'picking' | 'pulmao'>('picking');
   const [alturaMedida, setAlturaMedida] = useState<boolean>(false);
+  const [linhasPermitidas, setLinhasPermitidas] = useState<string[]>([]);
   const [aplicarAndar, setAplicarAndar] = useState(false);
   const [salvandoPos, setSalvandoPos] = useState(false);
+
+  const opcoesGruposDedicacao = useMemo(
+    () => opcoesGruposDedicacaoAlocacao(linhasConfigs),
+    [linhasConfigs],
+  );
 
   const [tipoOcupacao, setTipoOcupacao] = useState<'padrao' | 'misto' | 'reservado'>('padrao');
   const [ocupacaoManualPct, setOcupacaoManualPct] = useState<number>(50);
@@ -165,6 +173,7 @@ export function PosicaoDrawer({
     setComprimentoCm(String(posicao.comprimentoCm));
     setPapel(posicao.papel === 'pulmao' ? 'pulmao' : 'picking');
     setAlturaMedida(Boolean(posicao.alturaMedida));
+    setLinhasPermitidas(posicao.linhasPermitidas ?? []);
     setAplicarAndar(false);
     const tipoNorm =
       posicao.tipoOcupacao === 'misto' || posicao.tipoOcupacao === 'reservado'
@@ -358,6 +367,7 @@ export function PosicaoDrawer({
           comprimentoCm: c,
           papel,
           alturaMedida,
+          linhasPermitidas,
           aplicarAoAndar: aplicarAndar,
         },
         true,
@@ -833,13 +843,15 @@ export function PosicaoDrawer({
                           {numFinito(posicao.larguraLivreCm).toFixed(1)} cm)
                         </div>
                       )}
-                      {produtoForaDasLinhasDaEstante(produtoEscolhido, estruturaAtiva) && (
+                      {produtoForaDasLinhasDaEstante(produtoEscolhido, estruturaAtiva, posicao) && (
                         <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-1.5">
                           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
                           <span>
-                            Esta prateleira é dedicada às linhas{' '}
+                            {(posicao.linhasPermitidas?.length ?? 0) > 0
+                              ? 'Este vão/andar é dedicado às linhas '
+                              : 'Esta prateleira é dedicada às linhas '}
                             <strong>
-                              {(estruturaAtiva?.linhasPermitidas ?? [])
+                              {linhasEfetivasPosicao(posicao, estruturaAtiva)
                                 .map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs))
                                 .join(', ')}
                             </strong>
@@ -1480,6 +1492,64 @@ export function PosicaoDrawer({
                   </select>
                 </label>
               </div>
+              <div className="space-y-2 pt-1 border-t border-zinc-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-zinc-700">
+                    Dedicação de linhas, kits e coloração
+                  </span>
+                  <StatusBadge variante={linhasPermitidas.length === 0 ? 'descontinuado' : 'ordem'}>
+                    {linhasPermitidas.length === 0
+                      ? 'Herda da prateleira'
+                      : `${linhasPermitidas.length} dedicada(s)`}
+                  </StatusBadge>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => setLinhasPermitidas([])}
+                    className={`px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border text-xs font-semibold cursor-pointer transition-colors disabled:opacity-60 ${
+                      linhasPermitidas.length === 0
+                        ? 'bg-zinc-900 text-white border-zinc-900'
+                        : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+                    }`}
+                  >
+                    Herdar da prateleira
+                    {(estruturaAtiva?.linhasPermitidas?.length ?? 0) > 0
+                      ? ` (${estruturaAtiva!.linhasPermitidas.map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs)).join(', ')})`
+                      : ' (Geral)'}
+                  </button>
+                  {opcoesGruposDedicacao.map((op) => {
+                    const marcada = linhasPermitidas.includes(op.valor);
+                    return (
+                      <label
+                        key={op.valor}
+                        className={`px-2.5 py-1.5 min-h-[36px] max-sm:min-h-[44px] rounded-lg border flex items-center gap-1.5 cursor-pointer text-xs font-semibold ${
+                          !canEdit ? 'opacity-60 pointer-events-none' : ''
+                        } ${
+                          marcada
+                            ? 'bg-zinc-900 text-white border-zinc-900'
+                            : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={!canEdit}
+                          checked={marcada}
+                          onChange={() =>
+                            setLinhasPermitidas((prev) =>
+                              prev.includes(op.valor)
+                                ? prev.filter((x) => x !== op.valor)
+                                : [...prev, op.valor],
+                            )
+                          }
+                        />
+                        <span>{op.rotulo}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
               {canEdit && (
                 <>
                   <div className="space-y-1.5">
@@ -1503,7 +1573,7 @@ export function PosicaoDrawer({
                     </div>
                     {aplicarAndar && (
                       <p className="text-[11px] text-zinc-500 leading-snug">
-                        Aplica altura, trena, largura, comp., papel e fracionamento ao andar inteiro (obs., uso especial e reserva ficam só neste vão).
+                        Aplica altura, trena, largura, comp., papel, dedicação e fracionamento ao andar inteiro (obs., uso especial e reserva ficam só neste vão).
                       </p>
                     )}
                   </div>

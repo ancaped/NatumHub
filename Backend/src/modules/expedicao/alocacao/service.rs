@@ -21,7 +21,7 @@ use super::calculo::{
     classificar_espaco_op, classificar_estabilidade_picking, classificar_validade_fefo,
     definir_grupo_alocacao,
     diagnosticar_completude_caixa, e_cliente_atacadista, elegibilidade_abc_efetiva,
-    extrair_campo_details_erp, normalizar_orientacao_modo, parse_unidades_details_erp,
+    extrair_campo_details_erp, linhas_efetivas_vao, normalizar_orientacao_modo, parse_unidades_details_erp,
     produto_pertence_a_linhas, resolver_geometria_leitura, rotulo_e_ordem_status_erp,
     situacao_alocacao_produto_global, status_erp_op_aberto, sugerir_alocacao_com_config,
     sugerir_validade_padrao_24m, AlocacaoExistente, SugerirConfig, FOLGA_LARGURA_PALETE_PADRAO_CM,
@@ -285,7 +285,8 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
                 ativo, observacoes, \
                 COALESCE(tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
                 ocupacao_manual_pct, etiqueta_livre, reserva_motivo, reserva_ate, \
-                COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
+                COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado, \
+                COALESCE(linhas_permitidas, '{}'::TEXT[]) AS linhas_permitidas \
          FROM expedicao_posicoes \
          WHERE ($1 = 'TODAS' OR estrutura_id = $1) \
            AND (ativo = TRUE OR EXISTS (SELECT 1 FROM expedicao_alocacoes a WHERE a.posicao_id = expedicao_posicoes.id)) \
@@ -318,6 +319,7 @@ async fn carregar_posicoes(pool: &PgPool, estrutura_id: &str) -> Result<Vec<Posi
             reserva_motivo: r.get("reserva_motivo"),
             reserva_ate: r.get("reserva_ate"),
             compartilhado_fracionado: r.get("compartilhado_fracionado"),
+            linhas_permitidas: r.get::<Option<Vec<String>>, _>("linhas_permitidas").unwrap_or_default(),
         })
         .collect())
 }
@@ -1473,9 +1475,22 @@ async fn carregar_painel_interno(pool: &PgPool, q: &PainelQuery) -> Result<Paine
     }
 
     for p in &mut produtos {
-        p.tem_estrutura_liberada = est_rows
-            .iter()
-            .any(|e| e.ativo && produto_pertence_a_linhas(p, &e.linhas_permitidas));
+        p.tem_estrutura_liberada = est_rows.iter().any(|e| {
+            if !e.ativo {
+                return false;
+            }
+            let pos_est: Vec<&Posicao> = todas_posicoes
+                .iter()
+                .filter(|pos| pos.ativo && pos.estrutura_id == e.id)
+                .collect();
+            if pos_est.is_empty() {
+                produto_pertence_a_linhas(p, &e.linhas_permitidas)
+            } else {
+                pos_est
+                    .iter()
+                    .any(|pos| produto_pertence_a_linhas(p, linhas_efetivas_vao(pos, &e.linhas_permitidas)))
+            }
+        });
 
         if p.caixa_id.is_none() && p.tipo != "apoio" {
             if let Some(ref ins) = p.insumo_caixa_erp {
@@ -3154,6 +3169,7 @@ pub async fn gerar_grade_estrutura(
                 papel: String,
                 altura_cm: f64,
                 altura_medida: bool,
+                linhas_json: Option<Value>,
             }
 
             let mut grade: Vec<GradePosicaoItem> = Vec::new();
@@ -3163,6 +3179,10 @@ pub async fn gerar_grade_estrutura(
                 let lados = a.lados.unwrap_or(2).clamp(1, 2);
                 let papel = validar_papel(&a.papel)?;
                 let alt_med = a.altura_medida.unwrap_or(false);
+                let linhas_json = a
+                    .linhas_permitidas
+                    .as_ref()
+                    .map(|v| serde_json::json!(normalizar_linhas_permitidas(Some(v.clone()))));
                 for lado in 1..=lados {
                     let nivel = if lados == 1 { a.andar } else { (a.andar - 1) * 2 + lado };
                     for (col_idx, col) in cols.iter().enumerate() {
@@ -3178,6 +3198,7 @@ pub async fn gerar_grade_estrutura(
                             papel: papel.clone(),
                             altura_cm: a.altura_cm,
                             altura_medida: alt_med,
+                            linhas_json: linhas_json.clone(),
                         };
                         if let Some(&idx) = idx_por_codigo.get(&codigo) {
                             grade[idx] = item;
@@ -3214,6 +3235,7 @@ pub async fn gerar_grade_estrutura(
             let mut papeis = Vec::with_capacity(grade.len());
             let mut alturas_cm = Vec::with_capacity(grade.len());
             let mut alturas_medidas = Vec::with_capacity(grade.len());
+            let mut linhas_jsons: Vec<Option<Value>> = Vec::with_capacity(grade.len());
 
             for p in &grade {
                 ids.push(p.id.as_str());
@@ -3226,14 +3248,21 @@ pub async fn gerar_grade_estrutura(
                 papeis.push(p.papel.as_str());
                 alturas_cm.push(p.altura_cm);
                 alturas_medidas.push(p.altura_medida);
+                linhas_jsons.push(p.linhas_json.clone());
             }
 
             sqlx::query(
                 "INSERT INTO expedicao_posicoes \
-                 (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, altura_medida, ativo) \
-                 SELECT u.id, $1, u.codigo, u.coluna, u.coluna_ordem, u.nivel, u.andar, u.lado, u.papel, $2, $3, u.altura_cm, u.altura_medida, TRUE \
-                 FROM UNNEST($4::text[], $5::text[], $6::text[], $7::int4[], $8::int4[], $9::int4[], $10::int4[], $11::text[], $12::float8[], $13::bool[]) \
-                 AS u(id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, altura_cm, altura_medida) \
+                 (id, estrutura_id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, largura_cm, comprimento_cm, altura_cm, altura_medida, linhas_permitidas, ativo) \
+                 SELECT u.id, $1, u.codigo, u.coluna, u.coluna_ordem, u.nivel, u.andar, u.lado, u.papel, $2, $3, u.altura_cm, u.altura_medida, \
+                        CASE \
+                            WHEN u.linhas_json IS NULL THEN COALESCE(prev.linhas_permitidas, '{}'::TEXT[]) \
+                            ELSE ARRAY(SELECT jsonb_array_elements_text(u.linhas_json)) \
+                        END, \
+                        TRUE \
+                 FROM UNNEST($4::text[], $5::text[], $6::text[], $7::int4[], $8::int4[], $9::int4[], $10::int4[], $11::text[], $12::float8[], $13::bool[], $14::jsonb[]) \
+                 AS u(id, codigo, coluna, coluna_ordem, nivel, andar, lado, papel, altura_cm, altura_medida, linhas_json) \
+                 LEFT JOIN expedicao_posicoes prev ON prev.estrutura_id = $1 AND prev.codigo = u.codigo \
                  ON CONFLICT (estrutura_id, codigo) DO UPDATE SET \
                     coluna = EXCLUDED.coluna, \
                     coluna_ordem = EXCLUDED.coluna_ordem, \
@@ -3245,6 +3274,7 @@ pub async fn gerar_grade_estrutura(
                     comprimento_cm = EXCLUDED.comprimento_cm, \
                     altura_cm = EXCLUDED.altura_cm, \
                     altura_medida = EXCLUDED.altura_medida, \
+                    linhas_permitidas = EXCLUDED.linhas_permitidas, \
                     ativo = TRUE",
             )
             .bind(&est_id)
@@ -3260,6 +3290,7 @@ pub async fn gerar_grade_estrutura(
             .bind(&papeis)
             .bind(&alturas_cm)
             .bind(&alturas_medidas)
+            .bind(&linhas_jsons)
             .execute(&mut **tx)
             .await?;
 
@@ -3355,7 +3386,8 @@ pub async fn atualizar_posicao(
                         COALESCE(altura_medida, FALSE) AS altura_medida, ativo, observacoes, \
                         COALESCE(tipo_ocupacao, 'padrao') AS tipo_ocupacao, \
                         ocupacao_manual_pct, etiqueta_livre, reserva_motivo, reserva_ate, \
-                        COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado \
+                        COALESCE(compartilhado_fracionado, FALSE) AS compartilhado_fracionado, \
+                        COALESCE(linhas_permitidas, '{}'::TEXT[]) AS linhas_permitidas \
                  FROM expedicao_posicoes WHERE id = $1 FOR UPDATE",
             )
             .bind(&id_c)
@@ -3379,6 +3411,9 @@ pub async fn atualizar_posicao(
             let antes_res_motivo: Option<String> = row.get("reserva_motivo");
             let antes_res_ate: Option<String> = row.get("reserva_ate");
             let antes_compart: bool = row.get("compartilhado_fracionado");
+            let antes_linhas: Vec<String> = row
+                .get::<Option<Vec<String>>, _>("linhas_permitidas")
+                .unwrap_or_default();
 
             let nova_altura = input.altura_cm.unwrap_or(antes_altura);
             let nova_altura_medida = input.altura_medida.unwrap_or_else(|| {
@@ -3423,11 +3458,15 @@ pub async fn atualizar_posicao(
                 None => antes_res_ate.clone(),
             };
             let novo_compart = input.compartilhado_fracionado.unwrap_or(antes_compart);
+            let novas_linhas = match input.linhas_permitidas {
+                Some(ref raw) => normalizar_linhas_permitidas(Some(raw.clone())),
+                None => antes_linhas.clone(),
+            };
 
             let afetadas = if input.aplicar_ao_andar.unwrap_or(false) {
                 sqlx::query(
                     "UPDATE expedicao_posicoes \
-                     SET altura_cm = $3, altura_medida = $4, largura_cm = $5, comprimento_cm = $6, papel = $7, compartilhado_fracionado = $8 \
+                     SET altura_cm = $3, altura_medida = $4, largura_cm = $5, comprimento_cm = $6, papel = $7, compartilhado_fracionado = $8, linhas_permitidas = $9 \
                      WHERE estrutura_id = $1 AND andar = $2",
                 )
                 .bind(&estrutura_id)
@@ -3438,6 +3477,7 @@ pub async fn atualizar_posicao(
                 .bind(novo_comp)
                 .bind(&novo_papel)
                 .bind(novo_compart)
+                .bind(&novas_linhas)
                 .execute(&mut **tx)
                 .await?
                 .rows_affected()
@@ -3446,7 +3486,8 @@ pub async fn atualizar_posicao(
                     "UPDATE expedicao_posicoes \
                      SET altura_cm = $2, altura_medida = $3, largura_cm = $4, comprimento_cm = $5, papel = $6, ativo = $7, observacoes = $8, \
                          tipo_ocupacao = $9, ocupacao_manual_pct = $10, etiqueta_livre = $11, \
-                         reserva_motivo = $12, reserva_ate = $13, compartilhado_fracionado = $14 \
+                         reserva_motivo = $12, reserva_ate = $13, compartilhado_fracionado = $14, \
+                         linhas_permitidas = $15 \
                      WHERE id = $1",
                 )
                 .bind(&id_c)
@@ -3463,6 +3504,7 @@ pub async fn atualizar_posicao(
                 .bind(&novo_res_motivo)
                 .bind(&novo_res_ate)
                 .bind(novo_compart)
+                .bind(&novas_linhas)
                 .execute(&mut **tx)
                 .await?
                 .rows_affected()
@@ -3486,7 +3528,8 @@ pub async fn atualizar_posicao(
                     "etiquetaLivre": antes_etiqueta,
                     "reservaMotivo": antes_res_motivo,
                     "reservaAte": antes_res_ate,
-                    "compartilhadoFracionado": antes_compart
+                    "compartilhadoFracionado": antes_compart,
+                    "linhasPermitidas": antes_linhas
                 },
                 "depois": {
                     "alturaCm": nova_altura,
@@ -3500,7 +3543,8 @@ pub async fn atualizar_posicao(
                     "etiquetaLivre": nova_etiqueta,
                     "reservaMotivo": novo_res_motivo,
                     "reservaAte": novo_res_ate,
-                    "compartilhadoFracionado": novo_compart
+                    "compartilhadoFracionado": novo_compart,
+                    "linhasPermitidas": novas_linhas
                 }
             }))
         })
@@ -6460,6 +6504,7 @@ mod validacao_numerica_tests {
                 papel: "picking".into(),
                 lados: Some(1),
                 altura_medida: None,
+                linhas_permitidas: None,
             }],
             largura_cm: None,
             comprimento_cm: None,
@@ -6484,6 +6529,7 @@ mod validacao_numerica_tests {
             reserva_motivo: None,
             reserva_ate: None,
             compartilhado_fracionado: None,
+            linhas_permitidas: None,
         };
         assert!(atualizar_posicao(&pool, &ctx, "pos_1", pos_nan, false)
             .await
@@ -6504,6 +6550,7 @@ mod validacao_numerica_tests {
             reserva_motivo: None,
             reserva_ate: Some("31/12/2026".into()),
             compartilhado_fracionado: None,
+            linhas_permitidas: None,
         };
         assert!(atualizar_posicao(&pool, &ctx, "pos_1", pos_data_invalida, false)
             .await
@@ -6598,6 +6645,7 @@ mod validacao_numerica_tests {
             reserva_ate: None,
             compartilhado_fracionado: false,
             altura_medida: false,
+            linhas_permitidas: vec![],
         };
         let base_item = AlocacaoItemView {
             id: "al_1".into(),
@@ -6784,6 +6832,7 @@ mod loop7_batch_tests {
                     papel: "picking".into(),
                     lados: Some(2),
                     altura_medida: Some(true),
+                    linhas_permitidas: None,
                 },
                 AndarConfigInput {
                     andar: 2,
@@ -6791,6 +6840,7 @@ mod loop7_batch_tests {
                     papel: "pulmao".into(),
                     lados: Some(1),
                     altura_medida: None,
+                    linhas_permitidas: None,
                 },
             ],
             largura_cm: Some(105.0),

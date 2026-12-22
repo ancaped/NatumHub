@@ -1,8 +1,9 @@
 import { apiJson } from '../../geral/lib/http';
-import { prefixosDaLinha, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
+import { agruparLinhas, prefixosDaLinha, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import { numFinito } from './utils';
 import type {
   AlertasAlocacaoResponse,
+  AtualizarPosicaoInput,
   ClienteSugestao,
   Estrutura,
   HistoricoAlocacaoItem,
@@ -12,11 +13,34 @@ import type {
   MoverAlocacaoInput,
   OpsChegandoResponse,
   PainelAlocacaoResponse,
+  Posicao,
   ProdutoCaixaLoteInput,
   ProdutoDimensao,
   ReposicaoFefoResponse,
   SugestaoResultado,
 } from './types';
+
+export interface GrupoDedicacaoOpcao {
+  valor: string;
+  rotulo: string;
+}
+
+/** Lista compartilhada de opções de dedicação (linhas principais, Coloração, Kits). */
+export function opcoesGruposDedicacaoAlocacao(linhasConfigs: LinhaBase[]): GrupoDedicacaoOpcao[] {
+  const linhasPrincipais = agruparLinhas(linhasConfigs)
+    .filter((g) => g.nivel === 0)
+    .map((g) => g.linha);
+  const out: GrupoDedicacaoOpcao[] = [];
+  for (const l of linhasPrincipais) {
+    out.push({ valor: l.linha_prefix, rotulo: l.nome_linha });
+  }
+  out.push({ valor: 'coloracao', rotulo: 'Coloração' });
+  out.push({ valor: 'kits', rotulo: 'Kits (todos)' });
+  for (const l of linhasPrincipais) {
+    out.push({ valor: `kits:${l.linha_prefix}`, rotulo: `Kits — ${l.nome_linha}` });
+  }
+  return out;
+}
 
 export function rotuloGrupoAlocacao(codigo: string, linhasConfigs: LinhaBase[]): string {
   const c = (codigo ?? '').trim();
@@ -29,11 +53,21 @@ export function rotuloGrupoAlocacao(codigo: string, linhasConfigs: LinhaBase[]):
   return rotuloLinha(linhasConfigs, c);
 }
 
+export function linhasEfetivasPosicao(
+  posicao?: Pick<Posicao, 'linhasPermitidas'> | null,
+  estrutura?: Pick<Estrutura, 'linhasPermitidas'> | null,
+): string[] {
+  const proprias = posicao?.linhasPermitidas ?? [];
+  if (proprias.length > 0) return proprias;
+  return estrutura?.linhasPermitidas ?? [];
+}
+
 export function produtoForaDasLinhasDaEstante(
   prod: ProdutoDimensao,
   estrutura?: Estrutura | null,
+  posicao?: Posicao | null,
 ): boolean {
-  const permitidas = estrutura?.linhasPermitidas ?? [];
+  const permitidas = linhasEfetivasPosicao(posicao, estrutura);
   if (permitidas.length === 0) return false;
   if (prod.ehColoracao) {
     return !permitidas.includes('coloracao');
@@ -260,22 +294,7 @@ export function salvarAlocacaoPosicao(
 
 export function atualizarPosicao(
   id: string,
-  body: {
-    alturaCm?: number;
-    larguraCm?: number;
-    comprimentoCm?: number;
-    papel?: string;
-    ativo?: boolean;
-    observacoes?: string | null;
-    aplicarAoAndar?: boolean;
-    tipoOcupacao?: 'padrao' | 'misto' | 'reservado';
-    ocupacaoManualPct?: number | null;
-    etiquetaLivre?: string | null;
-    reservaMotivo?: string | null;
-    reservaAte?: string | null;
-    compartilhadoFracionado?: boolean;
-    alturaMedida?: boolean;
-  },
+  body: AtualizarPosicaoInput,
   confirmar = true,
 ) {
   const qs = confirmar ? '?confirmar=true' : '';

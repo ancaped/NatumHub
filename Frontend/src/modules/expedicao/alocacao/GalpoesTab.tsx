@@ -9,9 +9,10 @@ import {
 } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import type { PedidoPrevia } from '../../producao/lib/usePreviaServidor';
-import { agruparLinhas, type LinhaBase } from '../../geral/lib/linhas';
+import type { LinhaBase } from '../../geral/lib/linhas';
 import {
   fetchClientesSugestao,
+  opcoesGruposDedicacaoAlocacao,
   rotuloGrupoAlocacao,
   salvarAtacadista,
   salvarEstrutura,
@@ -53,27 +54,11 @@ export function GalpoesTab({
   const [sub, setSub] = useState<'estruturas' | 'atacadistas'>('estruturas');
   const [mostrarErpClientes, setMostrarErpClientes] = useState(false);
 
-  const linhasPrincipais = useMemo(
-    () =>
-      agruparLinhas(linhasConfigs)
-        .filter((g) => g.nivel === 0)
-        .map((g) => g.linha),
+  // Opções de dedicação: linhas principais + Coloração + Kits (todos) + Kits por linha
+  const opcoesGruposDedicacao = useMemo(
+    () => opcoesGruposDedicacaoAlocacao(linhasConfigs),
     [linhasConfigs],
   );
-
-  // Opções de dedicação: linhas principais + Coloração + Kits (todos) + Kits por linha
-  const opcoesGruposDedicacao = useMemo(() => {
-    const out: Array<{ valor: string; rotulo: string }> = [];
-    for (const l of linhasPrincipais) {
-      out.push({ valor: l.linha_prefix, rotulo: l.nome_linha });
-    }
-    out.push({ valor: 'coloracao', rotulo: 'Coloração' });
-    out.push({ valor: 'kits', rotulo: 'Kits (todos)' });
-    for (const l of linhasPrincipais) {
-      out.push({ valor: `kits:${l.linha_prefix}`, rotulo: `Kits — ${l.nome_linha}` });
-    }
-    return out;
-  }, [linhasPrincipais]);
 
   // --- Drawer Criar/Editar Prateleira ---
   const [drawerEstOpen, setDrawerEstOpen] = useState(false);
@@ -109,6 +94,28 @@ export function GalpoesTab({
     () => estruturas.find((e) => e.id === estruturaAtivaId) ?? estruturas[0] ?? null,
     [estruturas, estruturaAtivaId],
   );
+  const linhasPropriasPorAndar = useMemo(() => {
+    const mapa = new Map<number, string[]>();
+    if (!estAtiva) return mapa;
+    const regraEst = new Set(estAtiva.linhasPermitidas ?? []);
+    const porAndar = new Map<number, Set<string>>();
+    for (const p of posicoes) {
+      if (!p.ativo || p.estruturaId !== estAtiva.id) continue;
+      const lp = p.linhasPermitidas ?? [];
+      if (lp.length === 0) continue;
+      const difere =
+        lp.length !== regraEst.size || lp.some((item) => !regraEst.has(item));
+      if (!difere) continue;
+      const set = porAndar.get(p.andar) ?? new Set<string>();
+      for (const item of lp) set.add(item);
+      porAndar.set(p.andar, set);
+    }
+    for (const [andar, set] of porAndar.entries()) {
+      mapa.set(andar, Array.from(set));
+    }
+    return mapa;
+  }, [estAtiva, posicoes]);
+
   const [gradeColunas, setGradeColunas] = useState(PRESET_PORTA_PALETES_COLUNAS);
   const [gradeLarg, setGradeLarg] = useState('100');
   const [gradeComp, setGradeComp] = useState('120');
@@ -1054,6 +1061,15 @@ export function GalpoesTab({
                   >
                     Remover
                   </button>
+                )}
+                {(linhasPropriasPorAndar.get(a.andar)?.length ?? 0) > 0 && (
+                  <StatusBadge variante="ordem">
+                    Regra do andar:{' '}
+                    {linhasPropriasPorAndar
+                      .get(a.andar)!
+                      .map((lp) => rotuloGrupoAlocacao(lp, linhasConfigs))
+                      .join(', ')}
+                  </StatusBadge>
                 )}
               </div>
             ))}
