@@ -1,18 +1,24 @@
-import React, { useMemo, useState } from 'react';
-import { Compass, RotateCw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Compass, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import {
-  AREA_CAIXAS_VAZIAS,
+  CAMERA_ENTRADA,
+  CAMERA_FUNDOS,
   GALPAO_LAJES,
   PRATELEIRAS_GALPAO_3D,
   RAMPA_GALPAO,
-  boundsParaView,
+  ZOOM_MAX,
+  ZOOM_MIN,
   calcularFitGalpao3d,
+  clampCameraGalpao3d,
   corOcupacaoHsl,
-  ordenarBlocosPainter,
-  projetarComFit,
+  facesVisiveisPorCamera,
+  normalizarYawDeg,
+  ordenarBlocosCamera,
+  projetarCamera3d,
   resolverEstruturaParaSpec,
-  type AnguloGalpao3d,
   type Caixa3dBounds,
+  type CameraGalpao3d,
+  type FacesVisiveisCamera,
   type FitGalpao3d,
   type Ponto2d,
   type PrateleiraLayoutSpec,
@@ -26,7 +32,6 @@ interface Galpao3dOverviewSvgProps {
 
 type ItemCena =
   | { kind: 'laje'; id: string; bounds: Caixa3dBounds; lajeId: 'g1' | 'g2' }
-  | { kind: 'caixas_vazias'; id: string; bounds: Caixa3dBounds }
   | { kind: 'rampa'; id: string; bounds: Caixa3dBounds }
   | { kind: 'prateleira'; id: string; bounds: Caixa3dBounds; spec: PrateleiraLayoutSpec };
 
@@ -34,13 +39,45 @@ function polyStr(pts: ReadonlyArray<Ponto2d>): string {
   return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 }
 
-function projView(vx: number, vy: number, vz: number, fit: FitGalpao3d): Ponto2d {
-  return projetarComFit({ x: vx, y: vy, z: vz }, 'entrada', fit);
+function facesPoligonosCaixa(
+  b: Caixa3dBounds,
+  camera: CameraGalpao3d,
+  fit: FitGalpao3d,
+  faces: FacesVisiveisCamera,
+) {
+  const proj = (x: number, y: number, z: number) =>
+    projetarCamera3d({ x, y, z }, camera, fit);
+
+  const xVis = faces.xFace === 'x1' ? b.x1 : b.x0;
+  const yVis = faces.yFace === 'y1' ? b.y1 : b.y0;
+
+  const top = [
+    proj(b.x0, b.y0, b.z1),
+    proj(b.x1, b.y0, b.z1),
+    proj(b.x1, b.y1, b.z1),
+    proj(b.x0, b.y1, b.z1),
+  ];
+  const ySide = [
+    proj(b.x0, yVis, b.z0),
+    proj(b.x1, yVis, b.z0),
+    proj(b.x1, yVis, b.z1),
+    proj(b.x0, yVis, b.z1),
+  ];
+  const xSide = [
+    proj(xVis, b.y0, b.z0),
+    proj(xVis, b.y1, b.z0),
+    proj(xVis, b.y1, b.z1),
+    proj(xVis, b.y0, b.z1),
+  ];
+
+  return { top, ySide, xSide };
 }
 
 function CaixaIso3d({
-  viewBounds,
+  bounds,
+  camera,
   fit,
+  faces,
   topFill,
   frontFill,
   sideFill,
@@ -49,8 +86,10 @@ function CaixaIso3d({
   strokeDasharray,
   opacity = 1,
 }: {
-  viewBounds: Caixa3dBounds;
+  bounds: Caixa3dBounds;
+  camera: CameraGalpao3d;
   fit: FitGalpao3d;
+  faces: FacesVisiveisCamera;
   topFill: string;
   frontFill: string;
   sideFill: string;
@@ -59,31 +98,12 @@ function CaixaIso3d({
   strokeDasharray?: string;
   opacity?: number;
 }) {
-  const { x0, x1, y0, y1, z0, z1 } = viewBounds;
-
-  const pTop = [
-    projView(x0, y0, z1, fit),
-    projView(x1, y0, z1, fit),
-    projView(x1, y1, z1, fit),
-    projView(x0, y1, z1, fit),
-  ];
-  const pFrontVy = [
-    projView(x0, y0, z0, fit),
-    projView(x1, y0, z0, fit),
-    projView(x1, y0, z1, fit),
-    projView(x0, y0, z1, fit),
-  ];
-  const pSideVx = [
-    projView(x0, y0, z0, fit),
-    projView(x0, y1, z0, fit),
-    projView(x0, y1, z1, fit),
-    projView(x0, y0, z1, fit),
-  ];
+  const { top, ySide, xSide } = facesPoligonosCaixa(bounds, camera, fit, faces);
 
   return (
     <g opacity={opacity}>
       <polygon
-        points={polyStr(pSideVx)}
+        points={polyStr(xSide)}
         fill={sideFill}
         stroke={stroke}
         strokeWidth={strokeWidth}
@@ -91,7 +111,7 @@ function CaixaIso3d({
         strokeLinejoin="round"
       />
       <polygon
-        points={polyStr(pFrontVy)}
+        points={polyStr(ySide)}
         fill={frontFill}
         stroke={stroke}
         strokeWidth={strokeWidth}
@@ -99,7 +119,7 @@ function CaixaIso3d({
         strokeLinejoin="round"
       />
       <polygon
-        points={polyStr(pTop)}
+        points={polyStr(top)}
         fill={topFill}
         stroke={stroke}
         strokeWidth={strokeWidth}
@@ -113,8 +133,9 @@ function CaixaIso3d({
 function PrateleiraIso3d({
   spec,
   estrutura,
-  angulo,
+  camera,
   fit,
+  faces,
   ativaHover,
   onHover,
   onBlur,
@@ -122,8 +143,9 @@ function PrateleiraIso3d({
 }: {
   spec: PrateleiraLayoutSpec;
   estrutura: Estrutura | null;
-  angulo: AnguloGalpao3d;
+  camera: CameraGalpao3d;
   fit: FitGalpao3d;
+  faces: FacesVisiveisCamera;
   ativaHover: boolean;
   onHover: (id: string) => void;
   onBlur: () => void;
@@ -138,47 +160,32 @@ function PrateleiraIso3d({
     ? `${estrutura.nome}: ${ocupPos} de ${totalPos} vãos ocupados (${pct}%), ${spec.andares} andares. Clique para abrir.`
     : `${spec.nomePadrao}: estrutura não cadastrada.`;
 
-  const vb = useMemo(() => boundsParaView(spec.bounds, angulo), [spec.bounds, angulo]);
-  const altura = vb.z1 - vb.z0;
+  const b = spec.bounds;
+  const altura = b.z1 - b.z0;
   const fillRatio =
     cadastrada && ocupPos > 0 ? Math.max(0.08, Math.min(1, pct / 100)) : 0;
-  const zFill = vb.z0 + altura * fillRatio;
+  const zFill = b.z0 + altura * fillRatio;
 
   const strokeAtivo = ativaHover ? 'hsl(240 6% 10%)' : paleta.stroke;
   const strokeW = ativaHover ? 2 : 1.1;
   const dash = cadastrada ? undefined : '4 3';
 
-  const niveisAndar = useMemo(() => {
-    const linhas: Array<{ a: Ponto2d; b: Ponto2d; c: Ponto2d }> = [];
-    for (let k = 1; k < spec.andares; k += 1) {
-      const zk = vb.z0 + (altura * k) / spec.andares;
-      linhas.push({
-        a: projView(vb.x0, vb.y1, zk, fit),
-        b: projView(vb.x0, vb.y0, zk, fit),
-        c: projView(vb.x1, vb.y0, zk, fit),
-      });
-    }
-    return linhas;
-  }, [spec.andares, vb, altura, fit]);
+  const xVis = faces.xFace === 'x1' ? b.x1 : b.x0;
+  const xOpp = faces.xFace === 'x1' ? b.x0 : b.x1;
+  const yVis = faces.yFace === 'y1' ? b.y1 : b.y0;
+  const yOpp = faces.yFace === 'y1' ? b.y0 : b.y1;
 
-  const outlineTop = [
-    projView(vb.x0, vb.y0, vb.z1, fit),
-    projView(vb.x1, vb.y0, vb.z1, fit),
-    projView(vb.x1, vb.y1, vb.z1, fit),
-    projView(vb.x0, vb.y1, vb.z1, fit),
-  ];
-  const outlineFront = [
-    projView(vb.x0, vb.y0, vb.z0, fit),
-    projView(vb.x1, vb.y0, vb.z0, fit),
-    projView(vb.x1, vb.y0, vb.z1, fit),
-    projView(vb.x0, vb.y0, vb.z1, fit),
-  ];
-  const outlineSide = [
-    projView(vb.x0, vb.y0, vb.z0, fit),
-    projView(vb.x0, vb.y1, vb.z0, fit),
-    projView(vb.x0, vb.y1, vb.z1, fit),
-    projView(vb.x0, vb.y0, vb.z1, fit),
-  ];
+  const niveisAndar: Array<{ a: Ponto2d; b: Ponto2d; c: Ponto2d }> = [];
+  for (let k = 1; k < spec.andares; k += 1) {
+    const zk = b.z0 + (altura * k) / spec.andares;
+    niveisAndar.push({
+      a: projetarCamera3d({ x: xVis, y: yOpp, z: zk }, camera, fit),
+      b: projetarCamera3d({ x: xVis, y: yVis, z: zk }, camera, fit),
+      c: projetarCamera3d({ x: xOpp, y: yVis, z: zk }, camera, fit),
+    });
+  }
+
+  const { top, ySide, xSide } = facesPoligonosCaixa(b, camera, fit, faces);
 
   return (
     <g
@@ -209,8 +216,10 @@ function PrateleiraIso3d({
       {fillRatio > 0 ? (
         <>
           <CaixaIso3d
-            viewBounds={vb}
+            bounds={b}
+            camera={camera}
             fit={fit}
+            faces={faces}
             topFill={paleta.shellTop}
             frontFill={paleta.shellFront}
             sideFill={paleta.shellSide}
@@ -218,8 +227,10 @@ function PrateleiraIso3d({
             opacity={0.72}
           />
           <CaixaIso3d
-            viewBounds={{ ...vb, z1: zFill }}
+            bounds={{ ...b, z1: zFill }}
+            camera={camera}
             fit={fit}
+            faces={faces}
             topFill={paleta.top}
             frontFill={paleta.front}
             sideFill={paleta.side}
@@ -229,8 +240,10 @@ function PrateleiraIso3d({
         </>
       ) : (
         <CaixaIso3d
-          viewBounds={vb}
+          bounds={b}
+          camera={camera}
           fit={fit}
+          faces={faces}
           topFill={paleta.top}
           frontFill={paleta.front}
           sideFill={paleta.side}
@@ -255,7 +268,7 @@ function PrateleiraIso3d({
 
       {/* Contorno externo da prateleira */}
       <polygon
-        points={polyStr(outlineSide)}
+        points={polyStr(xSide)}
         fill="none"
         stroke={strokeAtivo}
         strokeWidth={strokeW}
@@ -264,7 +277,7 @@ function PrateleiraIso3d({
         className="pointer-events-none"
       />
       <polygon
-        points={polyStr(outlineFront)}
+        points={polyStr(ySide)}
         fill="none"
         stroke={strokeAtivo}
         strokeWidth={strokeW}
@@ -273,7 +286,7 @@ function PrateleiraIso3d({
         className="pointer-events-none"
       />
       <polygon
-        points={polyStr(outlineTop)}
+        points={polyStr(top)}
         fill="none"
         stroke={strokeAtivo}
         strokeWidth={strokeW}
@@ -288,8 +301,7 @@ function PrateleiraIso3d({
 function PrateleiraPillOverlay({
   spec,
   estrutura,
-  angulo,
-  fit,
+  pos2d,
   ativaHover,
   onHover,
   onBlur,
@@ -297,8 +309,7 @@ function PrateleiraPillOverlay({
 }: {
   spec: PrateleiraLayoutSpec;
   estrutura: Estrutura | null;
-  angulo: AnguloGalpao3d;
-  fit: FitGalpao3d;
+  pos2d: Ponto2d;
   ativaHover: boolean;
   onHover: (id: string) => void;
   onBlur: () => void;
@@ -309,28 +320,6 @@ function PrateleiraPillOverlay({
   const ocupPos = estrutura?.posicoesOcupadas ?? 0;
   const paleta = corOcupacaoHsl(pct, ocupPos, cadastrada);
 
-  const fracLabelX = angulo === 'fundos' ? 1 - spec.labelXFrac : spec.labelXFrac;
-  const labelWorldX =
-    spec.bounds.x0 + (spec.bounds.x1 - spec.bounds.x0) * fracLabelX;
-  const labelWorldY = (spec.bounds.y0 + spec.bounds.y1) * 0.5;
-  const basePt = projetarComFit(
-    { x: labelWorldX, y: labelWorldY, z: spec.bounds.z1 + 0.55 },
-    angulo,
-    fit,
-  );
-
-  // Separa suavemente P6 e P7 (costa com costa) para nunca sobreporem rótulos
-  let dx = 0;
-  let dy = 0;
-  if (spec.id === 'g2_prateleira_6') {
-    dx = angulo === 'entrada' ? -44 : -34;
-    dy = angulo === 'entrada' ? -14 : 12;
-  } else if (spec.id === 'g2_prateleira_7') {
-    dx = angulo === 'entrada' ? 42 : 34;
-    dy = angulo === 'entrada' ? 10 : -12;
-  }
-
-  const labelPt = { x: basePt.x + dx, y: basePt.y + dy };
   const labelText = cadastrada
     ? `${spec.codigoCurto} · ${ocupPos === 0 ? '0%' : `${pct}%`}`
     : `${spec.codigoCurto} · —`;
@@ -347,8 +336,8 @@ function PrateleiraPillOverlay({
       }}
     >
       <rect
-        x={labelPt.x - pillW * 0.5}
-        y={labelPt.y - pillH * 0.5}
+        x={pos2d.x - pillW * 0.5}
+        y={pos2d.y - pillH * 0.5}
         width={pillW}
         height={pillH}
         rx={6}
@@ -357,8 +346,8 @@ function PrateleiraPillOverlay({
         strokeWidth={ativaHover ? 1.5 : 1}
       />
       <text
-        x={labelPt.x}
-        y={labelPt.y + 4}
+        x={pos2d.x}
+        y={pos2d.y + 4}
         textAnchor="middle"
         fontSize={11}
         fontFamily="ui-monospace, monospace"
@@ -372,36 +361,60 @@ function PrateleiraPillOverlay({
 }
 
 function RampaIso3d({
-  angulo,
+  camera,
   fit,
+  faces,
 }: {
-  angulo: AnguloGalpao3d;
+  camera: CameraGalpao3d;
   fit: FitGalpao3d;
+  faces: FacesVisiveisCamera;
 }) {
   const { x0, x1, y0, y1 } = RAMPA_GALPAO.bounds;
   const { zInicio, zFim } = RAMPA_GALPAO;
 
-  const p00 = projetarComFit({ x: x0, y: y0, z: zInicio }, angulo, fit);
-  const p10 = projetarComFit({ x: x1, y: y0, z: zInicio }, angulo, fit);
-  const p11 = projetarComFit({ x: x1, y: y1, z: zFim }, angulo, fit);
-  const p01 = projetarComFit({ x: x0, y: y1, z: zFim }, angulo, fit);
+  const proj = (x: number, y: number, z: number) =>
+    projetarCamera3d({ x, y, z }, camera, fit);
 
-  const sideX = angulo === 'entrada' ? x0 : x1;
-  const sBase0 = projetarComFit({ x: sideX, y: y0, z: zInicio }, angulo, fit);
-  const sBase1 = projetarComFit({ x: sideX, y: y1, z: zInicio }, angulo, fit);
-  const sTop1 = projetarComFit({ x: sideX, y: y1, z: zFim }, angulo, fit);
+  const p00 = proj(x0, y0, zInicio);
+  const p10 = proj(x1, y0, zInicio);
+  const p11 = proj(x1, y1, zFim);
+  const p01 = proj(x0, y1, zFim);
+
+  const sideX = faces.xFace === 'x1' ? x1 : x0;
+  const sBase0 = proj(sideX, y0, zInicio);
+  const sBase1 = proj(sideX, y1, zInicio);
+  const sTop1 = proj(sideX, y1, zFim);
+
+  const backY1 =
+    faces.yFace === 'y1'
+      ? [
+          proj(x0, y1, zInicio),
+          proj(x1, y1, zInicio),
+          proj(x1, y1, zFim),
+          proj(x0, y1, zFim),
+        ]
+      : null;
 
   const degraus = [0.22, 0.44, 0.66, 0.84].map((t) => {
     const y = y0 + (y1 - y0) * t;
     const z = zInicio + (zFim - zInicio) * t;
     return {
-      a: projetarComFit({ x: x0 + 0.25, y, z }, angulo, fit),
-      b: projetarComFit({ x: x1 - 0.25, y, z }, angulo, fit),
+      a: proj(x0 + 0.25, y, z),
+      b: proj(x1 - 0.25, y, z),
     };
   });
 
   return (
     <g className="pointer-events-none">
+      {backY1 && (
+        <polygon
+          points={polyStr(backY1)}
+          fill="hsl(215 15% 78%)"
+          stroke="hsl(215 16% 48%)"
+          strokeWidth={1}
+          strokeLinejoin="round"
+        />
+      )}
       <polygon
         points={polyStr([sBase0, sBase1, sTop1])}
         fill="hsl(215 16% 74%)"
@@ -478,14 +491,82 @@ function PillTexto({
   );
 }
 
+function anguloProximo(a: number, b: number, tol = 2): boolean {
+  const d = Math.abs(normalizarYawDeg(a) - normalizarYawDeg(b));
+  return Math.min(d, 360 - d) <= tol;
+}
+
 export function Galpao3dOverviewSvg({
   estruturas,
   onSelectEstrutura,
 }: Galpao3dOverviewSvgProps) {
-  const [angulo, setAngulo] = useState<AnguloGalpao3d>('entrada');
+  const [camera, setCamera] = useState<CameraGalpao3d>(CAMERA_ENTRADA);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [emArraste, setEmArraste] = useState(false);
 
-  const fit = useMemo(() => calcularFitGalpao3d(angulo, 780, 490), [angulo]);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const cameraTargetRef = useRef<CameraGalpao3d>(CAMERA_ENTRADA);
+  const rafRef = useRef<number | null>(null);
+  const pointersRef = useRef<Map<number, Ponto2d>>(new Map());
+  const dragStartRef = useRef<{
+    x: number;
+    y: number;
+    yawDeg: number;
+    pitchDeg: number;
+    moved: boolean;
+    pointerId: number;
+  } | null>(null);
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const agendarCamera = (next: CameraGalpao3d) => {
+    const clamped = clampCameraGalpao3d(next);
+    cameraTargetRef.current = clamped;
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      setCamera(cameraTargetRef.current);
+    });
+  };
+
+  const aplicarCameraImediata = (next: CameraGalpao3d) => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const clamped = clampCameraGalpao3d(next);
+    cameraTargetRef.current = clamped;
+    setCamera(clamped);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  // Zoom no desktop apenas quando Ctrl/Cmd estiver pressionado para não bloquear rolagem normal da página
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const fator = Math.exp(-e.deltaY * 0.0025);
+      agendarCamera({
+        ...cameraTargetRef.current,
+        zoom: cameraTargetRef.current.zoom * fator,
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const fit = useMemo(() => calcularFitGalpao3d(camera, 780, 490), [camera]);
+  const faces = useMemo(() => facesVisiveisPorCamera(camera), [camera]);
 
   const estruturaPorSpecId = useMemo(() => {
     const map = new Map<string, Estrutura | null>();
@@ -504,11 +585,6 @@ export function Galpao3dOverviewSvg({
         lajeId: l.id,
       })),
       {
-        kind: 'caixas_vazias',
-        id: AREA_CAIXAS_VAZIAS.id,
-        bounds: AREA_CAIXAS_VAZIAS.bounds,
-      },
-      {
         kind: 'rampa',
         id: RAMPA_GALPAO.id,
         bounds: RAMPA_GALPAO.bounds,
@@ -520,24 +596,65 @@ export function Galpao3dOverviewSvg({
         spec,
       })),
     ];
-    return ordenarBlocosPainter(itens, angulo);
-  }, [angulo]);
+    return ordenarBlocosCamera(itens, camera);
+  }, [camera]);
+
+  const pillPosicoes = useMemo(() => {
+    const map = new Map<string, Ponto2d>();
+    for (const spec of PRATELEIRAS_GALPAO_3D) {
+      const worldX = spec.bounds.x0 + (spec.bounds.x1 - spec.bounds.x0) * spec.labelXFrac;
+      const worldY = (spec.bounds.y0 + spec.bounds.y1) * 0.5;
+      map.set(
+        spec.id,
+        projetarCamera3d({ x: worldX, y: worldY, z: spec.bounds.z1 + 0.55 }, camera, fit),
+      );
+    }
+
+    // Separa P6 e P7 ao longo do vetor perpendicular na tela para nunca sobreporem em nenhum ângulo
+    const p6 = map.get('P6');
+    const p7 = map.get('P7');
+    if (p6 && p7) {
+      const nOrigin = projetarCamera3d({ x: 0, y: 0, z: 0 }, camera, fit);
+      const nPlusY = projetarCamera3d({ x: 0, y: 1, z: 0 }, camera, fit);
+      let ux = p6.x - p7.x;
+      let uy = p6.y - p7.y;
+      let dist = Math.hypot(ux, uy);
+      if (dist < 1e-3) {
+        ux = nPlusY.x - nOrigin.x;
+        uy = nPlusY.y - nOrigin.y;
+        dist = Math.hypot(ux, uy) || 1;
+      }
+      ux /= dist;
+      uy /= dist;
+
+      // Garante espaçamento mínimo para pílulas ~72x26 px sem sobreposição
+      const minDist = Math.min(
+        72 / Math.max(0.01, Math.abs(ux)),
+        26 / Math.max(0.01, Math.abs(uy)),
+      );
+      const extra = Math.max(8, (minDist - dist) * 0.5);
+      map.set('P6', { x: p6.x + ux * extra, y: p6.y + uy * extra });
+      map.set('P7', { x: p7.x - ux * extra, y: p7.y - uy * extra });
+    }
+
+    return map;
+  }, [camera, fit]);
 
   const hoveredInfo = useMemo(() => {
-    if (!hoveredId) return null;
+    if (!hoveredId || emArraste) return null;
     const spec = PRATELEIRAS_GALPAO_3D.find((p) => p.id === hoveredId);
     if (!spec) return null;
     const est = estruturaPorSpecId.get(spec.id) ?? null;
     const pct = est ? Math.round(est.ocupacaoMediaPct ?? 0) : 0;
     const ocupPos = est?.posicoesOcupadas ?? 0;
     const totalPos = est?.totalPosicoes ?? spec.vaosPadrao;
-    const anchor = projetarComFit(
+    const anchor = projetarCamera3d(
       {
         x: (spec.bounds.x0 + spec.bounds.x1) * 0.5,
         y: (spec.bounds.y0 + spec.bounds.y1) * 0.5,
         z: spec.bounds.z1 + 0.9,
       },
-      angulo,
+      camera,
       fit,
     );
     const leftPct = Math.min(80, Math.max(20, (anchor.x / fit.vw) * 100));
@@ -551,26 +668,131 @@ export function Galpao3dOverviewSvg({
       leftPct,
       topPct,
     };
-  }, [hoveredId, estruturaPorSpecId, angulo, fit]);
+  }, [hoveredId, emArraste, estruturaPorSpecId, camera, fit]);
 
-  const lblRampa = projetarComFit(
+  const lblG1 = projetarCamera3d({ x: 0.4, y: 11, z: 0.05 }, camera, fit);
+  const lblEntrada = projetarCamera3d({ x: 8.3, y: 0.2, z: 0.05 }, camera, fit);
+  const lblG2 = projetarCamera3d({ x: 28.5, y: 29.5, z: 0.6 }, camera, fit);
+  const lblRampa = projetarCamera3d(
     {
       x: (RAMPA_GALPAO.bounds.x0 + RAMPA_GALPAO.bounds.x1) * 0.5,
       y: (RAMPA_GALPAO.bounds.y0 + RAMPA_GALPAO.bounds.y1) * 0.5,
       z: (RAMPA_GALPAO.zInicio + RAMPA_GALPAO.zFim) * 0.5 + 0.35,
     },
-    angulo,
+    camera,
     fit,
   );
-  const lblCaixas = projetarComFit(
-    {
-      x: AREA_CAIXAS_VAZIAS.bounds.x1 + 1.5,
-      y: (AREA_CAIXAS_VAZIAS.bounds.y0 + AREA_CAIXAS_VAZIAS.bounds.y1) * 0.5,
-      z: AREA_CAIXAS_VAZIAS.bounds.z1 + 0.2,
-    },
-    angulo,
-    fit,
-  );
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    suppressClickRef.current = false;
+
+    if (pointersRef.current.size === 1) {
+      dragStartRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        yawDeg: cameraTargetRef.current.yawDeg,
+        pitchDeg: cameraTargetRef.current.pitchDeg,
+        moved: false,
+        pointerId: e.pointerId,
+      };
+      pinchStartRef.current = null;
+    } else if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchStartRef.current = {
+        dist: Math.max(10, dist),
+        zoom: cameraTargetRef.current.zoom,
+      };
+      dragStartRef.current = null;
+      suppressClickRef.current = true;
+      setEmArraste(true);
+      setHoveredId(null);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const nextZoom = pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist);
+      agendarCamera({
+        ...cameraTargetRef.current,
+        zoom: nextZoom,
+      });
+      return;
+    }
+
+    const drag = dragStartRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || pointersRef.current.size !== 1) return;
+
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) <= 6) return;
+      drag.moved = true;
+      suppressClickRef.current = true;
+      setEmArraste(true);
+      setHoveredId(null);
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    }
+
+    agendarCamera({
+      yawDeg: drag.yawDeg - dx * 0.45,
+      pitchDeg: drag.pitchDeg + dy * 0.35,
+      zoom: cameraTargetRef.current.zoom,
+    });
+  };
+
+  const finalizarPonteiro = (e: React.PointerEvent<SVGSVGElement>) => {
+    const wasMoved = dragStartRef.current?.moved ?? false;
+    pointersRef.current.delete(e.pointerId);
+    if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
+      svgRef.current.releasePointerCapture(e.pointerId);
+    }
+
+    if (pointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+
+    if (pointersRef.current.size === 1) {
+      const [restId, restPt] = Array.from(pointersRef.current.entries())[0];
+      dragStartRef.current = {
+        x: restPt.x,
+        y: restPt.y,
+        yawDeg: cameraTargetRef.current.yawDeg,
+        pitchDeg: cameraTargetRef.current.pitchDeg,
+        moved: true,
+        pointerId: restId,
+      };
+    } else if (pointersRef.current.size === 0) {
+      dragStartRef.current = null;
+      setEmArraste(false);
+      if (wasMoved) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    }
+  };
+
+  const handleSelectSeguro = (id: string) => {
+    if (suppressClickRef.current) return;
+    onSelectEstrutura(id);
+  };
+
+  const emEntrada =
+    anguloProximo(camera.yawDeg, CAMERA_ENTRADA.yawDeg) &&
+    Math.abs(camera.pitchDeg - CAMERA_ENTRADA.pitchDeg) <= 2;
+  const emFundos =
+    anguloProximo(camera.yawDeg, CAMERA_FUNDOS.yawDeg) &&
+    Math.abs(camera.pitchDeg - CAMERA_FUNDOS.pitchDeg) <= 2;
 
   return (
     <div className="panel-card !p-3 sm:!p-4 space-y-2.5">
@@ -583,57 +805,124 @@ export function Galpao3dOverviewSvg({
             </h3>
           </div>
           <p className="text-[11px] text-zinc-500">
-            Galpão 1 (P1–P3 · 5 andares) + Rampa + Galpão 2 elevado (P4–P8 · 3 andares). Clique em uma prateleira para abrir.
+            Arraste para girar em 3D · clique em uma prateleira para abrir.
           </p>
         </div>
 
-        <div
-          className="inline-flex rounded-xl border border-zinc-200 bg-zinc-50 p-0.5 shrink-0"
-          role="group"
-          aria-label="Ângulo da câmera do galpão"
-        >
-          <button
-            type="button"
-            onClick={() => setAngulo('entrada')}
-            className={`px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-              angulo === 'entrada'
-                ? 'bg-zinc-900 text-white'
-                : 'text-zinc-700 hover:bg-white'
-            }`}
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div
+            className="inline-flex rounded-xl border border-zinc-200 bg-zinc-50 p-0.5"
+            role="group"
+            aria-label="Ângulo da câmera do galpão"
           >
-            <RotateCw className="h-3.5 w-3.5" />
-            Entrada
-          </button>
-          <button
-            type="button"
-            onClick={() => setAngulo('fundos')}
-            className={`px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-              angulo === 'fundos'
-                ? 'bg-zinc-900 text-white'
-                : 'text-zinc-700 hover:bg-white'
-            }`}
+            <button
+              type="button"
+              onClick={() =>
+                aplicarCameraImediata({ ...CAMERA_ENTRADA, zoom: cameraTargetRef.current.zoom })
+              }
+              className={`px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                emEntrada
+                  ? 'bg-zinc-900 text-white'
+                  : 'text-zinc-700 hover:bg-white'
+              }`}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              Entrada
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                aplicarCameraImediata({ ...CAMERA_FUNDOS, zoom: cameraTargetRef.current.zoom })
+              }
+              className={`px-3 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                emFundos
+                  ? 'bg-zinc-900 text-white'
+                  : 'text-zinc-700 hover:bg-white'
+              }`}
+            >
+              Fundos
+            </button>
+          </div>
+
+          <div
+            className="inline-flex rounded-xl border border-zinc-200 bg-zinc-50 p-0.5"
+            role="group"
+            aria-label="Zoom e reset da câmera"
           >
-            Fundos
-          </button>
+            <button
+              type="button"
+              aria-label="Diminuir zoom"
+              disabled={camera.zoom <= ZOOM_MIN + 0.01}
+              onClick={() =>
+                aplicarCameraImediata({
+                  ...cameraTargetRef.current,
+                  zoom: cameraTargetRef.current.zoom - 0.2,
+                })
+              }
+              className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-zinc-700 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer inline-flex items-center justify-center"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Aumentar zoom"
+              disabled={camera.zoom >= ZOOM_MAX - 0.01}
+              onClick={() =>
+                aplicarCameraImediata({
+                  ...cameraTargetRef.current,
+                  zoom: cameraTargetRef.current.zoom + 0.2,
+                })
+              }
+              className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-zinc-700 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer inline-flex items-center justify-center"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Resetar câmera"
+              title="Resetar câmera"
+              onClick={() => aplicarCameraImediata(CAMERA_ENTRADA)}
+              className="px-2.5 py-1.5 min-h-[38px] max-sm:min-h-[44px] rounded-lg text-zinc-700 hover:bg-white transition-colors cursor-pointer inline-flex items-center justify-center"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="relative w-full overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50/70">
+      <div
+        ref={containerRef}
+        className="relative w-full overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/70"
+      >
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${fit.vw} ${fit.vh}`}
-          className="block w-full h-auto select-none"
+          className={`block w-full h-auto min-h-[260px] sm:min-h-[340px] select-none touch-none ${
+            emArraste ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
           role="img"
           aria-label="Mapa 3D isométrico dos Galpões 1 e 2"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finalizarPonteiro}
+          onPointerCancel={finalizarPonteiro}
+          onClickCapture={(e) => {
+            if (suppressClickRef.current) {
+              e.stopPropagation();
+              e.preventDefault();
+            }
+          }}
         >
           {cenaOrdenada.map((item) => {
             if (item.kind === 'laje') {
-              const vb = boundsParaView(item.bounds, angulo);
               const ehG2 = item.lajeId === 'g2';
               return (
                 <g key={item.id} className="pointer-events-none">
                   <CaixaIso3d
-                    viewBounds={vb}
+                    bounds={item.bounds}
+                    camera={camera}
                     fit={fit}
+                    faces={faces}
                     topFill={ehG2 ? 'hsl(215 16% 93%)' : 'hsl(240 5% 97%)'}
                     frontFill={ehG2 ? 'hsl(215 14% 83%)' : 'hsl(240 5% 90%)'}
                     sideFill={ehG2 ? 'hsl(215 14% 77%)' : 'hsl(240 5% 85%)'}
@@ -644,26 +933,15 @@ export function Galpao3dOverviewSvg({
               );
             }
 
-            if (item.kind === 'caixas_vazias') {
-              const vb = boundsParaView(item.bounds, angulo);
-              return (
-                <g key={item.id} className="pointer-events-none">
-                  <CaixaIso3d
-                    viewBounds={vb}
-                    fit={fit}
-                    topFill="hsl(240 5% 92%)"
-                    frontFill="hsl(240 5% 86%)"
-                    sideFill="hsl(240 5% 80%)"
-                    stroke="hsl(240 5% 56%)"
-                    strokeWidth={1}
-                    strokeDasharray="4 3"
-                  />
-                </g>
-              );
-            }
-
             if (item.kind === 'rampa') {
-              return <RampaIso3d key={item.id} angulo={angulo} fit={fit} />;
+              return (
+                <RampaIso3d
+                  key={item.id}
+                  camera={camera}
+                  fit={fit}
+                  faces={faces}
+                />
+              );
             }
 
             const est = estruturaPorSpecId.get(item.spec.id) ?? null;
@@ -672,37 +950,38 @@ export function Galpao3dOverviewSvg({
                 key={item.id}
                 spec={item.spec}
                 estrutura={est}
-                angulo={angulo}
+                camera={camera}
                 fit={fit}
+                faces={faces}
                 ativaHover={hoveredId === item.spec.id}
                 onHover={setHoveredId}
                 onBlur={() => setHoveredId((atual) => (atual === item.spec.id ? null : atual))}
-                onSelect={onSelectEstrutura}
+                onSelect={handleSelectSeguro}
               />
             );
           })}
 
           {/* Camada de rótulos em primeiro plano (nunca fica atrás dos blocos) */}
           <PillTexto
-            x={angulo === 'entrada' ? 148 : 636}
-            y={angulo === 'entrada' ? 92 : 418}
+            x={lblG2.x}
+            y={lblG2.y}
             texto="GALPÃO 2 · +0,55m"
             bg="hsl(215 24% 96%)"
             border="hsl(215 16% 68%)"
             color="hsl(215 26% 30%)"
           />
           <PillTexto
-            x={angulo === 'entrada' ? 144 : 624}
-            y={angulo === 'entrada' ? 378 : 74}
+            x={lblG1.x}
+            y={lblG1.y}
             texto="GALPÃO 1 · TÉRREO"
             bg="hsl(0 0% 100%)"
             border="hsl(240 5% 74%)"
             color="hsl(240 5% 32%)"
           />
           <PillTexto
-            x={angulo === 'entrada' ? 500 : 284}
-            y={angulo === 'entrada' ? 454 : 36}
-            texto={angulo === 'entrada' ? '↑ ENTRADA' : 'ENTRADA ↓'}
+            x={lblEntrada.x}
+            y={lblEntrada.y}
+            texto="ENTRADA"
             bg="hsl(152 60% 95%)"
             border="hsl(160 65% 42%)"
             color="hsl(160 72% 28%)"
@@ -715,28 +994,22 @@ export function Galpao3dOverviewSvg({
             border="hsl(215 18% 52%)"
             color="hsl(215 26% 26%)"
           />
-          <PillTexto
-            x={lblCaixas.x}
-            y={lblCaixas.y}
-            texto="Caixas Vazias"
-            bg="hsl(0 0% 100%)"
-            border="hsl(240 5% 68%)"
-            color="hsl(240 5% 34%)"
-          />
 
-          {PRATELEIRAS_GALPAO_3D.map((spec) => (
-            <PrateleiraPillOverlay
-              key={`pill-${spec.id}`}
-              spec={spec}
-              estrutura={estruturaPorSpecId.get(spec.id) ?? null}
-              angulo={angulo}
-              fit={fit}
-              ativaHover={hoveredId === spec.id}
-              onHover={setHoveredId}
-              onBlur={() => setHoveredId((atual) => (atual === spec.id ? null : atual))}
-              onSelect={onSelectEstrutura}
-            />
-          ))}
+          {PRATELEIRAS_GALPAO_3D.map((spec) => {
+            const pos2d = pillPosicoes.get(spec.id) ?? { x: 0, y: 0 };
+            return (
+              <PrateleiraPillOverlay
+                key={`pill-${spec.id}`}
+                spec={spec}
+                estrutura={estruturaPorSpecId.get(spec.id) ?? null}
+                pos2d={pos2d}
+                ativaHover={hoveredId === spec.id}
+                onHover={setHoveredId}
+                onBlur={() => setHoveredId((atual) => (atual === spec.id ? null : atual))}
+                onSelect={handleSelectSeguro}
+              />
+            );
+          })}
         </svg>
 
         {hoveredInfo && (

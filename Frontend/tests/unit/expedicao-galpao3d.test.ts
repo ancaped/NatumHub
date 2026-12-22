@@ -1,15 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as galpao3d from '../../src/modules/expedicao/alocacao/galpao3dLayout';
 import {
-  AREA_CAIXAS_VAZIAS,
+  CAMERA_ENTRADA,
+  CAMERA_FUNDOS,
   GALPAO_LAJES,
   PRATELEIRAS_GALPAO_3D,
   RAMPA_GALPAO,
   calcularFitGalpao3d,
   corOcupacaoHsl,
-  ordenarBlocosPainter,
-  projetarComFit,
-  projetarIsometrico,
+  facesVisiveisPorCamera,
+  ordenarBlocosCamera,
+  projetarCamera3d,
   resolverEstruturaParaSpec,
   verificarSemSobreposicaoXY,
 } from '../../src/modules/expedicao/alocacao/galpao3dLayout';
@@ -34,18 +36,54 @@ function makeEstrutura(overrides: Partial<Estrutura>): Estrutura {
   };
 }
 
-test('projeção isométrica e auto-fit geram coordenadas finitas (sem NaN) em ambos os ângulos', () => {
-  for (const angulo of ['entrada', 'fundos'] as const) {
-    const fit = calcularFitGalpao3d(angulo, 780, 490);
+test('ausência de Caixas Vazias e zero sobreposição XY entre P1–P8 e Rampa', () => {
+  assert.equal('AREA_CAIXAS_VAZIAS' in galpao3d, false);
+  assert.equal(PRATELEIRAS_GALPAO_3D.length, 8);
+
+  const blocos = [
+    ...PRATELEIRAS_GALPAO_3D.map((p) => ({ id: p.id, bounds: p.bounds })),
+    { id: RAMPA_GALPAO.id, bounds: RAMPA_GALPAO.bounds },
+  ];
+  const conflitos = verificarSemSobreposicaoXY(blocos);
+  assert.deepEqual(conflitos, []);
+});
+
+test('P3 alinhada com P1/P2 no fundo (lado da rampa, y1 === 18.1) e estendida para a frente (P3.y0 < P1.y0)', () => {
+  const p1 = PRATELEIRAS_GALPAO_3D.find((p) => p.id === 'P1')!;
+  const p2 = PRATELEIRAS_GALPAO_3D.find((p) => p.id === 'P2')!;
+  const p3 = PRATELEIRAS_GALPAO_3D.find((p) => p.id === 'P3')!;
+
+  assert.equal(p1.bounds.y1, 18.1);
+  assert.equal(p2.bounds.y1, 18.1);
+  assert.equal(p3.bounds.y1, 18.1);
+  assert.equal(RAMPA_GALPAO.bounds.y0, 18.1);
+  assert.ok(p3.bounds.y0 < p1.bounds.y0);
+  assert.ok(p3.bounds.y0 < p2.bounds.y0);
+  assert.equal(p3.bounds.y0, 2.0);
+  assert.equal(p1.bounds.y0, 4.3);
+  assert.equal(p2.bounds.y0, 4.3);
+});
+
+test('projeção contínua sem NaN em 8 ângulos (0°–315°) e facesVisiveisPorCamera retorna 1 face X e 1 face Y', () => {
+  const yaws = [0, 45, 90, 135, 180, 225, 270, 315];
+
+  for (const yawDeg of yaws) {
+    const cam = { yawDeg, pitchDeg: 36, zoom: 1 };
+    const fit = calcularFitGalpao3d(cam, 780, 490);
     assert.ok(Number.isFinite(fit.scale) && fit.scale > 0);
     assert.ok(Number.isFinite(fit.offsetX));
     assert.ok(Number.isFinite(fit.offsetY));
 
-    for (const p of PRATELEIRAS_GALPAO_3D) {
-      const iso = projetarIsometrico({ x: p.bounds.x0, y: p.bounds.y0, z: p.bounds.z1 }, angulo);
-      assert.ok(Number.isFinite(iso.x) && Number.isFinite(iso.y));
+    const faces = facesVisiveisPorCamera(cam);
+    assert.ok(faces.xFace === 'x0' || faces.xFace === 'x1');
+    assert.ok(faces.yFace === 'y0' || faces.yFace === 'y1');
+    assert.equal(faces.zFace, 'z1');
 
-      const tela = projetarComFit({ x: p.bounds.x1, y: p.bounds.y1, z: p.bounds.z1 }, angulo, fit);
+    for (const p of PRATELEIRAS_GALPAO_3D) {
+      const raw = projetarCamera3d({ x: p.bounds.x0, y: p.bounds.y0, z: p.bounds.z1 }, cam);
+      assert.ok(Number.isFinite(raw.x) && Number.isFinite(raw.y));
+
+      const tela = projetarCamera3d({ x: p.bounds.x1, y: p.bounds.y1, z: p.bounds.z1 }, cam, fit);
       assert.ok(Number.isFinite(tela.x) && Number.isFinite(tela.y));
       assert.ok(tela.x >= 0 && tela.x <= fit.vw);
       assert.ok(tela.y >= 0 && tela.y <= fit.vh);
@@ -53,41 +91,40 @@ test('projeção isométrica e auto-fit geram coordenadas finitas (sem NaN) em a
   }
 });
 
-test('zero sobreposição XY entre P1–P8, Rampa e Caixas Vazias', () => {
-  assert.equal(PRATELEIRAS_GALPAO_3D.length, 8);
-  const blocos = [
-    ...PRATELEIRAS_GALPAO_3D.map((p) => ({ id: p.id, bounds: p.bounds })),
-    { id: RAMPA_GALPAO.id, bounds: RAMPA_GALPAO.bounds },
-    { id: AREA_CAIXAS_VAZIAS.id, bounds: AREA_CAIXAS_VAZIAS.bounds },
-  ];
-  const conflitos = verificarSemSobreposicaoXY(blocos);
-  assert.deepEqual(conflitos, []);
-});
-
-test('ordenação painter posiciona lajes antes das prateleiras e respeita oclusão nos dois ângulos', () => {
+test('ordenarBlocosCamera mantém lajes sempre atrás dos blocos acima delas em qualquer ângulo', () => {
   const itens = [
     ...GALPAO_LAJES.map((l) => ({ id: l.id, bounds: l.bounds })),
     { id: RAMPA_GALPAO.id, bounds: RAMPA_GALPAO.bounds },
-    { id: AREA_CAIXAS_VAZIAS.id, bounds: AREA_CAIXAS_VAZIAS.bounds },
     ...PRATELEIRAS_GALPAO_3D.map((p) => ({ id: p.id, bounds: p.bounds })),
   ];
 
-  // Ângulo Entrada: P3 está atrás da Rampa (x maior, y se sobrepõe); G2 atrás de P1/P2/P3
-  const entrada = ordenarBlocosPainter(itens, 'entrada').map((i) => i.id);
-  assert.equal(entrada.length, itens.length);
-  assert.ok(entrada.indexOf('g1') < entrada.indexOf('P1'));
-  assert.ok(entrada.indexOf('g2') < entrada.indexOf('P4'));
+  const cameras = [
+    CAMERA_ENTRADA,
+    CAMERA_FUNDOS,
+    { yawDeg: 0, pitchDeg: 36, zoom: 1 },
+    { yawDeg: 90, pitchDeg: 36, zoom: 1 },
+    { yawDeg: 135, pitchDeg: 45, zoom: 1 },
+    { yawDeg: 270, pitchDeg: 36, zoom: 1 },
+  ];
+
+  for (const cam of cameras) {
+    const ordenados = ordenarBlocosCamera(itens, cam).map((i) => i.id);
+    assert.equal(ordenados.length, itens.length);
+
+    for (const idG1 of ['P1', 'P2', 'P3', RAMPA_GALPAO.id]) {
+      assert.ok(ordenados.indexOf('g1') < ordenados.indexOf(idG1));
+    }
+    for (const idG2 of ['P4', 'P5', 'P6', 'P7', 'P8']) {
+      assert.ok(ordenados.indexOf('g2') < ordenados.indexOf(idG2));
+    }
+  }
+
+  const entrada = ordenarBlocosCamera(itens, CAMERA_ENTRADA).map((i) => i.id);
   assert.ok(entrada.indexOf('g2') < entrada.indexOf('P3'));
-  assert.ok(entrada.indexOf('P3') < entrada.indexOf(RAMPA_GALPAO.id));
   assert.ok(entrada.indexOf('P6') < entrada.indexOf('P7'));
 
-  // Ângulo Fundos (180°): P7 agora fica atrás de P6; P1/P2/P3 atrás de G2; Rampa atrás de P3
-  const fundos = ordenarBlocosPainter(itens, 'fundos').map((i) => i.id);
-  assert.equal(fundos.length, itens.length);
-  assert.ok(fundos.indexOf('g1') < fundos.indexOf('P1'));
-  assert.ok(fundos.indexOf('g2') < fundos.indexOf('P5'));
+  const fundos = ordenarBlocosCamera(itens, CAMERA_FUNDOS).map((i) => i.id);
   assert.ok(fundos.indexOf('P7') < fundos.indexOf('P6'));
-  assert.ok(fundos.indexOf(RAMPA_GALPAO.id) < fundos.indexOf('P3'));
   assert.ok(fundos.indexOf('P3') < fundos.indexOf('g2'));
 });
 
@@ -117,7 +154,7 @@ test('corOcupacaoHsl retorna exclusivamente cores HSL para todos os estados', ()
   }
 });
 
-test('lookup resiliente encontra estruturas por ID e retorna null quando ausente sem quebrar', () => {
+test('resolverEstruturaParaSpec encontra estruturas por ID/nome e retorna null quando ausente sem quebrar', () => {
   const parciais: Estrutura[] = [
     makeEstrutura({ id: 'estante_principal', nome: 'Prateleira 1 — Esq.', ocupacaoMediaPct: 62 }),
     makeEstrutura({ id: 'g1_prateleira_3', nome: 'Prateleira 3 — Dir.', ocupacaoMediaPct: 91 }),

@@ -1,7 +1,5 @@
 import type { Estrutura } from './types';
 
-export type AnguloGalpao3d = 'entrada' | 'fundos';
-
 export interface Ponto2d {
   x: number;
   y: number;
@@ -22,6 +20,25 @@ export interface Caixa3dBounds {
   z1: number;
 }
 
+export interface CameraGalpao3d {
+  yawDeg: number;
+  pitchDeg: number;
+  zoom: number;
+}
+
+export interface CameraVetores3d {
+  right: Ponto3d;
+  up: Ponto3d;
+  dir: Ponto3d;
+}
+
+export interface FacesVisiveisCamera {
+  xFace: 'x0' | 'x1';
+  yFace: 'y0' | 'y1';
+  zFace: 'z1';
+  dir: Ponto3d;
+}
+
 export interface GalpaoLajeSpec {
   id: 'g1' | 'g2';
   nome: string;
@@ -40,12 +57,6 @@ export interface PrateleiraLayoutSpec {
   vaosPadrao: number;
   orientacao: 'vertical' | 'horizontal';
   labelXFrac: number;
-  bounds: Caixa3dBounds;
-}
-
-export interface AreaApoioSpec {
-  id: string;
-  label: string;
   bounds: Caixa3dBounds;
 }
 
@@ -82,33 +93,44 @@ export interface PaletaOcupacaoHsl {
   badgeBorder: string;
 }
 
+export const PITCH_MIN_DEG = 18;
+export const PITCH_MAX_DEG = 78;
+export const ZOOM_MIN = 0.75;
+export const ZOOM_MAX = 2.1;
+
+export const CAMERA_ENTRADA: CameraGalpao3d = {
+  yawDeg: 34,
+  pitchDeg: 36,
+  zoom: 1,
+};
+
+export const CAMERA_FUNDOS: CameraGalpao3d = {
+  yawDeg: 214,
+  pitchDeg: 36,
+  zoom: 1,
+};
+
 export const GALPAO_LAJES: readonly GalpaoLajeSpec[] = [
   {
     id: 'g1',
     nome: 'Galpão 1',
     subtitulo: 'Térreo · Entrada',
-    bounds: { x0: 0.4, x1: 19.0, y0: 0.4, y1: 20.0, z0: -0.25, z1: 0 },
+    bounds: { x0: 0.4, x1: 16.2, y0: 0.4, y1: 22.3, z0: -0.15, z1: 0 },
   },
   {
     id: 'g2',
     nome: 'Galpão 2',
     subtitulo: 'Laje elevada (+0,55 m)',
-    bounds: { x0: 7.0, x1: 28.2, y0: 20.0, y1: 34.2, z0: 0, z1: 0.55 },
+    bounds: { x0: 7.0, x1: 28.2, y0: 22.3, y1: 36.5, z0: 0, z1: 0.55 },
   },
 ] as const;
-
-export const AREA_CAIXAS_VAZIAS: AreaApoioSpec = {
-  id: 'caixas_vazias',
-  label: 'Caixas Vazias',
-  bounds: { x0: 15.0, x1: 17.6, y0: 2.5, y1: 5.8, z0: 0, z1: 0.35 },
-};
 
 export const RAMPA_GALPAO: RampaSpec = {
   id: 'rampa_g1_g2',
   label: 'Rampa',
   zInicio: 0,
   zFim: 0.55,
-  bounds: { x0: 9.4, x1: 12.2, y0: 15.8, y1: 20.0, z0: 0, z1: 0.55 },
+  bounds: { x0: 9.4, x1: 12.2, y0: 18.1, y1: 22.3, z0: 0, z1: 0.55 },
 };
 
 export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
@@ -123,7 +145,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 60,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 2.0, x1: 3.4, y0: 2.0, y1: 15.8, z0: 0, z1: 4.6 },
+    bounds: { x0: 2.0, x1: 3.4, y0: 4.3, y1: 18.1, z0: 0, z1: 4.6 },
   },
   {
     id: 'P2',
@@ -136,7 +158,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 60,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 7.2, x1: 8.6, y0: 2.0, y1: 15.8, z0: 0, z1: 4.6 },
+    bounds: { x0: 7.2, x1: 8.6, y0: 4.3, y1: 18.1, z0: 0, z1: 4.6 },
   },
   {
     id: 'P3',
@@ -162,7 +184,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 24,
     orientacao: 'vertical',
     labelXFrac: 0.5,
-    bounds: { x0: 8.4, x1: 9.8, y0: 22.4, y1: 31.6, z0: 0.55, z1: 4.05 },
+    bounds: { x0: 8.4, x1: 9.8, y0: 24.7, y1: 33.9, z0: 0.55, z1: 4.05 },
   },
   {
     id: 'P5',
@@ -175,7 +197,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 30,
     orientacao: 'horizontal',
     labelXFrac: 0.5,
-    bounds: { x0: 10.2, x1: 21.7, y0: 31.2, y1: 32.6, z0: 0.55, z1: 3.75 },
+    bounds: { x0: 10.2, x1: 21.7, y0: 33.5, y1: 34.9, z0: 0.55, z1: 3.75 },
   },
   {
     id: 'P6',
@@ -188,7 +210,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 18,
     orientacao: 'horizontal',
     labelXFrac: 0.28,
-    bounds: { x0: 14.6, x1: 21.5, y0: 25.6, y1: 27.0, z0: 0.55, z1: 4.05 },
+    bounds: { x0: 14.6, x1: 21.5, y0: 27.9, y1: 29.3, z0: 0.55, z1: 4.05 },
   },
   {
     id: 'P7',
@@ -201,7 +223,7 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 18,
     orientacao: 'horizontal',
     labelXFrac: 0.72,
-    bounds: { x0: 14.6, x1: 21.5, y0: 23.9, y1: 25.3, z0: 0.55, z1: 4.05 },
+    bounds: { x0: 14.6, x1: 21.5, y0: 26.2, y1: 27.6, z0: 0.55, z1: 4.05 },
   },
   {
     id: 'P8',
@@ -214,144 +236,233 @@ export const PRATELEIRAS_GALPAO_3D: readonly PrateleiraLayoutSpec[] = [
     vaosPadrao: 30,
     orientacao: 'horizontal',
     labelXFrac: 0.5,
-    bounds: { x0: 15.2, x1: 26.7, y0: 20.2, y1: 21.6, z0: 0.55, z1: 3.75 },
+    bounds: { x0: 15.2, x1: 26.7, y0: 22.5, y1: 23.9, z0: 0.55, z1: 3.75 },
   },
 ] as const;
 
-export function paraViewCoords(p: Ponto3d, angulo: AnguloGalpao3d): Ponto3d {
-  if (angulo === 'fundos') {
-    return { x: -p.x, y: -p.y, z: p.z };
-  }
-  return { x: p.x, y: p.y, z: p.z };
+export function normalizarYawDeg(yawDeg: number): number {
+  const n = yawDeg % 360;
+  return n < 0 ? n + 360 : n;
 }
 
-export function boundsParaView(b: Caixa3dBounds, angulo: AnguloGalpao3d): Caixa3dBounds {
-  if (angulo === 'fundos') {
-    return {
-      x0: -b.x1,
-      x1: -b.x0,
-      y0: -b.y1,
-      y1: -b.y0,
-      z0: b.z0,
-      z1: b.z1,
-    };
-  }
-  return { ...b };
-}
-
-/**
- * Projeção isométrica/axonométrica no espaço da câmera:
- * +vx segue para direita-cima, +vy segue para esquerda-cima, +vz sobe na vertical.
- */
-export function projetarIsometrico(p: Ponto3d, angulo: AnguloGalpao3d): Ponto2d {
-  const v = paraViewCoords(p, angulo);
+export function clampCameraGalpao3d(camera: CameraGalpao3d): CameraGalpao3d {
   return {
-    x: v.x * 0.9 - v.y * 0.42,
-    y: -v.x * 0.2 - v.y * 0.6 - v.z * 0.85,
+    yawDeg: normalizarYawDeg(Number.isFinite(camera.yawDeg) ? camera.yawDeg : CAMERA_ENTRADA.yawDeg),
+    pitchDeg: Math.min(
+      PITCH_MAX_DEG,
+      Math.max(PITCH_MIN_DEG, Number.isFinite(camera.pitchDeg) ? camera.pitchDeg : CAMERA_ENTRADA.pitchDeg),
+    ),
+    zoom: Math.min(
+      ZOOM_MAX,
+      Math.max(ZOOM_MIN, Number.isFinite(camera.zoom) ? camera.zoom : 1),
+    ),
   };
 }
 
+/**
+ * Base ortonormal da câmera ortográfica 3D:
+ * - right: eixo horizontal da tela (+X na tela)
+ * - up: eixo vertical para cima no mundo (+up projeta para -Y no SVG)
+ * - dir: vetor unitário que aponta do centro da cena PARA a câmera
+ */
+export function cameraVetores(camera: CameraGalpao3d): CameraVetores3d {
+  const c = clampCameraGalpao3d(camera);
+  const yaw = (c.yawDeg * Math.PI) / 180;
+  const pitch = (c.pitchDeg * Math.PI) / 180;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
+
+  return {
+    right: { x: cosY, y: -sinY, z: 0 },
+    up: { x: sinY * sinP, y: cosY * sinP, z: cosP },
+    dir: { x: -sinY * cosP, y: -cosY * cosP, z: sinP },
+  };
+}
+
+/**
+ * Escolhe por produto escalar com o vetor da câmera quais 2 faces laterais + topo apontam para ela.
+ */
+export function facesVisiveisPorCamera(camera: CameraGalpao3d): FacesVisiveisCamera {
+  const { dir } = cameraVetores(camera);
+  return {
+    xFace: dir.x >= 0 ? 'x1' : 'x0',
+    yFace: dir.y >= 0 ? 'y1' : 'y0',
+    zFace: 'z1',
+    dir,
+  };
+}
+
+/**
+ * Projeta um ponto 3D com câmera ortográfica contínua.
+ * Sem `fit`, retorna coordenadas no plano da câmera; com `fit`, retorna pixels no SVG.
+ */
+export function projetarCamera3d(
+  ponto: Ponto3d,
+  camera: CameraGalpao3d,
+  fit?: FitGalpao3d,
+): Ponto2d {
+  const { right, up } = cameraVetores(camera);
+  const ox = ponto.x * right.x + ponto.y * right.y + ponto.z * right.z;
+  const oy = -(ponto.x * up.x + ponto.y * up.y + ponto.z * up.z);
+
+  if (!fit) {
+    return { x: ox, y: oy };
+  }
+
+  return {
+    x: fit.offsetX + ox * fit.scale,
+    y: fit.offsetY + oy * fit.scale,
+  };
+}
+
+const CAIXAS_CENA_FIT: readonly Caixa3dBounds[] = [
+  ...GALPAO_LAJES.map((l) => l.bounds),
+  ...PRATELEIRAS_GALPAO_3D.map((p) => p.bounds),
+  RAMPA_GALPAO.bounds,
+];
+
+// Diâmetro máximo no plano XY da planta em L + altura total para escala sem "respiração" ao girar horizontalmente
+const { DIAMETRO_XY_CENA, ALTURA_Z_CENA } = (() => {
+  const ptsXY: Ponto2d[] = [];
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const b of CAIXAS_CENA_FIT) {
+    ptsXY.push(
+      { x: b.x0, y: b.y0 },
+      { x: b.x1, y: b.y0 },
+      { x: b.x1, y: b.y1 },
+      { x: b.x0, y: b.y1 },
+    );
+    if (b.z0 < minZ) minZ = b.z0;
+    if (b.z1 > maxZ) maxZ = b.z1;
+  }
+  let maxD2 = 0;
+  for (let i = 0; i < ptsXY.length; i += 1) {
+    for (let j = i + 1; j < ptsXY.length; j += 1) {
+      const dx = ptsXY[i].x - ptsXY[j].x;
+      const dy = ptsXY[i].y - ptsXY[j].y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > maxD2) maxD2 = d2;
+    }
+  }
+  return {
+    DIAMETRO_XY_CENA: Math.max(1, Math.sqrt(maxD2)),
+    ALTURA_Z_CENA: Math.max(1, maxZ - minZ),
+  };
+})();
+
 export function calcularFitGalpao3d(
-  angulo: AnguloGalpao3d,
+  camera: CameraGalpao3d,
   vw = 780,
   vh = 490,
 ): FitGalpao3d {
-  const caixas = [
-    ...GALPAO_LAJES.map((l) => l.bounds),
-    ...PRATELEIRAS_GALPAO_3D.map((p) => p.bounds),
-    AREA_CAIXAS_VAZIAS.bounds,
-    RAMPA_GALPAO.bounds,
-  ];
+  const c = clampCameraGalpao3d(camera);
+  const { right, up } = cameraVetores(c);
 
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
 
-  for (const b of caixas) {
+  for (const b of CAIXAS_CENA_FIT) {
     const xs = [b.x0, b.x1];
     const ys = [b.y0, b.y1];
     const zs = [b.z0, b.z1];
     for (const x of xs) {
       for (const y of ys) {
         for (const z of zs) {
-          const pt = projetarIsometrico({ x, y, z }, angulo);
-          if (pt.x < minX) minX = pt.x;
-          if (pt.x > maxX) maxX = pt.x;
-          if (pt.y < minY) minY = pt.y;
-          if (pt.y > maxY) maxY = pt.y;
+          const ox = x * right.x + y * right.y + z * right.z;
+          const oy = -(x * up.x + y * up.y + z * up.z);
+          if (ox < minX) minX = ox;
+          if (ox > maxX) maxX = ox;
+          if (oy < minY) minY = oy;
+          if (oy > maxY) maxY = oy;
         }
       }
     }
   }
 
-  const padLeft = 42;
-  const padRight = 42;
+  const padX = 84;
   const padTop = 44;
   const padBottom = 38;
-  const spanX = Math.max(1, maxX - minX);
-  const spanY = Math.max(1, maxY - minY);
-  const scale = Math.min(
-    (vw - padLeft - padRight) / spanX,
-    (vh - padTop - padBottom) / spanY,
-  );
+  const pitchRad = (c.pitchDeg * Math.PI) / 180;
+  const maxSpanX = DIAMETRO_XY_CENA;
+  const maxSpanY = DIAMETRO_XY_CENA * Math.sin(pitchRad) + ALTURA_Z_CENA * Math.cos(pitchRad);
 
-  const usedW = spanX * scale;
-  const usedH = spanY * scale;
-  const offsetX = padLeft + (vw - padLeft - padRight - usedW) * 0.5 - minX * scale;
-  const offsetY = padTop + (vh - padTop - padBottom - usedH) * 0.5 - minY * scale;
+  const curSpanX = Math.max(1, maxX - minX);
+  const curSpanY = Math.max(1, maxY - minY);
+  const baseScale = Math.min(
+    (vw - padX) / Math.max(maxSpanX, curSpanX),
+    (vh - padTop - padBottom) / Math.max(maxSpanY, curSpanY),
+  );
+  const scale = baseScale * c.zoom;
+
+  const centerOx = (minX + maxX) * 0.5;
+  const centerOy = (minY + maxY) * 0.5;
+  const viewCenterX = vw * 0.5;
+  const viewCenterY = padTop + (vh - padTop - padBottom) * 0.5;
+
+  const offsetX = viewCenterX - centerOx * scale;
+  const offsetY = viewCenterY - centerOy * scale;
 
   return { scale, offsetX, offsetY, vw, vh };
 }
 
-export function projetarComFit(
-  p: Ponto3d,
-  angulo: AnguloGalpao3d,
-  fit: FitGalpao3d,
-): Ponto2d {
-  const iso = projetarIsometrico(p, angulo);
-  return {
-    x: fit.offsetX + iso.x * fit.scale,
-    y: fit.offsetY + iso.y * fit.scale,
-  };
-}
-
 /**
- * Ordenação topológica de Painter para caixas axis-aligned em espaço de câmera (-vx, -vy, +vz).
- * Garante oclusão exata mesmo entre prateleiras longas e estreitas e a rampa.
+ * Ordenação topológica de Painter para caixas axis-aligned em qualquer ângulo 3D.
+ * Respeita separação por planos X/Y/Z na direção da câmera (`dir`) e usa distância média + `z0` no desempate.
  */
-export function ordenarBlocosPainter<T extends { id: string; bounds: Caixa3dBounds }>(
+export function ordenarBlocosCamera<T extends { id: string; bounds: Caixa3dBounds }>(
   itens: readonly T[],
-  angulo: AnguloGalpao3d,
+  camera: CameraGalpao3d,
 ): T[] {
   const n = itens.length;
   if (n <= 1) return [...itens];
 
   const EPS = 1e-6;
-  const viewBoxes = itens.map((item) => boundsParaView(item.bounds, angulo));
-  const depthKeys = viewBoxes.map(
-    (v) => -((v.x0 + v.x1) * 0.5 + (v.y0 + v.y1) * 0.5) + (v.z0 + v.z1) * 0.25,
-  );
+  const { dir } = cameraVetores(camera);
+
+  const depthKeys = itens.map((item) => {
+    const b = item.bounds;
+    const cx = (b.x0 + b.x1) * 0.5;
+    const cy = (b.y0 + b.y1) * 0.5;
+    const cz = (b.z0 + b.z1) * 0.5;
+    return -(cx * dir.x + cy * dir.y + cz * dir.z);
+  });
+
+  const isBehind = (a: Caixa3dBounds, b: Caixa3dBounds): boolean => {
+    if (dir.x > EPS && a.x1 <= b.x0 + EPS) return true;
+    if (dir.x < -EPS && a.x0 >= b.x1 - EPS) return true;
+    if (dir.y > EPS && a.y1 <= b.y0 + EPS) return true;
+    if (dir.y < -EPS && a.y0 >= b.y1 - EPS) return true;
+    if (dir.z > EPS && a.z1 <= b.z0 + EPS) return true;
+    return false;
+  };
 
   const adj: number[][] = Array.from({ length: n }, () => []);
   const inDegree = new Array<number>(n).fill(0);
 
   for (let i = 0; i < n; i += 1) {
-    const a = viewBoxes[i];
+    const a = itens[i].bounds;
     for (let j = 0; j < n; j += 1) {
       if (i === j) continue;
-      const b = viewBoxes[j];
-      const aBehindB =
-        a.x0 >= b.x1 - EPS || a.y0 >= b.y1 - EPS || a.z1 <= b.z0 + EPS;
-      const bBehindA =
-        b.x0 >= a.x1 - EPS || b.y0 >= a.y1 - EPS || b.z1 <= a.z0 + EPS;
-
+      const b = itens[j].bounds;
+      const aBehindB = isBehind(a, b);
+      const bBehindA = isBehind(b, a);
       if (aBehindB && !bBehindA) {
         adj[i].push(j);
         inDegree[j] += 1;
       }
     }
   }
+
+  const compareTie = (i: number, best: number): boolean => {
+    const diffDepth = depthKeys[i] - depthKeys[best];
+    if (Math.abs(diffDepth) > 1e-5) return diffDepth < 0;
+    return itens[i].bounds.z0 < itens[best].bounds.z0;
+  };
 
   const visited = new Array<boolean>(n).fill(false);
   const result: T[] = [];
@@ -361,19 +472,18 @@ export function ordenarBlocosPainter<T extends { id: string; bounds: Caixa3dBoun
 
     for (let i = 0; i < n; i += 1) {
       if (visited[i] || inDegree[i] !== 0) continue;
-      if (chosen === -1 || depthKeys[i] < depthKeys[chosen]) {
+      if (chosen === -1 || compareTie(i, chosen)) {
         chosen = i;
       }
     }
 
     if (chosen === -1) {
-      // Fallback defensivo caso haja ciclo em entradas arbitrárias
       for (let i = 0; i < n; i += 1) {
         if (visited[i]) continue;
         if (
           chosen === -1 ||
           inDegree[i] < inDegree[chosen] ||
-          (inDegree[i] === inDegree[chosen] && depthKeys[i] < depthKeys[chosen])
+          (inDegree[i] === inDegree[chosen] && compareTie(i, chosen))
         ) {
           chosen = i;
         }
