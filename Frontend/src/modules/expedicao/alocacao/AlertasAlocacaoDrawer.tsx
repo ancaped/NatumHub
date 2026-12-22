@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, FileText, MapPin, RefreshCw, Search } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
@@ -68,28 +68,55 @@ export function AlertasAlocacaoDrawer({
   const [sevFiltro, setSevFiltro] = useState<'TODAS' | 'critico' | 'aviso'>('TODAS');
   const [busca, setBusca] = useState('');
 
-  const carregar = useCallback(async () => {
-    setCarregando(true);
-    try {
-      const res = await buscarAlertasAlocacao({
-        estruturaId: estruturaId || 'TODAS',
-      });
-      setDados(res);
-    } catch (e) {
-      avisar(e instanceof Error ? e.message : 'Erro ao carregar central de alertas.', 'erro');
-    } finally {
-      setCarregando(false);
-    }
-  }, [estruturaId, avisar]);
+  const reqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const carregarComGuarda = useCallback(
+    async (isCancelled?: () => boolean) => {
+      const reqId = ++reqRef.current;
+      const stale = () =>
+        Boolean(isCancelled?.()) || !mountedRef.current || reqId !== reqRef.current;
+      setCarregando(true);
+      try {
+        const res = await buscarAlertasAlocacao({
+          estruturaId: estruturaId || 'TODAS',
+        });
+        if (stale()) return;
+        setDados(res);
+      } catch (e) {
+        if (stale()) return;
+        avisar(e instanceof Error ? e.message : 'Erro ao carregar central de alertas.', 'erro');
+      } finally {
+        if (!stale()) {
+          setCarregando(false);
+        }
+      }
+    },
+    [estruturaId, avisar],
+  );
+
+  const carregar = useCallback(() => carregarComGuarda(), [carregarComGuarda]);
 
   useEffect(() => {
     if (!open) {
+      reqRef.current += 1;
       setAbaTrocadaManual(false);
       setTipoFiltro('TODOS');
       return;
     }
-    void carregar();
-  }, [open, carregar]);
+    let cancelado = false;
+    void carregarComGuarda(() => cancelado);
+    return () => {
+      cancelado = true;
+    };
+  }, [open, carregarComGuarda]);
 
   const resumo = dados?.resumo;
   const qtdOperacional = resumo

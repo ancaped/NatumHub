@@ -21,8 +21,8 @@
     "customOverlay": 0
   },
   "expedicao": {
-    "offPaletteTailwind": 1,
-    "hexLiteral": 240,
+    "offPaletteTailwind": 0,
+    "hexLiteral": 0,
     "microText": 0,
     "nativeDialog": 0,
     "customOverlay": 0

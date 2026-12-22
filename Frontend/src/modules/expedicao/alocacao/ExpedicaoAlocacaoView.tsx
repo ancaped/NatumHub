@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Box,
@@ -75,40 +75,80 @@ export default function ExpedicaoAlocacaoView({
   const { pedir: pedirPrevia, elemento: elementoPrevia } = usePreviaServidor(avisar);
   const canEdit = canEditView(getAuthUser(), 'expedicao_alocacao');
 
+  const painelReqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     syncCurrentPageForView('expedicao_alocacao');
   }, []);
 
   useEffect(() => {
+    let cancelado = false;
     apiJson<LinhaBase[]>('/api/configs')
-      .then(setLinhasConfigs)
-      .catch(() => setLinhasConfigs([]));
-  }, []);
-
-  const carregar = useCallback(async () => {
-    setCarregando(true);
-    try {
-      const dados = await fetchPainelAlocacao({
-        estruturaId: estruturaId || undefined,
-        janelaMeses,
-        metaMeses,
-        usarMetaLinha,
-        incluirInativos,
+      .then((lista) => {
+        if (!cancelado) setLinhasConfigs(lista);
+      })
+      .catch((e) => {
+        if (!cancelado) {
+          setLinhasConfigs([]);
+          avisar(
+            e instanceof Error ? e.message : 'Erro ao carregar configurações de linhas.',
+            'erro',
+          );
+        }
       });
-      setPainel(dados);
-      if (!estruturaId && dados.estruturaAtivaId) {
-        setEstruturaId(dados.estruturaAtivaId);
+    return () => {
+      cancelado = true;
+    };
+  }, [avisar]);
+
+  const carregarComGuarda = useCallback(
+    async (isCancelled?: () => boolean) => {
+      const reqId = ++painelReqRef.current;
+      const stale = () =>
+        Boolean(isCancelled?.()) || !mountedRef.current || reqId !== painelReqRef.current;
+      setCarregando(true);
+      try {
+        const dados = await fetchPainelAlocacao({
+          estruturaId: estruturaId || undefined,
+          janelaMeses,
+          metaMeses,
+          usarMetaLinha,
+          incluirInativos,
+        });
+        if (stale()) return;
+        setPainel(dados);
+        if (!estruturaId && dados.estruturaAtivaId) {
+          setEstruturaId(dados.estruturaAtivaId);
+        }
+      } catch (e) {
+        if (stale()) return;
+        avisar(e instanceof Error ? e.message : 'Erro ao carregar Alocação da Expedição.', 'erro');
+      } finally {
+        if (!stale()) {
+          setCarregando(false);
+        }
       }
-    } catch (e) {
-      avisar(e instanceof Error ? e.message : 'Erro ao carregar Alocação da Expedição.', 'erro');
-    } finally {
-      setCarregando(false);
-    }
-  }, [estruturaId, janelaMeses, metaMeses, usarMetaLinha, incluirInativos, avisar]);
+    },
+    [estruturaId, janelaMeses, metaMeses, usarMetaLinha, incluirInativos, avisar],
+  );
+
+  const carregar = useCallback(() => carregarComGuarda(), [carregarComGuarda]);
 
   useEffect(() => {
-    void carregar();
-  }, [carregar]);
+    let cancelado = false;
+    void carregarComGuarda(() => cancelado);
+    return () => {
+      cancelado = true;
+    };
+  }, [carregarComGuarda]);
 
   const posicaoAtiva =
     painel?.posicoes?.find((p) => p.id === posicaoIdSelecionada) ?? null;

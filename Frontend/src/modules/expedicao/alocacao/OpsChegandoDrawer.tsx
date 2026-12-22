@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Factory, FileText, MapPin, PackagePlus, RefreshCw, Search, Sparkles } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
@@ -171,22 +171,51 @@ export function OpsChegandoDrawer({
     }
   };
 
-  const carregar = async () => {
-    setCarregando(true);
-    try {
-      const res = await fetchOpsChegando({ estruturaId: estruturaId || undefined });
-      setDados(res);
-    } catch (e) {
-      avisar(e instanceof Error ? e.message : 'Erro ao carregar OPs chegando.', 'erro');
-    } finally {
-      setCarregando(false);
-    }
-  };
+  const reqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!open) return;
-    void carregar();
-  }, [open, estruturaId]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const carregarComGuarda = useCallback(
+    async (isCancelled?: () => boolean) => {
+      const reqId = ++reqRef.current;
+      const stale = () =>
+        Boolean(isCancelled?.()) || !mountedRef.current || reqId !== reqRef.current;
+      setCarregando(true);
+      try {
+        const res = await fetchOpsChegando({ estruturaId: estruturaId || undefined });
+        if (stale()) return;
+        setDados(res);
+      } catch (e) {
+        if (stale()) return;
+        avisar(e instanceof Error ? e.message : 'Erro ao carregar OPs chegando.', 'erro');
+      } finally {
+        if (!stale()) {
+          setCarregando(false);
+        }
+      }
+    },
+    [estruturaId, avisar],
+  );
+
+  const carregar = useCallback(() => carregarComGuarda(), [carregarComGuarda]);
+
+  useEffect(() => {
+    if (!open) {
+      reqRef.current += 1;
+      return;
+    }
+    let cancelado = false;
+    void carregarComGuarda(() => cancelado);
+    return () => {
+      cancelado = true;
+    };
+  }, [open, carregarComGuarda]);
 
   const itensFiltrados = useMemo(() => {
     if (!dados) return [];

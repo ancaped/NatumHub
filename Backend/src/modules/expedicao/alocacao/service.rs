@@ -48,6 +48,14 @@ fn normalizar_linhas_permitidas(raw: Option<Vec<String>>) -> Vec<String> {
     out
 }
 
+fn pos_finito(v: f64) -> bool {
+    v.is_finite() && v > 0.0
+}
+
+fn nao_neg_finito(v: f64) -> bool {
+    v.is_finite() && v >= 0.0
+}
+
 fn str_trim(s: Option<&str>) -> Option<String> {
     s.map(str::trim)
         .filter(|v| !v.is_empty())
@@ -709,11 +717,9 @@ pub async fn carregar_painel(pool: &PgPool, q: &PainelQuery) -> Result<PainelAlo
         carregar_atacadistas(pool),
         carregar_ops_ativas_brutas(pool),
         async {
-            Ok::<_, ErroApi>(
-                fetch_residual_map(pool, DEFAULT_SALES_FALTAS_DAYS)
-                    .await
-                    .unwrap_or_default(),
-            )
+            fetch_residual_map(pool, DEFAULT_SALES_FALTAS_DAYS)
+                .await
+                .map_err(ErroApi::from)
         },
         async {
             sqlx::query(
@@ -2809,13 +2815,18 @@ pub async fn criar_estrutura(
     let nome = str_trim(Some(&input.nome)).ok_or_else(|| ErroApi::invalido("Informe o nome da estrutura."))?;
     let largura = input.estrado_largura_cm.unwrap_or(100.0);
     let comp = input.estrado_comprimento_cm.unwrap_or(120.0);
-    if largura <= 0.0 || comp <= 0.0 {
+    if !pos_finito(largura) || !pos_finito(comp) {
         return Err(ErroApi::invalido("Largura e comprimento do estrado devem ser positivos."));
     }
-    let folga_largura = input
+    let folga_raw = input
         .folga_largura_palete_cm
-        .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM)
-        .clamp(0.0, 30.0);
+        .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
+    if !nao_neg_finito(folga_raw) {
+        return Err(ErroApi::invalido(
+            "Folga de largura do palete deve ser finita e não negativa.",
+        ));
+    }
+    let folga_largura = folga_raw.clamp(0.0, 30.0);
     let picking_min = input.picking_min_caixas.unwrap_or(2).clamp(0, 50);
     let teto_sku = input.teto_caixas_sku.unwrap_or(400).clamp(1, 2000);
     let desc = str_trim(input.descricao.as_deref());
@@ -2902,13 +2913,18 @@ pub async fn atualizar_estrutura(
     let nome = str_trim(Some(&input.nome)).ok_or_else(|| ErroApi::invalido("Informe o nome da estrutura."))?;
     let largura = input.estrado_largura_cm.unwrap_or(100.0);
     let comp = input.estrado_comprimento_cm.unwrap_or(120.0);
-    if largura <= 0.0 || comp <= 0.0 {
+    if !pos_finito(largura) || !pos_finito(comp) {
         return Err(ErroApi::invalido("Largura e comprimento do estrado devem ser positivos."));
     }
-    let folga_largura = input
+    let folga_raw = input
         .folga_largura_palete_cm
-        .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM)
-        .clamp(0.0, 30.0);
+        .unwrap_or(FOLGA_LARGURA_PALETE_PADRAO_CM);
+    if !nao_neg_finito(folga_raw) {
+        return Err(ErroApi::invalido(
+            "Folga de largura do palete deve ser finita e não negativa.",
+        ));
+    }
+    let folga_largura = folga_raw.clamp(0.0, 30.0);
     let picking_min = input.picking_min_caixas.unwrap_or(2).clamp(0, 50);
     let teto_sku = input.teto_caixas_sku.unwrap_or(400).clamp(1, 2000);
     let desc = str_trim(input.descricao.as_deref());
@@ -3047,10 +3063,20 @@ pub async fn gerar_grade_estrutura(
         return Err(ErroApi::invalido("Informe pelo menos 1 coluna e 1 andar."));
     }
     for a in &input.andares {
-        if a.andar <= 0 || a.altura_cm <= 0.0 {
+        if a.andar <= 0 || !pos_finito(a.altura_cm) {
             return Err(ErroApi::invalido("Andar e altura (cm) devem ser positivos."));
         }
         validar_papel(&a.papel)?;
+    }
+    if let Some(l) = input.largura_cm {
+        if !pos_finito(l) {
+            return Err(ErroApi::invalido("Dimensões da posição devem ser positivas."));
+        }
+    }
+    if let Some(c) = input.comprimento_cm {
+        if !pos_finito(c) {
+            return Err(ErroApi::invalido("Dimensões da posição devem ser positivas."));
+        }
     }
 
     let est_id = estrutura_id.to_string();
@@ -3067,7 +3093,7 @@ pub async fn gerar_grade_estrutura(
 
             let larg = input.largura_cm.unwrap_or_else(|| row.get("estrado_largura_cm"));
             let comp = input.comprimento_cm.unwrap_or_else(|| row.get("estrado_comprimento_cm"));
-            if larg <= 0.0 || comp <= 0.0 {
+            if !pos_finito(larg) || !pos_finito(comp) {
                 return Err(ErroApi::invalido("Dimensões da posição devem ser positivas."));
             }
 
@@ -3198,17 +3224,17 @@ pub async fn atualizar_posicao(
     confirmar: bool,
 ) -> Result<RespostaAcao<Value>, ErroApi> {
     if let Some(a) = input.altura_cm {
-        if a <= 0.0 {
+        if !pos_finito(a) {
             return Err(ErroApi::invalido("Altura do vão deve ser positiva."));
         }
     }
     if let Some(l) = input.largura_cm {
-        if l <= 0.0 {
+        if !pos_finito(l) {
             return Err(ErroApi::invalido("Largura deve ser positiva."));
         }
     }
     if let Some(c) = input.comprimento_cm {
-        if c <= 0.0 {
+        if !pos_finito(c) {
             return Err(ErroApi::invalido("Comprimento deve ser positivo."));
         }
     }
@@ -6104,5 +6130,107 @@ mod e7_db_tests {
         let _ = sqlx::query("DELETE FROM items WHERE code = '9.04.E701'").execute(&pool).await;
         let _ = sqlx::query("DELETE FROM produtos WHERE codigo IN ('E7.COL.001', 'E7.APO.001')").execute(&pool).await;
         let _ = sqlx::query("DELETE FROM clientes WHERE codigo = '9901'").execute(&pool).await;
+    }
+}
+
+#[cfg(test)]
+mod validacao_numerica_tests {
+    use super::*;
+    use crate::modules::geral::auth::models::{AuthContext, NivelAcesso, Origem};
+
+    fn ctx_teste() -> AuthContext {
+        AuthContext {
+            operator_id: "op_test".into(),
+            display_name: "Teste".into(),
+            role: NivelAcesso::Supervisor,
+            modules: vec!["expedicao_alocacao".into()],
+            permissions: std::collections::HashMap::new(),
+            origem: Origem::Tela,
+        }
+    }
+
+    fn estrutura_input_base() -> EstruturaInput {
+        EstruturaInput {
+            nome: "Estante Teste".into(),
+            descricao: None,
+            galpao: None,
+            zona: None,
+            linhas_permitidas: None,
+            estrado_largura_cm: Some(100.0),
+            estrado_comprimento_cm: Some(120.0),
+            folga_largura_palete_cm: Some(5.0),
+            picking_min_caixas: None,
+            teto_caixas_sku: None,
+            ordem: None,
+            ativo: None,
+        }
+    }
+
+    #[test]
+    fn helpers_finitos_rejeitam_nan_e_infinito() {
+        assert!(pos_finito(1.0));
+        assert!(!pos_finito(0.0));
+        assert!(!pos_finito(-1.0));
+        assert!(!pos_finito(f64::NAN));
+        assert!(!pos_finito(f64::INFINITY));
+
+        assert!(nao_neg_finito(0.0));
+        assert!(nao_neg_finito(5.0));
+        assert!(!nao_neg_finito(-0.1));
+        assert!(!nao_neg_finito(f64::NAN));
+        assert!(!nao_neg_finito(f64::NEG_INFINITY));
+    }
+
+    #[tokio::test]
+    async fn rejeita_nan_em_estrutura_grade_e_posicao() {
+        let pool = PgPool::connect_lazy("postgres://x:x@127.0.0.1:1/x").unwrap();
+        let ctx = ctx_teste();
+
+        let mut est_larg_nan = estrutura_input_base();
+        est_larg_nan.estrado_largura_cm = Some(f64::NAN);
+        assert!(criar_estrutura(&pool, &ctx, est_larg_nan, false).await.is_err());
+
+        let mut est_folga_nan = estrutura_input_base();
+        est_folga_nan.folga_largura_palete_cm = Some(f64::NAN);
+        assert!(atualizar_estrutura(&pool, &ctx, "est_1", est_folga_nan, false)
+            .await
+            .is_err());
+
+        let grade_nan = GerarGradeInput {
+            colunas: vec!["A".into()],
+            andares: vec![AndarConfigInput {
+                andar: 1,
+                altura_cm: f64::NAN,
+                papel: "picking".into(),
+                lados: Some(1),
+                altura_medida: None,
+            }],
+            largura_cm: None,
+            comprimento_cm: None,
+            substituir_nao_fixadas: None,
+        };
+        assert!(gerar_grade_estrutura(&pool, &ctx, "est_1", grade_nan, false)
+            .await
+            .is_err());
+
+        let pos_nan = PosicaoUpdateInput {
+            altura_cm: Some(f64::NAN),
+            largura_cm: None,
+            comprimento_cm: None,
+            papel: None,
+            altura_medida: None,
+            ativo: None,
+            observacoes: None,
+            aplicar_ao_andar: None,
+            tipo_ocupacao: None,
+            ocupacao_manual_pct: None,
+            etiqueta_livre: None,
+            reserva_motivo: None,
+            reserva_ate: None,
+            compartilhado_fracionado: None,
+        };
+        assert!(atualizar_posicao(&pool, &ctx, "pos_1", pos_nan, false)
+            .await
+            .is_err());
     }
 }

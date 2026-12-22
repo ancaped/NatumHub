@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CalendarClock, MapPin, PackagePlus, RefreshCw, Search } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
@@ -96,30 +96,57 @@ export function OperacaoDiariaDrawer({
       .slice(0, 80);
   }, [produtos, loteBuscaProd]);
 
-  const carregar = async () => {
-    setCarregando(true);
-    try {
-      const res = await fetchReposicaoFefo(estruturaId || undefined);
-      setDados(res);
-      const iniciais: Record<string, number> = {};
-      for (const t of res.tarefas) {
-        iniciais[t.loteId] = t.caixasSugeridas;
+  const reqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const carregarComGuarda = useCallback(
+    async (isCancelled?: () => boolean) => {
+      const reqId = ++reqRef.current;
+      const stale = () =>
+        Boolean(isCancelled?.()) || !mountedRef.current || reqId !== reqRef.current;
+      setCarregando(true);
+      try {
+        const res = await fetchReposicaoFefo(estruturaId || undefined);
+        if (stale()) return;
+        setDados(res);
+        const iniciais: Record<string, number> = {};
+        for (const t of res.tarefas) {
+          iniciais[t.loteId] = t.caixasSugeridas;
+        }
+        setQtdMover(iniciais);
+      } catch (e) {
+        if (stale()) return;
+        avisar(e instanceof Error ? e.message : 'Erro ao carregar fila FEFO e reposição.', 'erro');
+      } finally {
+        if (!stale()) {
+          setCarregando(false);
+        }
       }
-      setQtdMover(iniciais);
-    } catch (e) {
-      avisar(e instanceof Error ? e.message : 'Erro ao carregar fila FEFO e reposição.', 'erro');
-    } finally {
-      setCarregando(false);
-    }
-  };
+    },
+    [estruturaId, avisar],
+  );
+
+  const carregar = useCallback(() => carregarComGuarda(), [carregarComGuarda]);
 
   useEffect(() => {
     if (!open) {
+      reqRef.current += 1;
       setPreviaLote(null);
       return;
     }
-    void carregar();
-  }, [open, estruturaId]);
+    let cancelado = false;
+    void carregarComGuarda(() => cancelado);
+    return () => {
+      cancelado = true;
+    };
+  }, [open, carregarComGuarda]);
 
   useEffect(() => {
     if (!lotePosId && posicoesAtivas.length > 0) {

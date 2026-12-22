@@ -211,8 +211,14 @@ export function PosicaoDrawer({
       .then((lista) => {
         if (!cancelado) setLotesErp(lista.slice(0, 6));
       })
-      .catch(() => {
-        if (!cancelado) setLotesErp([]);
+      .catch((e) => {
+        if (!cancelado) {
+          setLotesErp([]);
+          avisar(
+            e instanceof Error ? e.message : 'Erro ao buscar lotes recentes do ERP.',
+            'erro',
+          );
+        }
       })
       .finally(() => {
         if (!cancelado) setCarregandoLotesErp(false);
@@ -220,7 +226,7 @@ export function PosicaoDrawer({
     return () => {
       cancelado = true;
     };
-  }, [formLoteAberto, loteProdCodigo]);
+  }, [formLoteAberto, loteProdCodigo, avisar]);
 
   const destinosDisponiveis = useMemo(() => {
     if (!posicao) return [];

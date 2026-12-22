@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
 import Drawer from '../../geral/components/ui/Drawer';
 import {
@@ -143,22 +143,44 @@ export function GalpoesTab({
     }
   }, [estAtiva, posicoes]);
 
-  const buscarClientesErp = async () => {
+  const clientesReqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const buscarClientesErpComGuarda = async (isCancelled?: () => boolean) => {
+    const reqId = ++clientesReqRef.current;
+    const stale = () =>
+      Boolean(isCancelled?.()) || !mountedRef.current || reqId !== clientesReqRef.current;
     setCarregandoClientes(true);
     try {
       const lista = await fetchClientesSugestao(buscaCliente, janelaMeses);
+      if (stale()) return;
       setClientesErp(lista);
     } catch (e) {
+      if (stale()) return;
       avisar(e instanceof Error ? e.message : 'Erro ao buscar clientes do ERP.', 'erro');
     } finally {
-      setCarregandoClientes(false);
+      if (!stale()) {
+        setCarregandoClientes(false);
+      }
     }
   };
 
+  const buscarClientesErp = () => buscarClientesErpComGuarda();
+
   useEffect(() => {
-    if (sub === 'atacadistas' && clientesErp.length === 0) {
-      void buscarClientesErp();
-    }
+    if (sub !== 'atacadistas' || clientesErp.length > 0) return;
+    let cancelado = false;
+    void buscarClientesErpComGuarda(() => cancelado);
+    return () => {
+      cancelado = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sub]);
 
