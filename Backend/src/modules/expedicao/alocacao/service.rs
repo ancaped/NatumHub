@@ -416,10 +416,12 @@ fn validar_reserva_ate(raw: Option<&str>) -> Result<Option<String>, ErroApi> {
 
 fn parse_data_erp_opt(raw: Option<&str>) -> Option<NaiveDate> {
     let s = raw?.trim();
-    if s.len() < 10 {
-        return None;
-    }
-    NaiveDate::parse_from_str(&s[..10], "%Y-%m-%d").ok()
+    let head = s.get(..10)?;
+    NaiveDate::parse_from_str(head, "%Y-%m-%d").ok()
+}
+
+fn formatar_data_erp_br_opt(raw: Option<&str>) -> Option<String> {
+    parse_data_erp_opt(raw).map(|d| d.format("%d/%m/%Y").to_string())
 }
 
 async fn carregar_lotes_estrutura(
@@ -572,16 +574,12 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
     )
     .fetch_all(pool);
 
-    let (rows, plan_rows, kit_rows, pais_res) = tokio::join!(
+    let (rows, plan_rows, kit_rows, pais) = tokio::try_join!(
         fut_sm,
         fut_plan,
         fut_kit,
-        carregar_pais_categorias(pool)
-    );
-    let rows = rows?;
-    let plan_rows = plan_rows?;
-    let kit_rows = kit_rows?;
-    let pais = pais_res.unwrap_or_default();
+        carregar_pais_categorias(pool),
+    )?;
 
     let mut out = Vec::with_capacity(rows.len() + plan_rows.len() + kit_rows.len());
     for r in rows {
@@ -606,11 +604,7 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
             .filter(|&v| v.is_finite() && v > 1.0)
             .or_else(|| parse_unidades_details_erp(&details));
         let data_lote_raw: Option<String> = r.get("data_lote");
-        let data_lote = data_lote_raw.as_deref().and_then(|s| {
-            NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
-                .ok()
-                .map(|d| d.format("%d/%m/%Y").to_string())
-        });
+        let data_lote = formatar_data_erp_br_opt(data_lote_raw.as_deref());
         out.push(OpBrutaRow {
             lote_number: r.get("lote_number"),
             status_erp,
@@ -660,11 +654,7 @@ async fn carregar_ops_ativas_brutas(pool: &PgPool) -> Result<Vec<OpBrutaRow>, Er
         let order_number: String = r.get("order_number");
         let pendente: f64 = r.get("pendente");
         let data_criacao_raw: Option<String> = r.get("data_criacao");
-        let data_lote = data_criacao_raw.as_deref().and_then(|s| {
-            NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
-                .ok()
-                .map(|d| d.format("%d/%m/%Y").to_string())
-        });
+        let data_lote = formatar_data_erp_br_opt(data_criacao_raw.as_deref());
         let un_prev = pendente.round().max(0.0) as i32;
         out.push(OpBrutaRow {
             lote_number: format!("KIT-{order_number}"),
@@ -1549,11 +1539,11 @@ async fn carregar_painel_interno(pool: &PgPool, q: &PainelQuery) -> Result<Paine
         let camadas_altura: i32 = r.get("camadas_altura");
         let fixado: bool = r.get("fixado");
         let observacoes: Option<String> = r.get("observacoes");
-        let orientacao_modo = normalizar_orientacao_modo(r.try_get::<String, _>("orientacao_modo").ok().as_deref());
+        let orientacao_raw: String = r.try_get("orientacao_modo").map_err(ErroApi::from)?;
+        let orientacao_modo = normalizar_orientacao_modo(Some(&orientacao_raw));
         let empilhado_sobre: Option<String> = r
             .try_get::<Option<String>, _>("empilhado_sobre")
-            .ok()
-            .flatten()
+            .map_err(ErroApi::from)?
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty() && s != &produto_codigo);
 
@@ -5796,10 +5786,9 @@ fn alerta_vao_fora_medicao_real(
     } else {
         String::new()
     };
-    let unico = if pos.itens.len() == 1 {
-        Some(&pos.itens[0])
-    } else {
-        None
+    let unico = match pos.itens.as_slice() {
+        [only] => Some(only),
+        _ => None,
     };
     Some(AlertaAlocacaoItem {
         tipo: "vao_fora_medicao_real".into(),
@@ -6528,6 +6517,33 @@ mod validacao_numerica_tests {
     }
 
     #[test]
+    fn parse_e_formatacao_data_erp_sao_seguros_para_utf8() {
+        assert_eq!(parse_data_erp_opt(None), None);
+        assert_eq!(parse_data_erp_opt(Some("   ")), None);
+        assert_eq!(parse_data_erp_opt(Some("2026-12")), None);
+        assert_eq!(
+            parse_data_erp_opt(Some(" 2026-12-31 ")),
+            NaiveDate::from_ymd_opt(2026, 12, 31)
+        );
+        assert_eq!(
+            parse_data_erp_opt(Some("2026-12-31T23:59:59Z")),
+            NaiveDate::from_ymd_opt(2026, 12, 31)
+        );
+        assert_eq!(parse_data_erp_opt(Some("2026-01-1á")), None);
+        assert_eq!(parse_data_erp_opt(Some("áááááááááá")), None);
+
+        assert_eq!(
+            formatar_data_erp_br_opt(Some("2026-12-31")),
+            Some("31/12/2026".into())
+        );
+        assert_eq!(
+            formatar_data_erp_br_opt(Some("2026-12-31T10:20:30")),
+            Some("31/12/2026".into())
+        );
+        assert_eq!(formatar_data_erp_br_opt(Some("2026-01-1á")), None);
+    }
+
+    #[test]
     fn normalizar_estrutura_aplica_defaults_de_zona_galpao_e_ordem() {
         let mut inp = estrutura_input_base();
         inp.zona = Some("afastado".into());
@@ -6655,7 +6671,7 @@ mod validacao_numerica_tests {
         let alerta = alerta_vao_fora_medicao_real(
             &make_pos(
                 Some("ATENÇÃO: fora da medição real — realocar itens antes de desativar."),
-                vec![base_item],
+                vec![base_item.clone()],
             ),
             Some("Prateleira 1".into()),
         )
@@ -6664,6 +6680,17 @@ mod validacao_numerica_tests {
         assert_eq!(alerta.posicao_codigo.as_deref(), Some("A11"));
         assert_eq!(alerta.produto_codigo.as_deref(), Some("2.13.023"));
         assert!(alerta.detalhe.contains("2.13.023 (24 cx)"));
+
+        // Vão com múltiplos itens não preenche produto_codigo único
+        let mut segundo_item = base_item.clone();
+        segundo_item.produto_codigo = "2.13.024".into();
+        let alerta_multi = alerta_vao_fora_medicao_real(
+            &make_pos(Some("fora da medição real"), vec![base_item, segundo_item]),
+            Some("Prateleira 1".into()),
+        )
+        .expect("deve emitir alerta para vao com multiplos itens");
+        assert_eq!(alerta_multi.produto_codigo, None);
+        assert_eq!(alerta_multi.produto_descricao, None);
     }
 }
 
