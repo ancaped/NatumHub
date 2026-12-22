@@ -18,6 +18,7 @@ import type {
   PosicaoComItens,
   ProdutoDimensao,
 } from './types';
+import { numFinito } from './utils';
 
 interface DesenhoPalete3dGiravelProps {
   posicao: PosicaoComItens;
@@ -69,7 +70,7 @@ const MISTO_COR: CorFace = {
 };
 
 function polyStr(pts: Array<{ x: number; y: number }>) {
-  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  return pts.map((p) => `${numFinito(p.x).toFixed(1)},${numFinito(p.y).toFixed(1)}`).join(' ');
 }
 
 interface CaixaPaleteSvgProps {
@@ -268,9 +269,12 @@ export function DesenhoPalete3dGiravel({
     setHoverItemId(null);
   }, [posicao.id]);
 
-  const wVao = posicao.larguraCm > 0 ? posicao.larguraCm : 100;
-  const dVao = posicao.comprimentoCm > 0 ? posicao.comprimentoCm : 120;
-  const hVao = posicao.alturaCm > 0 ? posicao.alturaCm : 74;
+  const wVaoRaw = numFinito(posicao.larguraCm, 100);
+  const dVaoRaw = numFinito(posicao.comprimentoCm, 120);
+  const hVaoRaw = numFinito(posicao.alturaCm, 74);
+  const wVao = wVaoRaw > 0 ? wVaoRaw : 100;
+  const dVao = dVaoRaw > 0 ? dVaoRaw : 120;
+  const hVao = hVaoRaw > 0 ? hVaoRaw : 74;
   const paleteH = 11;
   const { ehMistoVazio, ehReservadoVazio, pctMisto, alturaMistoCm: altMisto } =
     resumoTipoOcupacaoVao(posicao, paleteH);
@@ -293,7 +297,11 @@ export function DesenhoPalete3dGiravel({
   );
 
   const maxCamadasVao = useMemo(
-    () => Math.max(1, ...posicao.itens.map((i) => i.camadasAltura || 1)),
+    () =>
+      Math.max(
+        1,
+        ...posicao.itens.map((i) => Math.max(1, Math.round(numFinito(i.camadasAltura, 1)))),
+      ),
     [posicao.itens],
   );
 
@@ -556,13 +564,14 @@ export function DesenhoPalete3dGiravel({
     for (const info of itensInfo) {
       const boxesItem = caixasVisiveis.filter((b) => b.itemId === info.item.id);
       if (boxesItem.length === 0) continue;
-      const maxZ = boxesItem.reduce((m, b) => Math.max(m, b.z), 0);
-      const topBoxes = boxesItem.filter((b) => b.z >= maxZ - 1);
+      const maxZ = boxesItem.reduce((m, b) => Math.max(m, numFinito(b.z, 0)), -Infinity);
+      const topBoxes = boxesItem.filter((b) => numFinito(b.z, 0) >= maxZ - 1);
+      if (topBoxes.length === 0) continue;
       const avgX =
-        topBoxes.reduce((s, b) => s + b.x + b.dx * 0.5, 0) / topBoxes.length;
+        topBoxes.reduce((s, b) => s + numFinito(b.x, 0) + numFinito(b.dx, 0) * 0.5, 0) / topBoxes.length;
       const avgY =
-        topBoxes.reduce((s, b) => s + b.y + b.dy * 0.5, 0) / topBoxes.length;
-      const topZ = maxZ + (topBoxes[0]?.dz ?? 14) + 2.5;
+        topBoxes.reduce((s, b) => s + numFinito(b.y, 0) + numFinito(b.dy, 0) * 0.5, 0) / topBoxes.length;
+      const topZ = maxZ + numFinito(topBoxes[0]?.dz, 14) + 2.5;
       const pt = toPt(avgX, avgY, topZ);
       const focado = activeFocusId === info.item.id;
       const showCodigo = itensInfo.length === 1 || focado;
@@ -580,7 +589,9 @@ export function DesenhoPalete3dGiravel({
   }, [itensInfo, caixasVisiveis, projHelper, activeFocusId]);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pendingYawRef.current = yawDeg;
     dragRef.current = { startX: e.clientX, startYaw: yawDeg };
     setArrastando(true);
   };
@@ -597,7 +608,10 @@ export function DesenhoPalete3dGiravel({
     });
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     if (rafYawRef.current !== null) {
       window.cancelAnimationFrame(rafYawRef.current);
       rafYawRef.current = null;
@@ -624,7 +638,7 @@ export function DesenhoPalete3dGiravel({
                 <button
                   type="button"
                   onClick={() => setModoQtd('estoque')}
-                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                  className={`px-2 py-1 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer inline-flex items-center justify-center ${
                     modoQtd === 'estoque' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
                   title="Estoque físico + produção futura chegando"
@@ -634,7 +648,7 @@ export function DesenhoPalete3dGiravel({
                 <button
                   type="button"
                   onClick={() => setModoQtd('fisico')}
-                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                  className={`px-2 py-1 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer inline-flex items-center justify-center ${
                     modoQtd === 'fisico' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
                   title="Apenas estoque físico atual"
@@ -644,7 +658,7 @@ export function DesenhoPalete3dGiravel({
                 <button
                   type="button"
                   onClick={() => setModoQtd('capacidade')}
-                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                  className={`px-2 py-1 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer inline-flex items-center justify-center ${
                     modoQtd === 'capacidade' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
                   title="Capacidade máxima do vão"
@@ -657,7 +671,7 @@ export function DesenhoPalete3dGiravel({
                 <button
                   type="button"
                   onClick={() => setUsarAmarracao(true)}
-                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                  className={`px-2 py-1 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer inline-flex items-center justify-center ${
                     usarAmarracao ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
                 >
@@ -666,7 +680,7 @@ export function DesenhoPalete3dGiravel({
                 <button
                   type="button"
                   onClick={() => setUsarAmarracao(false)}
-                  className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                  className={`px-2 py-1 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer inline-flex items-center justify-center ${
                     !usarAmarracao ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                   }`}
                 >
@@ -676,7 +690,7 @@ export function DesenhoPalete3dGiravel({
             </>
           ) : (
             <span className="px-2 py-1 rounded-lg bg-zinc-100 text-zinc-700 font-semibold">
-              {ehMistoVazio ? `Palete Misto · ~${pctMisto.toFixed(0)}%` : 'Vão reservado'}
+              {ehMistoVazio ? `Palete Misto · ~${numFinito(pctMisto).toFixed(0)}%` : 'Vão reservado'}
             </span>
           )}
         </div>
@@ -686,7 +700,7 @@ export function DesenhoPalete3dGiravel({
             <button
               type="button"
               onClick={() => setYawDeg((d) => (((d - 45) % 360) + 360) % 360)}
-              className="px-1.5 py-1 rounded-md text-zinc-700 hover:bg-zinc-200/70 cursor-pointer flex items-center gap-0.5 font-semibold"
+              className="px-1.5 py-1 max-sm:min-h-[44px] rounded-md text-zinc-700 hover:bg-zinc-200/70 cursor-pointer flex items-center gap-0.5 font-semibold"
               title="Girar 45° para a esquerda"
               aria-label="Girar -45°"
             >
@@ -699,15 +713,15 @@ export function DesenhoPalete3dGiravel({
                 setYawDeg(32);
                 setVistaTopo(false);
               }}
-              className="px-2 py-1 rounded-md font-mono font-semibold text-zinc-700 hover:bg-zinc-200/70 cursor-pointer"
+              className="px-2 py-1 max-sm:min-h-[44px] rounded-md font-mono font-semibold text-zinc-700 hover:bg-zinc-200/70 cursor-pointer inline-flex items-center justify-center"
               title="Resetar ângulo 3D"
             >
-              {Math.round(yawDeg)}°
+              {Math.round(numFinito(yawDeg, 32))}°
             </button>
             <button
               type="button"
               onClick={() => setYawDeg((d) => (d + 45) % 360)}
-              className="px-1.5 py-1 rounded-md text-zinc-700 hover:bg-zinc-200/70 cursor-pointer flex items-center gap-0.5 font-semibold"
+              className="px-1.5 py-1 max-sm:min-h-[44px] rounded-md text-zinc-700 hover:bg-zinc-200/70 cursor-pointer flex items-center gap-0.5 font-semibold"
               title="Girar 45° para a direita"
               aria-label="Girar +45°"
             >
@@ -719,7 +733,7 @@ export function DesenhoPalete3dGiravel({
           <button
             type="button"
             onClick={() => setVistaTopo((v) => !v)}
-            className={`px-2 py-1 rounded-lg border font-semibold cursor-pointer flex items-center gap-1 ${
+            className={`px-2 py-1 max-sm:min-h-[44px] rounded-lg border font-semibold cursor-pointer flex items-center gap-1 ${
               vistaTopo
                 ? 'bg-zinc-900 text-white border-zinc-900'
                 : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -737,7 +751,7 @@ export function DesenhoPalete3dGiravel({
           <button
             type="button"
             onClick={() => setCamadaMaxVisivel('ALL')}
-            className={`px-2 py-0.5 rounded-md border font-semibold cursor-pointer ${
+            className={`px-2 py-0.5 max-sm:min-h-[44px] rounded-md border font-semibold cursor-pointer inline-flex items-center justify-center ${
               camadaEfetiva === 'ALL'
                 ? 'bg-zinc-900 text-white border-zinc-900'
                 : 'bg-white text-zinc-600 border-zinc-200'
@@ -752,7 +766,7 @@ export function DesenhoPalete3dGiravel({
                 key={`cam-${c}`}
                 type="button"
                 onClick={() => setCamadaMaxVisivel(c)}
-                className={`px-2 py-0.5 rounded-md border font-mono font-semibold cursor-pointer ${
+                className={`px-2 py-0.5 max-sm:min-h-[44px] rounded-md border font-mono font-semibold cursor-pointer inline-flex items-center justify-center ${
                   camadaEfetiva === c
                     ? 'bg-zinc-900 text-white border-zinc-900'
                     : 'bg-white text-zinc-600 border-zinc-200'
@@ -911,7 +925,7 @@ export function DesenhoPalete3dGiravel({
                       fontWeight={700}
                       fill="hsl(0 0% 100%)"
                     >
-                      MISTO {pctMisto.toFixed(0)}%
+                      MISTO {numFinito(pctMisto).toFixed(0)}%
                     </text>
                   </g>
                 );
@@ -1048,7 +1062,7 @@ export function DesenhoPalete3dGiravel({
             {itensInfo.length === 0 ? (
               ehMistoVazio ? (
                 <span className="text-zinc-700 font-medium">
-                  Palete Misto (~{pctMisto.toFixed(0)}%)
+                  Palete Misto (~{numFinito(pctMisto).toFixed(0)}%)
                   {posicao.etiquetaLivre ? ` · ${posicao.etiquetaLivre}` : ''}
                 </span>
               ) : ehReservadoVazio ? (
@@ -1058,7 +1072,7 @@ export function DesenhoPalete3dGiravel({
                 </span>
               ) : (
                 <span className="text-zinc-400">
-                  Palete livre ({posicao.larguraCm}×{posicao.comprimentoCm} cm)
+                  Palete livre ({numFinito(posicao.larguraCm)}×{numFinito(posicao.comprimentoCm)} cm)
                 </span>
               )
             ) : (
@@ -1074,7 +1088,7 @@ export function DesenhoPalete3dGiravel({
                     }
                     onMouseEnter={() => setHoverItemId(info.item.id)}
                     onMouseLeave={() => setHoverItemId(null)}
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-left cursor-pointer transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 max-sm:min-h-[44px] rounded-lg border text-left cursor-pointer transition-colors ${
                       selecionado
                         ? 'bg-zinc-900 text-white border-zinc-900'
                         : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
@@ -1142,10 +1156,10 @@ export function DesenhoPalete3dGiravel({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-            {(posicao.volumeVaoM3 ?? 0) > 0 && (
+            {numFinito(posicao.volumeVaoM3) > 0 && (
               <span className="font-mono text-zinc-700">
-                Cubagem {(posicao.volumeOcupadoM3 ?? 0).toFixed(2)}/{(posicao.volumeVaoM3 ?? 0).toFixed(2)} m³ (
-                {(posicao.cubagemPct ?? 0).toFixed(0)}%)
+                Cubagem {numFinito(posicao.volumeOcupadoM3).toFixed(2)}/{numFinito(posicao.volumeVaoM3).toFixed(2)} m³ (
+                {numFinito(posicao.cubagemPct).toFixed(0)}%)
               </span>
             )}
             {posicao.estabilidadeResumo && posicao.estabilidadeStatus !== 'vazio' && (
@@ -1200,7 +1214,7 @@ export function DesenhoPalete3dGiravel({
             <button
               type="button"
               onClick={() => setItemFocadoId(null)}
-              className="font-semibold text-zinc-700 hover:text-zinc-900 underline cursor-pointer shrink-0"
+              className="font-semibold text-zinc-700 hover:text-zinc-900 underline cursor-pointer shrink-0 max-sm:min-h-[44px] max-sm:px-2 inline-flex items-center"
             >
               Ver todos
             </button>

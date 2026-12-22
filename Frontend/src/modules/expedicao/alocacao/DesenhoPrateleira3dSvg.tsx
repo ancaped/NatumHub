@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LinhaBase } from '../../geral/lib/linhas';
 import { itemCorrespondeLinhaFiltro, rotuloLinhaLimpo } from './api';
 import {
@@ -19,6 +19,7 @@ import type {
   PosicaoComItens,
   ProdutoDimensao,
 } from './types';
+import { numFinito } from './utils';
 
 interface DesenhoPrateleira3dSvgProps {
   estrutura: Estrutura | null;
@@ -86,7 +87,7 @@ function toPtFit(x: number, y: number, z: number, dirSign: 1 | -1, fit: Fit3d) {
 }
 
 function polyStr(pts: Array<{ x: number; y: number }>) {
-  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  return pts.map((p) => `${numFinito(p.x).toFixed(1)},${numFinito(p.y).toFixed(1)}`).join(' ');
 }
 
 function Box3D({
@@ -423,7 +424,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
         const posAndar = posicoes.filter((p) => p.andar === andar);
         const refPos = posAndar[0];
         const acessoTxt =
-          (refPos?.cotaBaseCm ?? zFloor) < 120 ? 'Manual' : 'Empilhadeira';
+          numFinito(refPos?.cotaBaseCm, zFloor) < 120 ? 'Manual' : 'Empilhadeira';
 
         const pLbl = toPtFit(-20, 0, zFloor + altVao * 0.45, dirSign, fit);
 
@@ -483,13 +484,16 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                   ehMistoVazio: slotMistoVazio,
                   ehReservadoVazio: slotReservadoVazio,
                 } = resumoTipoOcupacaoVao(pos, PALETE_H);
+                const compPosRaw = numFinito(pos.comprimentoCm, 120);
+                const compPos = compPosRaw > 0 ? compPosRaw : 120;
+                const pesoComPalete = numFinito(pos.pesoTotalComPaleteKg, 0);
                 const pesoTxt =
-                  (pos.pesoTotalComPaleteKg ?? 0) > 0
-                    ? ` · ~${Math.round(pos.pesoTotalComPaleteKg ?? 0)} kg`
+                  pesoComPalete > 0
+                    ? ` · ~${Math.round(pesoComPalete)} kg`
                     : '';
                 const pCodigo = toPtFit(sx + slotW * 0.24, 4, zTrayTop + 3, dirSign, fit);
                 const pMistoLbl = toPtFit(sx + slotW * 0.5, 4, zTrayTop + PALETE_H + altMisto * 0.5, dirSign, fit);
-                const pResLbl = toPtFit(sx + slotW * 0.5, pos.comprimentoCm * 0.32, zTrayTop + 4, dirSign, fit);
+                const pResLbl = toPtFit(sx + slotW * 0.5, compPos * 0.32, zTrayTop + 4, dirSign, fit);
                 const cachedVao = layoutsPorVao.get(pos.id);
 
                 return (
@@ -504,10 +508,10 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                     <title>
                       {`Vão ${pos.codigo} · ${nivelUnico ? 'Pátio' : `Andar ${pos.andar}`} (${acessoTxt}) · ${
                         slotMistoVazio
-                          ? `Palete Misto ~${pctMisto.toFixed(0)}%${pos.etiquetaLivre ? ` (${pos.etiquetaLivre})` : ''}`
+                          ? `Palete Misto ~${numFinito(pctMisto).toFixed(0)}%${pos.etiquetaLivre ? ` (${pos.etiquetaLivre})` : ''}`
                           : slotReservadoVazio
                             ? `Reservado${pos.reservaMotivo ? `: ${pos.reservaMotivo}` : ''}`
-                            : `${pos.larguraOcupadaCm.toFixed(0)}/${pos.larguraCm}cm · ${pos.totalCaixas} cx${pesoTxt}`
+                            : `${numFinito(pos.larguraOcupadaCm).toFixed(0)}/${numFinito(pos.larguraCm)}cm · ${numFinito(pos.totalCaixas)} cx${pesoTxt}`
                       }`}
                     </title>
 
@@ -515,8 +519,8 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                       points={polyStr([
                         toPtFit(sx + 1, 2, zTrayTop, dirSign, fit),
                         toPtFit(sx + slotW - 1, 2, zTrayTop, dirSign, fit),
-                        toPtFit(sx + slotW - 1, pos.comprimentoCm, zTrayTop, dirSign, fit),
-                        toPtFit(sx + 1, pos.comprimentoCm, zTrayTop, dirSign, fit),
+                        toPtFit(sx + slotW - 1, compPos, zTrayTop, dirSign, fit),
+                        toPtFit(sx + 1, compPos, zTrayTop, dirSign, fit),
                       ])}
                       fill={
                         pos.temEstouro
@@ -554,7 +558,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           y={4}
                           z={zTrayTop}
                           dx={Math.max(20, slotW - 6)}
-                          dy={Math.max(40, pos.comprimentoCm - 8)}
+                          dy={Math.max(40, compPos - 8)}
                           dz={PALETE_H}
                           dirSign={dirSign}
                           fit={fit}
@@ -565,7 +569,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           y={10}
                           z={zTrayTop + PALETE_H}
                           dx={Math.max(16, slotW - 16)}
-                          dy={Math.max(24, pos.comprimentoCm - 20)}
+                          dy={Math.max(24, compPos - 20)}
                           dz={altMisto}
                           colors={{
                             top: 'hsl(20 5.9% 90%)',
@@ -623,7 +627,7 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                           y={4}
                           z={zTrayTop}
                           dx={Math.max(20, slotW - 6)}
-                          dy={Math.max(40, pos.comprimentoCm - 8)}
+                          dy={Math.max(40, compPos - 8)}
                           dz={PALETE_H}
                           dirSign={dirSign}
                           fit={fit}
@@ -637,8 +641,8 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                               points={polyStr([
                                 toPtFit(sx + 6, 8, zTrayTop + PALETE_H, dirSign, fit),
                                 toPtFit(sx + slotW - 6, 8, zTrayTop + PALETE_H, dirSign, fit),
-                                toPtFit(sx + slotW - 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + PALETE_H, dirSign, fit),
-                                toPtFit(sx + 6, Math.max(22, pos.comprimentoCm - 10), zTrayTop + PALETE_H, dirSign, fit),
+                                toPtFit(sx + slotW - 6, Math.max(22, compPos - 10), zTrayTop + PALETE_H, dirSign, fit),
+                                toPtFit(sx + 6, Math.max(22, compPos - 10), zTrayTop + PALETE_H, dirSign, fit),
                               ])}
                               fill="none"
                               stroke="hsl(240 5% 64.9%)"
@@ -646,8 +650,8 @@ const PrateleiraSvgCena = React.memo(function PrateleiraSvgCena({
                               strokeDasharray="3 2"
                             />
                             <text
-                              x={toPtFit(sx + slotW * 0.46, pos.comprimentoCm * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).x}
-                              y={toPtFit(sx + slotW * 0.46, pos.comprimentoCm * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).y}
+                              x={toPtFit(sx + slotW * 0.46, compPos * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).x}
+                              y={toPtFit(sx + slotW * 0.46, compPos * 0.42, zTrayTop + PALETE_H + 2, dirSign, fit).y}
                               textAnchor="middle"
                               fontSize={6.6}
                               fontFamily="ui-monospace, monospace"
@@ -864,6 +868,10 @@ export function DesenhoPrateleira3dSvg({
     andarFoco !== 'ALL' && andares.includes(andarFoco) ? andarFoco : 'ALL';
   const emFoco = andarEfetivo !== 'ALL';
 
+  useEffect(() => {
+    setHoveredSlot(null);
+  }, [estrutura?.id, andarEfetivo, angulo, modoQtd]);
+
   const saldos = useMemo(
     () => distribuirEstoquePorAlocacao(posicoes, prodPorCodigo, modoQtd !== 'fisico'),
     [posicoes, prodPorCodigo, modoQtd],
@@ -891,7 +899,8 @@ export function DesenhoPrateleira3dSvg({
 
     for (const a of allAsc) {
       const ref = posicoes.find((p) => p.andar === a);
-      const h = ref?.alturaCm ?? 74;
+      const hRaw = numFinito(ref?.alturaCm, 74);
+      const h = hRaw > 0 ? hRaw : 74;
       const ehChao = a === minAndar;
       zBasePorAndar.set(a, zAcum);
       const trayTop = ehChao ? zAcum : zAcum + vigaH;
@@ -904,16 +913,21 @@ export function DesenhoPrateleira3dSvg({
     const gapCol = 10;
     const xCols: Array<{ col: string; x0: number; x1: number; depthCm: number }> = [];
     let xAcum = 0;
-    let maxDepth = estrutura?.estradoComprimentoCm ?? 120;
+    const depthEstRaw = numFinito(estrutura?.estradoComprimentoCm, 120);
+    let maxDepth = depthEstRaw > 0 ? depthEstRaw : 120;
 
     for (const col of colunas) {
       const colSlots = posicoes.filter((p) => p.coluna === col);
       const firstAndar = colSlots[0]?.andar;
       const slotsUmAndar = colSlots.filter((p) => p.andar === firstAndar);
       const colWidth =
-        slotsUmAndar.reduce((acc, p) => acc + (p.larguraCm || 100), 0) || 200;
+        slotsUmAndar.reduce((acc, p) => {
+          const w = numFinito(p.larguraCm, 100);
+          return acc + (w > 0 ? w : 100);
+        }, 0) || 200;
       for (const s of colSlots) {
-        if (s.comprimentoCm > maxDepth) maxDepth = s.comprimentoCm;
+        const compS = numFinito(s.comprimentoCm, 0);
+        if (compS > maxDepth) maxDepth = compS;
       }
       xCols.push({
         col,
@@ -1051,9 +1065,11 @@ export function DesenhoPrateleira3dSvg({
         });
 
         const visW = Math.max(20, slotW - 6);
-        const visD = Math.max(30, pos.comprimentoCm - 10);
-        const scaleX = visW / layout.wVao;
-        const scaleY = visD / layout.dVao;
+        const compPosRaw = numFinito(pos.comprimentoCm, 120);
+        const compPos = compPosRaw > 0 ? compPosRaw : 120;
+        const visD = Math.max(30, compPos - 10);
+        const scaleX = layout.wVao > 0 ? visW / layout.wVao : 1;
+        const scaleY = layout.dVao > 0 ? visD / layout.dVao : 1;
 
         const todasCaixas: Array<Caixa3dInstancia & { cor: CoresItem3d; produtoCodigo: string }> = [];
         for (const itemLayout of layout.itens) {
@@ -1157,7 +1173,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setModoQtd('estoque')}
-              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'estoque' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
               title="Exibir estoque físico + produção futura chegando (OPs, Quadro e Kits)"
@@ -1167,7 +1183,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setModoQtd('fisico')}
-              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'fisico' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
               title="Exibir apenas estoque físico atual no ERP"
@@ -1177,7 +1193,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setModoQtd('capacidade')}
-              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 modoQtd === 'capacidade' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
               title="Exibir capacidade cheia planejada do vão"
@@ -1191,7 +1207,7 @@ export function DesenhoPrateleira3dSvg({
               <button
                 type="button"
                 onClick={() => setAndarFoco('ALL')}
-                className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+                className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                   andarEfetivo === 'ALL' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                 }`}
               >
@@ -1204,7 +1220,7 @@ export function DesenhoPrateleira3dSvg({
                     key={`3d-foco-${a}`}
                     type="button"
                     onClick={() => setAndarFoco(a)}
-                    className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+                    className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                       andarEfetivo === a ? 'bg-zinc-900 text-white' : 'text-zinc-600'
                     }`}
                   >
@@ -1218,7 +1234,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setAngulo('dir')}
-              className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 angulo === 'dir' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1227,7 +1243,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setAngulo('esq')}
-              className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2 max-sm:px-2.5 py-0.5 max-sm:py-1.5 max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 angulo === 'esq' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1239,7 +1255,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setZoomMobile('inteira')}
-              className={`px-2.5 py-1 min-h-[36px] max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2.5 py-1 min-h-[36px] max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 zoomMobile === 'inteira' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1248,7 +1264,7 @@ export function DesenhoPrateleira3dSvg({
             <button
               type="button"
               onClick={() => setZoomMobile('ampliar')}
-              className={`px-2.5 py-1 min-h-[36px] max-sm:min-h-[40px] rounded-md font-semibold cursor-pointer ${
+              className={`px-2.5 py-1 min-h-[36px] max-sm:min-h-[44px] rounded-md font-semibold cursor-pointer ${
                 zoomMobile === 'ampliar' ? 'bg-zinc-900 text-white' : 'text-zinc-600'
               }`}
             >
@@ -1317,7 +1333,7 @@ export function DesenhoPrateleira3dSvg({
               hoveredSlot.pos.tipoOcupacao === 'misto' ? (
                 <div className="pt-1.5 space-y-0.5 text-[11px]">
                   <div className="font-semibold text-zinc-100">
-                    Palete Misto · ~{(hoveredSlot.pos.ocupacaoManualPct ?? 50).toFixed(0)}%
+                    Palete Misto · ~{numFinito(hoveredSlot.pos.ocupacaoManualPct, 50).toFixed(0)}%
                   </div>
                   <div className="text-zinc-300">
                     {hoveredSlot.pos.etiquetaLivre || 'Carga mista sem SKU fixo'}
@@ -1397,7 +1413,7 @@ export function DesenhoPrateleira3dSvg({
                       <div key={`tip-lote-${l.id}`} className="flex justify-between gap-2">
                         <span>FEFO #{l.lote}</span>
                         <span>
-                          {l.caixas}cx
+                          {numFinito(l.caixas)}cx
                           {l.dataValidade ? ` · ${l.dataValidade.split('-').reverse().join('/')}` : ''}
                         </span>
                       </div>
@@ -1406,13 +1422,13 @@ export function DesenhoPrateleira3dSvg({
                 )}
                 <div className="border-t border-zinc-700/80 pt-1 text-[11px] font-mono text-zinc-300 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    {hoveredSlot.pos.larguraOcupadaCm.toFixed(0)}/{hoveredSlot.pos.larguraCm}cm
-                    {(hoveredSlot.pos.volumeVaoM3 ?? 0) > 0
-                      ? ` · Cub ${(hoveredSlot.pos.cubagemPct ?? 0).toFixed(0)}% (${(hoveredSlot.pos.volumeOcupadoM3 ?? 0).toFixed(2)} m³)`
+                    {numFinito(hoveredSlot.pos.larguraOcupadaCm).toFixed(0)}/{numFinito(hoveredSlot.pos.larguraCm)}cm
+                    {numFinito(hoveredSlot.pos.volumeVaoM3) > 0
+                      ? ` · Cub ${numFinito(hoveredSlot.pos.cubagemPct).toFixed(0)}% (${numFinito(hoveredSlot.pos.volumeOcupadoM3).toFixed(2)} m³)`
                       : ''}
                   </span>
-                  {(hoveredSlot.pos.pesoTotalComPaleteKg ?? 0) > 0 && (
-                    <span>~{Math.round(hoveredSlot.pos.pesoTotalComPaleteKg ?? 0)} kg</span>
+                  {numFinito(hoveredSlot.pos.pesoTotalComPaleteKg) > 0 && (
+                    <span>~{Math.round(numFinito(hoveredSlot.pos.pesoTotalComPaleteKg))} kg</span>
                   )}
                 </div>
                 {hoveredSlot.pos.estabilidadeResumo &&

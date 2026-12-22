@@ -1,7 +1,9 @@
 import type { BlocoVaoPlanta, LayoutPalete, PlantaVaoResultado } from './paletizacao';
+import { numFinito } from './utils';
 
 function fmtCm(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, '');
+  const safe = numFinito(v, 0);
+  return Number.isInteger(safe) ? String(safe) : safe.toFixed(1).replace(/\.0$/, '');
 }
 
 interface DesenhoCaixaIsometricoProps {
@@ -25,9 +27,13 @@ export function DesenhoCaixaIsometrico({
   pesoBrutoKg,
   podeGirar = true,
 }: DesenhoCaixaIsometricoProps) {
-  const a = alturaCm > 0 ? alturaCm : 1;
-  const c = comprimentoCm > 0 ? comprimentoCm : 1;
-  const l = larguraCm > 0 ? larguraCm : 1;
+  const aRaw = numFinito(alturaCm, 1);
+  const cRaw = numFinito(comprimentoCm, 1);
+  const lRaw = numFinito(larguraCm, 1);
+  const a = aRaw > 0 ? aRaw : 1;
+  const c = cRaw > 0 ? cRaw : 1;
+  const l = lRaw > 0 ? lRaw : 1;
+  const pesoSafe = numFinito(pesoBrutoKg, 0);
 
   // Projeção isométrica real:
   // eixo largura (+x): (cos30, -sin30), eixo comprimento (+z): (-cos30, -sin30), eixo altura (+y): (0, -1)
@@ -60,7 +66,7 @@ export function DesenhoCaixaIsometrico({
   const pBack = { x: bx - cx + lx, y: by - ah - cy - ly }; // fundo-topo
 
   const pts = (arr: Array<{ x: number; y: number }>) =>
-    arr.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    arr.map((p) => `${numFinito(p.x).toFixed(1)},${numFinito(p.y).toFixed(1)}`).join(' ');
 
   // Fita central no topo ao longo do comprimento
   const tapeMidL = { x: (pT.x + pTR.x) / 2, y: (pT.y + pTR.y) / 2 };
@@ -74,7 +80,7 @@ export function DesenhoCaixaIsometrico({
         </span>
         <span className="font-mono text-zinc-500">
           A {fmtCm(a)} × C {fmtCm(c)} × L {fmtCm(l)} cm
-          {pesoBrutoKg ? ` · ${pesoBrutoKg} kg` : ''}
+          {pesoSafe > 0 ? ` · ${pesoSafe} kg` : ''}
           {!podeGirar ? ' · Sem giro 90°' : ''}
         </span>
       </div>
@@ -225,9 +231,13 @@ export function DesenhoPlantaPalete({
   const padB = 26;
   const maxW = 240;
   const maxH = 220;
-  const escala = Math.min(maxW / paleteLarguraCm, maxH / paleteComprimentoCm);
-  const drawW = paleteLarguraCm * escala;
-  const drawH = paleteComprimentoCm * escala;
+  const palWRaw = numFinito(paleteLarguraCm, 100);
+  const palDRaw = numFinito(paleteComprimentoCm, 120);
+  const palW = palWRaw > 0 ? palWRaw : 100;
+  const palD = palDRaw > 0 ? palDRaw : 120;
+  const escala = Math.min(maxW / palW, maxH / palD);
+  const drawW = palW * escala;
+  const drawH = palD * escala;
   const vw = padL + drawW + padR;
   const vh = padT + drawH + padB;
 
@@ -239,7 +249,7 @@ export function DesenhoPlantaPalete({
       viewBox={`0 0 ${vw.toFixed(1)} ${vh.toFixed(1)}`}
       className="w-full h-auto max-h-[215px]"
       role="img"
-      aria-label={`Planta do palete ${paleteLarguraCm} por ${paleteComprimentoCm} cm com ${layout.caixasPorLastro} caixas`}
+      aria-label={`Planta do palete ${fmtCm(palW)} por ${fmtCm(palD)} cm com ${numFinito(layout.caixasPorLastro, 0)} caixas`}
     >
       <defs>
         <pattern id="hachura-90" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
@@ -273,10 +283,10 @@ export function DesenhoPlantaPalete({
 
       {/* Caixas ativas do lastro */}
       {caixasAtivas.map((c, idx) => {
-        const rx = padL + c.x * escala;
-        const ry = padT + c.y * escala;
-        const rw = c.w * escala;
-        const rh = c.h * escala;
+        const rx = padL + numFinito(c.x, 0) * escala;
+        const ry = padT + numFinito(c.y, 0) * escala;
+        const rw = Math.max(0, numFinito(c.w, 0)) * escala;
+        const rh = Math.max(0, numFinito(c.h, 0)) * escala;
         return (
           <g key={`cx-${idx}`}>
             <rect
@@ -319,10 +329,10 @@ export function DesenhoPlantaPalete({
       {caixasBase.map((c, idx) => (
         <rect
           key={`base-${idx}`}
-          x={padL + c.x * escala + 1}
-          y={padT + c.y * escala + 1}
-          width={Math.max(1, c.w * escala - 2)}
-          height={Math.max(1, c.h * escala - 2)}
+          x={padL + numFinito(c.x, 0) * escala + 1}
+          y={padT + numFinito(c.y, 0) * escala + 1}
+          width={Math.max(1, Math.max(0, numFinito(c.w, 0)) * escala - 2)}
+          height={Math.max(1, Math.max(0, numFinito(c.h, 0)) * escala - 2)}
           fill="none"
           stroke="hsl(240 5.9% 10%)"
           strokeWidth={0.75}
@@ -348,7 +358,7 @@ export function DesenhoPlantaPalete({
         fontWeight={700}
         fill="hsl(240 3.7% 15.9%)"
       >
-        {fmtCm(paleteComprimentoCm)}cm
+        {fmtCm(palD)}cm
       </text>
 
       {/* Cota Largura (inferior = frente/corredor) */}
@@ -369,7 +379,7 @@ export function DesenhoPlantaPalete({
         fontWeight={700}
         fill="hsl(240 3.7% 15.9%)"
       >
-        {fmtCm(paleteLarguraCm)} cm · FRENTE / CORREDOR
+        {fmtCm(palW)} cm · FRENTE / CORREDOR
       </text>
     </svg>
   );
@@ -415,20 +425,26 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
   const padB = 22;
   const maxW = 240;
   const maxH = 165;
-  const escala = Math.min(maxW / planta.larguraVaoCm, maxH / planta.comprimentoVaoCm);
-  const drawW = planta.larguraVaoCm * escala;
-  const drawH = planta.comprimentoVaoCm * escala;
+  const largVaoRaw = numFinito(planta.larguraVaoCm, 100);
+  const compVaoRaw = numFinito(planta.comprimentoVaoCm, 120);
+  const largVao = largVaoRaw > 0 ? largVaoRaw : 100;
+  const compVao = compVaoRaw > 0 ? compVaoRaw : 120;
+  const largOcupada = Math.max(0, numFinito(planta.larguraOcupadaCm, 0));
+  const largLivre = Math.max(0, numFinito(planta.larguraLivreCm, 0));
+  const escala = Math.min(maxW / largVao, maxH / compVao);
+  const drawW = largVao * escala;
+  const drawH = compVao * escala;
   const vw = padL + drawW + padR;
   const vh = padT + drawH + padB;
 
-  const usadoDrawW = Math.min(drawW, planta.larguraOcupadaCm * escala);
+  const usadoDrawW = Math.min(drawW, largOcupada * escala);
 
   return (
     <svg
       viewBox={`0 0 ${vw.toFixed(1)} ${vh.toFixed(1)}`}
       className="w-full h-auto max-h-[200px]"
       role="img"
-      aria-label={`Planta do vão ${planta.larguraVaoCm} por ${planta.comprimentoVaoCm} cm`}
+      aria-label={`Planta do vão ${fmtCm(largVao)} por ${fmtCm(compVao)} cm`}
     >
       {/* Estrado do vão */}
       <rect
@@ -443,7 +459,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
       />
 
       {/* Área livre restante */}
-      {planta.larguraLivreCm > 0.5 && (
+      {largLivre > 0.5 && (
         <g>
           <rect
             x={padL + usadoDrawW + 1}
@@ -465,7 +481,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
               fontFamily="ui-monospace, monospace"
               fill="hsl(240 5.2% 33.9%)"
             >
-              Livre {fmtCm(planta.larguraLivreCm)}
+              Livre {fmtCm(largLivre)}
             </text>
           )}
         </g>
@@ -473,10 +489,13 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
 
       {/* Blocos alocados */}
       {planta.blocos.map((b) => {
-        const bx = padL + b.x * escala;
-        const by = padT + b.y * escala;
-        const bw = Math.min(drawW - (bx - padL) + 12, b.w * escala);
-        const bh = Math.min(drawH, b.h * escala);
+        const bx = padL + numFinito(b.x, 0) * escala;
+        const by = padT + numFinito(b.y, 0) * escala;
+        const bw = Math.min(drawW - (bx - padL) + 12, Math.max(0, numFinito(b.w, 0)) * escala);
+        const bh = Math.min(drawH, Math.max(0, numFinito(b.h, 0)) * escala);
+        const fileiras = Math.max(1, Math.min(50, Math.round(numFinito(b.fileiras, 1))));
+        const profundidade = Math.max(1, Math.min(50, Math.round(numFinito(b.profundidade, 1))));
+        const camadas = Math.max(0, Math.round(numFinito(b.camadas, 0)));
         const cor = coresBlocoVao(b);
         return (
           <g key={b.alocacaoId}>
@@ -491,25 +510,25 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
               strokeWidth={1.1}
             />
             {/* Grade sutil das fileiras × profundidade */}
-            {Array.from({ length: Math.max(0, b.fileiras - 1) }).map((_, i) => (
+            {Array.from({ length: Math.max(0, fileiras - 1) }).map((_, i) => (
               <line
                 key={`fx-${i}`}
-                x1={bx + ((i + 1) * bw) / b.fileiras}
+                x1={bx + ((i + 1) * bw) / fileiras}
                 y1={by + 1}
-                x2={bx + ((i + 1) * bw) / b.fileiras}
+                x2={bx + ((i + 1) * bw) / fileiras}
                 y2={by + bh - 1}
                 stroke={cor.stroke}
                 strokeWidth={0.5}
                 opacity={0.35}
               />
             ))}
-            {Array.from({ length: Math.max(0, b.profundidade - 1) }).map((_, j) => (
+            {Array.from({ length: Math.max(0, profundidade - 1) }).map((_, j) => (
               <line
                 key={`py-${j}`}
                 x1={bx + 1}
-                y1={by + ((j + 1) * bh) / b.profundidade}
+                y1={by + ((j + 1) * bh) / profundidade}
                 x2={bx + bw - 1}
-                y2={by + ((j + 1) * bh) / b.profundidade}
+                y2={by + ((j + 1) * bh) / profundidade}
                 stroke={cor.stroke}
                 strokeWidth={0.5}
                 opacity={0.35}
@@ -536,7 +555,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
                   fontFamily="ui-monospace, monospace"
                   fill={cor.text}
                 >
-                  {b.fileiras}×{b.profundidade}×{b.camadas}
+                  {fileiras}×{profundidade}×{camadas}
                 </text>
               </>
             )}
@@ -553,7 +572,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
         fontWeight={700}
         fill="hsl(240 3.7% 15.9%)"
       >
-        {fmtCm(planta.comprimentoVaoCm)}cm
+        {fmtCm(compVao)}cm
       </text>
       <text
         x={padL + drawW / 2}
@@ -564,7 +583,7 @@ export function DesenhoPlantaVao({ planta }: { planta: PlantaVaoResultado }) {
         fontWeight={700}
         fill="hsl(240 3.7% 15.9%)"
       >
-        Largura {fmtCm(planta.larguraVaoCm)} cm · Frente / Corredor
+        Largura {fmtCm(largVao)} cm · Frente / Corredor
       </text>
     </svg>
   );

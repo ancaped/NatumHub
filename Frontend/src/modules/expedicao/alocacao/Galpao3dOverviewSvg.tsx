@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import {
   CAMERA_ENTRADA,
@@ -24,6 +24,7 @@ import {
   type PrateleiraLayoutSpec,
 } from './galpao3dLayout';
 import type { Estrutura } from './types';
+import { numFinito } from './utils';
 
 interface Galpao3dOverviewSvgProps {
   estruturas: Estrutura[];
@@ -36,7 +37,7 @@ type ItemCena =
   | { kind: 'prateleira'; id: string; bounds: Caixa3dBounds; spec: PrateleiraLayoutSpec };
 
 function polyStr(pts: ReadonlyArray<Ponto2d>): string {
-  return pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  return pts.map((p) => `${numFinito(p.x).toFixed(1)},${numFinito(p.y).toFixed(1)}`).join(' ');
 }
 
 function facesPoligonosCaixa(
@@ -73,7 +74,7 @@ function facesPoligonosCaixa(
   return { top, ySide, xSide };
 }
 
-function CaixaIso3d({
+const CaixaIso3d = React.memo(function CaixaIso3d({
   bounds,
   camera,
   fit,
@@ -128,9 +129,9 @@ function CaixaIso3d({
       />
     </g>
   );
-}
+});
 
-function PrateleiraIso3d({
+const PrateleiraIso3d = React.memo(function PrateleiraIso3d({
   spec,
   estrutura,
   camera,
@@ -148,13 +149,13 @@ function PrateleiraIso3d({
   faces: FacesVisiveisCamera;
   ativaHover: boolean;
   onHover: (id: string) => void;
-  onBlur: () => void;
+  onBlur: (id: string) => void;
   onSelect: (id: string) => void;
 }) {
   const cadastrada = estrutura !== null;
-  const pct = estrutura ? Math.round(estrutura.ocupacaoMediaPct ?? 0) : 0;
-  const ocupPos = estrutura?.posicoesOcupadas ?? 0;
-  const totalPos = estrutura?.totalPosicoes ?? spec.vaosPadrao;
+  const pct = estrutura ? Math.round(numFinito(estrutura.ocupacaoMediaPct, 0)) : 0;
+  const ocupPos = Math.max(0, Math.round(numFinito(estrutura?.posicoesOcupadas, 0)));
+  const totalPos = Math.max(0, Math.round(numFinito(estrutura?.totalPosicoes, spec.vaosPadrao)));
   const paleta = corOcupacaoHsl(pct, ocupPos, cadastrada);
   const ariaTxt = cadastrada
     ? `${estrutura.nome}: ${ocupPos} de ${totalPos} vãos ocupados (${pct}%), ${spec.andares} andares. Clique para abrir.`
@@ -199,9 +200,9 @@ function PrateleiraIso3d({
           : 'cursor-default'
       }
       onMouseEnter={() => onHover(spec.id)}
-      onMouseLeave={onBlur}
+      onMouseLeave={() => onBlur(spec.id)}
       onFocus={() => onHover(spec.id)}
-      onBlur={onBlur}
+      onBlur={() => onBlur(spec.id)}
       onClick={() => {
         if (cadastrada && estrutura) onSelect(estrutura.id);
       }}
@@ -296,9 +297,9 @@ function PrateleiraIso3d({
       />
     </g>
   );
-}
+});
 
-function PrateleiraPillOverlay({
+const PrateleiraPillOverlay = React.memo(function PrateleiraPillOverlay({
   spec,
   estrutura,
   pos2d,
@@ -312,12 +313,12 @@ function PrateleiraPillOverlay({
   pos2d: Ponto2d;
   ativaHover: boolean;
   onHover: (id: string) => void;
-  onBlur: () => void;
+  onBlur: (id: string) => void;
   onSelect: (id: string) => void;
 }) {
   const cadastrada = estrutura !== null;
-  const pct = estrutura ? Math.round(estrutura.ocupacaoMediaPct ?? 0) : 0;
-  const ocupPos = estrutura?.posicoesOcupadas ?? 0;
+  const pct = estrutura ? Math.round(numFinito(estrutura.ocupacaoMediaPct, 0)) : 0;
+  const ocupPos = Math.max(0, Math.round(numFinito(estrutura?.posicoesOcupadas, 0)));
   const paleta = corOcupacaoHsl(pct, ocupPos, cadastrada);
 
   const labelText = cadastrada
@@ -330,7 +331,7 @@ function PrateleiraPillOverlay({
     <g
       className={cadastrada ? 'cursor-pointer' : 'pointer-events-none'}
       onMouseEnter={() => onHover(spec.id)}
-      onMouseLeave={onBlur}
+      onMouseLeave={() => onBlur(spec.id)}
       onClick={() => {
         if (cadastrada && estrutura) onSelect(estrutura.id);
       }}
@@ -358,9 +359,9 @@ function PrateleiraPillOverlay({
       </text>
     </g>
   );
-}
+});
 
-function RampaIso3d({
+const RampaIso3d = React.memo(function RampaIso3d({
   camera,
   fit,
   faces,
@@ -443,7 +444,7 @@ function RampaIso3d({
       ))}
     </g>
   );
-}
+});
 
 function PillTexto({
   x,
@@ -521,7 +522,7 @@ export function Galpao3dOverviewSvg({
   const suppressClickRef = useRef(false);
   const suppressTimerRef = useRef<number | null>(null);
 
-  const agendarCamera = (next: CameraGalpao3d) => {
+  const agendarCamera = useCallback((next: CameraGalpao3d) => {
     const clamped = clampCameraGalpao3d(next);
     cameraTargetRef.current = clamped;
     if (rafRef.current !== null) return;
@@ -529,9 +530,9 @@ export function Galpao3dOverviewSvg({
       rafRef.current = null;
       setCamera(cameraTargetRef.current);
     });
-  };
+  }, []);
 
-  const aplicarCameraImediata = (next: CameraGalpao3d) => {
+  const aplicarCameraImediata = useCallback((next: CameraGalpao3d) => {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -539,12 +540,13 @@ export function Galpao3dOverviewSvg({
     const clamped = clampCameraGalpao3d(next);
     cameraTargetRef.current = clamped;
     setCamera(clamped);
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
       if (suppressTimerRef.current !== null) {
         window.clearTimeout(suppressTimerRef.current);
@@ -568,7 +570,7 @@ export function Galpao3dOverviewSvg({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [agendarCamera]);
 
   const fit = useMemo(() => calcularFitGalpao3d(camera, 780, 490), [camera]);
   const faces = useMemo(() => facesVisiveisPorCamera(camera), [camera]);
@@ -650,9 +652,9 @@ export function Galpao3dOverviewSvg({
     const spec = PRATELEIRAS_GALPAO_3D.find((p) => p.id === hoveredId);
     if (!spec) return null;
     const est = estruturaPorSpecId.get(spec.id) ?? null;
-    const pct = est ? Math.round(est.ocupacaoMediaPct ?? 0) : 0;
-    const ocupPos = est?.posicoesOcupadas ?? 0;
-    const totalPos = est?.totalPosicoes ?? spec.vaosPadrao;
+    const pct = est ? Math.round(numFinito(est.ocupacaoMediaPct, 0)) : 0;
+    const ocupPos = Math.max(0, Math.round(numFinito(est?.posicoesOcupadas, 0)));
+    const totalPos = Math.max(0, Math.round(numFinito(est?.totalPosicoes, spec.vaosPadrao)));
     const anchor = projetarCamera3d(
       {
         x: (spec.bounds.x0 + spec.bounds.x1) * 0.5,
@@ -662,8 +664,10 @@ export function Galpao3dOverviewSvg({
       camera,
       fit,
     );
-    const leftPct = Math.min(80, Math.max(20, (anchor.x / fit.vw) * 100));
-    const topPct = Math.min(72, Math.max(8, (anchor.y / fit.vh) * 100));
+    const fracX = fit.vw > 0 ? anchor.x / fit.vw : 0.5;
+    const fracY = fit.vh > 0 ? anchor.y / fit.vh : 0.5;
+    const leftPct = Math.min(80, Math.max(20, numFinito(fracX, 0.5) * 100));
+    const topPct = Math.min(72, Math.max(8, numFinito(fracY, 0.5) * 100));
     return {
       spec,
       est,
@@ -795,10 +799,17 @@ export function Galpao3dOverviewSvg({
     }
   };
 
-  const handleSelectSeguro = (id: string) => {
-    if (suppressClickRef.current) return;
-    onSelectEstrutura(id);
-  };
+  const handleSelectSeguro = useCallback(
+    (id: string) => {
+      if (suppressClickRef.current) return;
+      onSelectEstrutura(id);
+    },
+    [onSelectEstrutura],
+  );
+
+  const handleBlurPrateleira = useCallback((id: string) => {
+    setHoveredId((atual) => (atual === id ? null : atual));
+  }, []);
 
   const emEntrada =
     anguloProximo(camera.yawDeg, CAMERA_ENTRADA.yawDeg) &&
@@ -919,6 +930,15 @@ export function Galpao3dOverviewSvg({
           onPointerMove={handlePointerMove}
           onPointerUp={finalizarPonteiro}
           onPointerCancel={finalizarPonteiro}
+          onPointerLeave={(e) => {
+            if (
+              e.pointerType === 'mouse' &&
+              !svgRef.current?.hasPointerCapture?.(e.pointerId) &&
+              pointersRef.current.has(e.pointerId)
+            ) {
+              finalizarPonteiro(e);
+            }
+          }}
           onClickCapture={(e) => {
             if (suppressClickRef.current) {
               e.stopPropagation();
@@ -968,7 +988,7 @@ export function Galpao3dOverviewSvg({
                 faces={faces}
                 ativaHover={hoveredId === item.spec.id}
                 onHover={setHoveredId}
-                onBlur={() => setHoveredId((atual) => (atual === item.spec.id ? null : atual))}
+                onBlur={handleBlurPrateleira}
                 onSelect={handleSelectSeguro}
               />
             );
@@ -1018,7 +1038,7 @@ export function Galpao3dOverviewSvg({
                 pos2d={pos2d}
                 ativaHover={hoveredId === spec.id}
                 onHover={setHoveredId}
-                onBlur={() => setHoveredId((atual) => (atual === spec.id ? null : atual))}
+                onBlur={handleBlurPrateleira}
                 onSelect={handleSelectSeguro}
               />
             );
