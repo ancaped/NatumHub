@@ -1433,7 +1433,7 @@ export function DesenhoPrateleira3dSvg({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3.5 pt-0.5 text-[11px] text-zinc-500">
+      <div className="flex flex-wrap items-center gap-3.5 pt-0.5 text-xs text-zinc-500">
         <span className="flex items-center gap-1.5">
           <span
             className="inline-block w-3 h-2.5 rounded-xs border"

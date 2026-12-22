@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   classificarStatusValidade,
   ehLoteErpReal,
+  numFinito,
   parseFloatSafe,
   parseIntSafe,
   rotuloSituacaoAlocacao,
@@ -108,4 +109,17 @@ test('rotuloSituacaoAlocacao retorna rótulos consistentes nos modos curto e com
   assert.equal(rotuloSituacaoAlocacao('estouro_vao'), 'Estouro vão');
   assert.equal(rotuloSituacaoAlocacao('estouro_vao', 'completo'), 'Estouro de vão');
   assert.equal(rotuloSituacaoAlocacao('outro_codigo'), 'outro_codigo');
+});
+
+test('numFinito retorna número finito ou fallback seguro para evitar NaN/Infinity', () => {
+  assert.equal(numFinito(12.345), 12.345);
+  assert.equal(numFinito(0), 0);
+  assert.equal(numFinito(-4.5), -4.5);
+  assert.equal(numFinito(Number.NaN), 0);
+  assert.equal(numFinito(Number.POSITIVE_INFINITY), 0);
+  assert.equal(numFinito(Number.NEGATIVE_INFINITY), 0);
+  assert.equal(numFinito(null), 0);
+  assert.equal(numFinito(undefined), 0);
+  assert.equal(numFinito(Number.NaN, 10), 10);
+  assert.equal(numFinito(undefined, 5.5), 5.5);
 });

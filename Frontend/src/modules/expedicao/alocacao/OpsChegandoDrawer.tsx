@@ -4,7 +4,7 @@ import Drawer from '../../geral/components/ui/Drawer';
 import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { fetchOpsChegando, salvarLotePosicao } from './api';
-import { ehLoteErpReal, parseIntSafe } from './utils';
+import { ehLoteErpReal, numFinito, parseIntSafe } from './utils';
 import type { OpChegandoItem, OpsChegandoResponse, PosicaoComItens } from './types';
 
 interface OpsChegandoDrawerProps {
@@ -527,9 +527,9 @@ export function OpsChegandoDrawer({
                         Cap.: <strong>{it.capacidadeAlocadaCaixas} cx</strong>
                       </span>
                       <span className="text-zinc-400">
-                        ({Math.round(it.quantidadeKg)} kg
-                        {it.unidadesEstimadas > 0
-                          ? ` · ~${it.unidadesEstimadas.toLocaleString('pt-BR')} un`
+                        ({Math.round(numFinito(it.quantidadeKg))} kg
+                        {numFinito(it.unidadesEstimadas) > 0
+                          ? ` · ~${numFinito(it.unidadesEstimadas).toLocaleString('pt-BR')} un`
                           : ''}
                         )
                       </span>

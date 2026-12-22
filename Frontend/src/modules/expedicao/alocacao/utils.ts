@@ -8,6 +8,14 @@ function clampNumber(value: number, min?: number, max?: number): number {
 }
 
 /**
+ * Garante um número finito para formatação segura de campos numéricos vindos de DTOs
+ * (evita exibir `NaN` ou `Infinity` em `.toFixed(...)` e `Math.round(...)`).
+ */
+export function numFinito(v: number | null | undefined, fallback = 0): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+/**
  * Converte string/número em inteiro seguro sem retornar NaN ou Infinity,
  * respeitando limites opcionais `min` e `max`.
  */

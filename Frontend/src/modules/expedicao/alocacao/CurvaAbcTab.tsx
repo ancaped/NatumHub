@@ -13,7 +13,7 @@ import type { PedidoPrevia } from '../../producao/lib/usePreviaServidor';
 import { agruparLinhas, rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import { atualizarAbcLote, rotuloGrupoAlocacao } from './api';
 import type { ProdutoDimensao } from './types';
-import { rotuloSituacaoAlocacao } from './utils';
+import { numFinito, rotuloSituacaoAlocacao } from './utils';
 
 interface CurvaAbcTabProps {
   produtos: ProdutoDimensao[];
@@ -567,25 +567,26 @@ export function CurvaAbcTab({
                       <StatusBadge variante={abcVariante(p.curvaAbc)}>{p.curvaAbc}</StatusBadge>
                       {p.incluirAbcEfetivo && (
                         <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
-                          {p.percentualAbc.toFixed(1)}%
+                          {numFinito(p.percentualAbc).toFixed(1)}%
                         </div>
                       )}
                     </td>
                     <td className="text-right font-mono whitespace-nowrap">
                       <div className="font-bold text-zinc-900">
-                        {formatarNumeroCurto(p.mediaTotal)} un/mês
+                        {formatarNumeroCurto(numFinito(p.mediaTotal))} un/mês
                       </div>
-                      {((p.frequenciaPedidosMes ?? 0) > 0 || (p.demandaPicoP85Mes ?? 0) > 0) && (
+                      {(numFinito(p.frequenciaPedidosMes) > 0 ||
+                        numFinito(p.demandaPicoP85Mes) > 0) && (
                         <div
                           className="text-[11px] text-zinc-500"
-                          title={`Varejo: ${p.mediaVarejo.toFixed(0)} un/mês · Atacado: ${p.mediaAtacado.toFixed(0)} un/mês`}
+                          title={`Varejo: ${numFinito(p.mediaVarejo).toFixed(0)} un/mês · Atacado: ${numFinito(p.mediaAtacado).toFixed(0)} un/mês`}
                         >
                           {[
-                            (p.frequenciaPedidosMes ?? 0) > 0
-                              ? `${formatarNumeroCurto(p.frequenciaPedidosMes!)} ped/mês`
+                            numFinito(p.frequenciaPedidosMes) > 0
+                              ? `${formatarNumeroCurto(numFinito(p.frequenciaPedidosMes))} ped/mês`
                               : null,
-                            (p.demandaPicoP85Mes ?? 0) > 0
-                              ? `pico ${Math.round(p.demandaPicoP85Mes!)}`
+                            numFinito(p.demandaPicoP85Mes) > 0
+                              ? `pico ${Math.round(numFinito(p.demandaPicoP85Mes))}`
                               : null,
                           ]
                             .filter(Boolean)
@@ -599,7 +600,7 @@ export function CurvaAbcTab({
                         {p.qtdeCxEfetiva ?? '—'}
                       </div>
                       <div className="text-[11px] text-zinc-500">
-                        Est: {p.estoqueCaixas ?? Math.round(p.estoqueAtual)}
+                        Est: {p.estoqueCaixas ?? Math.round(numFinito(p.estoqueAtual))}
                         {p.estoqueCaixas != null ? 'cx' : 'un'}
                       </div>
                       {(p.opPendenteCaixas ?? 0) > 0 && (
@@ -788,17 +789,17 @@ export function CurvaAbcTab({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-100 text-[11px] font-mono">
                   <span>
-                    {formatarNumeroCurto(p.mediaTotal)} un/mês
-                    {(p.frequenciaPedidosMes ?? 0) > 0
-                      ? ` · ${formatarNumeroCurto(p.frequenciaPedidosMes!)} ped/mês`
+                    {formatarNumeroCurto(numFinito(p.mediaTotal))} un/mês
+                    {numFinito(p.frequenciaPedidosMes) > 0
+                      ? ` · ${formatarNumeroCurto(numFinito(p.frequenciaPedidosMes))} ped/mês`
                       : ''}
-                    {(p.demandaPicoP85Mes ?? 0) > 0
-                      ? ` · pico ${Math.round(p.demandaPicoP85Mes!)}`
+                    {numFinito(p.demandaPicoP85Mes) > 0
+                      ? ` · pico ${Math.round(numFinito(p.demandaPicoP85Mes))}`
                       : ''}
                   </span>
                   <span>
                     {p.caixaCodigo ? `CX ${p.caixaCodigo}` : 'Sem CX'} · Est.{' '}
-                    {p.estoqueCaixas ?? Math.round(p.estoqueAtual)}
+                    {p.estoqueCaixas ?? Math.round(numFinito(p.estoqueAtual))}
                   </span>
                 </div>
 

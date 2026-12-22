@@ -5,7 +5,7 @@ import { StatusBadge } from '../../geral/components/ui/ReportKit';
 import type { TipoAviso } from '../../geral/components/ui/Aviso';
 import { rotuloLinha, type LinhaBase } from '../../geral/lib/linhas';
 import { salvarAlocacaoPosicao, salvarVinculoProdutoCaixa } from './api';
-import { parseIntSafe } from './utils';
+import { numFinito, parseIntSafe } from './utils';
 import type { Caixa, PosicaoComItens, ProdutoDimensao } from './types';
 
 interface ProdutoAlocacaoDrawerProps {
@@ -201,7 +201,7 @@ export function ProdutoAlocacaoDrawer({
               {produto.totalUnidadesAlocadas.toLocaleString('pt-BR')} un)
             </span>
             <span>
-              Estoque ERP: <strong>{Math.round(produto.estoqueAtual).toLocaleString('pt-BR')} un</strong>
+              Estoque ERP: <strong>{Math.round(numFinito(produto.estoqueAtual)).toLocaleString('pt-BR')} un</strong>
               {produto.estoqueCaixas != null ? ` (${produto.estoqueCaixas} cx)` : ''}
             </span>
           </div>
@@ -227,28 +227,28 @@ export function ProdutoAlocacaoDrawer({
             <div className="rounded-lg bg-zinc-50 border border-zinc-200 p-2">
               <div className="text-[11px] text-zinc-500 font-bold uppercase">Varejo</div>
               <div className="font-mono font-bold text-zinc-900 text-sm">
-                {Math.round(produto.vendasVarejo).toLocaleString('pt-BR')}
+                {Math.round(numFinito(produto.vendasVarejo)).toLocaleString('pt-BR')}
               </div>
               <div className="text-[11px] text-zinc-500">
-                {produto.mediaVarejo.toFixed(1)}/mês · {produto.caixasNecessariasPicking} cx pick.
+                {numFinito(produto.mediaVarejo).toFixed(1)}/mês · {produto.caixasNecessariasPicking} cx pick.
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 border border-zinc-200 p-2">
               <div className="text-[11px] text-zinc-500 font-bold uppercase">Atacado</div>
               <div className="font-mono font-bold text-zinc-900 text-sm">
-                {Math.round(produto.vendasAtacado).toLocaleString('pt-BR')}
+                {Math.round(numFinito(produto.vendasAtacado)).toLocaleString('pt-BR')}
               </div>
               <div className="text-[11px] text-zinc-500">
-                {produto.mediaAtacado.toFixed(1)}/mês · {produto.caixasNecessariasPulmao} cx pulm.
+                {numFinito(produto.mediaAtacado).toFixed(1)}/mês · {produto.caixasNecessariasPulmao} cx pulm.
               </div>
             </div>
             <div className="rounded-lg bg-zinc-50 border border-zinc-200 p-2">
               <div className="text-[11px] text-zinc-500 font-bold uppercase">Total</div>
               <div className="font-mono font-bold text-zinc-900 text-sm">
-                {Math.round(produto.vendasTotal).toLocaleString('pt-BR')}
+                {Math.round(numFinito(produto.vendasTotal)).toLocaleString('pt-BR')}
               </div>
               <div className="text-[11px] text-zinc-500">
-                {produto.mediaTotal.toFixed(1)}/mês · {produto.percentualAbc.toFixed(2)}%
+                {numFinito(produto.mediaTotal).toFixed(1)}/mês · {numFinito(produto.percentualAbc).toFixed(2)}%
               </div>
             </div>
           </div>
@@ -338,7 +338,7 @@ export function ProdutoAlocacaoDrawer({
               {posicoesDisponiveis.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.codigo} ({p.papel === 'pulmao' ? 'Pulmão' : 'Picking'} · vão {p.alturaCm}cm · livre{' '}
-                  {p.larguraLivreCm.toFixed(0)}cm)
+                  {numFinito(p.larguraLivreCm).toFixed(0)}cm)
                 </option>
               ))}
             </select>

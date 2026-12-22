@@ -1446,23 +1446,30 @@ export function PosicaoDrawer({
               </div>
               {canEdit && (
                 <>
-                  <div className="flex flex-wrap gap-4">
-                    <label className="flex items-center gap-2 text-zinc-700 font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={alturaMedida}
-                        onChange={(e) => setAlturaMedida(e.target.checked)}
-                      />
-                      <span>Medido na trena</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-zinc-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={aplicarAndar}
-                        onChange={(e) => setAplicarAndar(e.target.checked)}
-                      />
-                      <span>Aplicar ao andar inteiro ({posicao.andar}º)</span>
-                    </label>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap gap-4">
+                      <label className="flex items-center gap-2 text-zinc-700 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={alturaMedida}
+                          onChange={(e) => setAlturaMedida(e.target.checked)}
+                        />
+                        <span>Medido na trena</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-zinc-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={aplicarAndar}
+                          onChange={(e) => setAplicarAndar(e.target.checked)}
+                        />
+                        <span>Aplicar ao andar inteiro ({posicao.andar}º)</span>
+                      </label>
+                    </div>
+                    {aplicarAndar && (
+                      <p className="text-[11px] text-zinc-500 leading-snug">
+                        Aplica altura, trena, largura, comp., papel e fracionamento ao andar inteiro (obs., uso especial e reserva ficam só neste vão).
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
